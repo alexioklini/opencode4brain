@@ -31,8 +31,31 @@
   function addStep(c, s) {
     if (!s || !s.id || c.steps[s.id]) return false;
     if (c.base && c.base.last && s.id <= c.base.last) return false;
-    c.steps[s.id] = { tokens: total(s.tokens), cost: Number(s.cost) || 0 };
+    c.steps[s.id] = { tokens: total(s.tokens), cost: Number(s.cost) || 0, kinds: stepKinds(s.tokens) };
     return true;
+  }
+
+  // The chat's tokens by kind (»Kontext« popover, below the chat's cost): the service's sums up to
+  // the base (chat_kinds.go: every step at its model's prices) plus the steps after it at the
+  // prices of the chat's model. eur: null on a model on the device. cacheShare: cache read of the
+  // whole input (input + cache read + cache write).
+  var KINDS = ['input', 'reasoning', 'output', 'cache_read', 'cache_write'];
+  function stepKinds(t) {
+    t = t || {};
+    var c = t.cache || {};
+    return { input: t.input || 0, reasoning: t.reasoning || 0, output: t.output || 0, cache_read: c.read || 0, cache_write: c.write || 0 };
+  }
+  function kinds(c, rate, local) {
+    var b = c.base || {}, sums = b.kinds || {}, prices = b.prices || {}, out = {};
+    KINDS.forEach(function (n) { var s = sums[n] || {}; out[n] = { tokens: s.tokens || 0, usd: s.usd || 0 }; });
+    Object.keys(c.steps).forEach(function (id) {
+      var s = c.steps[id].kinds;
+      if (s) KINDS.forEach(function (n) { out[n].tokens += s[n]; out[n].usd += s[n] * (prices[n] || 0) / 1e6; });
+    });
+    KINDS.forEach(function (n) { out[n].eur = local ? null : out[n].usd / (rate || USD_PER_EUR); });
+    var input = out.input.tokens + out.cache_read.tokens + out.cache_write.tokens;
+    out.cacheShare = input ? out.cache_read.tokens / input : 0;
+    return out;
   }
   function newestStep(c) {
     var ids = Object.keys(c.steps).filter(function (id) { return c.steps[id].tokens > 0; }).sort();
@@ -123,7 +146,7 @@
   var api = {
     CTX_WARN: CTX_WARN, CTX_FULL: CTX_FULL, COST_WARN: COST_WARN, COST_FULL: COST_FULL, USD_PER_EUR: USD_PER_EUR,
     level: level, total: total, chat: chat, setBase: setBase, addStep: addStep, context: context, rateOf: rateOf,
-    chatEUR: chatEUR, costRows: costRows, binding: binding, tokens: tokens, money: money, amount: amount, pct: pct,
+    chatEUR: chatEUR, kinds: kinds, costRows: costRows, binding: binding, tokens: tokens, money: money, amount: amount, pct: pct,
     ctxLabel: ctxLabel, ringLabel: ringLabel, ago: ago,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

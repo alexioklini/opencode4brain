@@ -92,6 +92,10 @@ type chatUsage struct {
 	Compacted int64   `json:"compacted,omitempty"` // ms: the newest finished compaction
 	Model     string  `json:"model"`
 	Local     bool    `json:"local"` // a model on the device: no cost
+	// Kinds: the chat's tokens by kind up to »last« (chat_kinds.go); Prices: the model's, for the
+	// steps the window adds.
+	Kinds  chatKinds `json:"kinds"`
+	Prices ocPrices  `json:"prices"`
 }
 
 // compactReserve: what opencode keeps free before it compacts by itself.
@@ -155,26 +159,38 @@ func usageFrom(newest, first []ocUsageMsg) chatUsage {
 	return u
 }
 
-// modelLimit: the context limit of a model in opencode.json (the smaller of input and context
-// where both are named, as opencode compacts) and whether its prices are all 0 (local).
-func (e *env) modelLimit(ref string) (limit int64, free bool) {
+// ocModelEntry: what opencode.json says of a model (provider.<p>.models.<id>): its limit and its
+// prices (US dollars per million tokens, as opencode prices a step).
+type ocModelEntry struct {
+	Limit struct {
+		Context int64 `json:"context"`
+		Input   int64 `json:"input"`
+	} `json:"limit"`
+	Cost map[string]float64 `json:"cost"`
+}
+
+func (e *env) modelEntry(ref string) (*ocModelEntry, bool) {
 	provider, id, ok := strings.Cut(ref, "/")
 	data, err := os.ReadFile(e.configFile())
 	if !ok || err != nil {
-		return 0, false
+		return nil, false
 	}
 	doc, err := openDocument(string(data))
 	if err != nil {
-		return 0, false
+		return nil, false
 	}
-	var m struct {
-		Limit struct {
-			Context int64 `json:"context"`
-			Input   int64 `json:"input"`
-		} `json:"limit"`
-		Cost map[string]float64 `json:"cost"`
-	}
+	var m ocModelEntry
 	if json.Unmarshal(doc.value([]string{"provider", provider, "models", id}), &m) != nil {
+		return nil, false
+	}
+	return &m, true
+}
+
+// modelLimit: the context limit of a model in opencode.json (the smaller of input and context
+// where both are named, as opencode compacts) and whether its prices are all 0 (local).
+func (e *env) modelLimit(ref string) (limit int64, free bool) {
+	m, ok := e.modelEntry(ref)
+	if !ok {
 		return 0, false
 	}
 	limit = m.Limit.Context
@@ -204,8 +220,9 @@ func routerSessionCall(c *serviceCall, id string) *serviceCall {
 func (a *appServer) chatUsage(id string) (*chatUsage, error) {
 	e := a.base
 	var session struct {
-		Cost  float64     `json:"cost"`
-		Model *ocModelRef `json:"model"`
+		Cost   float64         `json:"cost"`
+		Model  *ocModelRef     `json:"model"`
+		Tokens json.RawMessage `json:"tokens"` // the chat's sum; another shape must not cost the rest
 	}
 	if err := e.oc("GET", "/api/session/"+url.PathEscape(id), nil, &session); err != nil {
 		return nil, err
@@ -223,6 +240,14 @@ func (a *appServer) chatUsage(id string) (*chatUsage, error) {
 	limit, free := e.modelLimit(u.Model)
 	u.Limit, u.Buffer = limit, compactReserve(limit)
 	u.Local = free || piiLocalModel(u.Model, e.piiOptions().Local)
+	var sum *ocTokens
+	if json.Unmarshal(session.Tokens, &sum) != nil {
+		sum = nil
+	}
+	u.Kinds = kindsFrom(newest, sum, u.Model, e.modelPrices)
+	if !u.Local {
+		u.Prices = e.modelPrices(u.Model)
+	}
 	if s := a.current(); !u.Local && s != nil && s.manifest != nil {
 		if c := routerSessionCall(s.manifest.Usage, id); c != nil {
 			var r struct {

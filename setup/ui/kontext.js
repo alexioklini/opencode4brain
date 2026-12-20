@@ -142,10 +142,26 @@ function meterContextPop(anchor, again) {
       (running ? 'Wird komprimiert …' : 'Jetzt komprimieren') + '</button>' +
     '<div class="mp-hint">Fasst ältere Nachrichten zusammen, damit wieder mehr Platz ist.</div>' +
     '<div class="mp-foot"><span>Kosten dieses Chats</span><span class="mp-num">' + (local ? 'lokal, ohne Kosten' : esc(brainMeter.amount(brainMeter.chatEUR(m, rate)))) + '</span></div>' +
+    meterKinds(brainMeter.kinds(m, rate, local)) +
     (x.compacted ? '<div class="mp-foot mp-muted">Komprimiert: ' + esc(brainMeter.ago(x.compacted)) + '</div>' : '');
   var pop = meterPop(anchor, 'ctx', html, again);
   var b = pop.querySelector('#meter-compact');
   if (b) b.onclick = function () { meterCompact(meter.chatID); };
+}
+
+// The chat's tokens by kind below its cost; a model on the device: tokens only.
+function meterKinds(k) {
+  var cell = function (s) { return s.eur === null ? '' : '<span class="mp-num">' + esc(brainMeter.amount(s.eur)) + '</span>'; };
+  var row = function (name, s, sub) {
+    return '<div class="mp-kind' + (sub ? ' mp-sub' : '') + '"><span class="mp-name">' + esc(name) + '</span>' +
+      '<span class="mp-num">' + brainMeter.tokens(s.tokens) + '</span>' + cell(s) + '</div>';
+  };
+  return '<div class="mp-kinds' + (k.input.eur === null ? ' mp-local' : '') + '">' +
+    '<div class="mp-kind mp-muted"><span></span><span class="mp-num">Tokens</span>' + (k.input.eur === null ? '' : '<span class="mp-num">Kosten</span>') + '</div>' +
+    row('Eingabe', k.input) + row('Denken', k.reasoning) + row('Ausgabe', k.output) +
+    row('Zwischenspeicher', k.cache_read) +
+    '<div class="mp-kind mp-sub"><span class="mp-name">' + brainMeter.pct(k.cacheShare) + ' der Eingabe</span></div>' +
+    (k.cache_write.tokens > 0 ? row('davon neu gespeichert', k.cache_write, true) : '') + '</div>';
 }
 
 function meterCompact(id) {

@@ -68,7 +68,13 @@ const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht ei
 export function usageAt(pct) {
   const limit = 128000, used = Math.round(limit * pct / 100)
   return { used, limit, buffer: 19200, fixed: Math.min(used, 14800), last: "msg_002", cost_usd: 0.27, router: true, router_eur: 0.23,
-    router_usd: 0.27, usd_per_eur: 1.17, compacted: pct >= 70 ? Date.now() - 4 * 60e3 : 0, model: "brain/rhapsody-4.1", local: false }
+    router_usd: 0.27, usd_per_eur: 1.17, compacted: pct >= 70 ? Date.now() - 4 * 60e3 : 0, model: "brain/rhapsody-4.1", local: false,
+    // the chat's tokens by kind (chat_kinds.go), priced as the prices below – about the router's 0,27 $
+    kinds: kind(PRICES, { input: 310000, reasoning: 52000, output: 96000, cache_read: 2900000, cache_write: 120000 }), prices: PRICES }
+}
+const PRICES = { input: 0.28, output: 0.42, reasoning: 0.42, cache_read: 0.028, cache_write: 0.3 }
+function kind(prices, tokens) {
+  return Object.fromEntries(Object.entries(tokens).map(([k, n]) => [k, { tokens: n, usd: n * prices[k] / 1e6 }]))
 }
 export function costsAt(pct) {
   const day = 24, spent = Math.round(day * pct) / 100
