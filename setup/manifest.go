@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -326,7 +327,46 @@ func routerManifest(channel string) ([]byte, []byte, bool) {
 	return data, sig, true
 }
 
+// The last manifest this process loaded, per channel and sources: a new state is published as two files (the
+// manifest and its signature), and a copy that has one new and one old for a minute or so is not
+// valid – the window showed »Problem« right before every update (beta 237: »kein gültiges Manifest
+// gefunden« 60 s before the update, on both test devices). For a short spell the last good one
+// stands in; a failure that lasts is shown as before.
+var (
+	manifestMu   sync.Mutex
+	lastManifest = map[string]*manifest{}
+	manifestFail = map[string]time.Time{}
+	manifestHold = 15 * time.Minute
+	// only in the long-running window and update service; a single command stays strict
+	manifestFallback = false
+)
+
 func loadManifest(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
+	m, problems, err := loadManifestFresh(sources, channel, minSerial)
+	key := channel + "\x00" + strings.Join(sources, "\x00")
+	manifestMu.Lock()
+	defer manifestMu.Unlock()
+	if err == nil {
+		lastManifest[key] = m
+		delete(manifestFail, key)
+		return m, problems, nil
+	}
+	first, failing := manifestFail[key]
+	if !failing {
+		first = time.Now()
+		manifestFail[key] = first
+	}
+	if last := lastManifest[key]; manifestFallback && last != nil && last.Serial >= minSerial && time.Since(first) < manifestHold {
+		// parsed anew from its signed bytes: callers change the manifest they get (local plugin paths)
+		if again, perr := parseManifest(last.raw, last.sig, channel); perr == nil {
+			again.source, again.fromRouter = last.source, last.fromRouter
+			return again, append(problems, "Manifest gerade nicht lesbar ("+err.Error()+") – der zuletzt geladene Stand gilt weiter"), nil
+		}
+	}
+	return nil, problems, err
+}
+
+func loadManifestFresh(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
 	// The router first: a new state at once. Its files are checked like any source's – the
 	// signature makes them genuine; the large files still come from their addresses.
 	var fromRouter *manifest

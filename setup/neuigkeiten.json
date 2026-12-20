@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 238,
+      "datum": "2026-12-20",
+      "titel": "Kein Fehlalarm vor Updates",
+      "punkte": [
+        {
+          "titel": "Ruhig bis zum Update",
+          "text": "Kurz bevor ein neues Update kommt, steht links unten nicht mehr »Problem«."
+        }
+      ]
+    },
+    {
       "beta": 237,
       "datum": "2026-12-20",
       "titel": "Stand nach dem Update",

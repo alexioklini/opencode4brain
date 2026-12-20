@@ -147,3 +147,40 @@ func TestANewProgramMustStartBeforeItReplacesTheOld(t *testing.T) {
 		t.Error("one that does not start")
 	}
 }
+
+// A manifest published as two files is invalid for a moment (new manifest, old signature): the
+// last good one stands in for a short spell, so the window shows no »Problem« before each update.
+func TestManifestHalfPublishedKeepsTheLastOne(t *testing.T) {
+	d := newDevice(t)
+	body := `"opencode": {"version": "2.4.3", "files": {}}, "config": {"plugins": [], "credentials": []}`
+	d.publish(4, body)
+	oldSig, _ := os.ReadFile(filepath.Join(d.source, "stable.json.sig"))
+	d.env()
+	if _, err := newEnv(); err != nil {
+		t.Fatal(err)
+	}
+	manifestFallback = true
+	defer func() { manifestFallback = false }()
+	if m, _, err := loadManifest([]string{d.source}, "stable", 0); err != nil || m.Serial != 4 {
+		t.Fatalf("first: %+v %v", m, err)
+	}
+	d.publish(5, body)
+	os.WriteFile(filepath.Join(d.source, "stable.json.sig"), oldSig, 0o644) // half published
+	m, problems, err := loadManifest([]string{d.source}, "stable", 0)
+	if err != nil || m.Serial != 4 || len(problems) == 0 {
+		t.Fatalf("half published: %+v %v %v", m, problems, err)
+	}
+	m.Config.Plugins = append(m.Config.Plugins, []byte(`"changed by a caller"`))
+	d.publish(5, body)
+	if m, _, err := loadManifest([]string{d.source}, "stable", 0); err != nil || m.Serial != 5 {
+		t.Fatalf("whole again: %+v %v", m, err)
+	}
+	// a failure that lasts is shown
+	os.WriteFile(filepath.Join(d.source, "stable.json.sig"), oldSig, 0o644)
+	old := manifestHold
+	manifestHold = 0
+	defer func() { manifestHold = old }()
+	if _, _, err := loadManifest([]string{d.source}, "stable", 0); err == nil {
+		t.Fatal("a lasting failure must be an error")
+	}
+}

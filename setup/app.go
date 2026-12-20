@@ -107,6 +107,7 @@ func (w *windowKeeper) close() {
 // runApp starts the icon and the service behind the window. --background: no window at
 // the start (login); --serve: only the service, its address on standard output (tests).
 func runApp(e *env, o *options) int {
+	manifestFallback = true // a half-published new state is not a problem (manifest.go)
 	// A second start (a click on the program while it runs in the tray) is the foreground
 	// process: it lets the window that the running one opens come to the front – without it
 	// Windows kept the new window behind the others (win-test, Beta 192).

@@ -232,6 +232,7 @@ type agent struct {
 }
 
 func runAgent(e *env, o *options) int {
+	manifestFallback = true // a half-published new state is not a problem (manifest.go)
 	// The service is never the restarted copy of an update: inherited from a process that was
 	// (the app's update starts one when none runs), the mark made it skip every update of this
 	// program for good – silently (2026-12-03, Windows: »Stand 27«, brain-setup 0.9.6).
