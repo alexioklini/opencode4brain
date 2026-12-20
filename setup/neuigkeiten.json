@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 240,
+      "datum": "2026-12-20",
+      "titel": "Kontext, Kosten und Ordner auf einen Blick",
+      "punkte": [
+        {
+          "titel": "Kontext und Kosten oben rechts",
+          "text": "Eine kleine Leiste zeigt, wie voll der Chat ist, daneben stehen seine Kosten und ein Ring für dein Budget. Ein Klick zeigt die Einzelheiten – und »Jetzt komprimieren«, wenn der Chat voll wird."
+        },
+        {
+          "titel": "Rückfragen verständlicher",
+          "text": "Wirkt ein Auftrag oder ein gelesener Inhalt riskant, sagt die Rückfrage jetzt, was das bedeutet. »Mehr zeigen« zeigt die betroffenen Stellen. Konnte etwas nicht geprüft werden, fragt Brain-Agent ebenfalls nach."
+        },
+        {
+          "titel": "Ergebnisse und Arbeitsdateien öffnen",
+          "text": "Im Ordner-Menü des Chats öffnest du jetzt direkt seine Ergebnisse und Arbeitsdateien. Wechselst du den Ordner, kannst du die Dateien des Chats mitnehmen."
+        }
+      ]
+    },
+    {
       "beta": 239,
       "datum": "2026-12-20",
       "titel": "Rückfrage bei riskanten Inhalten",
