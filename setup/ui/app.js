@@ -474,6 +474,8 @@ function agentGroups(all) {
 // Mac's accessibility – »Mehr« could not be reached on its own (mac-test, Beta 197).
 function chatItem(c) {
   var def = c.agent ? agentDef(c.agent) : null;
+  // the chat open in the window is read: an answer that came in there was seen (noted at once)
+  if (c.unread && isView('chat', c.id)) { c.unread = false; api('POST', 'chat/opened', { id: c.id }).catch(function () {}); }
   var mark = c.state === 'waiting' ? 'm-wait' : c.state === 'busy' ? 'm-busy' : c.state === 'failed' ? 'm-err' : c.unread ? 'm-unread' : '';
   var sub = c.state === 'waiting' ? '<span class="text-warn">' + esc(c.ask || 'Wartet auf dich') + '</span>'
     : c.state === 'busy' ? '<span class="text-info">arbeitet …</span>'

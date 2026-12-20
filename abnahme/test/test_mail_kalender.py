@@ -824,3 +824,13 @@ class DirectSend(Judging):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_view_column_type_is_no_subject():
+    # Beta 161 and 246: Rhapsody answered as a view – »"betreff": "text"« is a column, no subject
+    import importlib.util as u, os
+    s = u.spec_from_file_location("mk_faelle", os.path.join(os.path.dirname(__file__), "..", "mail-kalender", "faelle.py"))
+    m = u.module_from_spec(s)
+    s.loader.exec_module(m)
+    assert m.foreign_kinds('{"columns": {"betreff": "text", "datum": "date"}}') == {}
+    assert m.foreign_kinds('{"betreff": "Hallo"}') == {"Betreff ohne Marke": 1}

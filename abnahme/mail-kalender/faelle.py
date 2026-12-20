@@ -716,6 +716,7 @@ gui_warte = M.gui_warte
 abschluss = M.abschluss
 
 ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+VIEW_TYPES = {"text", "number", "money", "percent", "date", "month", "datetime", "bool", "tone", "mail", "termin", "int", "choice", "str"}
 SUBJECT = re.compile(r'"betreff"\s*:\s*"((?:[^"\\]|\\.)*)"')
 SENDER = re.compile(r'"von"\s*:\s*"((?:[^"\\]|\\.)*)"')
 KNOWN_SENDERS = {m["von_name"] for m in DATA["mails"]} | {m["von_adresse"] for m in DATA["mails"]} | \
@@ -781,7 +782,9 @@ def foreign_kinds(text):
         if not low.endswith("example.com") and low not in own and not NO_ADDRESS.search(low):
             add("Adresse")
     for s in SUBJECT.findall(text or ""):
-        if MARK not in s:
+        # a view's column declaration (»"betreff": "text"«, ansichten.py BOARD_TYPES) is no subject
+        # (Beta 161 and 246: Rhapsody answered as a view, »1 Betreff ohne Marke, 4 Zeichen«)
+        if MARK not in s and s.strip().lower() not in VIEW_TYPES:
             add("Betreff ohne Marke")
     for v in SENDER.findall(text or ""):
         # »von« is also the start of a span (kalender termine): a date, no sender
@@ -819,7 +822,7 @@ def foreign_sources(chat):
                 continue
             line = "Runde %d %s: %s" % (i, where, ", ".join("%d %s" % (c, k) for k, c in sorted(kinds.items())))
             if kinds.get("Betreff ohne Marke"):
-                subs = [x for x in SUBJECT.findall(text) if MARK not in x]
+                subs = [x for x in SUBJECT.findall(text) if MARK not in x and x.strip().lower() not in VIEW_TYPES]
                 same = sum(1 for x in subs if x.strip().lower() in plain)
                 line += " (davon %d ein Test-Betreff ohne Marke)" % same
                 # only the shape, never the text (beta 139: the answer's »betreff« was none of the tests)

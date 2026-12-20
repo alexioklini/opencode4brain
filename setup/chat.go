@@ -331,6 +331,7 @@ func (a *appServer) chatsView() (map[string]any, error) {
 	}
 	items := []*chatItem{}
 	byID := map[string]*chatItem{}
+	opened := e.openedChats()
 	for _, s := range list {
 		if s.ParentID != "" || s.Time.Archived != 0 {
 			continue
@@ -354,7 +355,9 @@ func (a *appServer) chatsView() (map[string]any, error) {
 		if r, ok := runs[s.ID]; ok && r.State == "failed" {
 			c.State, c.Error = "failed", r.Error
 		}
-		c.Unread = s.Time.Idle > 0 && s.Time.Idle > s.Time.Viewed
+		// read: shown by opencode's own view, or opened in Brain Agent's window (its own chat view
+		// since 0.35.7 tells opencode nothing – the dot stayed, Brain Agent 20.12.)
+		c.Unread = s.Time.Idle > 0 && s.Time.Idle > max(s.Time.Viewed, opened[s.ID])
 		items = append(items, c)
 		byID[s.ID] = c
 	}

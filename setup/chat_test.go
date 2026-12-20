@@ -155,6 +155,19 @@ func TestChatsListStatesAndHidesSetupAndArchived(t *testing.T) {
 	if !got["s-failed"].Unread || got["s-idle"].Unread {
 		t.Errorf("unread: failed %v, idle %v", got["s-failed"].Unread, got["s-idle"].Unread)
 	}
+	// opened in Brain Agent's window after its last answer: read (its own chat view tells opencode nothing)
+	if err := writeJSON(srv.base.openedFile(), map[string]int64{"s-failed": 1_800_000_000_001}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := srv.chatsView()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range again["chats"].([]*chatItem) {
+		if c.ID == "s-failed" && c.Unread {
+			t.Errorf("opened in the window after the answer: still unread")
+		}
+	}
 	if got["s-agent"].Agent != "kyc" || got["s-agent"].Trigger != "schedule" {
 		t.Errorf("agent run: %+v", got["s-agent"])
 	}
