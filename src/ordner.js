@@ -326,7 +326,9 @@ function ordState(directory, rules) {
 /**
  * What changed between `before` (what the model was last told) and `after` (ordState): {text, state}
  * – text "" when nothing did; state is `after` with the folders released before and no longer
- * (`frueher`: »wieder freigegeben« when one comes back). opts: {nocase, shown(path)}.
+ * (`frueher`: »wieder freigegeben« when one comes back). opts: {nocase, shown(path), umzug} –
+ * umzug: what Brain Setup did with the chat's files when it moved to this working folder
+ * (setup/chat_umzug.go: {ordner, von, mitgenommen, ergebnisse, arbeit, liegen}), told with it.
  */
 function ordChangeNote(before, after, opts) {
   const o = opts || {}
@@ -341,6 +343,12 @@ function ordChangeNote(before, after, opts) {
   if (after.arbeitsordner && key(after.arbeitsordner) !== key(before && before.arbeitsordner)) {
     said.push("Der Arbeitsordner ist jetzt " + shown(after.arbeitsordner) + ".")
     more = true
+    const move = o.umzug
+    if (move && typeof move === "object" && key(move.ordner) === key(after.arbeitsordner)) {
+      if (move.ergebnisse) said.push("Die bisherigen Ergebnisse dieses Chats liegen jetzt in " + shown(move.ergebnisse) + ".")
+      if (move.arbeit) said.push("Seine Arbeitsdateien liegen jetzt in " + shown(move.arbeit) + ".")
+      if (move.liegen) said.push("Die bisherigen Dateien dieses Chats liegen weiter in " + shown(move.liegen) + " (nur lesen).")
+    }
   }
   for (const [k, f] of now) {
     const had = old.get(k)
@@ -379,7 +387,8 @@ function createOrdnerHinweis(deps) {
     const before = deps.store.read(sessionID)
     // the first message: the model learns the folders the usual way, nothing to tell yet
     if (!before || typeof before !== "object") { deps.store.write(sessionID, { ...now, frueher: [] }); return }
-    const { text, state } = ordChangeNote(before, now, { nocase: deps.nocase, shown: deps.shown })
+    const umzug = deps.store.umzug ? deps.store.umzug(sessionID) : null
+    const { text, state } = ordChangeNote(before, now, { nocase: deps.nocase, shown: deps.shown, umzug })
     if (!text) return
     // the same words as the last note would not reach the model (opencode appends only a change)
     const list = await deps.entries.list({ sessionID })
@@ -387,6 +396,8 @@ function createOrdnerHinweis(deps) {
     const value = have && have.value === text ? text + " (erneut)" : text
     await deps.entries.put({ sessionID, key: ORD_NOTE_KEY, value })
     deps.store.write(sessionID, state)
+    // told once; a move to another folder than the one now is no longer true either
+    if (umzug && deps.store.umzugDone) deps.store.umzugDone(sessionID)
   }
   return {
     prompt(input) {

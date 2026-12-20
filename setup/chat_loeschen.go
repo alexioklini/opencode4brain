@@ -54,9 +54,11 @@ type chatDeleted struct {
 
 // chatFiles: the plugin's list of one chat (src/chatdateien.js).
 type chatFiles struct {
-	Chat    string `json:"chat"`
-	Work    string `json:"arbeit"`
-	Folder  string `json:"ordner"`
+	Chat   string `json:"chat"`
+	Work   string `json:"arbeit"`
+	Folder string `json:"ordner"`
+	// the folders the chat worked in before (Brain Setup notes them when the chat moves, chat_umzug.go)
+	Former  []string `json:"fruehereOrdner"`
 	Results []struct {
 		Path     string `json:"pfad"`
 		Born     string `json:"angelegt"`
@@ -119,7 +121,7 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	}
 	list := e.readChatFiles(id)
 	dir := s.dir()
-	works := e.chatWorkFolders(id, dir, list.Work)
+	works := e.chatWorkFolders(id, dir, list.Work, list.Former...)
 	results := []string{}
 	if how.Results {
 		seen := map[string]bool{}
@@ -200,11 +202,22 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	return out, nil
 }
 
-// chatWorkFolders: the chat's work folders that exist – only folders named after the chat.
-func (e *env) chatWorkFolders(id, dir, noted string) []string {
+// chatWorkFolders: the chat's work folders that exist – only folders named after the chat: the one
+// the plugin noted, and in the chat's folder and every folder it worked in before (`former`) the
+// one the plugin's option `folders` gives and <folder>/.opencode/work/<id>, and <Temp>/opencode/<id>.
+func (e *env) chatWorkFolders(id, dir, noted string, former ...string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, w := range []string{noted, filepath.Join(dir, ".opencode", "work", id), filepath.Join(os.TempDir(), "opencode", id)} {
+	candidates := []string{noted}
+	for _, d := range append([]string{dir}, former...) {
+		if strings.TrimSpace(d) == "" {
+			continue
+		}
+		d = filepath.FromSlash(d)
+		candidates = append(candidates, filepath.Join(d, ".opencode", "work", id), e.chatPlacesIn(id, d).Work)
+	}
+	candidates = append(candidates, filepath.Join(os.TempDir(), "opencode", id))
+	for _, w := range candidates {
 		if w == "" {
 			continue
 		}

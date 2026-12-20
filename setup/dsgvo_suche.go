@@ -396,7 +396,7 @@ func (s *dsgvoSearcher) searchFiles(chats []ocSession) {
 		list := e.readChatFiles(c.ID)
 		dir := c.dir()
 		s.titles[c.ID] = strings.TrimSpace(c.Title)
-		for _, w := range e.chatWorkFolders(c.ID, dir, list.Work) {
+		for _, w := range e.chatWorkFolders(c.ID, dir, list.Work, list.Former...) {
 			s.workOf[filepath.Clean(w)] = c.ID
 			s.walk(w, "arbeitsdatei", true)
 		}

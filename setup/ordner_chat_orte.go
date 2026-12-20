@@ -62,6 +62,20 @@ func (e *env) folderOptions() map[string]string {
 // The plugin takes the fallback also when the first choice cannot be written to; it tries that by
 // writing, which is not done here: such a first choice shows as »noch keine«.
 func (e *env) chatPlaces(id, directory string) chatPlaces {
+	p := e.chatPlacesIn(id, directory)
+	chat := placesChatSafe.ReplaceAllString(id, "_")
+	if p.Work != "" && !isDir(p.Work) {
+		if noted := filepath.Clean(filepath.FromSlash(e.readChatFiles(id).Work)); e.readChatFiles(id).Work != "" &&
+			filepath.IsAbs(noted) && filepath.Base(noted) == chat && isDir(noted) {
+			p.Work, p.WorkExists = noted, true
+		}
+	}
+	return p
+}
+
+// chatPlacesIn: the folders of the chat `id` were it working in `directory` (without the noted work
+// folder) – also for a folder it worked in before or moves to (chat_umzug.go).
+func (e *env) chatPlacesIn(id, directory string) chatPlaces {
 	var p chatPlaces
 	o := e.folderOptions()
 	if o == nil {
@@ -71,12 +85,6 @@ func (e *env) chatPlaces(id, directory string) chatPlaces {
 	p.Results = e.placeChoose(o["output"], e.placeFixed(o["outputFallback"], filepath.Join(e.home, "Documents", "opencode")), directory, "")
 	base := e.placeChoose(o["work"], e.placeFixed(o["workFallback"], filepath.Join(placesTemp(), "opencode")), directory, chat)
 	p.Work = filepath.Join(base, chat)
-	if !isDir(p.Work) {
-		if noted := filepath.Clean(filepath.FromSlash(e.readChatFiles(id).Work)); e.readChatFiles(id).Work != "" &&
-			filepath.IsAbs(noted) && filepath.Base(noted) == chat && isDir(noted) {
-			p.Work = noted
-		}
-	}
 	p.ResultsExists, p.WorkExists = isDir(p.Results), isDir(p.Work)
 	return p
 }

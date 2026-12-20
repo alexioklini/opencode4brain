@@ -406,6 +406,7 @@ type request struct {
 	Off       bool              `json:"off"`                  // chat/folders: kept in the list, not released
 	Open      bool              `json:"open"`                 // chat/folders: open the released folder `dir` in Finder/Explorer
 	Place     string            `json:"place"`                // chat/folders: open the chat's »results« or »work« folder (ordner_chat_orte.go)
+	Files     string            `json:"files"`                // chat/move: »move« or »leave« the chat's files (chat_umzug.go); "" asks
 	Delete    *chatDeleteHow    `json:"loeschen,omitempty"`   // chat/delete: what goes with the chat
 	Cleanup   *cleanupSet       `json:"aufraeumen,omitempty"` // cleanup: the user's choice
 	Source    string            `json:"source"`

@@ -1275,15 +1275,18 @@ function chatFolderMenu(anchor, c) {
   // the chat's own folder is always the first row (also the personal folder of an older chat: the
   // row's »⋯« opens it)
   if (cur) dirs.unshift(cur);
-  var move = function (d) {
+  // with the chat's results and helper files, when it has some: asked once (chat_umzug.go)
+  var move = function (d, files) {
     if (d === cur) return;
-    api('POST', 'chat/move', { id: c.id, dir: d }).then(function () {
+    api('POST', 'chat/move', { id: c.id, dir: d, files: files || '' }).then(function (res) {
+      if (res && res.ask) { chatMoveAsk(c, d, res.ask, move); return; }
+      if ($('mv-take')) closeSheet();
       rememberFolder(cur); rememberFolder(d);
       c.directory = d;
       drawChatBar(c.id);
-      toast('Ordner: ' + shortPath(d));
+      toast('Ordner: ' + shortPath(d) + (res && res.problem ? ' – ' + res.problem : ''));
       loadChats();
-    }).catch(function (e) { toast(e.message); });
+    }).catch(function (e) { if ($('mv-take')) $('mv-take').disabled = $('mv-leave').disabled = false; toast(e.message); });
   };
   var show = function (d) {
     if (d === cur) { chatCall('folder', c); return; }
@@ -1321,6 +1324,19 @@ function chatFolderMenu(anchor, c) {
     } });
     popup(anchor, items);
   }).catch(function () { popup(anchor, items); });
+}
+// The chat moves to another folder and has results or helper files in the old one: take them along,
+// or leave them there (the chat still reads them).
+function chatMoveAsk(c, d, ask, move) {
+  var what = ask.ergebnisse && ask.arbeitsdateien ? 'Ergebnisse und Arbeitsdateien' : ask.ergebnisse ? 'Ergebnisse' : 'Arbeitsdateien';
+  sheet('<div class="sheet-head"><div class="sheet-title">Ordner wechseln</div></div>' +
+    '<div class="sheet-body"><p>Dieser Chat hat schon ' + what + '. In den neuen Ordner mitnehmen?</p>' +
+    '<p class="muted">Liegen lassen: Der Chat kann sie im bisherigen Ordner weiter lesen.</p></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="mv-cancel">Abbrechen</button><button class="btn" id="mv-leave">Liegen lassen</button>' +
+    '<button class="btn btn-primary" id="mv-take">Mitnehmen</button></div></div>');
+  $('mv-cancel').onclick = closeSheet;
+  $('mv-take').onclick = function () { $('mv-take').disabled = $('mv-leave').disabled = true; move(d, 'move'); };
+  $('mv-leave').onclick = function () { $('mv-take').disabled = $('mv-leave').disabled = true; move(d, 'leave'); };
 }
 // One added folder: open it, use it or not (switched off it stays in the list), read and write or
 // read only, with or without its subfolders, or no longer.

@@ -620,6 +620,9 @@ const plugin = {
         store: {
           read: (sessionID) => { const data = chatFiles.read(sessionID); return data && data.freigaben && typeof data.freigaben === "object" ? data.freigaben : null },
           write: (sessionID, state) => chatFiles.keep(sessionID, "freigaben", state),
+          // where Brain Setup put the chat's files when it moved (setup/chat_umzug.go)
+          umzug: (sessionID) => { const data = chatFiles.read(sessionID); return data && data.umzug && typeof data.umzug === "object" ? data.umzug : null },
+          umzugDone: (sessionID) => chatFiles.keep(sessionID, "umzug", null),
         },
         nocase: process.platform !== "linux",
         shown,

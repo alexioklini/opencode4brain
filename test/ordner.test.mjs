@@ -184,13 +184,15 @@ function noteHost() {
   const entries = new Map()   // chat -> Map(key -> value)
   const puts = []
   const kept = new Map()
+  const moves = new Map()   // chat -> what Brain Setup did with its files when it moved (`umzug`)
   const hint = note.createOrdnerHinweis({
     session: async (sessionID) => sessions[sessionID],
     entries: {
       list: async ({ sessionID }) => [...(entries.get(sessionID) || new Map())].map(([key, value]) => ({ key, value })),
       put: async ({ sessionID, key, value }) => { puts.push({ sessionID, key, value }); entries.set(sessionID, (entries.get(sessionID) || new Map()).set(key, value)) },
     },
-    store: { read: (id) => (kept.has(id) ? JSON.parse(kept.get(id)) : null), write: (id, state) => kept.set(id, JSON.stringify(state)) },
+    store: { read: (id) => (kept.has(id) ? JSON.parse(kept.get(id)) : null), write: (id, state) => kept.set(id, JSON.stringify(state)),
+      umzug: (id) => moves.get(id) || null, umzugDone: (id) => moves.delete(id) },
     nocase: true,
     shown: (p) => String(p).replace(/\\/g, "/"),
   })
@@ -201,7 +203,7 @@ function noteHost() {
     ...(write ? [] : [{ action: "edit", resource: dir + "/*", effect: "deny" }]),
     ...(flat ? [{ action: "external_directory", resource: dir + "/*/*", effect: "deny" }] : [])]
   const send = (id) => hint.prompt({ sessionID: id, prompt: { text: "weiter" } })
-  return { sessions, entries, puts, kept, chat, folder, send }
+  return { sessions, entries, puts, kept, moves, chat, folder, send }
 }
 
 test("no note on a chat's first message, nor while nothing changed", async () => {
@@ -296,4 +298,27 @@ test("each chat is told only of its own changes; subagents and runs nobody watch
   h.chat("ses_frei", "/Users/anna", [{ action: "external_directory", resource: "*", effect: "allow" }])
   await h.send("ses_frei")
   assert.ok(!h.kept.has("ses_frei"))
+})
+
+test("a move tells where the chat's files are now, once (setup/chat_umzug.go)", async () => {
+  const h = noteHost()
+  h.chat("ses_m", "/Users/anna/Brain Agent/Chats/alt")
+  await h.send("ses_m")
+  h.sessions.ses_m.location.directory = "/Users/anna/Projekte/neu"
+  h.moves.set("ses_m", { ordner: "/Users/anna/Projekte/neu", von: "/Users/anna/Brain Agent/Chats/alt", mitgenommen: true,
+    ergebnisse: "/Users/anna/Projekte/neu/Ergebnisse", arbeit: "/Users/anna/Projekte/neu/.opencode/work/ses_m" })
+  await h.send("ses_m")
+  assert.match(h.puts.at(-1).value, /Der Arbeitsordner ist jetzt \/Users\/anna\/Projekte\/neu\. Die bisherigen Ergebnisse dieses Chats liegen jetzt in \/Users\/anna\/Projekte\/neu\/Ergebnisse\. Seine Arbeitsdateien liegen jetzt in \/Users\/anna\/Projekte\/neu\/\.opencode\/work\/ses_m\./)
+  assert.ok(!h.moves.has("ses_m"), "told once")
+  // left behind: the old folder, readable
+  h.sessions.ses_m.location.directory = "/Users/anna/Projekte/drei"
+  h.sessions.ses_m.permissions = h.folder("/Users/anna/Projekte/neu", { write: false })
+  h.moves.set("ses_m", { ordner: "/Users/anna/Projekte/drei", liegen: "/Users/anna/Projekte/neu" })
+  await h.send("ses_m")
+  assert.match(h.puts.at(-1).value, /Die bisherigen Dateien dieses Chats liegen weiter in \/Users\/anna\/Projekte\/neu \(nur lesen\)\./)
+  // a note about another folder than the one now is not told
+  h.sessions.ses_m.location.directory = "/Users/anna/Projekte/vier"
+  h.moves.set("ses_m", { ordner: "/Users/anna/Projekte/fuenf", liegen: "/Users/anna/Projekte/drei" })
+  await h.send("ses_m")
+  assert.ok(!/liegen weiter/.test(h.puts.at(-1).value))
 })

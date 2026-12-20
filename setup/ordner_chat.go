@@ -222,25 +222,13 @@ func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 			fail(w, 400, "Den ganzen persönlichen Ordner oder ein ganzes Laufwerk gibt es nicht frei – bitte einen Ordner darin wählen.")
 			return
 		}
-		for _, id := range append([]string{req.ID}, e.subSessions(req.ID)...) {
-			var t sessionRules
-			if id != req.ID {
-				if e.oc("GET", "/api/session/"+url.PathEscape(id), nil, &t) != nil {
-					continue
-				}
-			} else {
-				t = sessionRules{Permissions: s.Permissions}
-			}
-			// off: the folder's rules go like with »Nicht mehr freigeben«, the chat remembers it below
-			rules := withFolder(t.Permissions, dir, req.Write, req.Flat, req.Remove || req.Off)
-			if err := e.oc("PATCH", "/api/session/"+url.PathEscape(id), map[string]any{"permissions": rules}, nil); err != nil && id == req.ID {
-				fail(w, 502, err.Error())
-				return
-			}
-			if id == req.ID {
-				s.Permissions = rules
-			}
+		// off: the folder's rules go like with »Nicht mehr freigeben«, the chat remembers it below
+		rules, err := e.releaseChatFolder(req.ID, s.Permissions, dir, req.Write, req.Flat, req.Remove || req.Off)
+		if err != nil {
+			fail(w, 502, err.Error())
+			return
 		}
+		s.Permissions = rules
 		if meta := withOffFolder(s.Metadata, dir, req.Write, req.Flat, req.Off && !req.Remove); meta != nil {
 			if err := e.oc("PATCH", "/api/session/"+url.PathEscape(req.ID), map[string]any{"metadata": meta}, nil); err != nil {
 				fail(w, 502, err.Error())
@@ -250,6 +238,30 @@ func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 		}
 	}
 	answer(w, 200, map[string]any{"folders": chatFolderList(s.Permissions, s.Metadata), "places": e.chatPlaces(req.ID, directory)})
+}
+
+// releaseChatFolder sets the rules of the added folder `dir` in the chat `id` (its rules now:
+// `rules`) and its sub-chats; remove takes them away. The chat's rules after it.
+func (e *env) releaseChatFolder(id string, rules []json.RawMessage, dir string, write, flat, remove bool) ([]json.RawMessage, error) {
+	var mine []json.RawMessage
+	for _, one := range append([]string{id}, e.subSessions(id)...) {
+		var t sessionRules
+		if one != id {
+			if e.oc("GET", "/api/session/"+url.PathEscape(one), nil, &t) != nil {
+				continue
+			}
+		} else {
+			t = sessionRules{Permissions: rules}
+		}
+		next := withFolder(t.Permissions, dir, write, flat, remove)
+		if err := e.oc("PATCH", "/api/session/"+url.PathEscape(one), map[string]any{"permissions": next}, nil); err != nil && one == id {
+			return rules, err
+		}
+		if one == id {
+			mine = next
+		}
+	}
+	return mine, nil
 }
 
 // folderOfChats: `dir` is in the chat's list of added folders or is the folder of a chat (the
