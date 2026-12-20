@@ -590,6 +590,7 @@
     };
   }
 
+  function usage(x) { x.brain = 'usage'; x.session = S.id; post(x); }
   function liveMsg(id, d) {
     var m = S.msgs[id];
     if (!m) {
@@ -621,6 +622,9 @@
     if (!S) return;
     var sid = d.sessionID || (d.form && d.form.sessionID) || (d.info && d.info.sessionID);
     if (sid !== S.id) return;
+    // context and cost in the window's title bar (kontext.js): each step at once, the end of a
+    // compaction and of the answer
+    if (/compaction\.(ended|failed)$/.test(type)) usage({ done: true });
     var m, i, stick = nearBottom();
     switch (type) {
       case 'session.inbox.enqueued':
@@ -632,7 +636,7 @@
         }
         return;
       case 'session.execution.started':
-        S.busy = true; drawWorking(); return;
+        S.busy = true; drawWorking(); usage({ busy: true }); return;
       case 'session.step.started':
         S.busy = true;
         m = liveMsg(d.assistantMessageID, d);
@@ -680,12 +684,13 @@
         } else refetch(d.assistantMessageID);
         return;
       case 'session.step.ended':
+        usage({ step: { id: d.assistantMessageID, tokens: d.tokens, cost: d.cost } });
         if (S.msgs[d.assistantMessageID]) S.msgs[d.assistantMessageID]._streaming = false;
         refetch(d.assistantMessageID);
         return;
       case 'session.execution.succeeded': case 'session.execution.failed': case 'session.execution.interrupted':
       case 'session.execution.cancelled': case 'session.execution.ended':
-        S.busy = false; drawWorking(); latest(); return;
+        S.busy = false; drawWorking(); latest(); usage({ done: true }); return;
       case 'session.renamed':
         S.title = d.title || ''; return;
       case 'permission.asked': case 'permission.replied': case 'form.created': case 'form.replied': case 'form.cancelled': case 'form.deleted':
