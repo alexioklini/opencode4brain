@@ -83,10 +83,42 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 
 // The server half tells terminal and Brain Agent about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
-const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
+// Methods (opencode: POST /api/rpc/opencode4brain/<method>, {input} → {output}; JSON schemas):
+// the questions of the content check while their request is held (inhalte.js createInhaltsfragen) –
+// »fragen« {sessionID} → {fragen: [{id, items: [{id, art, frage, quelle}]}]} takes what waits in a
+// chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}.
+const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } } }
+const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
-  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } } } }
+  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
+// A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
+const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"
+// The two answers of such a question, as the terminal and Brain Agent's chat view show them.
+const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt: ["Verwenden", "Nicht verwenden"] }
+
+/**
+ * The terminal's rows for the questions of one held request: one question, its two answers; several,
+ * »Übernehmen« on top and a row per question (Enter: yes ↔ no; preset no, the safe side, in brackets).
+ */
+function inhFrageRows(items, answers) {
+  const list = Array.isArray(items) ? items : []
+  const labels = (item) => INH_ANSWER_LABELS[item && item.art] || INH_ANSWER_LABELS.inhalt
+  const where = (item) => (item && item.quelle ? "Quelle: " + item.quelle : undefined)
+  if (list.length === 1) {
+    const [yes, no] = labels(list[0])
+    return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
+      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) }]
+  }
+  const chosen = answers || {}
+  const rows = [{ title: "✔ Übernehmen", value: "send", description: list.filter((item) => chosen[item.id] === "ja").length + " von " + list.length + " zugelassen" }]
+  for (const item of list) {
+    const [yes, no] = labels(item)
+    rows.push({ title: item.frage, value: "item:" + item.id, category: "Rückfragen (" + list.length + ")", description: where(item),
+      footer: chosen[item.id] === "ja" ? yes : chosen[item.id] === "nein" ? no : "(" + no + ")" })
+  }
+  return rows
+}
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
 // When a chat's requests change between a local and a cloud model: {sessionID, local}. opencode

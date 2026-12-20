@@ -67,6 +67,7 @@
       var info = r[1] && (r[1].data || r[1]);
       if (info) {
         S.dir = (info.location && info.location.directory) || info.directory || '';
+        loadFragen(S.dir);
         S.title = info.title || '';
         // the chat's own model and agent, as the service keeps them for the next answer
         if (info.model && info.model.id) S.model = { id: info.model.id, providerID: info.model.providerID };
@@ -689,6 +690,10 @@
         S.title = d.title || ''; return;
       case 'permission.asked': case 'permission.replied': case 'form.created': case 'form.replied': case 'form.cancelled': case 'form.deleted':
         loadAsks(); return;
+      case 'rpc.opencode4brain.frage':
+        // a question of the content check holds this chat's request (the plugin's inhalte.js)
+        if (d.sessionID === S.id) loadFragen(d.directory);
+        return;
     }
     if (type.indexOf('session.tool.') === 0 && d.assistantMessageID) refetch(d.assistantMessageID);
   }
@@ -918,6 +923,80 @@
     };
   }
   function lock(box, on) { Array.prototype.forEach.call(box.querySelectorAll('button, input'), function (x) { x.disabled = on; }); }
+
+  // ---- questions of the content check (the plugin's inhalte.js) ---------------------------------
+  // The request of the chat waits until the user answers: a risky task (»Ausführen« / »Nicht
+  // ausführen«) or read content with instructions to the assistant (»Verwenden« / »Nicht verwenden«).
+  // Asked from the plugin over opencode's RPC (fragen, antworten) in the chat's folder; taking the
+  // questions tells the plugin that somebody sees them. Several of one turn: one card, a choice each,
+  // then »Übernehmen«. Escape on the card: the safe side for every one (nothing used, nothing done).
+  var RPC = '/api/rpc/opencode4brain/';
+  function rpc(method, input, dir) {
+    var where = dir ? '?location%5Bdirectory%5D=' + encodeURIComponent(dir) : '';
+    return call('POST', RPC + method + where, { input: input }).then(function (r) { return (r && r.output) || {}; })
+      .catch(function (e) { if (dir) return rpc(method, input, ''); throw e; });
+  }
+  function loadFragen(dir) {
+    if (!S) return;
+    var gen = S.gen, id = S.id;
+    rpc('fragen', { sessionID: id }, dir || S.dir).then(function (out) {
+      if (!S || gen !== S.gen) return;
+      (Array.isArray(out.fragen) ? out.fragen : []).forEach(function (f) { frageCard(f, dir || S.dir); });
+    }).catch(function () { /* an older plugin: no questions */ });
+  }
+  var FRAGE_LABELS = { auftrag: ['Ausführen', 'Nicht ausführen'], inhalt: ['Verwenden', 'Nicht verwenden'] };
+  function frageCard(f, dir) {
+    if (!f || !f.id || document.querySelector('.cv-card[data-frage="' + cssq(f.id) + '"]')) return;
+    var items = Array.isArray(f.items) ? f.items : [];
+    if (!items.length) return;
+    var one = items.length === 1, chosen = {};
+    var card = document.createElement('div');
+    card.className = 'cv-card cv-frage';
+    card.setAttribute('data-frage', f.id);
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', 'Rückfrage zur Sicherheit');
+    var html = '<h4>' + (one ? (items[0].art === 'auftrag' ? 'Vor dem Ausführen' : 'Bevor der Assistent das verwendet') : 'Bevor es weitergeht') + '</h4>';
+    items.forEach(function (it) {
+      var labels = FRAGE_LABELS[it.art] || FRAGE_LABELS.inhalt;
+      html += '<div class="cv-frage-item" data-i="' + esc(it.id) + '"><div class="cv-why">' + esc(it.frage || '') + '</div>' +
+        (it.quelle ? '<div class="cv-what">Quelle: ' + esc(it.quelle) + '</div>' : '') +
+        '<div class="cv-row"><button type="button" class="cv-btn' + (one ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
+        '<button type="button" class="cv-btn" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
+    });
+    if (!one) html += '<div class="cv-row cv-frage-end"><button type="button" class="cv-btn cv-primary" data-a="send" disabled>Übernehmen</button></div>';
+    card.innerHTML = html;
+    function send(answers) {
+      lock(card, true);
+      rpc('antworten', { id: f.id, answers: answers }, dir).then(function (out) {
+        card.remove();
+        if (out && out.ok === false) banner('Diese Rückfrage ist nicht mehr offen.');
+      }).catch(function (e) { lock(card, false); banner(e.message); });
+    }
+    function safe() {
+      var all = {};
+      items.forEach(function (it) { all[it.id] = 'nein'; });
+      send(all);
+    }
+    card.onclick = function (ev) {
+      var b = ev.target.closest('button[data-a]');
+      if (!b || b.disabled) return;
+      var a = b.getAttribute('data-a');
+      if (a === 'send') { send(chosen); return; }
+      var i = b.getAttribute('data-i'), answer = {};
+      if (one) { answer[i] = a; send(answer); return; }
+      chosen[i] = a;
+      Array.prototype.forEach.call(card.querySelectorAll('button[data-i="' + cssq(i) + '"]'), function (x) {
+        x.setAttribute('aria-pressed', x.getAttribute('data-a') === a ? 'true' : 'false');
+      });
+      card.querySelector('button[data-a="send"]').disabled = items.some(function (it) { return !chosen[it.id]; });
+    };
+    card.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); safe(); } };
+    var stick = nearBottom();
+    $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
+    if (stick) toBottom();
+    var first = card.querySelector('button');
+    if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
+  }
 
   // ---- views in place of their block (brain-ansicht; board_inline.go) ---------------------------
   var BV_WAIT = 60000, bvLibP = null;

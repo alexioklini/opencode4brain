@@ -85,10 +85,42 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 
 // The server half tells terminal and Brain Agent about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
-const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
+// Methods (opencode: POST /api/rpc/opencode4brain/<method>, {input} → {output}; JSON schemas):
+// the questions of the content check while their request is held (inhalte.js createInhaltsfragen) –
+// »fragen« {sessionID} → {fragen: [{id, items: [{id, art, frage, quelle}]}]} takes what waits in a
+// chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}.
+const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } } }
+const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
-  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } } } }
+  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
+// A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
+const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"
+// The two answers of such a question, as the terminal and Brain Agent's chat view show them.
+const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt: ["Verwenden", "Nicht verwenden"] }
+
+/**
+ * The terminal's rows for the questions of one held request: one question, its two answers; several,
+ * »Übernehmen« on top and a row per question (Enter: yes ↔ no; preset no, the safe side, in brackets).
+ */
+function inhFrageRows(items, answers) {
+  const list = Array.isArray(items) ? items : []
+  const labels = (item) => INH_ANSWER_LABELS[item && item.art] || INH_ANSWER_LABELS.inhalt
+  const where = (item) => (item && item.quelle ? "Quelle: " + item.quelle : undefined)
+  if (list.length === 1) {
+    const [yes, no] = labels(list[0])
+    return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
+      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) }]
+  }
+  const chosen = answers || {}
+  const rows = [{ title: "✔ Übernehmen", value: "send", description: list.filter((item) => chosen[item.id] === "ja").length + " von " + list.length + " zugelassen" }]
+  for (const item of list) {
+    const [yes, no] = labels(item)
+    rows.push({ title: item.frage, value: "item:" + item.id, category: "Rückfragen (" + list.length + ")", description: where(item),
+      footer: chosen[item.id] === "ja" ? yes : chosen[item.id] === "nein" ? no : "(" + no + ")" })
+  }
+  return rows
+}
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
 // When a chat's requests change between a local and a cloud model: {sessionID, local}. opencode
@@ -3666,6 +3698,54 @@ const plugin = {
       }
     }
 
+    // ---- questions of the content check (inhalte.js): the request waits for this ----------
+    // The server half holds the request and announces the question; this screen takes it (opencode's
+    // RPC »fragen« in the chat's folder) and sends the answers (»antworten«). Escape: the safe side.
+    let frageOpen = false
+    async function rpcCall(method, input, directory) {
+      const rpc = ctx.client && ctx.client.rpc
+      if (!rpc || typeof rpc.call !== "function") throw new Error("no rpc")
+      const once = async (where) => {
+        const result = await rpc.call({ rpcID: PII_RPC.id, method, input, ...(where ? { location: { directory: where } } : {}) })
+        return (result && (result.output || (result.data && result.data.output))) || {}
+      }
+      try { return await once(directory) } catch (error) { if (!directory) throw error; return once("") }
+    }
+    async function frageDialog(frage) {
+      const items = Array.isArray(frage.items) ? frage.items : []
+      const answers = {}
+      const title = "Rückfrage zur Sicherheit · die Anfrage wartet"
+      if (items.length === 1) {
+        const chosen = await ctx.ui.dialog.select({ title, options: inhFrageRows(items, answers) })
+        return { [items[0].id]: chosen === "ja" ? "ja" : "nein" }
+      }
+      let cursor = "send"
+      for (;;) {
+        const chosen = await ctx.ui.dialog.select({ title, placeholder: "Enter: zulassen ↔ nicht zulassen", current: cursor, options: inhFrageRows(items, answers) })
+        if (chosen === undefined || chosen === null) return Object.fromEntries(items.map((item) => [item.id, "nein"]))
+        if (chosen === "send") return Object.fromEntries(items.map((item) => [item.id, answers[item.id] === "ja" ? "ja" : "nein"]))
+        const id = String(chosen).replace(/^item:/, "")
+        answers[id] = answers[id] === "ja" ? "nein" : "ja"
+        cursor = chosen
+      }
+    }
+    async function takeFragen(sessionID, directory) {
+      if (frageOpen) return
+      frageOpen = true
+      try {
+        const out = await rpcCall("fragen", { sessionID }, directory)
+        for (const frage of Array.isArray(out.fragen) ? out.fragen : []) {
+          void ctx.attention.notify({ title: "Rückfrage", message: "Brain Agent wartet auf deine Entscheidung." })
+          const answers = await frageDialog(frage)
+          await rpcCall("antworten", { id: frage.id, answers }, directory)
+        }
+      } catch {
+        // an older server half, or the question is gone: nothing to show
+      } finally {
+        frageOpen = false
+      }
+    }
+
     // No timer and no polling: the server half announces a new review on opencode's event stream,
     // and this screen takes it. A review of another chat is left alone (its values are masked
     // and can be rated through /pii).
@@ -3678,6 +3758,12 @@ const plugin = {
       ctx.ui.toast.show({ variant: updateToastVariant(notice.kind, "tui"), title: notice.title, message: notice.message,
         ...(notice.kind === "forced" ? { duration: 60000 } : {}) })
       if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
+    }))
+    // A question of the content check holds the request of the chat shown.
+    listeners.push(ctx.data.on(INH_QUESTION_EVENT, (event) => {
+      const data = (event && event.data) || {}
+      if (!data.frageID || data.sessionID !== currentSession()) return
+      void takeFragen(data.sessionID, data.directory)
     }))
     // A draft of brain-mail waits for the user's approval: shown in the chat it belongs to.
     listeners.push(ctx.data.on(MAIL_EVENT, (event) => {

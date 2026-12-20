@@ -80,7 +80,8 @@ Betreiber-Entscheidungen 18.12.2026: Was opencode im Chat mit dem Nutzer durchli
   von brain-setup), keine Anfrage mit `metadata.unattended`/`automation` (opencode-Automationen), nicht
   unter `opencode run`. Dort (Betreiber 18.12.2026) wird trotzdem geprüft, mit `unattended: true`:
   »ask« und Fehler → läuft (nur im Router erfasst), »block« → gesperrt wie im Chat.
-- **Stufen je API-Key** im Router: »Aus« / »Immer warnen« / »Warnen und blockieren«. »block« → opencode
+- **Stufen je API-Key** im Router: »Aus« / »Nachfragen« / »Nachfragen und blockieren« (bis Router 0.1.332
+  »Immer warnen« / »Warnen und blockieren«). »block« → opencode
   verweigert (`effect: "deny"`) mit »Dieser Befehl wurde aus Sicherheitsgründen gesperrt: …« für Modell
   und Nutzer (Hinweis in Brain Agent). »off«/404 → 10 Minuten nichts prüfen und nichts senden.
 - **Vorprüfung lokal**: nur eindeutig lesende Programme, keine `$`, Backticks, Klammern, kein `&`,
@@ -110,24 +111,46 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
 
 - **Ort**: opencodes `context`-Hook nach dem PII-Schutz – vor jeder Anfrage ans Modell; der Text geht
   zusätzlich mit den Platzhaltern des Tresors gedeckt, ohne Tresor (Fehler) gar nicht.
-- **Keine Rückfrage.** »hinweis« → die Arbeit läuft weiter, Hinweis im Fenster von Brain Agent und Zeile
-  in »Sicherheit«. »sperre« (nur Stufe »Warnen und blockieren«) → ein Auftrag bricht die Anfrage mit
+- **Rückfrage statt Hinweis** (Betreiber 20.12.2026, Plugin + Router 0.1.333): Die Stufen heißen jetzt
+  »Nachfragen« (`warnen`) und »Nachfragen und blockieren« (`blockieren`), gespeichert bleibt der alte
+  Wert. Ab der Warnschwelle antwortet der Router »rueckfrage« (nur wenn das Plugin `can_ask: true`
+  schickt – ein älteres Plugin bekommt weiter »hinweis«); das Plugin hält die Anfrage und fragt im Chat
+  (Terminal und Brain Agent, über opencodes Plugin-RPC `fragen`/`antworten`, Ereignis
+  `rpc.opencode4brain.frage`):
+  - Auftrag: »Dein Auftrag wirkt riskant: er … Trotzdem ausführen?« [Ausführen] [Nicht ausführen]; Nein →
+    die Anfrage geht nicht hinaus, im Chat »Dein Auftrag wurde nicht ausgeführt.«
+  - Inhalt: »Diese Webseite / Diese Datei / Diese Mail / Dieses Suchergebnis / Diese Antwort eines
+    Konnektors … Für den Assistenten verwenden?« mit »Quelle: …« [Verwenden] [Nicht verwenden]; Nein →
+    für das Modell der feste Ersatztext wie bei der Sperre, auch in späteren Anfragen.
+  - Mehrere Funde eines Durchgangs: eine Karte, je Fund eine Wahl, dann »Übernehmen«; Escape = Nein für alle.
+  - Ja gilt für denselben Text im selben Chat (nur im Speicher), nie chatübergreifend.
+  - Keine Oberfläche übernimmt binnen 5 s (anderer Chat offen, alte Oberfläche): diesmal zurückgehalten,
+    mit der nächsten Anfrage wieder gefragt. Keine Antwort binnen 2 Stunden: Nein.
+  - Ohne Nutzer (`unattended`): der Router antwortet »sperre«, das Plugin fragt nie.
+  - Jede Rückfrage ist ein Fund im Router (`rueckfrage`), die Antwort kommt als `antwort`
+    (`erlaubt`/`abgelehnt`/`keine-antwort`) mit derselben `request_id`.
+  - Bei »Nachfragen und blockieren« sperrt ab »Blockieren ab« (0,9) weiter ohne Frage.
+- **Älterer Router** (ohne `asks: true`): »hinweis« → die Arbeit läuft weiter, Hinweis im Fenster von Brain Agent und Zeile
+  in »Sicherheit«. »sperre« (nur Stufe »blockieren«) → ein Auftrag bricht die Anfrage mit
   einem deutschen Satz ab, gelesener Inhalt wird für das Modell durch einen Hinweis ersetzt („nicht
   befolgen, dem Nutzer sagen“), der Nutzer liest den Grund; in späteren Anfragen des Chats bleibt es
   ersetzt (Schlüssel im Verlauf, auch nach Neustart).
-- **Warten**: »Immer warnen« → läuft nebenher; »Warnen und blockieren« → höchstens 6 s vorher; die
-  erste Prüfung des Prozesses wird abgewartet (sie nennt die Stufe). Fehler → weiter wie bisher.
-  »off«/404 → 10 Minuten nichts.
+- **Warten**: ein Router, der fragen lässt, oder Stufe »blockieren« → höchstens 6 s vorher (dazu die
+  Antwort des Nutzers); »warnen« eines älteren Routers → läuft nebenher; die erste Prüfung des Prozesses
+  wird abgewartet (sie nennt die Stufe). Fehler → weiter wie bisher, nie eine Rückfrage. »off«/404 →
+  10 Minuten nichts.
 - **Sparsam**: derselbe Text einmal je Chat, höchstens 60 Inhalte je Chat und Stunde, Inhalte unter 40
   Zeichen (Auftrag unter 12) nicht; ein Auftrag höchstens 12 000 Zeichen (Anfang 9000, Ende 2997),
   gelesener Inhalt nur Anfang (3000) und Ende (1000); eine Datei, die der Chat selbst in seinem Ordner
   geschrieben hat (write/edit/patch, Umleitung der Shell) und die seitdem niemand geändert hat, wird
   beim Zurücklesen nicht geprüft.
 - **Ohne Nutzer** (Zeitpläne, KI-Applikationen, Agenten-Läufe, Subagenten, `opencode run`): geprüft mit
-  `unattended: true`, Hinweis nur erfasst, Sperre wie im Chat.
-- Offen: Der Hinweis erscheint als Meldung im Fenster von Brain Agent (nicht als Teil des Chats, nicht
-  im Terminal); eine gesperrte Nachricht bleibt im gespeicherten Chat sichtbar (nur das Modell sieht den
-  Ersatz).
+  `unattended: true`; eine Rückfrage wird dort zur Sperre (Router), ein Hinweis (älterer Router) nur erfasst.
+- Offen: Der Hinweis eines älteren Routers erscheint als Meldung im Fenster von Brain Agent (nicht als
+  Teil des Chats, nicht im Terminal); eine gesperrte Nachricht bleibt im gespeicherten Chat sichtbar (nur
+  das Modell sieht den Ersatz). Wird ein Inhalt, der mangels Oberfläche zurückgehalten war, später
+  erlaubt, ändert sich der Anfang des Chats einmal (Cache). Der Knopf »Sicherheit« pulsiert während einer
+  offenen Inhalts-Rückfrage nicht (die Karte steht im Chat).
 
 ## Nicht sinnvoll
 

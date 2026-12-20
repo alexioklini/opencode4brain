@@ -5,7 +5,8 @@
 //   node server.mjs [port]      then open http://127.0.0.1:<port>/
 //   /__set?scheme=light|dark&look=<theme>&short=1&name=Anna   switches light/dark, the theme, a shorter
 //   chat and the first name of the greeting (empty: none); the empty chat is ses_empty, a finished
-//   answer with many steps ses_steps (set({ thinking: "current"|"show"|"hide" }) for »Denken im Chat«)
+//   answer with many steps ses_steps (set({ thinking: "current"|"show"|"hide" }) for »Denken im Chat«);
+//   set({ fragen: [{id, items}] }): questions of the content check the chat view takes over RPC
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -60,7 +61,7 @@ const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht ei
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
-  const st = { thinking: "current", short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, got: [], posts: [] }
+  const st = { thinking: "current", short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, fragen: [], got: [], posts: [] }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -132,6 +133,11 @@ export function start(ui, port = 0) {
       }
       if (p.startsWith("/api/")) {
         const k = p.slice(5)
+        if (req.method === "POST" && k.startsWith("rpc/opencode4brain/")) {
+          // the plugin's questions of the content check (set({ fragen: [...] })), answered at once
+          st.got.push({ k, body })
+          return json(res, { output: k.endsWith("/fragen") ? { fragen: st.fragen } : { ok: true } })
+        }
         if (req.method === "POST") {
           let what
           try { what = JSON.parse(body).what } catch {}
@@ -172,6 +178,7 @@ export function start(ui, port = 0) {
         if ("name" in o) st.name = o.name
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
+        if (Array.isArray(o.fragen)) st.fragen = o.fragen
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },

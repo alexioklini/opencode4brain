@@ -915,6 +915,54 @@ const plugin = {
       }
     }
 
+    // ---- questions of the content check (inhalte.js): the request waits for this ----------
+    // The server half holds the request and announces the question; this screen takes it (opencode's
+    // RPC »fragen« in the chat's folder) and sends the answers (»antworten«). Escape: the safe side.
+    let frageOpen = false
+    async function rpcCall(method, input, directory) {
+      const rpc = ctx.client && ctx.client.rpc
+      if (!rpc || typeof rpc.call !== "function") throw new Error("no rpc")
+      const once = async (where) => {
+        const result = await rpc.call({ rpcID: PII_RPC.id, method, input, ...(where ? { location: { directory: where } } : {}) })
+        return (result && (result.output || (result.data && result.data.output))) || {}
+      }
+      try { return await once(directory) } catch (error) { if (!directory) throw error; return once("") }
+    }
+    async function frageDialog(frage) {
+      const items = Array.isArray(frage.items) ? frage.items : []
+      const answers = {}
+      const title = "Rückfrage zur Sicherheit · die Anfrage wartet"
+      if (items.length === 1) {
+        const chosen = await ctx.ui.dialog.select({ title, options: inhFrageRows(items, answers) })
+        return { [items[0].id]: chosen === "ja" ? "ja" : "nein" }
+      }
+      let cursor = "send"
+      for (;;) {
+        const chosen = await ctx.ui.dialog.select({ title, placeholder: "Enter: zulassen ↔ nicht zulassen", current: cursor, options: inhFrageRows(items, answers) })
+        if (chosen === undefined || chosen === null) return Object.fromEntries(items.map((item) => [item.id, "nein"]))
+        if (chosen === "send") return Object.fromEntries(items.map((item) => [item.id, answers[item.id] === "ja" ? "ja" : "nein"]))
+        const id = String(chosen).replace(/^item:/, "")
+        answers[id] = answers[id] === "ja" ? "nein" : "ja"
+        cursor = chosen
+      }
+    }
+    async function takeFragen(sessionID, directory) {
+      if (frageOpen) return
+      frageOpen = true
+      try {
+        const out = await rpcCall("fragen", { sessionID }, directory)
+        for (const frage of Array.isArray(out.fragen) ? out.fragen : []) {
+          void ctx.attention.notify({ title: "Rückfrage", message: "Brain Agent wartet auf deine Entscheidung." })
+          const answers = await frageDialog(frage)
+          await rpcCall("antworten", { id: frage.id, answers }, directory)
+        }
+      } catch {
+        // an older server half, or the question is gone: nothing to show
+      } finally {
+        frageOpen = false
+      }
+    }
+
     // No timer and no polling: the server half announces a new review on opencode's event stream,
     // and this screen takes it. A review of another chat is left alone (its values are masked
     // and can be rated through /pii).
@@ -927,6 +975,12 @@ const plugin = {
       ctx.ui.toast.show({ variant: updateToastVariant(notice.kind, "tui"), title: notice.title, message: notice.message,
         ...(notice.kind === "forced" ? { duration: 60000 } : {}) })
       if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
+    }))
+    // A question of the content check holds the request of the chat shown.
+    listeners.push(ctx.data.on(INH_QUESTION_EVENT, (event) => {
+      const data = (event && event.data) || {}
+      if (!data.frageID || data.sessionID !== currentSession()) return
+      void takeFragen(data.sessionID, data.directory)
     }))
     // A draft of brain-mail waits for the user's approval: shown in the chat it belongs to.
     listeners.push(ctx.data.on(MAIL_EVENT, (event) => {

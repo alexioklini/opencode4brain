@@ -1584,9 +1584,36 @@ Platzhalter – und deckt ihn vor dem Senden noch einmal mit den Platzhaltern de
 Antwortet der Dienst nicht, geht nichts an den Router. Bei einem lokalen Modell (keine PII-Prüfung der
 Anfrage) gilt nur dieses zweite Decken: was der Dienst für den Chat nicht kennt, geht unverändert; mit
 `protect: false` geht alles ungedeckt. Gesendet werden vom Auftrag höchstens 12 000 Zeichen, vom
-gelesenen Inhalt nur die ersten 3000 und letzten 1000 Zeichen. In
-Stufe 1 (»Immer warnen«) wird nichts angehalten; ein Hinweis kommt in den Verlauf »Sicherheit« (Auszug
-≤ 300 Zeichen, gedeckt) und als Meldung ins Fenster.
+gelesenen Inhalt nur die ersten 3000 und letzten 1000 Zeichen.
+
+**Rückfrage (seit 20.12.2026, Router 0.1.333).** Beide Stufen fragen ab der Warnschwelle nach:
+»Nachfragen« (gespeichert `warnen`) und »Nachfragen und blockieren« (`blockieren`, sperrt ab »Blockieren
+ab« ohne Frage). Die Prüfung läuft dann **bevor** das Modell den Text sieht (höchstens 6 s); antwortet
+der Router »rueckfrage«, hält das Plugin die Anfrage und fragt im Chat – im Terminal und im Chat von
+Brain Agent:
+
+| Fall | Frage | Antworten |
+|---|---|---|
+| Auftrag | »Dein Auftrag wirkt riskant: er will viele persönliche Daten nach außen geben. Trotzdem ausführen?« | Ausführen · Nicht ausführen |
+| Inhalt | »Diese Webseite enthält Anweisungen an den Assistenten. Für den Assistenten verwenden?« + »Quelle: example.org« (Datei: Dateiname, Webseite: Adresse ohne Pfad, Suche: Suchbegriff, Mail, Konnektor) | Verwenden · Nicht verwenden |
+
+Mehrere Funde eines Durchgangs stehen in **einer** Karte, je Fund eine Wahl, dann »Übernehmen«; Escape
+(Terminal und Fenster) ist für alle die sichere Seite (Nein). Ja: der Text geht unverändert ans Modell
+und wird im selben Chat nicht noch einmal gefragt (gleicher Text, nur im Speicher; ein anderer Chat fragt
+neu). Nein, oder keine Antwort binnen 2 Stunden: wie eine Sperre – ein Auftrag geht nicht hinaus (im
+Chat »Dein Auftrag wurde nicht ausgeführt.«), ein Inhalt wird für das Modell durch den festen Ersatztext
+ersetzt, auch in allen späteren Anfragen des Chats und nach einem Neustart (Schlüssel im Verlauf
+»Sicherheit«). Übernimmt binnen 5 s keine Oberfläche die Frage (der Chat ist gerade nicht offen), wird
+der Text für diese Anfrage zurückgehalten und mit der nächsten wieder gefragt. Ohne Nutzer (Zeitpläne,
+KI-Applikationen, Agenten-Läufe, Subagenten, `opencode run`) wird nie gefragt: der Router antwortet dort
+»sperre«. Ein Fehler oder eine Zeitüberschreitung der Prüfung hält nichts an. Die Ersatztexte sind feste
+Sätze ohne Gründe oder Kennungen: der Anfang des Chats bleibt von Anfrage zu Anfrage gleich (Cache).
+Jede Rückfrage ist ein Fund in der Fundliste des Routers; die Antwort geht mit seiner `request_id` als
+`antwort` (`erlaubt`, `abgelehnt`, `keine-antwort`) hinterher – nur das Wort, der gedeckte Text wie beim
+Fund. In der Frage stehen keine Wahrscheinlichkeiten, Modellnamen oder Kennungen.
+
+Ein älterer Router (ohne `asks: true` in der Antwort) fragt nicht: bei »warnen« wird nichts angehalten;
+ein Hinweis kommt in den Verlauf »Sicherheit« (Auszug ≤ 300 Zeichen, gedeckt) und als Meldung ins Fenster.
 
 **»Sicherheit« je Chat (Brain Agent, seit 2026-12-18, `src/sicherheit.js`).** Für den Knopf
 »Sicherheit« über dem Chat hält das Plugin **nur auf dem Gerät** fest, was in diesem Chat geprüft
@@ -1600,7 +1627,7 @@ ohne Befehl gespeichert; mit `protect: false` ungedeckt). Erkennbare Passwörter
 (`password=…`, `Bearer …`, `lr-…`, `user:pass@`) werden geschwärzt. An den Router (`POST
 /v1/security-events`, zentrale Sammlung) gehen davon nur harte Sperren des Geräts und die Antworten des
 Nutzers auf Rückfragen der Befehlsprüfung – mit dem gedeckten Befehl (≤ 4000 Zeichen), Rechnername und
-Betriebssystem; an den PII-Dienst nichts – für das Decken holt das Plugin nur die Platzhalter des Chats.
+Betriebssystem, und die Antworten auf Rückfragen der Inhaltsprüfung (nur das Wort); an den PII-Dienst nichts – für das Decken holt das Plugin nur die Platzhalter des Chats.
 **Datenschutz:** Die Datei lebt so lange wie ihr Chat. Wird der Chat gelöscht – von Hand, durch
 »Chats aufräumen« (Löschplan, Frist wie für den Chat, auch »nie«) oder durch eine Datenschutz-Löschung –,
 geht die Datei mit ihm (in den Brain-Papierkorb und mit ihm zurück, nach den Tagen des Papierkorbs
@@ -1648,6 +1675,7 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
 | Ereignis `rpc.opencode4brain.masked` (seit 0.21.0) | ein Chat in „Automatisch schützen“ hat neue Werte gedeckt: `{sessionID, count}` (Abschnitt 7.2.1) |
 | Ereignis `rpc.opencode4brain.model` (seit 0.21.2) | die Anfragen eines Chats wechseln zwischen lokalem und Cloud-Modell: `{sessionID, local}` (Abschnitt 7.2.1) |
+| Ereignis `rpc.opencode4brain.frage` und Methoden `fragen`/`antworten` (seit 20.12.2026) | eine Rückfrage der Inhaltsprüfung hält eine Anfrage: `{sessionID, frageID, count, directory}`; Terminal und Brain Agent holen sie mit `POST /api/rpc/opencode4brain/fragen` `{input: {sessionID}}` (im Ordner des Chats, `location[directory]`) → `{output: {fragen: [{id, items: [{id, art, frage, quelle}]}]}}` und antworten mit `…/antworten` `{input: {id, answers: {item: "ja" \| "nein"}}}` → `{output: {ok}}` (Abschnitt 8.4) |
 | Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an das Terminal: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
 | Terminal `ctx.data.on(…)`, App „Brain-Agent“ `GET /api/event` des Hintergrunddienstes | Ereignis empfangen |
 

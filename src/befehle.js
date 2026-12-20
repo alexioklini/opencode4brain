@@ -15,7 +15,7 @@
 //     to the user as »außerhalb des Arbeitsordners«); read-only releases are not sent;
 //   - what the router answered is kept per chat (command + folder + write releases); what the user allowed always on
 //     the question is not asked again in this chat (»Einmal erlauben« is for that one call);
-//   - the router may also block a command (mode »Warnen und blockieren«): refused with a German reason;
+//   - the router may also block a command (mode »Nachfragen und blockieren«, stored as »blockieren«): refused with a German reason;
 //   - command and folder go to the router masked: the placeholders the PII vault knows for the chat;
 //   - no answer within 5 s, an error or an HTTP status other than 200 → the question with »could not
 //     check« (unattended: it runs); 404 (a router without the check) and »off« change nothing, and
@@ -303,7 +303,7 @@ function befKey(command, workdir, writable) {
  *   busy(sessionID, on) (optional)          around the router's check (the window shows it is working)
  *   answer(sessionID, {reply, findingId, text}) (optional)   the user's answer to a question of this
  *                                           check (`text`: the masked command, "" when it never went out)
- * The router's answers (its mode per API key: off, »Immer warnen«, »Warnen und blockieren«): allow,
+ * The router's answers (its mode per API key: off, »Nachfragen«, »Nachfragen und blockieren«): allow,
  * ask (the question), block (refused: `effect` deny with a German reason, logged as »sperre« with
  * `meldung` for the user), off. »Einmal erlauben« is for that one call; only »Immer erlauben« spares
  * the question for the same command in the same folder in this chat.

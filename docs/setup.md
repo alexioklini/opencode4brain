@@ -981,6 +981,20 @@ Platz. Vorschau: `tools/themes/server.mjs` hat dafür den Chat `ses_steps`, `set
 (Auswahl, eigene Antwort, »Überspringen«) direkt unter ihrem Schritt – Formulare mit allen Feldarten
 von opencode: Text mit oder ohne Auswahl, Mehrfachauswahl (`multiselect`, Häkchen), Ja/Nein, Zahlen,
 Link; Vorgaben angehakt, Felder mit `when` erst bei passender Antwort, `hidden` weggelassen.
+**Rückfragen der Inhaltsprüfung** (seit 20.12.2026, Plugin `src/inhalte.js`, Router 0.1.333): hält das
+Plugin eine Anfrage, weil der Auftrag riskant wirkt oder ein gelesener Inhalt Anweisungen an den
+Assistenten enthält, steht am Ende des Chats eine Karte – »Vor dem Ausführen« (»Dein Auftrag wirkt
+riskant: er … Trotzdem ausführen?«, »Ausführen« / »Nicht ausführen«) bzw. »Bevor der Assistent das
+verwendet« (»Diese Webseite … Für den Assistenten verwenden?«, »Quelle: example.org«, »Verwenden« /
+»Nicht verwenden«); mehrere Funde: »Bevor es weitergeht«, je Fund eine Wahl (`aria-pressed`), dann
+»Übernehmen«. Der erste Knopf hat den Fokus, Tab wechselt, Escape = »Nicht …« für alle. Die Karte holt
+die Fragen über opencodes Plugin-RPC (`POST /api/rpc/opencode4brain/fragen?location[directory]=<Ordner des
+Chats>` `{input: {sessionID}}`, beim Öffnen des Chats und auf das Ereignis `rpc.opencode4brain.frage`)
+und antwortet mit `…/antworten` `{input: {id, answers}}`; das Abholen sagt dem Plugin, dass jemand die
+Frage sieht (sonst nach 5 s: diesmal zurückgehalten, später wieder gefragt). Farben nur aus den
+Theme-Variablen (`--ask-bg`, `--brand`, …), alle 8 Themes hell/dunkel. Vorschau: `tools/themes/server.mjs`
+`set({ fragen: [{id, items}] })`. Das Terminal fragt dasselbe mit `ctx.ui.dialog.select` (`src/tui.js`,
+Zeilen aus `inhFrageRows` in `src/core.js`).
 Ansichten (`brain-ansicht`) an ihrer Stelle über `/__brain/board`, »Senden« geht wie bei `embed.js`
 als `brain-board-submit` ans Fenster. Bilder: Anhänge (eigene Nachricht, auch nach dem Neuladen –
 gespeichert als `data`+`mime`) und Bilder, die ein Schritt gelesen hat, klein im Chat, groß per Klick;

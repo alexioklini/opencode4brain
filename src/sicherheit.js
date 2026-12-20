@@ -11,7 +11,9 @@
 //               inhalt, source, name, command (masked excerpt), reasons, model, cached}
 // `meldung`: a German sentence the window shows at once (a hint, a block); `unattended`: a run
 // nobody watches (no question, no notice).
-//   rueckfrage  opencode asked the user: {request, permission, command, message, own}
+//   rueckfrage  opencode asked the user: {request, permission, command, message, own}; or the check of
+//               task and read content asked (inhalte.js): {lock: auftrag | inhalt, frage, reply: ja |
+//               nein | zeit, key, art, source, name, command, reasons, model}
 //   antwort     the user's answer to it: {request, reply: once | always | reject}
 // The command is kept as it went to the router (placeholders of the PII vault); what never went there
 // is masked the same way before it is written (server.js). Known kinds of secrets are blanked as
@@ -130,13 +132,14 @@ function secToolText(tool, args) {
 //   sperre-lokal  a hard lock of this device refused a tool call: {lock, text: the masked command,
 //                 unattended: true in a run nobody watches}
 //   antwort       the user's answer to a question of the command check: {answer: erlaubt-einmal |
-//                 erlaubt-immer | abgelehnt, request_id: what the router returned for that check, text}
+//                 erlaubt-immer | abgelehnt, request_id: what the router returned for that check, text};
+//                 of the check of task and read content: erlaubt | abgelehnt | keine-antwort
 // Gathered and sent every SEC_REPORT_MS or at SEC_REPORT_BATCH events, without waiting for it; an
 // error drops the batch, 404 (an older router) stops sending for this process.
 const SEC_REPORT_MS = 10000
 const SEC_REPORT_BATCH = 20
 const SEC_REPORT_TEXT = 4000
-const SEC_ANSWER_LABEL = { once: "erlaubt-einmal", always: "erlaubt-immer", reject: "abgelehnt" }
+const SEC_ANSWER_LABEL = { once: "erlaubt-einmal", always: "erlaubt-immer", reject: "abgelehnt", ja: "erlaubt", nein: "abgelehnt", zeit: "keine-antwort" }
 
 /**
  * deps: {request(body) → {status}, hostname, os, now() (ms, optional), everyMs, batch (≤ 50)}.

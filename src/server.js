@@ -83,8 +83,26 @@ const plugin = {
     let announceMail = async () => {}
     let announceSecurity = async () => {}
     let announceBusy = async () => {}
+    let announceQuestion = async () => {}
+    // The questions of the content check (inhalte.js) wait here until a screen of the chat answers
+    // through the methods »fragen« and »antworten«; shared by every plugin instance of the process
+    // (one per folder): the screen's call may reach any of them.
+    const inhQuestions = createInhaltsfragen({
+      store: globalThis.__brainInhFragen || (globalThis.__brainInhFragen = new Map()),
+      announce: (data) => announceQuestion(data),
+    })
+    const inhMethods = {
+      fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
+      antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
+    }
     try {
-      const registration = await ctx.rpc.register(PII_RPC, {})
+      let registration
+      try {
+        registration = await ctx.rpc.register(PII_RPC, inhMethods)
+      } catch {
+        // an opencode without plugin methods: the events only (no screen can answer: asked again later)
+        registration = await ctx.rpc.register({ ...PII_RPC, methods: {} }, {})
+      }
       announce = (data) => registration.events.emit("review", data)
       announceMasked = (data) => registration.events.emit("masked", data)
       announceModel = (data) => registration.events.emit("model", data)
@@ -94,6 +112,8 @@ const plugin = {
       // the check of task and read content).
       announceSecurity = (data) => registration.events.emit("security", data)
       announceBusy = (data) => registration.events.emit("busy", data)
+      // with the chat's folder: the screen calls the methods there (opencode's `location`)
+      announceQuestion = async (data) => registration.events.emit("frage", { ...data, directory: await chatFolder(data.sessionID) })
       watchUpdates((notice) => registration.events.emit("update", notice))
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
@@ -456,8 +476,9 @@ const plugin = {
     }
     // The user's task and what the agent read are checked by the router for instructions aimed at
     // the assistant (inhalte.js), in the `context` hooks below, after the PII protection; masked
-    // once more with the placeholders the vault knows for the chat. Nobody is asked: a hint or a
-    // block reaches the user as a notice in Brain Agent (the entry's `meldung`).
+    // once more with the placeholders the vault knows for the chat. A question (»rueckfrage«) holds
+    // the request until the user answers in the chat (terminal, Brain Agent); a block reaches the
+    // user as a notice in Brain Agent (the entry's `meldung`).
     const contentOn = options.contentCheck !== false && Boolean(webRouter && options.apiKey)
     const contentCheck = createInhaltspruefung({
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
@@ -469,8 +490,12 @@ const plugin = {
       ownFile: (sessionID, file) => ownFile(sessionID, file),
       log: (sessionID, entry) => secNote(sessionID, entry, []),
       busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
+      ask: (sessionID, items) => inhQuestions.ask(sessionID, items),
+      answer: secAnswer,
+      // blocked, or the user said no to it (»Nicht verwenden«, »Nicht ausführen«, no answer)
       withheld: async (sessionID) => secLog.read(await secRoot(sessionID))
-        .filter((e) => e && typeof e.key === "string" && e.kind === "sperre" && (e.lock === "auftrag" || e.lock === "inhalt"))
+        .filter((e) => e && typeof e.key === "string" && (e.lock === "auftrag" || e.lock === "inhalt")
+          && (e.kind === "sperre" || (e.kind === "rueckfrage" && e.reply !== "ja")))
         .map((e) => e.key),
       request: async (body, signal) => {
         const answer = await fetch(webRouter + "/v1/content-check", {

@@ -567,7 +567,7 @@ Where the model puts files, told to it with every request, also to a local model
 - **Question before risky shell commands** (`src/befehle.js`, operator's decisions 2026-12-18,
   [plan](docs/plan-rueckfragen.md) stage 4): a shell command opencode would let through goes to the
   router (`POST /v1/shell-check`, API key plus `x-user-token`, body `{command, workdir, os}`; model and
-  mode – »Aus«, »Immer warnen«, »Warnen und blockieren« – per API key there). The chat's folders released
+  mode – »Aus«, »Nachfragen«, »Nachfragen und blockieren« (until router 0.1.332 »Immer warnen«, »Warnen und blockieren«) – per API key there). The chat's folders released
   for writing go along masked as `released` (router 0.1.331+; read-only ones not): writing there counts
   like the chat's own folder, locally too (a redirection into such a folder stays local), and a change
   of the releases asks the router anew. In the chat with the user
@@ -592,17 +592,31 @@ Where the model puts files, told to it with every request, also to a local model
   user's last message (»auftrag«) and what tools read in this turn (»inhalt«: `read`/`view`/`grep`,
   `webfetch`, `websearch`, brain-mail's output, connector (MCP) tools; not other shell output, not
   errors) go **masked** to the router (`POST /v1/content-check`, body `{kind, text, source:
-  datei|web|suche|mail|werkzeug, os, session_id, hostname, unattended?}`; a task ≤ 12000 characters
+  datei|web|suche|mail|werkzeug, os, session_id, hostname, can_ask: true, unattended?}`; a task ≤ 12000 characters
   (first 9000 + last 2997), read content first 3000 + last 1000). A file the chat's own tools wrote in
   its folder (write/edit/patch, a shell redirection) and nobody changed since is not checked when read
-  back. Answers: »ok«; »hinweis« →
-  the work goes on, a notice in Brain Agent and a row in »Sicherheit«; »sperre« (mode »Warnen und
-  blockieren«) → a task stops the request with »Dieser Auftrag enthält gefährliche Inhalte und wird so
+  back. Answers: »ok«; **»rueckfrage«** (router 0.1.333+, operator's decision 2026-12-20: both modes,
+  now called »Nachfragen« and »Nachfragen und blockieren«, ask from the warn threshold) → the request
+  is held and the user is asked in the chat – terminal (`src/tui.js`) and Brain Agent's chat view
+  (`setup/ui/chatview.js`) take the question over opencode's plugin RPC (`POST
+  /api/rpc/opencode4brain/fragen` `{sessionID}` in the chat's folder, `…/antworten` `{id, answers}`;
+  event `rpc.opencode4brain.frage` `{sessionID, frageID, count, directory}`; `createInhaltsfragen`):
+  »Dein Auftrag wirkt riskant: er … Trotzdem ausführen?« [Ausführen] [Nicht ausführen], or »Diese
+  Webseite|Datei|Mail … / Dieses Suchergebnis … / Diese Antwort eines Konnektors … Für den Assistenten
+  verwenden?« with »Quelle: …« [Verwenden] [Nicht verwenden]; several of one turn in one card, a choice
+  each, then »Übernehmen« (Escape: no for all). Yes: goes to the model, not asked again in this chat
+  (memory only). No, or no answer in 2 hours: withheld like a »sperre«, now and later (task: »Dein
+  Auftrag wurde nicht ausgeführt.«). No screen took it within 5 s: withheld for this request only and
+  asked again with the next. Nobody there (`unattended`): the router answers »sperre«. The answer goes
+  to the router's finding (`antwort` `erlaubt`/`abgelehnt`/`keine-antwort`). An older router (no
+  `asks: true`) answers »hinweis« as before → the work goes on, a notice in Brain Agent and a row in
+  »Sicherheit«; »sperre« (mode »Nachfragen und blockieren«, from »Blockieren ab«, no question) → a task stops the request with »Dieser Auftrag enthält gefährliche Inhalte und wird so
   nicht ausgeführt: …«, read content is replaced for the model by a notice and the user reads »Ein
   Werkzeugaufruf hat Inhalte geliefert, die gefährliche Anweisungen enthalten (…). Sie wurden nicht
-  verwendet.«; what was withheld stays withheld in later requests of the chat (key in the log). Mode
-  »Immer warnen«: nothing waits; »Warnen und blockieren«: waited for up to 6 s; the first check of a
-  process is waited for (it tells the mode). Errors and time-outs change nothing; »off«/404 stop it for
+  verwendet.«; what was withheld stays withheld in later requests of the chat (key in the log; the
+  replacement is a fixed text, the chat's start stays the same for the cache). A router that asks, or
+  mode »blockieren«: waited for up to 6 s (plus the user's answer); »warnen« of an older router: nothing
+  waits; the first check of a process is waited for (it tells the mode). Errors and time-outs change nothing; »off«/404 stop it for
   10 minutes. Same text once per chat; at most 60 read contents per chat and hour; shorter than 40
   characters (task: 12) not checked. Where nobody is there: checked with `unattended: true`, a hint is
   only recorded, a block blocks. Option `contentCheck: false` switches it off.

@@ -39,6 +39,9 @@ var secBusy = {};
 var SEC_LOCK_LABEL = { programm: 'Programm', zugang: 'Zugangsdaten', postfach: 'Mail und Kalender', konfig: 'Einstellungen',
   web: 'Webadresse', ordner: 'Ordner', befehl: 'Befehl', auftrag: 'Auftrag', inhalt: 'Gelesener Inhalt' };
 var SEC_REPLY_LABEL = { once: 'einmal erlaubt', always: 'immer erlaubt', reject: 'abgelehnt' };
+// the answers to a question of the check of task and read content
+var SEC_REPLY_TASK = { ja: 'ausgeführt', nein: 'nicht ausgeführt', zeit: 'keine Antwort, nicht ausgeführt' };
+var SEC_REPLY_READ = { ja: 'verwendet', nein: 'nicht verwendet', zeit: 'keine Antwort, nicht verwendet' };
 var SEC_PERMISSION_LABEL = { shell: 'Befehl ausführen', bash: 'Befehl ausführen', edit: 'Datei ändern', write: 'Datei ändern',
   patch: 'Datei ändern', read: 'Datei lesen', external_directory: 'Ordner außerhalb des Chats', webfetch: 'Webseite abrufen' };
 var SEC_WORKING_TITLE = { befehl: 'Prüft gerade die Sicherheit …', pii: 'Prüft auf Personendaten …' };
@@ -169,7 +172,8 @@ function secRows(entries) {
     }
     var row = { entry: e, check: null, reply: null };
     if (e.kind === 'rueckfrage') {
-      row.reply = replies[e.request] || '';
+      // a question of the check of task and read content carries its answer itself
+      row.reply = e.reply || replies[e.request] || '';
       // the check that raised it: a »rueckfrage« or »fehler« of the command check close before it
       // (entries newest first, so it follows), whether or not the question was marked as ours
       for (var j = 0; (e.own || /bash|shell/i.test(e.permission || '')) && j < entries.length; j++) {
@@ -195,6 +199,7 @@ function secHeadline(row) {
   if (e.kind === 'sperre') return 'Gesperrt: ' + (SEC_LOCK_LABEL[e.lock] || 'Aktion') + ((e.lock === 'auftrag' || e.lock === 'inhalt') && e.name ? ' · ' + e.name : '');
   if (e.kind === 'hinweis') return 'Hinweis: ' + (SEC_ART_LABEL[e.art] || 'Inhalt') + (e.name ? ' · ' + e.name : '');
   if (e.kind === 'rueckfrage') {
+    if (e.lock === 'auftrag' || e.lock === 'inhalt') return 'Rückfrage: ' + SEC_LOCK_LABEL[e.lock] + (e.lock === 'inhalt' && e.name ? ' · ' + e.name : '');
     if (row.check) return row.check.outcome === 'fehler' ? 'Befehlsprüfung nicht möglich: Rückfrage' : 'Befehlsprüfung: Rückfrage';
     return 'Rückfrage von Brain Agent';
   }
@@ -227,7 +232,8 @@ function secDetails(row) {
     if (check.outcome === 'fehler') parts.push('konnte nicht geprüft werden');
   }
   if (e.unattended) parts.push('ohne Nutzer, ohne Rückfrage');
-  if (e.kind === 'rueckfrage') parts.push('Antwort: ' + (SEC_REPLY_LABEL[row.reply] || 'offen'));
+  if (e.kind === 'rueckfrage' && e.frage) parts.push(e.frage);
+  if (e.kind === 'rueckfrage') parts.push('Antwort: ' + ((e.lock === 'auftrag' ? SEC_REPLY_TASK : e.lock === 'inhalt' ? SEC_REPLY_READ : SEC_REPLY_LABEL)[row.reply] || 'offen'));
   return parts.join(' · ');
 }
 

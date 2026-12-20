@@ -109,6 +109,12 @@ button { font: inherit; color: inherit; }
 .cv-btn.cv-primary { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
 .cv-btn.cv-primary:hover { opacity: .9; }
 .cv-btn:disabled { opacity: .5; cursor: default; }
+.cv-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* a question of the content check: a choice per item, then »Übernehmen« */
+.cv-frage-item + .cv-frage-item { border-top: 1px solid var(--ask-line); padding-top: 12px; margin-top: 12px; }
+.cv-frage-item .cv-row { margin-top: 2px; }
+.cv-btn[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); font-weight: 600; }
+.cv-frage-end { margin-top: 14px; }
 
 /* views in place of their block */
 .cv-bv { margin: 0 0 12px; }
