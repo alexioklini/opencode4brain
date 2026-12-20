@@ -111,7 +111,7 @@ func TestOldResultsAreRemoved(t *testing.T) {
 	dir := withFake(t, &fakeSource{})
 	old := filepath.Join(dir, "alt-suchen.json")
 	_ = os.WriteFile(old, []byte("{}"), 0o600)
-	past := time.Now().Add(-48 * time.Hour)
+	past := now().Add(-48 * time.Hour) // the test clock (withFake), not the real one
 	_ = os.Chtimes(old, past, past)
 	runCLI(t, "mail", "ordner")
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
