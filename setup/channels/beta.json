@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 250,
+  "serial": 251,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.39.10",
+    "version": "0.39.11",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.10-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-darwin-arm64",
-        "sha256": "2dd3b44133cf07314fd6bc5237be30db2eae568b2f4588ce0df27cf2e28f9794",
+        "file": "brain-setup-0.39.11-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-darwin-arm64",
+        "sha256": "275acaba55f681794269deea906b894808c2662dfd8f47f8e00f9d5ae3c9f86d",
         "size": 14043632
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.10-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-darwin-x64",
-        "sha256": "6701919f03f3369a8a504ebe93bddd03fc23b77ee292364d7b23603f6c85c167",
+        "file": "brain-setup-0.39.11-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-darwin-x64",
+        "sha256": "0ddd3bc4bf829c2e59a3af2a6921f1d5c27cb2351ed16d9e877e4f0c020c1118",
         "size": 15123280
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.10-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-cli-windows-x64.zip",
-        "sha256": "85599d9fdfaf4662874e30b1b155e0b28b6c940f298b335a98074acfa1571123",
-        "size": 7024292
+        "file": "brain-setup-cli-0.39.11-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-cli-windows-x64.zip",
+        "sha256": "219782123de2a17d53c6824e6b88a7578ea738e20414c5390cd4e06a19a1e025",
+        "size": 7024516
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.10-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-cli-windows-arm64.zip",
-        "sha256": "a5c6838a223986a83372fe8b3deef1b0f3523a5a2b2f0c5ec1e15829a5b5bd0e",
-        "size": 6482563
+        "file": "brain-setup-cli-0.39.11-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-cli-windows-arm64.zip",
+        "sha256": "a454b44f372e1045ae11d54f8311aaaa25660294c73457c44beae3b9ed1b03fa",
+        "size": 6482925
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.10-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-app-windows-x64.zip",
-        "sha256": "fd8e6bc69e0714c93d3a3d97fe412c3b477b376344da1c75596d0800c59c64c4",
-        "size": 7024258
+        "file": "brain-setup-app-0.39.11-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-app-windows-x64.zip",
+        "sha256": "a5cb16dd1bbe2972bcc27d962eab583baafd226ff5608c3b685e8481d8b9af87",
+        "size": 7024603
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.10-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-app-windows-arm64.zip",
-        "sha256": "0546144c4b572b7817805eaaab131231ae0c4a2fc4dba4fa33a1650ae012ebb1",
-        "size": 6482607
+        "file": "brain-setup-app-0.39.11-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-app-windows-arm64.zip",
+        "sha256": "13de2cc1af9c43e7326e4d85f7e80b194491616f2f07d562d3d07a5eb0ab31a4",
+        "size": 6483330
       }
     }
   },
@@ -517,6 +517,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 251,
+      "datum": "2026-12-20",
+      "titel": "Eingabe bleibt im eigenen Chat",
+      "punkte": [
+        {
+          "titel": "Getippter Text bleibt, wo er hingehört",
+          "text": "Wechselst du den Chat, ohne zu senden, steht dein angefangener Text nicht mehr im nächsten Chat."
+        },
+        {
+          "titel": "Weniger Rückfragen bei maskierten Daten",
+          "text": "Aufträge mit geschützten Angaben wie [[PERSON_1]] lösen keine unnötige Rückfrage mehr aus."
+        }
+      ]
+    },
     {
       "beta": 250,
       "datum": "2026-12-20",
@@ -1095,21 +1110,6 @@
         {
           "titel": "Kleinigkeiten",
           "text": "Feedback zeigt den Modellnamen lesbar, die Papierkorb-Suche findet nur, was in der Zeile steht, Chats ohne Titel heißen im Archiv »Ohne Titel«."
-        }
-      ]
-    },
-    {
-      "beta": 207,
-      "datum": "2026-12-18",
-      "titel": "Feedback für lange Chats",
-      "punkte": [
-        {
-          "titel": "Feedback senden",
-          "text": "Auch zu langen Chats lässt sich jetzt Feedback senden."
-        },
-        {
-          "titel": "Fortschritt beim Senden",
-          "text": "Beim Senden zeigt ein Balken, wie weit der Chat hochgeladen ist."
         }
       ]
     }
