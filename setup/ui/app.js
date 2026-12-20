@@ -273,6 +273,10 @@ function render() {
     // end (after its own restart and the plugins), and the old number staying on a window that had
     // just restarted looked like a failed update.
     var coming = updInProgress(s) && s.manifest && s.manifest.serial > s.applied ? s.manifest.serial : 0;
+    // Done: the service's news (»current«, »updated« with its serial) comes a moment before the
+    // window has collected the status anew – the old number flashed up, orange (beta 236).
+    var ag = s.agent;
+    if (!coming && ag && (ag.state === 'current' || ag.state === 'updated') && ag.serial > s.applied) coming = ag.serial;
     stand.textContent = s.applied ? 'Stand ' + (coming || s.applied) + (s.channel === 'beta' ? ' · Beta' : '') : '';
     stand.classList.toggle('behind', !coming && !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
     stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : 'Neuigkeiten';

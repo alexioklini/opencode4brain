@@ -235,3 +235,8 @@ test("while an update is brought in, the state beside the name shows the new one
   assert.match(app, /var coming = updInProgress\(s\) && s\.manifest && s\.manifest\.serial > s\.applied \? s\.manifest\.serial : 0;/)
   assert.match(app, /'Stand ' \+ \(coming \|\| s\.applied\)/)
 })
+
+test("a finished update shows its new state at once, before the status is collected anew", () => {
+  const app = fs.readFileSync(new URL("../setup/ui/app.js", import.meta.url), "utf8")
+  assert.match(app, /\(ag\.state === 'current' \|\| ag\.state === 'updated'\) && ag\.serial > s\.applied\) coming = ag\.serial;/)
+})
