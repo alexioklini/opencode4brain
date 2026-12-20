@@ -2432,7 +2432,7 @@ function updateByService(s) {
   var busy = s.service && s.service.sessions > 0;
   var list = (s.deviations || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('');
   sheet('<div class="sheet-head"><div class="sheet-title">Aktualisieren</div></div><div class="sheet-body">' +
-    (list ? '<ul>' + list + '</ul>' : '<div class="callout ok">' + icon('check') + '<span>Brain-Agent sucht jetzt nach einem neuen Stand und spielt ihn ein.</span></div>') +
+    (list ? '<ul>' + list + '</ul>' : '<div class="callout">' + icon('download') + '<span>Brain-Agent sucht nach einem neuen Stand und spielt ihn ein, wenn es einen gibt.</span></div>') +
     (busy ? '<div class="callout warn">' + icon('alert') + '<span>Gerade läuft ein Chat. Ohne Haken kommt das Update in wenigen Minuten, nach einer Ankündigung im Chat.</span></div>' +
       '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotzdem jetzt einspielen (laufende Chats machen danach weiter)</span></label>' : '') +
     '<p class="muted">Brain-Agent startet dabei neu.</p>' +

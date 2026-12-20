@@ -206,7 +206,8 @@ func (a *appServer) watchAgent() {
 		info := e.readAgent()
 		key := ""
 		if info != nil {
-			key = info.State + "\x00" + info.Text + "\x00" + info.LastUpdate + "\x00" + fmt.Sprint(info.Serial)
+			key = info.State + "\x00" + info.Text + "\x00" + info.LastUpdate + "\x00" + fmt.Sprint(info.Serial) +
+				"\x00" + info.CheckedAt // a look that found nothing new ends »Update wird vorbereitet« (beta 244)
 			if info.Notice != nil {
 				key += "\x00" + info.Notice.ID // a new notice (»Chats aufgeräumt«) reaches the window at once
 			}
