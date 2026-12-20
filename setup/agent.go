@@ -836,8 +836,10 @@ func (a *agent) pollCommand() {
 	}
 	c := answer.Command
 	if c == nil || c.Kind != "update" {
-		if a.info.Forced != nil {
-			// Taken back at the router before it ran.
+		if a.info.Forced != nil && a.info.Forced.ID != "" {
+			// Taken back at the router before it ran. Only an order of the router: the service's own
+			// announcement (a chat runs, announce) has no ID and keeps its deadline (win-test, beta
+			// 241: it was cleared as »am Router zurückgenommen« and announced again with a new time).
 			e.say("Update-Dienst: das erzwungene Update wurde am Router zurückgenommen")
 			a.info.Forced = nil
 			a.info.Notice = nil

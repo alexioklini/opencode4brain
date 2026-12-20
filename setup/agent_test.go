@@ -436,3 +436,26 @@ func TestServiceStoppedDuringUpdateIsNoProblem(t *testing.T) {
 		t.Fatalf("stale update still hides the stopped service: %s", s.Overall)
 	}
 }
+
+// The service's own announcement (a chat runs) is no order of the router: a router without an open
+// order does not take it back (win-test, beta 241: »am Router zurückgenommen«, then announced anew).
+func TestOwnAnnouncementSurvivesTheCommandPoll(t *testing.T) {
+	f := newFakeRouter(t)
+	d := newDevice(t)
+	d.setUp(f.URL)
+	d.agentManifest(2, "2.4.4", "v2", f.URL)
+	a := d.agent()
+	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
+	a.check()
+	if a.info.Forced == nil || a.info.Forced.ID != "" {
+		t.Fatalf("announced: %+v", a.info.Forced)
+	}
+	deadline := a.info.Forced.Deadline
+	a.pollCommand()
+	if a.info.Forced == nil || a.info.Forced.Deadline != deadline {
+		t.Fatalf("the announcement was taken back: %+v\n%s", a.info.Forced, d.read(".brain-setup", "log.txt"))
+	}
+	if strings.Contains(d.read(".brain-setup", "log.txt"), "zurückgenommen") {
+		t.Fatal("logged as taken back at the router")
+	}
+}
