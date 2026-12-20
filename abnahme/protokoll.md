@@ -941,19 +941,19 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-20 | 237 | win-test | hand: Update 236 → 237 von selbst (Bild ~1 s) | ok | 8220bdc3-6caf-419a-a95b-77cf0f80a3bf | 08:53:07 »Problem« (gleicher Grund: kein gültiges Manifest gefunden); 08:54:07–18 Leiste, Stand 237 ab 08:54:11; 08:54:19 »abgeschlossen« kurz vor dem Neustart; 08:54:20–24 kein Fenster; danach Stand 237, nie zurück |
 | 2026-12-20 | 238 | mac-test | hand: Update 237 → 238 von selbst (Bild ~1 s) | Leiste ok, Stand nie zurück, »abgeschlossen« nicht gesehen | 7ca8769e-c1ed-436f-abd8-789d5977765c | 09:04:12 log »Manifest nicht geladen: kein gültiges Manifest gefunden«, 09:04:51–09:08:15 »Problem« (Fenster/Dienst noch 0.37.15, erwartet); 09:08:16–18 Leiste, Stand 238 sofort; 09:08:19–27 kein Fenster; 09:08:28–47 Leiste wieder; ab 09:08:51 Stand 238 ohne Leiste (Lücke 09:08:47→51 im Bildstrom); Dienst 0.37.16 gestartet 09:08:51 |
 | 2026-12-20 | 238 | win-test | hand: Update 237 → 238 von selbst (Bild ~1 s) | Leiste ok, Stand nie zurück, »abgeschlossen« nicht gesehen | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | 09:04:22 log »Manifest nicht geladen …«, 09:04:44–09:08:10 »Problem« (noch 0.37.15, erwartet); 09:08:11–16 Leiste, Stand 238 ab 09:08:13; 09:08:17–23 kein Fenster; ab 09:08:24 Stand 238 ohne Leiste; Dienst 0.37.16 gestartet 09:08:17 |
-| 2026-12-20 | 238 | mac-test | pii-modus-kurz | 4/4 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
-| 2026-12-20 | 238 | mac-test | skills-wissen-kurz | 5/5 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
-| 2026-12-20 | 238 | mac-test | uebersetzungen-kurz | 8/8 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
-| 2026-12-20 | 238 | mac-test | wissen-kurz | 4/4 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
-| 2026-12-20 | 238 | mac-test | tambas-kurz | 3/3 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
-| 2026-12-20 | 238 | mac-test | besprechung-kurz | 3/3 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
-| 2026-12-20 | 238 | mac-test | loeschen-kurz | 4/4 ok (im Lauf selbst) | 7ca8769e-c1ed-436f-abd8-789d5977765c |  |
+| 2026-12-20 | 238 | mac-test | pii-modus-kurz | 4/4 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | mac-test | skills-wissen-kurz | 5/5 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | mac-test | uebersetzungen-kurz | 8/8 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | mac-test | wissen-kurz | 4/4 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | mac-test | tambas-kurz | 3/3 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | mac-test | besprechung-kurz | 3/3 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | mac-test | loeschen-kurz | 4/4 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | im Lauf selbst, ohne Wiederholung |
 | 2026-12-20 | 238 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 7ca8769e-c1ed-436f-abd8-789d5977765c | 1 Gruppe »2 Dateien geschrieben, 2 Dateien gelesen, 1 Befehl ausgeführt«, 6 Schrittzeilen |
-| 2026-12-20 | 238 | win-test | pii-modus-kurz | 4/4 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
-| 2026-12-20 | 238 | win-test | skills-wissen-kurz | 5/5 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
-| 2026-12-20 | 238 | win-test | uebersetzungen-kurz | 8/8 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
-| 2026-12-20 | 238 | win-test | wissen-kurz | 4/4 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
-| 2026-12-20 | 238 | win-test | tambas-kurz | 3/3 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
-| 2026-12-20 | 238 | win-test | besprechung-kurz | 3/3 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
-| 2026-12-20 | 238 | win-test | loeschen-kurz | 4/4 ok (im Lauf selbst) | 3b9658f5-8453-4ad7-b88f-b06218e0af4d |  |
+| 2026-12-20 | 238 | win-test | pii-modus-kurz | 4/4 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | win-test | skills-wissen-kurz | 5/5 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | win-test | uebersetzungen-kurz | 8/8 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | win-test | wissen-kurz | 4/4 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | win-test | tambas-kurz | 3/3 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | win-test | besprechung-kurz | 3/3 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 238 | win-test | loeschen-kurz | 4/4 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | im Lauf selbst, ohne Wiederholung |
 | 2026-12-20 | 238 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 3b9658f5-8453-4ad7-b88f-b06218e0af4d | 1 Gruppe »2 Dateien geschrieben, 3 Dateien gelesen«, 5 Schrittzeilen |

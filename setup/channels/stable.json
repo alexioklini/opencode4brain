@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 101,
+  "serial": 102,
   "channel": "stable",
   "chatFrontend": "eigen",
-  "released": "2026-12-19",
+  "released": "2026-12-20",
   "setup": {
-    "version": "0.37.8",
+    "version": "0.37.16",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.8-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-darwin-arm64",
-        "sha256": "cf1e94d66e1c917c65b1574266f9759c3509904ca1ff8cdf5e4a964debc43c1d",
-        "size": 13912160
+        "file": "brain-setup-0.37.16-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-darwin-arm64",
+        "sha256": "3a2ba80d146c5525d6b430870aa8ffe8d65baa0a79ade588a6ad8aad1f4d1abd",
+        "size": 13945008
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.8-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-darwin-x64",
-        "sha256": "3d98554aedad125fc57e43fa606982107a14f881fa0db9147149fe9a4d83ad2d",
-        "size": 14978656
+        "file": "brain-setup-0.37.16-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-darwin-x64",
+        "sha256": "5cc9b00c062f4a5ec362c0a64113568f3374e21dcac78125877e8e2e6c1a6cc3",
+        "size": 14999296
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.8-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-cli-windows-x64.zip",
-        "sha256": "cb3548dc4f8bdb007391363487d7de2cc7048aab76d60ea5e4d01bb20d25c1bd",
-        "size": 6972491
+        "file": "brain-setup-cli-0.37.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-cli-windows-x64.zip",
+        "sha256": "76dce2366814c9f9ff46d886d311ab8daa754483a959b2048dd43a19e4a27af1",
+        "size": 6980377
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.8-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-cli-windows-arm64.zip",
-        "sha256": "62119b9303441316045be92dc250429107fc8d093d11921a4fc69553d0652079",
-        "size": 6434496
+        "file": "brain-setup-cli-0.37.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-cli-windows-arm64.zip",
+        "sha256": "3efcd19bb99d62d413896726babf7b2cc05b9ea11fd65a448754268ca4dcb982",
+        "size": 6442521
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.8-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-app-windows-x64.zip",
-        "sha256": "7b16206daad580d823ede0b59e2156bdd18bed4406195ec133e6d12611a993a8",
-        "size": 6972500
+        "file": "brain-setup-app-0.37.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-app-windows-x64.zip",
+        "sha256": "f7e5177f495302cf036a0ef760422fa3903fb415d0b8eba98d2deca846f8e097",
+        "size": 6980214
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.8-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-app-windows-arm64.zip",
-        "sha256": "d957c1e8cd326413a18fc6bc4b8903970255b97f1aa7e3e0315aa3ce1cb75d0d",
-        "size": 6434611
+        "file": "brain-setup-app-0.37.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-app-windows-arm64.zip",
+        "sha256": "d6471dbe7582c8bf1725e3ec9cdb180d3c7ea68652eceea6de47ca546b2ae4be",
+        "size": 6442586
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.33.6",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.33.7",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -344,7 +344,7 @@
           }
         }
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki",
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.1::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
@@ -374,17 +374,17 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.33.6": {
-        "file": "opencode4brain-0.33.6.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.33.6/opencode4brain-0.33.6.zip",
-        "sha256": "343ed305a9c9bb4cd50d4af6d9dd52cced044712c1bd49a6435d2da968d15b5c",
-        "size": 1158510
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.33.7": {
+        "file": "opencode4brain-0.33.7.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.33.7/opencode4brain-0.33.7.zip",
+        "sha256": "8532c0bffe5352bc87682c09e1dcce4ab511819aebbc967ba65d20343d69b8b2",
+        "size": 1158689
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
-        "file": "opencode-wiki-2.0.12.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.12/opencode-wiki-2.0.12.zip",
-        "sha256": "e9f9b214221f1087eae27f6f5683d63a6419ae1c9f019e318329391f1bcd5508",
-        "size": 102142
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
+        "file": "opencode-wiki-2.0.14.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.14/opencode-wiki-2.0.14.zip",
+        "sha256": "7b6f575c1878f8e063341eab402b07b4e08a32921ee5c2404391c08156fc42ee",
+        "size": 102465
       },
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click": {
         "file": "opencode-make-it-click-1.0.3.zip",
@@ -517,6 +517,117 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 238,
+      "datum": "2026-12-20",
+      "titel": "Kein Fehlalarm vor Updates",
+      "punkte": [
+        {
+          "titel": "Ruhig bis zum Update",
+          "text": "Kurz bevor ein neues Update kommt, steht links unten nicht mehr »Problem«."
+        }
+      ]
+    },
+    {
+      "beta": 237,
+      "datum": "2026-12-20",
+      "titel": "Stand nach dem Update",
+      "punkte": [
+        {
+          "titel": "Gleich richtig",
+          "text": "Nach einem Update steht neben »Brain-Agent« sofort der neue Stand, ohne kurz auf den alten zurückzuspringen."
+        }
+      ]
+    },
+    {
+      "beta": 236,
+      "datum": "2026-12-20",
+      "titel": "Update-Anzeige sofort",
+      "punkte": [
+        {
+          "titel": "Sofort sichtbar",
+          "text": "Die Anzeige links unten erscheint, sobald ein Update beginnt – auch bei Updates, die nur ein paar Sekunden dauern."
+        }
+      ]
+    },
+    {
+      "beta": 235,
+      "datum": "2026-12-20",
+      "titel": "Update-Anzeige schneller",
+      "punkte": [
+        {
+          "titel": "Auch kurze Updates",
+          "text": "Die Anzeige links unten erscheint jetzt auch bei Updates, die nur wenige Sekunden dauern, und zeigt nach dem Neustart »Update wird abgeschlossen …«."
+        }
+      ]
+    },
+    {
+      "beta": 234,
+      "datum": "2026-12-20",
+      "titel": "Update bis zum Schluss sichtbar",
+      "punkte": [
+        {
+          "titel": "Beide Schritte",
+          "text": "Die Anzeige links unten bleibt während des ganzen Updates stehen, auch über den kurzen Neustart hinweg, und zeigt am Ende »Update wird abgeschlossen …«."
+        }
+      ]
+    },
+    {
+      "beta": 233,
+      "datum": "2026-12-20",
+      "titel": "Updates sichtbar",
+      "punkte": [
+        {
+          "titel": "Update läuft",
+          "text": "Wird gerade ein Update geladen und eingespielt, steht das links unten in der Seitenleiste – auch wenn es von selbst kommt. Danach startet Brain-Agent kurz neu."
+        },
+        {
+          "titel": "Dokumente anlegen",
+          "text": "Beim Erstellen von Dokumenten legt der Assistent den Ordner für das Ergebnis zuverlässig an."
+        }
+      ]
+    },
+    {
+      "beta": 232,
+      "datum": "2026-12-19",
+      "titel": "Ordner-Menü zuverlässig",
+      "punkte": [
+        {
+          "titel": "Ordner-Menü",
+          "text": "Das Menü »Ordner« über einem neuen Chat bleibt offen, bis du etwas wählst oder in den Chat klickst."
+        }
+      ]
+    },
+    {
+      "beta": 231,
+      "datum": "2026-12-19",
+      "titel": "Übersichtlicher Chat",
+      "punkte": [
+        {
+          "titel": "Schritte zusammengefasst",
+          "text": "Denken, Websuchen und Befehle eines Arbeitsgangs stehen in einer Zeile, etwa »Im Web gesucht (4×), 1 Webseite gelesen«. Ein Klick klappt sie auf. Wie sie anfangs aussehen, richtet sich nach »Denken im Chat« in den Einstellungen."
+        },
+        {
+          "titel": "Zur Startseite",
+          "text": "Ein Klick auf »Brain-Agent« oben links führt zur Startseite."
+        },
+        {
+          "titel": "Menüs über dem Chat",
+          "text": "Die Menüs »Ordner« und »PII« schließen sich, wenn du in den Chat klickst."
+        }
+      ]
+    },
+    {
+      "beta": 230,
+      "datum": "2026-12-19",
+      "titel": "Überblick über dein Wissen",
+      "punkte": [
+        {
+          "titel": "Worum geht es?",
+          "text": "Fragst du, worum es in einer Wissenssammlung geht, bekommst du direkt einen kurzen Überblick über die Themen – ohne Rückfrage, welches Dokument gemeint ist."
+        }
+      ]
+    },
     {
       "beta": 229,
       "datum": "2026-12-19",
@@ -1025,130 +1136,7 @@
           "text": "Eine Webseite, die Ihre IT gesperrt hat, öffnet Brain Agent jetzt auch dann nicht, wenn sie über ihre Zahlenadresse statt über ihren Namen aufgerufen wird."
         }
       ]
-    },
-    {
-      "beta": 186,
-      "datum": "2026-12-17",
-      "titel": "Chats wirklich löschen und Archiv",
-      "punkte": [
-        {
-          "titel": "Chat löschen",
-          "text": "Im Menü eines Chats gibt es »Löschen …«. Der Chat kommt zuerst in den Papierkorb, die Arbeitsdateien des Chats gehen mit. Ergebnisse wie ein erstellter Brief bleiben – auf Wunsch löschen Sie auch sie, solange niemand sie seither geändert hat. Die geschützten Werte des Chats werden im PII-Schutz gelöscht."
-        },
-        {
-          "titel": "Archiv",
-          "text": "»Archivieren« blendet einen Chat nur aus. Unter »Archiv« (unten links) sehen Sie alle archivierten Chats und holen sie zurück oder löschen sie."
-        },
-        {
-          "titel": "Ergebnisse eines Chats",
-          "text": "Brain Agent merkt sich, welche Dateien ein Chat erstellt hat. Darum kann beim Löschen gezielt gefragt werden, was mitgehen soll – nichts anderes wird angefasst."
-        }
-      ]
-    },
-    {
-      "beta": 184,
-      "datum": "2026-12-17",
-      "titel": "Jeder Chat arbeitet nur in seinen Ordnern",
-      "punkte": [
-        {
-          "titel": "Ordner eines Chats",
-          "text": "Ein Chat liest und schreibt nur in seinem eigenen Ordner und in Ordnern, die Sie ihm ausdrücklich geben. Über den Ordnerknopf über dem Chat fügen Sie »Weitere Ordner für diesen Chat« hinzu – nur zum Lesen oder zum Lesen und Schreiben, auf Wunsch ohne Unterordner."
-        },
-        {
-          "titel": "Was das für Sie bedeutet",
-          "text": "Ein Chat kann nicht versehentlich Dateien an anderer Stelle Ihres Rechners ändern oder lesen. Ihr Wissen (Sammlungen) bleibt davon unberührt und in jedem Chat erreichbar."
-        }
-      ]
-    },
-    {
-      "beta": 183,
-      "datum": "2026-12-17",
-      "titel": "Eigener Ordner für jeden neuen Chat",
-      "punkte": [
-        {
-          "titel": "Ordnung ohne Nachdenken",
-          "text": "Starten Sie einen Chat ohne Ordner, bekommt er seinen eigenen unter »Brain Agent/Chats« mit dem Datum von heute. Was der Chat erstellt, finden Sie dort wieder."
-        }
-      ]
-    },
-    {
-      "beta": 181,
-      "datum": "2026-12-17",
-      "titel": "Mehr Schutz",
-      "punkte": [
-        {
-          "titel": "Gesperrte Webadressen",
-          "text": "Ihre IT kann Webseiten sperren. Brain Agent öffnet sie dann weder beim Lesen von Webseiten noch über Programme und sagt Ihnen, dass die Adresse gesperrt ist."
-        },
-        {
-          "titel": "Einrichtung bleibt, wie sie ist",
-          "text": "Brain Agent ändert seine eigene Einrichtung und seine Schutzregeln nicht – auch nicht, wenn es im Chat darum gebeten wird. Für Änderungen sind die Einstellungen oder Ihre IT da."
-        }
-      ]
-    },
-    {
-      "beta": 177,
-      "datum": "2026-12-17",
-      "titel": "Einfachere Einrichtung neuer Geräte",
-      "punkte": [
-        {
-          "titel": "Einrichten in wenigen Schritten",
-          "text": "Ein neues Gerät richtet Ihre IT mit einem Einrichtungsschlüssel ein: Person auswählen, fertig. Zugänge und PII-Schutz kommen von selbst."
-        }
-      ]
-    },
-    {
-      "beta": 173,
-      "datum": "2026-12-16",
-      "titel": "Selbst aktualisieren und Budget im Blick",
-      "punkte": [
-        {
-          "titel": "Aktualisieren für alle",
-          "text": "Unter Einstellungen holen Sie einen neuen Stand mit »Aktualisieren« selbst – ohne IT. Laufende Chats werden vorher gefragt bzw. danach fortgesetzt."
-        },
-        {
-          "titel": "Budget in »Meine Kosten«",
-          "text": "Hat Ihr Zugang ein Budget, zeigt »Meine Kosten«, wie viel Ihnen je Arbeitstag zur Verfügung steht und wo Sie gerade stehen."
-        }
-      ]
-    },
-    {
-      "beta": 172,
-      "datum": "2026-12-16",
-      "titel": "Übersichtlicheres Denken im Chat",
-      "punkte": [
-        {
-          "titel": "Nur aktuelles aufgeklappt",
-          "text": "Wie das Modell nachdenkt, sehen Sie nur beim gerade laufenden Schritt; frühere Gedanken klappen von selbst zu. Unter Einstellungen → »Denken im Chat« wählen Sie stattdessen »Zugeklappt« oder »Aufgeklappt«. Was Sie von Hand aufklappen, bleibt offen."
-        }
-      ]
-    },
-    {
-      "beta": 170,
-      "datum": "2026-12-16",
-      "titel": "Sicherer beim Löschen",
-      "punkte": [
-        {
-          "titel": "Rückfrage nur, wo etwas verloren ginge",
-          "text": "Bevor ein Chat Dateien außerhalb seines Arbeitsordners löscht oder verschiebt, fragt er Sie. Gelöschtes landet im Brain-Papierkorb und lässt sich zurückholen."
-        },
-        {
-          "titel": "Gefährliche Programme gesperrt",
-          "text": "Programme, die Ihr System verändern oder Fernzugriff öffnen, startet Brain Agent nie – auch nicht auf Bitte im Chat."
-        }
-      ]
-    },
-    {
-      "beta": 164,
-      "datum": "2026-12-16",
-      "titel": "Meine Kosten",
-      "punkte": [
-        {
-          "titel": "Nur Ihre eigenen Kosten",
-          "text": "»Meine Kosten« in den Einstellungen zeigt, was Ihre eigenen Chats und Übersetzungen gekostet haben – nicht die der Kolleginnen und Kollegen mit demselben Zugang."
-        }
-      ]
     }
   ],
-  "beta": 229
+  "beta": 238
 }
