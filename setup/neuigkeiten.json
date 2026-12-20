@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 241,
+      "datum": "2026-12-20",
+      "titel": "Kosten genauer, Leiste aufgeräumt",
+      "punkte": [
+        {
+          "titel": "Kosten auf den Bruchteil eines Cents",
+          "text": "Kleine Beträge stehen jetzt genau da, etwa »0,0034 €«, und wachsen mit jedem Schritt des Chats."
+        },
+        {
+          "titel": "Leiste über dem Chat passt",
+          "text": "Ist das Fenster schmaler, zeigen die Knöpfe über dem Chat nur noch ihr Symbol – die Beschriftung steht im Hinweis beim Darüberfahren."
+        }
+      ]
+    },
+    {
       "beta": 240,
       "datum": "2026-12-20",
       "titel": "Kontext, Kosten und Ordner auf einen Blick",
