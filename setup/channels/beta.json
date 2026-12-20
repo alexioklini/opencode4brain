@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 245,
+  "serial": 246,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.39.5",
+    "version": "0.39.6",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.5-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-darwin-arm64",
-        "sha256": "3840b5d92b2053f520b5f7f34a0f434b13fea58bbef50c95df9a708ba1a3ec26",
+        "file": "brain-setup-0.39.6-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-darwin-arm64",
+        "sha256": "0374f5a263a84b8230c4442e97ee95f0790659b1a7b45ebbcc51d7a18c17de4f",
         "size": 14043632
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.5-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-darwin-x64",
-        "sha256": "20c55e93a657e3cd65be7adec53a9f2b09d0a966d09d68b5a401878e4f75814c",
+        "file": "brain-setup-0.39.6-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-darwin-x64",
+        "sha256": "85daa875f94862d03517a2d7988387d3552139045fe2095353c266fc3cc44f42",
         "size": 15119152
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-cli-windows-x64.zip",
-        "sha256": "172a4818098d531306aa2ae81c95f424d1092369e84ad9e93bbda9f9ef158bb8",
-        "size": 7022757
+        "file": "brain-setup-cli-0.39.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-cli-windows-x64.zip",
+        "sha256": "d38251605cc775dd1b440fbfa58589af58672790f8faa504f222bbf0b68f29e0",
+        "size": 7023351
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-cli-windows-arm64.zip",
-        "sha256": "8cb5f4660decbaca6c397ea3c22a5f93f2443662b7d1de961f30203206c8bf41",
-        "size": 6480286
+        "file": "brain-setup-cli-0.39.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-cli-windows-arm64.zip",
+        "sha256": "c8eb0f16cba8b5a7a98f1aede6ce2fe6510186439aad810be56639a7f7187a20",
+        "size": 6480804
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-app-windows-x64.zip",
-        "sha256": "a88a4aa2cd08347d222c8897295ef3726916f4d8a6c85238193402571f8d2e9f",
-        "size": 7023036
+        "file": "brain-setup-app-0.39.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-app-windows-x64.zip",
+        "sha256": "543583eab4e90bf470d112e586ad41d919462b827b809ae346f7db9a2f01c15b",
+        "size": 7023559
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-app-windows-arm64.zip",
-        "sha256": "aae3089e7f3e17c9f05e8c43b1223f77ce1a81d3e7799d4436e89243d80b0078",
-        "size": 6480298
+        "file": "brain-setup-app-0.39.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-app-windows-arm64.zip",
+        "sha256": "67b62306a84127fb120f0f986ea45f78a6e261a2acc957f2897855b11f8c067c",
+        "size": 6480702
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.0",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.0": {
-        "file": "opencode4brain-0.35.0.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.0/opencode4brain-0.35.0.zip",
-        "sha256": "1241cdff9c12d6e83cc638ae051a3b68735de86c5ae94d646844c7444913b052",
-        "size": 1171156
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.1": {
+        "file": "opencode4brain-0.35.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.1/opencode4brain-0.35.1.zip",
+        "sha256": "c14a0be7104fd89e3ffb7d9516f1ca90acd0cd93e323e606c0806b4f8e25b52e",
+        "size": 1172063
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -517,6 +517,25 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 246,
+      "datum": "2026-12-20",
+      "titel": "Weniger Rückfragen",
+      "punkte": [
+        {
+          "titel": "Fähigkeiten ohne Rückfrage",
+          "text": "Mail & Kalender und andere eingebaute Fähigkeiten fragen nicht mehr »Darf der Agent das?«."
+        },
+        {
+          "titel": "»Immer erlauben« gilt wirklich immer",
+          "text": "Hast du ein Programm einmal mit »Immer erlauben« bestätigt, läuft es von da an in allen Chats ohne Rückfrage – egal mit welchen Angaben."
+        },
+        {
+          "titel": "Klarer im Chat",
+          "text": "Statt langer Programmpfade steht dort, welche Fähigkeit genutzt wurde, etwa »Mail & Kalender«."
+        }
+      ]
+    },
     {
       "beta": 245,
       "datum": "2026-12-20",
@@ -1087,21 +1106,6 @@
         {
           "titel": "Skills",
           "text": "Skills, die Ihre Verwaltung abgeschaltet hat, bleiben auch direkt nach einem Neustart aus."
-        }
-      ]
-    },
-    {
-      "beta": 197,
-      "datum": "2026-12-18",
-      "titel": "Rückfragen sicherer",
-      "punkte": [
-        {
-          "titel": "Eigene Antworten geschützt",
-          "text": "Tippen Sie bei einer Rückfrage eine eigene Antwort, prüft der Datenschutz genau diese Antwort auf Namen und Nummern."
-        },
-        {
-          "titel": "Überspringen",
-          "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen« statt einer Fehlermeldung."
         }
       ]
     }
