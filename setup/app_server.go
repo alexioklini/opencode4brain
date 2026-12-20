@@ -172,7 +172,12 @@ func (a *appServer) watchAgent() {
 	ueInstalled := a.base.uInstalled()
 	lastStart := time.Time{}
 	program := programStamp(a.base.appProgram())
-	for range time.Tick(10 * time.Second) {
+	// Every 2 s: the first half of an update (download, program replaced, restart) is often over in a
+	// few seconds – looking every 10 s, the window never showed it (beta 234, win-test: 6 s). The
+	// rest (definitions, translations, the service) stays at every 10 s.
+	tick := 0
+	for range time.Tick(2 * time.Second) {
+		tick++
 		e := a.base
 		// The update service put a new version of this program in place: the app starts anew with
 		// it, or it would go on with the old window and report the old version.
@@ -197,7 +202,11 @@ func (a *appServer) watchAgent() {
 			last = key
 			a.broadcast(event{"agent", info})
 			go a.refresh() // waits while a change of the window runs
-		} else if a.staleProblem(e.now()) {
+		}
+		if tick%5 != 0 {
+			continue
+		}
+		if key == last && a.staleProblem(e.now()) {
 			// A problem the window shows is looked at again after a while: one seen while opencode
 			// was still starting (beta 110, mac-test after a restart) must not stay on screen.
 			go a.refresh()

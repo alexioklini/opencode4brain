@@ -658,7 +658,10 @@ func (a *agent) update(forced bool) {
 			}
 		}
 	}
-	a.set("updating", "Das Update wird eingespielt …")
+	// The second half after a restart keeps saying so (continueUpdate).
+	if a.info.State != "updating" {
+		a.set("updating", "Das Update wird eingespielt …")
+	}
 	a.save()
 	e.say("Update-Dienst: spiele den neuen Stand ein%s", map[bool]string{true: " (vom Router erzwungen)", false: ""}[forced])
 
