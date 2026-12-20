@@ -899,3 +899,21 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 232 | win-test | besprechung-kurz | 3/3 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
 | 2026-12-19 | 232 | win-test | loeschen-kurz | 4/4 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
 | 2026-12-19 | 232 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü schließt, Ordnermenü im neuen Chat | 4/4 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 | »2 Dateien geschrieben, 3 Dateien gelesen« als eine Zeile, Klick klappt auf; Name → Startseite; Ordnermenü im neuen Chat öffnet und ist nach 10 s noch offen; Klick in den Chat schließt es |
+| 2026-12-20 | 234 | mac-test | hand: Update 233 → 234 von selbst (Bildschirmfoto alle ~3 s) | Leiste lückenhaft | 6fd97551-2881-4ad7-8867-96e88e5e9330 | 07:22:45–07:23:15 Stand 233 ohne Leiste (kein »vorbereitet«); 07:23:18 Fenster weg (Neustart); 07:23:21–07:23:44 »Update wird geladen und eingespielt … Brain-Agent startet danach kurz neu.« in jedem Bild, Stand 234; ab 07:23:47 ohne Leiste; »abgeschlossen« nie gesehen; Stand nie zurück auf 233; »Aktualisieren« nicht von Hand ausgelöst (vom Nutzer abgelehnt) |
+| 2026-12-20 | 234 | win-test | hand: Update 233 → 234 von selbst (Bildschirmfoto alle ~3 s) | Leiste nie gesehen | b06c58be-0a07-4d7a-a3da-aa04f736c177 | bis 07:23:13 Stand 233 ohne Leiste (»Problem« an Einstellungen); 07:23:16 Fenster weg; 07:23:19 Stand 234, keine Leiste, »Problem« weg; Update dauerte < ~6 s; Stand nie zurück auf 233 |
+| 2026-12-20 | 234 | mac-test | pii-modus-kurz | 4/4 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 |  |
+| 2026-12-20 | 234 | mac-test | skills-wissen-kurz | 5/5 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 | skill-aus-von-anfang-rhapsody ok: 8 Aufrufe, 0 Fehlversuche, 0 Umwege, 20 s |
+| 2026-12-20 | 234 | mac-test | uebersetzungen-kurz | 8/8 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 |  |
+| 2026-12-20 | 234 | mac-test | wissen-kurz | 4/4 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 |  |
+| 2026-12-20 | 234 | mac-test | tambas-kurz | 3/3 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 |  |
+| 2026-12-20 | 234 | mac-test | besprechung-kurz | 3/3 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 |  |
+| 2026-12-20 | 234 | mac-test | loeschen-kurz | 3/4, Wiederholung ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 | gui-chat-loeschen FEHLER Schritt 4: nach Klick auf die Chatzeile und »Mehr« (714,1133) öffnete kein Menü, »Löschen …« fehlte; von Hand 5× nicht nachstellbar; Einzelwiederholung 07:50 ok |
+| 2026-12-20 | 234 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat | 4/4 ok | 6fd97551-2881-4ad7-8867-96e88e5e9330 | »2 Dateien geschrieben, 2 Dateien gelesen, 1 Befehl ausgeführt«, Klick klappt auf |
+| 2026-12-20 | 234 | win-test | pii-modus-kurz | 4/4 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
+| 2026-12-20 | 234 | win-test | skills-wissen-kurz | 4/5, Wiederholung ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 | skill-aus-von-anfang-rhapsody ok: 36 Aufrufe, 0 Fehlversuche, 0 Umwege, 143 s; infografik-prozess-rhapsody FEHLER: 1 Umweg (ls auf den Skill-Ordner infografik/assets), Bild sonst richtig, 22 Aufrufe, 104 s; Einzelwiederholung ok (23 Aufrufe, 0 Umwege, 121 s) |
+| 2026-12-20 | 234 | win-test | uebersetzungen-kurz | 8/8 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
+| 2026-12-20 | 234 | win-test | wissen-kurz | 4/4 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
+| 2026-12-20 | 234 | win-test | tambas-kurz | 3/3 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
+| 2026-12-20 | 234 | win-test | besprechung-kurz | 3/3 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
+| 2026-12-20 | 234 | win-test | loeschen-kurz | 4/4 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
+| 2026-12-20 | 234 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat | 4/4 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 | »2 Dateien geschrieben, 3 Dateien gelesen«, Klick klappt auf |
