@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 104,
+  "serial": 105,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.39.5",
+    "version": "0.39.10",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.5-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-darwin-arm64",
-        "sha256": "3840b5d92b2053f520b5f7f34a0f434b13fea58bbef50c95df9a708ba1a3ec26",
+        "file": "brain-setup-0.39.10-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-darwin-arm64",
+        "sha256": "2dd3b44133cf07314fd6bc5237be30db2eae568b2f4588ce0df27cf2e28f9794",
         "size": 14043632
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.5-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-darwin-x64",
-        "sha256": "20c55e93a657e3cd65be7adec53a9f2b09d0a966d09d68b5a401878e4f75814c",
-        "size": 15119152
+        "file": "brain-setup-0.39.10-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-darwin-x64",
+        "sha256": "6701919f03f3369a8a504ebe93bddd03fc23b77ee292364d7b23603f6c85c167",
+        "size": 15123280
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-cli-windows-x64.zip",
-        "sha256": "172a4818098d531306aa2ae81c95f424d1092369e84ad9e93bbda9f9ef158bb8",
-        "size": 7022757
+        "file": "brain-setup-cli-0.39.10-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-cli-windows-x64.zip",
+        "sha256": "85599d9fdfaf4662874e30b1b155e0b28b6c940f298b335a98074acfa1571123",
+        "size": 7024292
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-cli-windows-arm64.zip",
-        "sha256": "8cb5f4660decbaca6c397ea3c22a5f93f2443662b7d1de961f30203206c8bf41",
-        "size": 6480286
+        "file": "brain-setup-cli-0.39.10-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-cli-windows-arm64.zip",
+        "sha256": "a5c6838a223986a83372fe8b3deef1b0f3523a5a2b2f0c5ec1e15829a5b5bd0e",
+        "size": 6482563
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-app-windows-x64.zip",
-        "sha256": "a88a4aa2cd08347d222c8897295ef3726916f4d8a6c85238193402571f8d2e9f",
-        "size": 7023036
+        "file": "brain-setup-app-0.39.10-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-app-windows-x64.zip",
+        "sha256": "fd8e6bc69e0714c93d3a3d97fe412c3b477b376344da1c75596d0800c59c64c4",
+        "size": 7024258
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-app-windows-arm64.zip",
-        "sha256": "aae3089e7f3e17c9f05e8c43b1223f77ce1a81d3e7799d4436e89243d80b0078",
-        "size": 6480298
+        "file": "brain-setup-app-0.39.10-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.10/brain-setup-app-windows-arm64.zip",
+        "sha256": "0546144c4b572b7817805eaaab131231ae0c4a2fc4dba4fa33a1650ae012ebb1",
+        "size": 6482607
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.0",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.4",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -348,7 +348,7 @@
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.1::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
-      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.11::path:uebersetzungen",
+      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.12::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender"
     ],
     "credentials": [
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.0": {
-        "file": "opencode4brain-0.35.0.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.0/opencode4brain-0.35.0.zip",
-        "sha256": "1241cdff9c12d6e83cc638ae051a3b68735de86c5ae94d646844c7444913b052",
-        "size": 1171156
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.4": {
+        "file": "opencode4brain-0.35.4.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.4/opencode4brain-0.35.4.zip",
+        "sha256": "63cc2736f6dcbbbc6a17b725f8c6f5b7023fe1d98040590a27f9567ec449085c",
+        "size": 1173183
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -404,11 +404,11 @@
         "sha256": "d56bf7858f1f54fbdeb14a441ba1ffe23c7012504e4b2ffccf03e4f8bd6a467b",
         "size": 32189
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.11::path:uebersetzungen": {
-        "file": "opencode-uebersetzungen-1.0.11.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-v1.0.11/opencode-uebersetzungen-1.0.11.zip",
-        "sha256": "81bbc42dc49d6370d19c19b9f40658142803b022b175741dc6d8e97629174b8f",
-        "size": 55340
+      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.12::path:uebersetzungen": {
+        "file": "opencode-uebersetzungen-1.0.12.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-v1.0.12/opencode-uebersetzungen-1.0.12.zip",
+        "sha256": "a2c20a29ab1d4b536f0c1435dbcc4fe66137cd68dc0b9def568c5720c2c4cdea",
+        "size": 55577
       },
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender": {
         "file": "opencode-mail-kalender-1.3.2.zip",
@@ -517,6 +517,97 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 250,
+      "datum": "2026-12-20",
+      "titel": "»Immer erlauben« verlässlich",
+      "punkte": [
+        {
+          "titel": "»Immer erlauben« gilt für das Programm",
+          "text": "Ein Programm, das du einmal immer erlaubt hast, läuft danach ohne Rückfrage – auch wenn der Befehl mehrere Zeilen oder Variablen enthält."
+        },
+        {
+          "titel": "Meine Kosten",
+          "text": "An freien Tagen steht bei »Heute« kein Richtwert von 0,00 € mehr."
+        },
+        {
+          "titel": "Gelöschter Chat",
+          "text": "Wurde ein offener Chat inzwischen gelöscht, etwa nach Ablauf der Aufbewahrungsfrist, kehrt das Fenster beim Senden zur Startseite zurück, statt eine englische Fehlermeldung zu zeigen."
+        }
+      ]
+    },
+    {
+      "beta": 249,
+      "datum": "2026-12-20",
+      "titel": "Kostenkreis bleibt",
+      "punkte": [
+        {
+          "titel": "Kostenkreis im Chat",
+          "text": "Gibt es gerade keinen Richtwert – an freien Tagen oder solange zu wenige Tage gezählt sind –, bleibt der Kreis leer stehen und sagt, warum."
+        }
+      ]
+    },
+    {
+      "beta": 248,
+      "datum": "2026-12-20",
+      "titel": "Klarere Namen und Kosten",
+      "punkte": [
+        {
+          "titel": "»DSGVO« statt »PII«",
+          "text": "Der Knopf über dem Chat heißt jetzt »DSGVO«, sein Dialog »Personenbezogene Daten in diesem Chat«, die Einstellung »Neue personenbezogene Daten«."
+        },
+        {
+          "titel": "Meine Kosten",
+          "text": "Reichen die gezählten Tage nicht für einen ganzen Zeitraum, steht dort »seit …« und kein Richtwert."
+        }
+      ]
+    },
+    {
+      "beta": 247,
+      "datum": "2026-12-20",
+      "titel": "Korrekturen",
+      "punkte": [
+        {
+          "titel": "Mail & Kalender auch unter Windows ohne Rückfrage",
+          "text": "Die eingebauten Fähigkeiten fragen jetzt auch unter Windows nicht mehr »Darf der Agent das?«."
+        },
+        {
+          "titel": "Ungelesen-Punkt",
+          "text": "Der Punkt neben einem Chat verschwindet, sobald du den Chat öffnest."
+        },
+        {
+          "titel": "Sicherheit auf einen Blick",
+          "text": "Der Knopf »Sicherheit« über dem Chat zeigt seinen Zustand in Farbe: grün, orange nach einer Rückfrage, rot nach einer Sperre."
+        },
+        {
+          "titel": "Kontext nach Modellwechsel",
+          "text": "Wechselst du das Modell, zeigt die Anzeige oben rechts sofort die Auslastung für das neue Modell."
+        },
+        {
+          "titel": "Weniger unnötige Rückfragen",
+          "text": "Hilfsdateien im Temp-Ordner lösen keine Rückfrage mehr aus; beim Laden einer Fähigkeit steht ihr Name im Chat."
+        }
+      ]
+    },
+    {
+      "beta": 246,
+      "datum": "2026-12-20",
+      "titel": "Weniger Rückfragen",
+      "punkte": [
+        {
+          "titel": "Fähigkeiten ohne Rückfrage",
+          "text": "Mail & Kalender und andere eingebaute Fähigkeiten fragen nicht mehr »Darf der Agent das?«."
+        },
+        {
+          "titel": "»Immer erlauben« gilt wirklich immer",
+          "text": "Hast du ein Programm einmal mit »Immer erlauben« bestätigt, läuft es von da an in allen Chats ohne Rückfrage – egal mit welchen Angaben."
+        },
+        {
+          "titel": "Klarer im Chat",
+          "text": "Statt langer Programmpfade steht dort, welche Fähigkeit genutzt wurde, etwa »Mail & Kalender«."
+        }
+      ]
+    },
     {
       "beta": 245,
       "datum": "2026-12-20",
@@ -1021,90 +1112,7 @@
           "text": "Beim Senden zeigt ein Balken, wie weit der Chat hochgeladen ist."
         }
       ]
-    },
-    {
-      "beta": 205,
-      "datum": "2026-12-18",
-      "titel": "Fehlerbehebung",
-      "punkte": [
-        {
-          "titel": "Chatliste",
-          "text": "Die Chatliste und »Neuer Chat« funktionieren wieder."
-        }
-      ]
-    },
-    {
-      "beta": 204,
-      "datum": "2026-12-18",
-      "titel": "Schnellere Auswertungen",
-      "punkte": [
-        {
-          "titel": "Weniger Warten",
-          "text": "Eigene Auswertungsskripte im Ordner des Chats laufen ohne zusätzliche Prüfung los."
-        }
-      ]
-    },
-    {
-      "beta": 203,
-      "datum": "2026-12-18",
-      "titel": "Rückfrage vor riskanten Befehlen",
-      "punkte": [
-        {
-          "titel": "Mehr Sicherheit im Chat",
-          "text": "Bevor der Agent einen Befehl ausführt, der Daten wegschicken, Dateien außerhalb Ihres Ordners ändern oder Zugangsdaten lesen könnte, fragt er Sie – mit dem Grund in einem Satz."
-        },
-        {
-          "titel": "Ihre Daten bleiben geschützt",
-          "text": "Für die Prüfung werden Namen und andere geschützte Angaben vorher unkenntlich gemacht."
-        },
-        {
-          "titel": "Archiv und Papierkorb",
-          "text": "Sie stehen jetzt neben »Chats« und haben ein Suchfeld. Einstellungen und Admin stehen wieder untereinander."
-        },
-        {
-          "titel": "Ordnerwahl aufgeräumt",
-          "text": "Im Ordnermenü eines Chats stehen nur noch der Ordner dieses Chats und Ihre eigenen Ordner – nicht mehr die Ordner anderer Chats und kein »Eigener Ordner je Chat«. Neu: »Ordner des Chats öffnen« und bei jedem freigegebenen Ordner »Ordner öffnen«."
-        },
-        {
-          "titel": "Denken",
-          "text": "Die Auswahl zeigt nur noch Standard, wenig, mittel, viel."
-        }
-      ]
-    },
-    {
-      "beta": 202,
-      "datum": "2026-12-18",
-      "titel": "Mehr Platz für Ihre Chats",
-      "punkte": [
-        {
-          "titel": "Chatliste",
-          "text": "Auch auf kleinen Bildschirmen sehen Sie alle Bereiche und drei Chats auf einmal. Einstellungen und Admin stehen dafür unten in einer Zeile."
-        },
-        {
-          "titel": "Übersprungene Rückfragen",
-          "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen«."
-        },
-        {
-          "titel": "Skills",
-          "text": "Skills, die Ihre Verwaltung abgeschaltet hat, bleiben auch direkt nach einem Neustart aus."
-        }
-      ]
-    },
-    {
-      "beta": 197,
-      "datum": "2026-12-18",
-      "titel": "Rückfragen sicherer",
-      "punkte": [
-        {
-          "titel": "Eigene Antworten geschützt",
-          "text": "Tippen Sie bei einer Rückfrage eine eigene Antwort, prüft der Datenschutz genau diese Antwort auf Namen und Nummern."
-        },
-        {
-          "titel": "Überspringen",
-          "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen« statt einer Fehlermeldung."
-        }
-      ]
     }
   ],
-  "beta": 245
+  "beta": 250
 }
