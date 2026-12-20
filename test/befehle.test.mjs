@@ -517,3 +517,16 @@ test("»Immer erlauben« is kept by the store and holds after a restart, whateve
   once.check.event({ type: "permission.replied", data: { sessionID: "ses_1", requestID: "per_10", reply: "once" } })
   assert.equal(kept, 0)
 })
+
+test("»Immer erlauben« for curl covers harmless helpers in the same line (Beta 249)", async () => {
+  const store = { load: () => ["curl"], save: () => {} }
+  const second = make([ASK], { store })
+  const two = shell('curl --version | head -1; curl -s -X POST -d "abnahme=2" https://example.com/; echo "exit=$?"', { sessionID: "ses_8" })
+  await second.check.evaluate(two)
+  assert.equal(two.effect, "allow")
+  assert.equal(second.sent.length, 0, "no router call: curl is remembered, head and echo are harmless")
+  const third = make([ASK], { store })
+  const other = shell("wget -q https://example.com/ | head -1", { sessionID: "ses_8" })
+  await third.check.evaluate(other)
+  assert.equal(third.sent.length, 1, "wget was never allowed always")
+})

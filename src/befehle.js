@@ -480,8 +480,12 @@ function createBefehlspruefung(deps) {
       const key = befKey(command, workdir, writable)
       if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
       // every program of it allowed always before, in any chat: through, without the router
+      // (harmless helpers beside it – `head`, `echo` … – need no »Immer« of their own: Beta 249,
+      // `curl --version | head -1; curl …; echo "exit=$?"` asked again after »Immer erlauben« for curl)
       const always = befAlwaysKeys(command)
-      if (always.length && always.every((program) => remembered().has(program))) {
+      const mine = remembered()
+      if (always.some((program) => mine.has(program)) &&
+          always.every((program) => mine.has(program) || BEF_SAFE.has(befProgram(program)))) {
         log(sessionID, { outcome: "erlaubt-immer", command, plain: true })
         return
       }
