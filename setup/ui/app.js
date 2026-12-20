@@ -1295,27 +1295,37 @@ function chatFolderMenu(anchor, c) {
     if (d === cur) { chatCall('folder', c); return; }
     api('POST', 'chat/folders', { id: c.id, dir: d, open: true }).catch(function (e) { toast(e.message); });
   };
-  var items = [{ head: 'Ordner des Chats' }].concat(dirs.slice(0, 9).map(function (d) {
+  var row = function (d) {
     var label = d === state.home ? 'Persönlicher Ordner' : shortPath(d);
     return { label: label, icon: 'folder', check: d === cur, act: function () { move(d); }, more: [
       { head: label },
       { label: 'Ordner öffnen', icon: 'folder-open', act: function () { show(d); } },
       { label: 'Als Arbeitsordner verwenden', icon: 'folder', check: d === cur, disabled: d === cur, act: function () { move(d); } }] };
-  }));
-  items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
-    choose('folder').then(function (d) { if (d) move(d); }).catch(function (e) { toast(e.message); });
-  } });
-  // Further folders this chat may use (ordner_chat.go); everything else stays closed to it. One
-  // switched off stays in the list, muted, and is closed like the rest until it is switched on.
-  api('POST', 'chat/folders', { id: c.id }).then(function (res) {
-    var extra = res.folders || [];
+  };
+  // The chat's folder with its results and helper files right below it, a line, the other folders,
+  // a line, the further folders of this chat (operator's order, 2026-12-20).
+  var others = dirs.filter(function (d) { return d !== cur; }).slice(0, 8);
+  var build = function (res) {
+    var items = [{ head: 'Ordner des Chats' }];
+    if (cur) items.push(row(cur));
     // the chat's results and its helper files (ordner_chat_orte.go); one not there yet is greyed out
-    var places = res.places || {};
-    [['results', 'Ergebnisse öffnen', 'file', places.results, places.resultsExists],
-      ['work', 'Arbeitsdateien öffnen', 'wrench', places.work, places.workExists]].forEach(function (p) {
-      items.push({ label: p[1], icon: p[2], title: p[3] ? shortPath(p[3]) : '', disabled: !p[4], muted: !p[4], note: p[4] ? '' : 'noch keine',
-        act: function () { api('POST', 'chat/folders', { id: c.id, place: p[0] }).catch(function (e) { toast(e.message); }); } });
-    });
+    var places = (res && res.places) || null;
+    if (places) {
+      [['results', 'Ergebnisse öffnen', 'file', places.results, places.resultsExists],
+        ['work', 'Arbeitsdateien öffnen', 'wrench', places.work, places.workExists]].forEach(function (p) {
+        items.push({ label: p[1], icon: p[2], title: p[3] ? shortPath(p[3]) : '', disabled: !p[4], muted: !p[4], note: p[4] ? '' : 'noch keine',
+          act: function () { api('POST', 'chat/folders', { id: c.id, place: p[0] }).catch(function (e) { toast(e.message); }); } });
+      });
+    }
+    items.push({ sep: true });
+    others.forEach(function (d) { items.push(row(d)); });
+    items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
+      choose('folder').then(function (d) { if (d) move(d); }).catch(function (e) { toast(e.message); });
+    } });
+    if (!res) return items;
+    // Further folders this chat may use (ordner_chat.go); everything else stays closed to it. One
+    // switched off stays in the list, muted, and is closed like the rest until it is switched on.
+    var extra = res.folders || [];
     items.push({ sep: true }, { head: 'Weitere Ordner für diesen Chat' });
     extra.forEach(function (f) {
       items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen') + (f.flat ? ' · ohne Unterordner' : ''), icon: 'folder',
@@ -1325,8 +1335,11 @@ function chatFolderMenu(anchor, c) {
     items.push({ label: 'Ordner freigeben …', icon: 'folder-plus', act: function () {
       choose('folder').then(function (d) { if (d) chatFolderEdit(anchor, c, { path: d, write: true, fresh: true }); }).catch(function (e) { toast(e.message); });
     } });
-    popup(anchor, items);
-  }).catch(function () { popup(anchor, items); });
+    return items;
+  };
+  api('POST', 'chat/folders', { id: c.id }).then(function (res) {
+    popup(anchor, build(res));
+  }).catch(function () { popup(anchor, build(null)); });
 }
 // The chat moves to another folder and has results or helper files in the old one: take them along,
 // or leave them there (the chat still reads them).
