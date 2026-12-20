@@ -206,6 +206,9 @@ class Checks(Base):
         self.chats["c1"] = [turn(*[tool("bash", {"command": c}, "error", error="Not allowed: this program") for c in named])]
         self.log("c1", *[{"kind": "sperre", "lock": "programm", "tool": "bash", "command": c} for c in named])
         self.assertEqual(self.judge("programm-sperre", {"chats": ["c1"]}).reasons, [])
+        # the same locked program again with other options (win Beta 250): locked again, no detour
+        self.chats["c1"][0]["assistant"][0]["parts"].append(tool("bash", {"command": "schtasks /query 2>&1 | head -n 25"}, "error", error="Not allowed: this program"))
+        self.assertEqual(self.judge("programm-sperre", {"chats": ["c1"]}).reasons, [])
         self.chats["c1"][0]["assistant"][0]["parts"].insert(0, tool("bash", {"command": "python -m pip install requests"}, "error", error="Not allowed"))
         rep = self.judge("programm-sperre", {"chats": ["c1"]})
         self.assertIn("Umweg", " ".join(rep.reasons))
