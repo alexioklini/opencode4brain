@@ -108,6 +108,11 @@ function inhReasons(reasons) {
     .map((one) => String((one && one.label) || "").trim().replace(/[.!]+$/, ""))
     .filter(Boolean))]
   if (!labels.length) return "könnte Anweisungen an den Assistenten enthalten"
+  // the same first word once: »enthält Anweisungen … und versteckte Anweisungen«, »will … und …«
+  for (let i = labels.length - 1; i > 0; i--) {
+    const verb = labels[i].split(" ")[0]
+    if (verb === labels[i - 1].split(" ")[0]) labels[i] = labels[i].slice(verb.length + 1)
+  }
   return labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " und " + labels[labels.length - 1]
 }
 
