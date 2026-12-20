@@ -417,6 +417,10 @@ func (a *agent) check() {
 	a.info.FailedSerial, a.info.FailedReason = st.FailedSerial, st.FailedReason
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
 	if err != nil {
+		// once per spell, so »Updates gerade nicht erreichbar« can be traced afterwards (beta 235)
+		if a.info.State != "error" {
+			e.say("Update-Dienst: Manifest nicht geladen: %s", shortError(err))
+		}
 		a.set("error", "Updates gerade nicht erreichbar.")
 		return
 	}

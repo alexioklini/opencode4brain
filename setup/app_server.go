@@ -34,13 +34,14 @@ type appServer struct {
 	port   int
 	server *http.Server
 
-	mu         sync.Mutex
-	piiTaken   map[string]time.Time // reviews the window took to show its dialog (pii_review.go)
-	status     *deviceStatus
-	collecting bool
-	problemAt  time.Time // when a shown problem was last looked at again (staleProblem)
-	op         *operation
-	listeners  map[chan event]bool
+	mu           sync.Mutex
+	piiTaken     map[string]time.Time // reviews the window took to show its dialog (pii_review.go)
+	status       *deviceStatus
+	collecting   bool
+	lastProblems string    // what log.txt last got as the window's problem
+	problemAt    time.Time // when a shown problem was last looked at again (staleProblem)
+	op           *operation
+	listeners    map[chan event]bool
 
 	// Called when the state changed (icon) and when the window is asked for (tray).
 	onStatus func(*deviceStatus)
@@ -150,7 +151,18 @@ func (a *appServer) refresh() *deviceStatus {
 	s := collectStatus(quiet, true)
 	a.mu.Lock()
 	a.status, a.collecting = s, false
+	// What the window shows as a problem goes into log.txt once each time it changes: the router
+	// keeps only the latest state, and »Problem« right before updates could not be traced (beta 235).
+	problems := ""
+	if s.Overall == "problem" {
+		problems = strings.Join(s.problemList(), "; ")
+	}
+	logIt := problems != a.lastProblems
+	a.lastProblems = problems
 	a.mu.Unlock()
+	if logIt && problems != "" {
+		a.base.say("Fenster zeigt Problem: %s", strings.ReplaceAll(addressPattern.ReplaceAllString(problems, "<Adresse>"), a.base.home, "~"))
+	}
 	a.broadcast(event{"status", s})
 	go a.reconcileCaps(true) // what the manifest fixes holds without a click (faehigkeiten_chat.go)
 	if a.onStatus != nil {
@@ -176,7 +188,8 @@ func (a *appServer) watchAgent() {
 	// few seconds – looking every 10 s, the window never showed it (beta 234, win-test: 6 s). The
 	// rest (definitions, translations, the service) stays at every 10 s.
 	tick := 0
-	for range time.Tick(2 * time.Second) {
+	// (Beta 235: download and program replaced took 3 s on both VMs – every second, then.)
+	for range time.Tick(time.Second) {
 		tick++
 		e := a.base
 		// The update service put a new version of this program in place: the app starts anew with
@@ -203,7 +216,7 @@ func (a *appServer) watchAgent() {
 			a.broadcast(event{"agent", info})
 			go a.refresh() // waits while a change of the window runs
 		}
-		if tick%5 != 0 {
+		if tick%10 != 0 {
 			continue
 		}
 		if key == last && a.staleProblem(e.now()) {
