@@ -269,8 +269,12 @@ function render() {
   var stand = $('brand-stand');
   if (stand) {
     // Only a device on the test channel says so; »stable« is the normal case and stays unsaid.
-    stand.textContent = s.applied ? 'Stand ' + s.applied + (s.channel === 'beta' ? ' · Beta' : '') : '';
-    stand.classList.toggle('behind', !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
+    // While an update is brought in, the new state already: the device takes it on only at the very
+    // end (after its own restart and the plugins), and the old number staying on a window that had
+    // just restarted looked like a failed update.
+    var coming = updInProgress(s) && s.manifest && s.manifest.serial > s.applied ? s.manifest.serial : 0;
+    stand.textContent = s.applied ? 'Stand ' + (coming || s.applied) + (s.channel === 'beta' ? ' · Beta' : '') : '';
+    stand.classList.toggle('behind', !coming && !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
     stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : 'Neuigkeiten';
     stand.setAttribute('role', 'button');
     stand.onclick = function () { go({ kind: 'neuigkeiten' }); };
@@ -2095,13 +2099,19 @@ function heroCard(s) {
     '<div class="hero-actions">' + actions + '</div></section>';
 }
 
+// The service brings an update in: also while it restarts itself in the middle of it.
+function updInProgress(s) {
+  var a = s && s.agent_running ? s.agent : null;
+  return !!a && (a.state === 'updating' || a.state === 'restarting');
+}
+
 // An update on its way, in every view (sidebar, above the foot): asked for in the window, or
 // brought in by the service on its own (also when the device was idle). Brain-Agent restarts at
 // the end, so the strip stays until then; a failure or a later time ends it with the service's text.
 function updStrip() {
   var el = $('upd-strip');
   if (!el) return;
-  var s = state.status || {}, a = s.agent_running ? s.agent : null, st = a && a.state;
+  var s = state.status || {}, a = s.agent_running ? s.agent : null, st = updInProgress(s) ? 'updating' : a && a.state;
   var asked = state.updAsked && Date.now() - state.updAsked < 15 * 60 * 1000;
   if (st === 'failed' || st === 'waiting' || st === 'forced' || st === 'error') state.updAsked = 0, asked = false;
   var html = '';

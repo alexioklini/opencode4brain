@@ -225,3 +225,10 @@ test("an update on its way shows a strip in every view, also one the service bri
   assert.match(app, /state\.updAsked = Date\.now\(\); updStrip\(\);/)
   assert.doesNotMatch(app, /toast\(force \|\| !box \? 'Das Update wird eingespielt\.'/)
 })
+
+test("while an update is brought in, the state beside the name shows the new one already", () => {
+  const app = fs.readFileSync(new URL("../setup/ui/app.js", import.meta.url), "utf8")
+  assert.match(app, /a\.state === 'updating' \|\| a\.state === 'restarting'/)
+  assert.match(app, /var coming = updInProgress\(s\) && s\.manifest && s\.manifest\.serial > s\.applied \? s\.manifest\.serial : 0;/)
+  assert.match(app, /'Stand ' \+ \(coming \|\| s\.applied\)/)
+})
