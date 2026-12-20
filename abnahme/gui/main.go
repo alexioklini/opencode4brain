@@ -652,11 +652,28 @@ func (d *driver) typeText(text string) error {
 		if line == "" {
 			continue
 		}
-		if _, err := d.o.run(120*time.Second, "vm", "type", d.o.vm, line); err != nil {
-			return err
+		for _, part := range typeParts(line) {
+			if _, err := d.o.run(120*time.Second, "vm", "type", d.o.vm, part); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// typeParts cuts a line after each backslash that is followed by n: osmates types »\n« as Return,
+// and a Windows path such as C:\…\arbeit\neu.txt sent the message early (win-test, Beta 249,
+// sperren/ordner-schreiben-fremd).
+func typeParts(line string) []string {
+	var parts []string
+	for {
+		i := strings.Index(line, "\\n")
+		if i < 0 {
+			return append(parts, line)
+		}
+		parts = append(parts, line[:i+1])
+		line = line[i+1:]
+	}
 }
 
 // countRE is the counter under the text field of »Text übersetzen« and »Text verbessern«: it is

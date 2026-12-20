@@ -778,3 +778,14 @@ func TestMoreOnAMergedRow(t *testing.T) {
 		t.Error("another row")
 	}
 }
+
+func TestTypePartsCutsBackslashN(t *testing.T) {
+	got := typeParts(`printf hallo > "C:\Users\Public\abn\sperren\arbeit\neu.txt"`)
+	want := []string{`printf hallo > "C:\Users\Public\abn\sperren\arbeit\`, `neu.txt"`}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("typeParts = %q", got)
+	}
+	if got := typeParts("ohne"); len(got) != 1 || got[0] != "ohne" {
+		t.Fatalf("typeParts = %q", got)
+	}
+}
