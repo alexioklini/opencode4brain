@@ -72,6 +72,11 @@
     var name = m[1].toLowerCase().replace(/-\d[\w.]*$/, '');
     return SKILL_NAMES[name] || name.replace(/^opencode4brain$/, 'Brain Agent').replace(/-/g, ' ');
   }
+  // a skill's id as the person reads it (»brain-ansichten« → »Ansichten«)
+  function skillName(id) {
+    var name = String(id || '').toLowerCase();
+    return SKILL_NAMES[name] || String(id || '');
+  }
   function kindOf(p) {
     var inp = (p.state && p.state.input) || {};
     if ((p.name === 'shell' || p.name === 'bash') && ownSkill(inp.command)) return 'skill';
@@ -148,7 +153,7 @@
     return out;
   }
 
-  var api = { plan: plan, label: label, classify: classify, kindOf: kindOf, ownSkill: ownSkill };
+  var api = { plan: plan, label: label, classify: classify, kindOf: kindOf, ownSkill: ownSkill, skillName: skillName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.brainGroups = api;
 })(typeof window !== 'undefined' ? window : this);

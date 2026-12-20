@@ -188,3 +188,10 @@ test("a skill's own program is a skill, not a command, with the skill's name", (
   assert.equal(g.kindOf({ name: "bash", state: { input: { command: "/Users/a/.config/opencode/mail-kalender/bin/brain-mail mail suchen" } } }), "skill")
   assert.equal(g.kindOf({ name: "bash", state: { input: { command: "ls" } } }), "shell")
 })
+
+test("a skill's id reads as its name", () => {
+  assert.equal(raw.skillName("brain-ansichten"), "Ansichten")
+  assert.equal(raw.skillName("mail-kalender"), "Mail & Kalender")
+  assert.equal(raw.skillName("eigener-skill"), "eigener-skill")
+  assert.equal(raw.skillName(""), "")
+})

@@ -488,7 +488,11 @@
         return ['Rückfrage', short(txt, 80)];
       }
       case 'task': case 'subagent': case 'agent': return ['Unter-Agent', short(inp.description || inp.prompt, 80)];
-      case 'skill': return ['Fähigkeit genutzt', short(inp.name || inp.skill, 60)];
+      case 'skill': {
+        // opencode names the skill in »id« (2.6), earlier in »name«
+        var id = inp.id || inp.name || inp.skill || '';
+        return ['Fähigkeit genutzt', short(window.brainGroups ? window.brainGroups.skillName(id) : id, 60)];
+      }
       case 'todowrite': case 'todo': case 'todoread': return ['Aufgabenliste aktualisiert', ''];
       case 'codemode': case 'execute': return ['Schritte ausgeführt', short(inp.description, 60)];
     }
