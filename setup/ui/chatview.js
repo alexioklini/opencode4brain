@@ -45,6 +45,9 @@
   // ---- the chat --------------------------------------------------------------------------------
   function openSession(id) {
     if (S && S.id === id) return;
+    // the text typed in another chat stays there, not in this one (win Beta 250: »Noch da?« of a
+    // deleted chat showed up in every new chat); `input` is declared further down, set by then
+    if (S && input) { input.value = ''; files = []; drawChips(); grow(); }
     S = { id: id, opened: Date.now(), frageBusy: false, msgs: {}, order: [], els: {}, cursor: null, loadingOlder: false, busy: false,
       perms: [], forms: [], dir: '', title: '', live: {}, refetch: {}, stick: true, gen: (S ? S.gen + 1 : 1) };
     $('cv-list').textContent = '';
