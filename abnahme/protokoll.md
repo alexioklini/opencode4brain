@@ -1025,3 +1025,22 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-20 | 244 | win-test | hand: Klick auf »Stand …« öffnet Neuigkeiten | 1/1 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | nicht mehr Startseite |
 | 2026-12-20 | 244 | mac-test | hand: Aktualisieren ohne neue Version (Streifen endet, Hinweis »auf dem neuesten Stand«) | FEHLER | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | Dienst 15:30:34 »schon aktuell«; Streifen »Update wird vorbereitet …« nach > 3 Min. noch da, kein Hinweis |
 | 2026-12-20 | 244 | win-test | hand: Aktualisieren ohne neue Version (Streifen endet, Hinweis »auf dem neuesten Stand«) | FEHLER | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | Dienst 15:34:11 »schon aktuell«; Streifen nach 123 s noch da, kein Hinweis |
+| 2026-12-20 | 244 | beide | hand: Beta 244 durch 245 ersetzt | – | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | Streifen nach »Aktualisieren« blieb (Fenster hörte nur auf Zustandsänderungen); Kurzabnahme 244 nicht gelaufen (win: 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5) |
+| 2026-12-20 | 245 | mac-test | hand: Klick auf »Stand …« öffnet Neuigkeiten; Aktualisieren ohne neue Version: Streifen endet, Hinweis »Brain-Agent ist auf dem neuesten Stand.« | 2/2 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | Rückfrage neutral »… spielt ihn ein, wenn es einen gibt«; Streifen 3–4 s, Hinweis nach 5 s; der hängende Streifen aus 244 verschwand mit dem Neustart |
+| 2026-12-20 | 245 | mac-test | pii-modus-kurz | 4/4 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | mac-test | skills-wissen-kurz | 5/5 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | mac-test | uebersetzungen-kurz | 8/8 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | mac-test | wissen-kurz | 4/4 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | mac-test | tambas-kurz | 3/3 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | mac-test | besprechung-kurz | 3/3 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | mac-test | loeschen-kurz | 4/4 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | vor-aufbewahrung im Lauf FEHLER Schritt 6/11 (»Dabei auch löschen« beim Blättern nicht gefunden), Wiederholung nach Aufräumen ok |
+| 2026-12-20 | 245 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 65909f1b-185b-4cf8-8d21-a0e556808ae7 | 1 Gruppe »2 Dateien geschrieben, 2 Dateien gelesen« |
+| 2026-12-20 | 245 | win-test | hand: Klick auf »Stand …« öffnet Neuigkeiten; Aktualisieren ohne neue Version: Streifen endet, Hinweis »Brain-Agent ist auf dem neuesten Stand.« | 2/2 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | Rückfrage neutral »… spielt ihn ein, wenn es einen gibt«; Streifen 3–4 s, Hinweis nach 6 s; der hängende Streifen aus 244 verschwand mit dem Neustart |
+| 2026-12-20 | 245 | win-test | pii-modus-kurz | 4/4 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | win-test | skills-wissen-kurz | 5/5 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | skill-aus-von-anfang-rhapsody im Lauf FEHLER (2 Fehlversuche des Modells, erlaubt 1), Wiederholung nach Aufräumen ok |
+| 2026-12-20 | 245 | win-test | uebersetzungen-kurz | 8/8 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | win-test | wissen-kurz | 4/4 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | win-test | tambas-kurz | 3/3 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | win-test | besprechung-kurz | 3/3 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | win-test | loeschen-kurz | 4/4 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 245 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 34f3e895-19b2-42b6-8fe2-bc9daa6f4aa5 | 1 Gruppe »2 Dateien geschrieben, 2 Dateien gelesen« |
