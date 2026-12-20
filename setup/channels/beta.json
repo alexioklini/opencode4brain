@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 241,
+  "serial": 242,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.39.1",
+    "version": "0.39.2",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.1/brain-setup-darwin-arm64",
-        "sha256": "1396df7a92d3d6ef2ad3c6daa04ffa9c9b992846a079a69be2db321c685ca7ca",
+        "file": "brain-setup-0.39.2-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-darwin-arm64",
+        "sha256": "43ee3572aece56e9f4b7ae36587673127a7b987f85dd39bd6edb451d1570df8b",
         "size": 14027200
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.1/brain-setup-darwin-x64",
-        "sha256": "2d2bf104bd05bbb73a1b582353980cbdc7f402451d4bc1e982b408c8ebc68e16",
+        "file": "brain-setup-0.39.2-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-darwin-x64",
+        "sha256": "d2b5c402d0c29af714dd6f983308e4694b861baa74d7260f81af1b7c1637a7ec",
         "size": 15106752
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "f9d4a439d67ec869d45602ee17457eefc4ee5baf93ecb2ea9af4228d233980ca",
-        "size": 7017118
+        "file": "brain-setup-cli-0.39.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-cli-windows-x64.zip",
+        "sha256": "6b5b7d1a2bae3a9c0cb3fe64c99366a549dec5dd29d95035aaebdb09ac7dd1a3",
+        "size": 7017278
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "cb8ac223470a20eb6421190825e19452feabf6ced19f758e4077d9545fcf2b0e",
-        "size": 6478742
+        "file": "brain-setup-cli-0.39.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-cli-windows-arm64.zip",
+        "sha256": "77a651d477ad2e41a6536dbede78da98da9e15726332ebdb56db5911421dffff",
+        "size": 6478856
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.1/brain-setup-app-windows-x64.zip",
-        "sha256": "d965dd46f8f73883d2613db521431920c83206a5c82ee49d6d279a4cba366875",
-        "size": 7017145
+        "file": "brain-setup-app-0.39.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-app-windows-x64.zip",
+        "sha256": "f113ee9b62703d29632d11d08e1d16f9a20ca0cd869625dc04b15a66a32029ee",
+        "size": 7017157
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "577d76a480349e974bca6645992eab292f0eab449953c0b494e14a15a1c17005",
-        "size": 6478765
+        "file": "brain-setup-app-0.39.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-app-windows-arm64.zip",
+        "sha256": "5f0e3123e250989a2fc7a3ce0fc397052431b73be95a642ae025698bce5f4acc",
+        "size": 6478909
       }
     }
   },
@@ -517,6 +517,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 242,
+      "datum": "2026-12-20",
+      "titel": "Kontext und Kosten auch im schmalen Fenster",
+      "punkte": [
+        {
+          "titel": "Immer sichtbar",
+          "text": "Kontext, Kosten und Budget bleiben auch in einem schmalen Fenster oben rechts stehen; die Knöpfe über dem Chat rücken bei Bedarf in eine zweite Zeile."
+        },
+        {
+          "titel": "Genaue Beträge",
+          "text": "Beträge unter 1 € stehen mit vier Nachkommastellen da – auch »Heute« in »Deine Kosten«."
+        }
+      ]
+    },
     {
       "beta": 241,
       "datum": "2026-12-20",
@@ -1091,21 +1106,6 @@
         {
           "titel": "Fenster nach vorn",
           "text": "Unter Windows kommt das Fenster nach vorn, wenn Sie Brain Agent erneut starten, während es im Infobereich läuft."
-        }
-      ]
-    },
-    {
-      "beta": 193,
-      "datum": "2026-12-17",
-      "titel": "Kleine Verbesserungen auf dem Mac",
-      "punkte": [
-        {
-          "titel": "Ausblenden und im Dock ablegen",
-          "text": "Brain Agent lässt sich auf dem Mac wie jedes andere Programm mit ⌘H ausblenden und mit ⌘M im Dock ablegen."
-        },
-        {
-          "titel": "Fenster wieder öffnen",
-          "text": "Haben Sie das Fenster geschlossen, holt ein Klick auf Brain Agent im Dock oder im Programme-Ordner es wieder nach vorn."
         }
       ]
     }
