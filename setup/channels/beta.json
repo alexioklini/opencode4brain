@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 233,
+  "serial": 234,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.37.11",
+    "version": "0.37.12",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.11-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.11/brain-setup-darwin-arm64",
-        "sha256": "c3e4c4af0e9ea821a126f91fb68d8d7f0f555716af77ee70af9ac63c47f4ba7f",
+        "file": "brain-setup-0.37.12-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.12/brain-setup-darwin-arm64",
+        "sha256": "6abd5162cb26d683f54be65d458d2facfbf62ba3c80cca5b82d779d5ba73d3b3",
         "size": 13928576
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.11-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.11/brain-setup-darwin-x64",
-        "sha256": "17a98f25a06b41f0385ff4e211771762aa4932319fe0e5ac1e718ae3fc191ea9",
+        "file": "brain-setup-0.37.12-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.12/brain-setup-darwin-x64",
+        "sha256": "2652fdae572826427bf531e15637b10a53c17bc909186ebb0fa0faff83753795",
         "size": 14995168
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.11/brain-setup-cli-windows-x64.zip",
-        "sha256": "ac0d1eb8eb9a9d0a7268566860d335570047990d209add51afd8a6dd0fff74fb",
-        "size": 6976484
+        "file": "brain-setup-cli-0.37.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.12/brain-setup-cli-windows-x64.zip",
+        "sha256": "49295b653490b2f7ffae7639a778ffd9416aaeaff0638b29dbc4268286b3f21e",
+        "size": 6977147
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.11/brain-setup-cli-windows-arm64.zip",
-        "sha256": "267db6a952fc8f7af9a8fde22c303f4b4033a16b7d0149c59940aaba509850f3",
-        "size": 6439874
+        "file": "brain-setup-cli-0.37.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.12/brain-setup-cli-windows-arm64.zip",
+        "sha256": "33ba04b24568b9d8af1a57b5e55b867982aa362fcef2a580b94cef23f0fdd9c1",
+        "size": 6439463
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.11/brain-setup-app-windows-x64.zip",
-        "sha256": "d35fe43a7292b86d5e2c2939c1785d8cfb985d276f0a5e0c35dce138f9975554",
-        "size": 6976602
+        "file": "brain-setup-app-0.37.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.12/brain-setup-app-windows-x64.zip",
+        "sha256": "e480e97e7ffcc0f9756bea686bf9656c260cd44a22ddc1045f7d7235b6cf0ff3",
+        "size": 6976990
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.11/brain-setup-app-windows-arm64.zip",
-        "sha256": "24a3e4d9fd199e6ab21d11e34b653b4ccdbb4ea8ddeee502911ad336b8b44ada",
-        "size": 6439793
+        "file": "brain-setup-app-0.37.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.12/brain-setup-app-windows-arm64.zip",
+        "sha256": "2fa0a98ad4debdb54c33461326e7e519004bae97c66c4b86a5515972e4cffa0e",
+        "size": 6439731
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 234,
+      "datum": "2026-12-20",
+      "titel": "Update bis zum Schluss sichtbar",
+      "punkte": [
+        {
+          "titel": "Beide Schritte",
+          "text": "Die Anzeige links unten bleibt während des ganzen Updates stehen, auch über den kurzen Neustart hinweg, und zeigt am Ende »Update wird abgeschlossen …«."
+        }
+      ]
+    },
     {
       "beta": 233,
       "datum": "2026-12-20",
@@ -1139,17 +1150,6 @@
         {
           "titel": "Einrichtung bleibt, wie sie ist",
           "text": "Brain Agent ändert seine eigene Einrichtung und seine Schutzregeln nicht – auch nicht, wenn es im Chat darum gebeten wird. Für Änderungen sind die Einstellungen oder Ihre IT da."
-        }
-      ]
-    },
-    {
-      "beta": 177,
-      "datum": "2026-12-17",
-      "titel": "Einfachere Einrichtung neuer Geräte",
-      "punkte": [
-        {
-          "titel": "Einrichten in wenigen Schritten",
-          "text": "Ein neues Gerät richtet Ihre IT mit einem Einrichtungsschlüssel ein: Person auswählen, fertig. Zugänge und PII-Schutz kommen von selbst."
         }
       ]
     }
