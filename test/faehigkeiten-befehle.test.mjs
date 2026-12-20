@@ -18,12 +18,13 @@ const groups = ctx.window.brainGroups
 
 // The trusted folders as src/server.js gives them: opencode's configuration folder and Brain Setup's.
 const MAC = { cfg: "/Users/max/.config/opencode", bs: "/Users/max/.brain-setup" }
-const WIN = { cfg: "C:/Users/max/AppData/Roaming/opencode", bs: "C:/Users/max/.brain-setup" }
+// Windows: the skills and their programs in ~/.config/opencode, the Python environment in %APPDATA%\opencode
+const WIN = { cfg: "C:/Users/max/.config/opencode", env: "C:/Users/max/AppData/Roaming/opencode", bs: "C:/Users/max/.brain-setup" }
 const WINQ = (p) => '"' + p.replace(/\//g, "\\") + '"'   // Windows as the plugins quote it for Git Bash
 
 // skill → commands as the installed SKILL.md has them (a `null` skill runs no program of its own)
-function commands({ cfg, bs }, q = (p) => p) {
-  const py = q(cfg + "/python-env/bin/python3")
+function commands({ cfg, env, bs }, q = (p) => p) {
+  const py = q((env || cfg) + "/python-env/bin/python3")
   const s = (skill, script) => q(cfg + "/skills/" + skill + "/scripts/" + script)
   return {
     "mail-kalender": [
@@ -41,14 +42,15 @@ function commands({ cfg, bs }, q = (p) => p) {
     ],
     "uebersetzen": [py + " " + s("uebersetzen", "uebersetzen.py") + ' extract "Brief.docx" arbeit'],
     "brain-ansichten": [py + " " + s("brain-ansichten", "ansichten.py") + " schema", py + " " + s("brain-ansichten", "ansichten.py") + " check -"],
-    "make-it-click": [q(cfg + "/python-env/video/venv/bin/python") + " " + s("make-it-click", "ste_check.py") + " text.md"],
+    "make-it-click": [q((env || cfg) + "/python-env/video/venv/bin/python") + " " + s("make-it-click", "ste_check.py") + " text.md"],
     "tambas": [py + " " + s("tambas", "tambas.py") + ' query "SELECT 1 FROM SYSIBM.SYSDUMMY1"'],
   }
 }
 
 for (const [name, form, q] of [["macOS", MAC, undefined], ["Windows", WIN, WINQ]]) {
   test(`${name}: every skill's own program goes without a question`, () => {
-    const trusted = [form.cfg, form.bs]
+    // as src/server.js: opencode's configuration folder, the Python environment's parent, Brain Setup's
+    const trusted = [form.cfg, form.env || form.cfg, form.bs]
     for (const [skill, list] of Object.entries(commands(form, q))) {
       for (const command of list) {
         assert.equal(bef.befHarmless(command, "/Users/max/Brain/chat", () => false, trusted, null, "/Users/max"), true, skill + ": " + command)

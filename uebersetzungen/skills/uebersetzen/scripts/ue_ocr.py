@@ -104,6 +104,34 @@ def router_access():
     return (url.rstrip("/"), key) if url and key else ("", "")
 
 
+def person_token():
+    """The person's token as opencode sends it (provider llmrouter, header x-user-token): the router
+    counts the costs per person with it (»Meine Kosten«). "" = none. Never printed or written."""
+    token = os.environ.get("UEBERSETZEN_USER_TOKEN", "")
+    if token:
+        return token
+    conf = _config_dir()
+    given = ""
+    for name in ("opencode.json", "opencode.jsonc"):
+        try:
+            with open(os.path.join(conf, name), encoding="utf-8-sig") as handle:
+                text = re.sub(r"^\s*//.*$", "", handle.read(), flags=re.M)
+            headers = ((((json.loads(text).get("provider") or {}).get("llmrouter") or {}).get("options") or {}).get("headers") or {})
+            given = str(headers.get("x-user-token") or "")
+            break
+        except (OSError, ValueError, AttributeError):
+            continue
+    m = re.fullmatch(r"\{file:(.+)\}", given.strip() or "{file:nutzer.key}")
+    if not m:
+        return given.strip()
+    name = os.path.expanduser(m.group(1))
+    try:
+        with open(name if os.path.isabs(name) else os.path.join(conf, name), encoding="utf-8-sig") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
 def markdown_paragraphs(md):
     """The router's Markdown as plain paragraphs; a table row is one paragraph, its cells with » | «."""
     out = []
@@ -156,6 +184,7 @@ def _router(path):
                        "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": data}}]}]}).encode()
     request = urllib.request.Request(url + "/chat/completions", data=body, method="POST",
                                      headers=dict({"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                                                  **({"x-user-token": person_token()} if person_token() else {}),
                                                   **({"X-Request-Id": os.environ["UEBERSETZEN_REQUEST_ID"]} if os.environ.get("UEBERSETZEN_REQUEST_ID") else {})))
     try:
         with urllib.request.urlopen(request, timeout=300) as res:

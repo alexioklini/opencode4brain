@@ -442,7 +442,9 @@ const plugin = {
       home: os.homedir(),
       // the scripts of installed skills are ours: opencode's configuration folder (skills, python-env)
       // and Brain Setup's folder (its plugins and the program itself; both write-protected)
-      trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup")],
+      // opencode's configuration folder itself too: on Windows the Python environment lies in
+      // %APPDATA%\opencode, the skills' programs in ~/.config/opencode (win-test, Beta 246: brain-mail asked)
+      trusted: [...new Set([secConfig, path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup")])],
       directory: (sessionID) => chatFolder(sessionID),
       // »Immer erlauben« holds in every chat of this device
       store: {

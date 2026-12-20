@@ -2,6 +2,33 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 247,
+      "datum": "2026-12-20",
+      "titel": "Korrekturen",
+      "punkte": [
+        {
+          "titel": "Mail & Kalender auch unter Windows ohne Rückfrage",
+          "text": "Die eingebauten Fähigkeiten fragen jetzt auch unter Windows nicht mehr »Darf der Agent das?«."
+        },
+        {
+          "titel": "Ungelesen-Punkt",
+          "text": "Der Punkt neben einem Chat verschwindet, sobald du den Chat öffnest."
+        },
+        {
+          "titel": "Sicherheit auf einen Blick",
+          "text": "Der Knopf »Sicherheit« über dem Chat zeigt seinen Zustand in Farbe: grün, orange nach einer Rückfrage, rot nach einer Sperre."
+        },
+        {
+          "titel": "Kontext nach Modellwechsel",
+          "text": "Wechselst du das Modell, zeigt die Anzeige oben rechts sofort die Auslastung für das neue Modell."
+        },
+        {
+          "titel": "Weniger unnötige Rückfragen",
+          "text": "Hilfsdateien im Temp-Ordner lösen keine Rückfrage mehr aus; beim Laden einer Fähigkeit steht ihr Name im Chat."
+        }
+      ]
+    },
+    {
       "beta": 246,
       "datum": "2026-12-20",
       "titel": "Weniger Rückfragen",
