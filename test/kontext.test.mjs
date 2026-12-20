@@ -146,3 +146,46 @@ test("the bar above the chat folds buttons to their symbol in a fixed order, the
   assert.match(read("app.js"), /meterBar\(bar, c\);\n  barWatch\(\);\n\}/)
   assert.match(read("app.css"), /\.chat-dir\.icon-only > span:not\(\.i\):not\(\.w-n\) \{ display: none; \}/)
 })
+
+test("the chat's tokens by kind: the service's sums plus every later step at the model's prices", () => {
+  const prices = { input: 0.28, output: 0.42, reasoning: 0.42, cache_read: 0.028, cache_write: 0.3 }
+  const c = M.chat()
+  M.setBase(c, base({ prices, kinds: {
+    input: { tokens: 10000, usd: 0.0028 }, reasoning: { tokens: 2000, usd: 0.00084 }, output: { tokens: 3000, usd: 0.00126 },
+    cache_read: { tokens: 30000, usd: 0.00084 }, cache_write: { tokens: 0, usd: 0 } } }))
+  const rate = 1.17
+  let k = M.kinds(c, rate, false)
+  assert.equal(k.input.tokens, 10000)
+  assert.equal(k.input.eur.toFixed(6), (0.0028 / rate).toFixed(6))
+  assert.equal(k.cacheShare, 30000 / 40000)
+  // a step: each kind moves at once, priced per million at the model's prices
+  M.addStep(c, { id: "msg_011", tokens: { input: 1000, output: 400, reasoning: 600, cache: { read: 39000, write: 2000 } }, cost: 0.01 })
+  k = M.kinds(c, rate, false)
+  assert.deepEqual([k.input.tokens, k.reasoning.tokens, k.output.tokens, k.cache_read.tokens, k.cache_write.tokens], [11000, 2600, 3400, 69000, 2000])
+  assert.equal(k.reasoning.usd.toFixed(8), (0.00084 + 600 * 0.42 / 1e6).toFixed(8))
+  assert.equal(k.cache_write.eur.toFixed(8), (2000 * 0.3 / 1e6 / rate).toFixed(8))
+  // »NN % der Eingabe«: cache read of input + cache read + cache write
+  assert.equal(M.pct(k.cacheShare), Math.round(69000 / (11000 + 69000 + 2000) * 100) + " %")
+  // the base comes again with the step: counted once
+  M.setBase(c, base({ last: "msg_011", prices, kinds: { input: { tokens: 11000, usd: 0.00308 } } }))
+  assert.equal(M.kinds(c, rate, false).input.tokens, 11000)
+  // on the device: tokens, no euro
+  const l = M.kinds(c, rate, true)
+  assert.equal(l.input.tokens, 11000)
+  assert.equal(l.input.eur, null)
+  // a service without the sums (older): zeros, the steps still count
+  const o = M.chat()
+  M.setBase(o, base())
+  M.addStep(o, { id: "msg_011", tokens: tok(500, 20), cost: 0 })
+  assert.equal(M.kinds(o, rate, false).input.tokens, 500)
+  assert.equal(M.kinds(o, rate, false).input.eur, 0)
+})
+
+test("the kinds sit in the »Kontext« popover below the chat's cost, »Deine Kosten« stays as it was", () => {
+  const js = read("kontext.js")
+  assert.match(js, /Kosten dieses Chats[^\n]*\n    meterKinds\(brainMeter\.kinds\(m, rate, local\)\) \+/)
+  for (const w of ["'Eingabe'", "'Denken'", "'Ausgabe'", "'Zwischenspeicher'", "' der Eingabe", "'davon neu gespeichert'"]) assert.ok(js.includes(w), w)
+  assert.match(js, /k\.cache_write\.tokens > 0 \? row\('davon neu gespeichert'/)
+  const costPop = js.slice(js.indexOf("function meterCostPop"))
+  assert.ok(!costPop.includes("meterKinds"))
+})

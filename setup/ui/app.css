@@ -1078,6 +1078,12 @@ tr.w-r:hover td { background: var(--hover); }
 .meter-pop .mp-hint { margin: 6px 0 10px; }
 .meter-pop .mp-foot { display: flex; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .meter-pop .mp-foot + .mp-foot { border-top: 0; padding-top: 4px; }
+.meter-pop .mp-kinds { display: grid; gap: 3px; padding: 6px 0 2px; font-size: 12.5px; }
+.meter-pop .mp-kind { display: grid; grid-template-columns: minmax(0, 1fr) auto 6.2em; gap: 10px; align-items: baseline; }
+.meter-pop .mp-local .mp-kind { grid-template-columns: minmax(0, 1fr) auto; }
+.meter-pop .mp-kind > .mp-num { text-align: right; }
+.meter-pop .mp-kind.mp-sub { color: var(--muted); font-size: 12px; padding-left: 10px; margin-top: -2px; }
+.meter-pop .mp-kinds + .mp-foot { border-top: 0; padding-top: 4px; }
 .meter-pop .mp-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .popup.meter-pop button.mp-link { width: auto; padding: 2px 4px; color: var(--text); font-size: 12.5px; border-radius: 5px; }
 .meter-pop .mp-cost { padding: 7px 0; border-top: 1px solid var(--line); }

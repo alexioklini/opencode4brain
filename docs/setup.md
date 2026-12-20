@@ -1338,6 +1338,37 @@ Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js
   Montag, 00:00« (die gleitenden 7/30 Tage ohne Zeitpunkt). Ohne Budget: Beträge ohne Richtwert,
   kein Ring.
 
+**Aufschlüsselung im Popover »Kontext« (main, unveröffentlicht).** Direkt unter »Kosten dieses
+Chats« stehen immer (ohne Aufklappen) die Tokens des Chats nach Art, mit Tokens und Kosten in zwei
+Spalten (`ui/kontext.js` `meterKinds`, Rechnung in `kontext-core.js` `kinds`, Summen aus
+`chat_kinds.go`):
+
+- **Eingabe** (`tokens.input`: die Eingabe, die nicht aus dem Zwischenspeicher kam), **Denken**
+  (`reasoning`), **Ausgabe** (`output`), je Tokens und €.
+- **Zwischenspeicher** (`cache.read`) mit Tokens und €, darunter klein »NN % der Eingabe«:
+  Anteil = cache read ÷ (input + cache read + cache write), also wie viel der gesamten Eingabe
+  aller Schritte aus dem Zwischenspeicher kam.
+- Nur wenn cache write > 0: eine kleine Zeile **»davon neu gespeichert«** mit Tokens und €.
+
+Summiert über alle Schritte dieses Chats (Antwortschritte und Komprimierungen), **nur der
+Hauptchat**: ein Unter-Chat (Aufgabe eines Agenten) ist in opencode eine eigene Sitzung und zählt
+hier so wenig mit wie in `session.cost` und in den Router-Kosten des Chats. Preise: Tokens × die
+Preise des Modells des jeweiligen Schritts aus dem Manifest (`opencode.json`
+`provider.<p>.models.<id>.cost`: `input`, `output`, `cache_read`, `cache_write`, US-Dollar je
+Million; Denken zum Preis von `output`, außer das Manifest nennt `reasoning`), in € zum selben
+Kurs wie überall (`budget.usd_per_eur`, sonst 1,17), unter 1 € mit vier Stellen. Der Dienst liest
+dafür die Nachrichten, die er für die Pille ohnehin liest (die neuesten 100), und rechnet, was die
+Sitzung darüber hinaus zählt (`tokens` der Sitzung minus diese Schritte, bei längeren Chats), zu den
+Preisen des Sitzungsmodells – keine zusätzliche Anfrage. Live wie der Betrag: jeder Schritt aus
+`{brain:'usage', step}` bringt seine Tokens je Art mit und wird zu `prices` (dieselben Preise, vom
+Dienst mitgeliefert) aufgeschlagen, bis der Abgleich die Summen ersetzt. Lokales Modell: nur
+Tokens, keine €-Spalte. »Deine Kosten« bleibt unverändert.
+
+Die Summe der Arten kann vom Betrag »Kosten dieses Chats« abweichen: die Arten sind Listenpreise
+des Manifests, der Betrag sind die echten Kosten vom Router, wo er antwortet (anderes
+Rechenzentrum, Rundung, Ausweichmodell). Beides wird so gezeigt, wie es ist – der Betrag bleibt
+der echte, die Arten die gerechneten; im Fenster steht dazu kein Hinweis.
+
 **Die Leiste passt sich an (`ui/leiste.js`).** Reicht die Breite nicht, zeigen Knöpfe nur noch
 ihr Symbol (die Zahl bleibt), einer nach dem anderen in fester Reihenfolge: Feedback, Ansicht,
 Konnektoren, Skills, Wissen, Sicherheit, PII, zuletzt der Ordner. Pille und Ring bleiben immer.
