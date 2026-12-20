@@ -119,8 +119,10 @@ test("amounts below 1 € keep their places: a step of a fraction of a cent move
   assert.equal(n(0), "0,00 €")
   assert.equal(n(0.0034), "0,0034 €")
   assert.equal(n(0.0041), "0,0041 €")
-  assert.equal(n(0.173), "0,173 €")
-  assert.equal(n(0.23), "0,230 €")
+  assert.equal(n(0.1832), "0,1832 €")
+  assert.equal(n(0.1834), "0,1834 €")   // »Heute« moves by a step of 0,0002 € (beta 241)
+  assert.equal(n(0.23), "0,2300 €")
+  assert.equal(n(0.99994), "0,9999 €")
   assert.equal(n(5.04), "5,04 €")
   // six Rhapsody steps of beta 240's test (USD, router request_log): every one moves the chat's amount
   const c = M.chat()
@@ -136,8 +138,11 @@ test("the bar above the chat folds buttons to their symbol in a fixed order, the
   const js = read("leiste.js")
   const order = js.match(/var BAR_FOLD = \[([^\]]*)\]/)[1]
   assert.deepEqual(order.split(",").map((s) => s.trim().replace(/'/g, "")),
-    ["#chat-feedback", "#chat-bchat", "#chat-connectors", "#chat-skills", "#chat-wissen", "#chat-sicherheit", "#meter-cost", ".chat-pii", "#chat-dir"])
-  assert.doesNotMatch(order, /meter-ctx|meter-ring/)
+    ["#chat-feedback", "#chat-bchat", "#chat-connectors", "#chat-skills", "#chat-wissen", "#chat-sicherheit", ".chat-pii", "#chat-dir"])
+  // the area on the right never folds; the amount goes only in the last resort (two lines, area > half the bar)
+  assert.doesNotMatch(order, /meter/)
+  assert.match(js, /bar\.classList\.add\('bar-tight'\)[\s\S]*BAR_METER_SHARE\) \{\n    cost\.classList\.add\('bar-hidden'\)/)
+  assert.match(read("app.css"), /\.chat-bar\.bar-tight > \.meter \{ position: absolute; right: 14px;/)
   assert.match(read("app.js"), /meterBar\(bar, c\);\n  barWatch\(\);\n\}/)
   assert.match(read("app.css"), /\.chat-dir\.icon-only > span:not\(\.i\):not\(\.w-n\) \{ display: none; \}/)
 })

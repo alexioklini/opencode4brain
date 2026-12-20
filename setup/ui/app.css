@@ -1031,6 +1031,10 @@ tr.w-r:hover td { background: var(--hover); }
 .chat-bar .chat-dir.icon-only { gap: 4px; padding: 0 8px; }
 .chat-bar .chat-dir.icon-only > span:not(.i):not(.w-n) { display: none; }
 .meter .bar-hidden { display: none; }
+/* even the symbols do not fit (leiste.js): the area stays on the right of the first line, the
+   buttons go on in a second line beside it */
+.chat-bar.bar-tight { position: relative; flex-wrap: wrap; row-gap: 6px; padding-right: calc(14px + var(--meter-w, 0px) + 8px); }
+.chat-bar.bar-tight > .meter { position: absolute; right: 14px; top: 6px; margin: 0; }
 .meter button { display: inline-flex; align-items: center; height: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent;
   color: var(--muted); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .meter button:hover { background: var(--hover); color: var(--text); }

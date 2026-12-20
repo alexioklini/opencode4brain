@@ -1322,8 +1322,9 @@ Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js
   der Chat arbeitet, sonst »Wird komprimiert …«), »Kosten dieses Chats« und »Komprimiert: vor 4
   Minuten«, wenn die Sitzung eine fertige Komprimierung hat. Nach einer Komprimierung gilt als
   genutzt: fester Teil + Zusammenfassung, bis der nächste Schritt kommt.
-- **Kosten des Chats** in €, in der gedämpften Schriftfarbe. Unter 1 € mit mehr Stellen (unter
-  0,10 € vier, sonst drei: »0,0034 €«, »0,173 €«; ab 1 € zwei): ein Schritt mit Rhapsody kostet
+- **Kosten des Chats** in €, in der gedämpften Schriftfarbe. Unter 1 € mit vier Stellen
+  (»0,0034 €«, »0,1834 €«; ab 1 € zwei; bis 0.39.1 zwischen 0,10 und 1 € nur drei – »Heute« bei
+  0,183 € zeigte einen Schritt von 0,0002 € nicht, win-test Beta 241): ein Schritt mit Rhapsody kostet
   0,01–0,1 ct, auf ganze Cent gerundet stand nach sechs Schritten noch »0,00 €« da (mac-test,
   Beta 240). Dasselbe für die Beträge der Zeiträume; der Router liefert `spent_eur` dafür seit dem
   Zweig `fix/budget-cent-genau` auf 0,0001 € genau (bis 0.1.334 auf ganze Cent: »Heute« blieb bei
@@ -1339,14 +1340,20 @@ Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js
 
 **Die Leiste passt sich an (`ui/leiste.js`).** Reicht die Breite nicht, zeigen Knöpfe nur noch
 ihr Symbol (die Zahl bleibt), einer nach dem anderen in fester Reihenfolge: Feedback, Ansicht,
-Konnektoren, Skills, Wissen, Sicherheit, dann fällt der Betrag des Chats weg, dann PII, zuletzt der
-Ordner. Pille und Ring bleiben immer. Die ganzen Worte (»Sicherheit · 1 Rückfrage«, »Skills: 8«,
+Konnektoren, Skills, Wissen, Sicherheit, PII, zuletzt der Ordner. Pille und Ring bleiben immer.
+Passen auch die Symbole nicht (win-test, Beta 241: ein Fenster auf halber Bildschirmbreite mit
+150 % Skalierung ist rund 630 CSS-Pixel breit – die Anzeigen rechts wurden aus der Leiste
+geschoben, Pille und Betrag waren weg), bleiben Pille, Betrag und Ring rechts in der ersten Zeile
+stehen (`bar-tight`: Platz rechts frei gehalten, die Anzeigen dort festgesetzt) und die Knöpfe gehen
+in einer zweiten Zeile weiter. Erst wenn die Anzeigen dann mehr als die Hälfte der Leiste bräuchten,
+fällt der Betrag weg – als letztes Mittel. Geprüft mit 950, 800, 700, 633 und 560 CSS-Pixeln und
+Pixeldichte 1, 1,25 und 1,5: nichts ragt heraus, nichts überdeckt die Anzeigen. Die ganzen Worte (»Sicherheit · 1 Rückfrage«, »Skills: 8«,
 »PII · automatisch«) stehen dann in Tooltip und `aria-label`; kein Wort wird mehr mit »…«
 abgeschnitten (Beta 240 bei 1400 px: »S… 8«, »Wis…«, »Feedb…«). Gemessen wird nach jedem Zeichnen
 und bei jeder Breitenänderung (ResizeObserver, MutationObserver auf Inhalt, einmal je Frame): erst
 alle aufklappen, dann so lange falten, bis nichts mehr übersteht. Bei 1400 px (Seitenleiste offen,
 alle Knöpfe) ist nur Feedback gefaltet, bei 1200 px auch Skills, Konnektoren und Wissen, bei 1000 px
-dazu Sicherheit und der Betrag.
+dazu Sicherheit; ab etwa 800 px zwei Zeilen.
 
 Quellen und Takt: `GET /api/chat/usage?id=` (beim Öffnen eines Chats) liefert `used`, `limit`,
 `buffer`, `fixed`, `last` (neuester gezählter Schritt), `cost_usd` (opencodes Summe zu den
