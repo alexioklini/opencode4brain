@@ -1003,3 +1003,20 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-20 | 241 | win-test | besprechung-kurz | 3/3 ok | 8d9255fa-9ced-4760-a9e9-43caf0a244fb | im Lauf selbst, ohne Wiederholung |
 | 2026-12-20 | 241 | win-test | loeschen-kurz | 4/4 ok | 8d9255fa-9ced-4760-a9e9-43caf0a244fb | im Lauf selbst, ohne Wiederholung |
 | 2026-12-20 | 241 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 8d9255fa-9ced-4760-a9e9-43caf0a244fb | 1 Gruppe »2 Dateien geschrieben, 2 Dateien gelesen« |
+| 2026-12-20 | 242 | win-test | hand: schmales Fenster (Win+Links) behält Pille, Kosten, Ring; »Heute« mit 4 Stellen | 2/2 ok | 2522116a-26ae-42a3-9375-2de75a56919b | halbe Breite: Pille, 0,0007 €, Ring sichtbar, Knöpfe als Symbole; Heute 0,2308 → 0,2314 → 0,2315 → 0,2315 € über drei Schritte |
+| 2026-12-20 | 242 | mac-test | pii-modus-kurz | 4/4 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | mac-test | skills-wissen-kurz | 5/5 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | infografik-prozess-rhapsody ok mit Treiber def739e (Zeile »nfografik« ohne ersten Buchstaben) |
+| 2026-12-20 | 242 | mac-test | uebersetzungen-kurz | 8/8 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | mac-test | wissen-kurz | 4/4 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | mac-test | tambas-kurz | 3/3 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | mac-test | besprechung-kurz | 3/3 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | mac-test | loeschen-kurz | 4/4 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 7bcf05a0-f8ca-475a-b22a-38a0090ef72f | 1 Gruppe »2 Dateien geschrieben, 2 Dateien gelesen«; vor dem 2. Versuch stand ein macOS-Dialog »Programme sofort beenden« (Brain Setup) offen – mit Abbrechen geschlossen, Herkunft unklar |
+| 2026-12-20 | 242 | win-test | pii-modus-kurz | 4/4 ok | 2522116a-26ae-42a3-9375-2de75a56919b | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | win-test | skills-wissen-kurz | 5/5 ok | 2522116a-26ae-42a3-9375-2de75a56919b | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | win-test | uebersetzungen-kurz | 8/8 ok | 2522116a-26ae-42a3-9375-2de75a56919b | gui-dokument-docx schließt Word danach selbst (»geöffnetes Ergebnis geschlossen: WINWORD.EXE«), Aufräumen ohne WinError 32 |
+| 2026-12-20 | 242 | win-test | wissen-kurz | 4/4 ok | 2522116a-26ae-42a3-9375-2de75a56919b | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | win-test | tambas-kurz | 3/3 ok | 2522116a-26ae-42a3-9375-2de75a56919b | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | win-test | besprechung-kurz | 3/3 ok | 2522116a-26ae-42a3-9375-2de75a56919b | im Lauf selbst, ohne Wiederholung |
+| 2026-12-20 | 242 | win-test | loeschen-kurz | 3/4 ok | 2522116a-26ae-42a3-9375-2de75a56919b | gui-chat-loeschen FEHLER Schritt 4/12: Menüeintrag als »f Löschen ...« gelesen (Symbol als Buchstabe), Treiber fand ihn nicht; Wiederholung nach Aufräumen gleich; mit Treiber fe80aaa danach ok (Prüflauf, nicht gewertet) |
+| 2026-12-20 | 242 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat, kein »Problem« | 4/4 ok | 2522116a-26ae-42a3-9375-2de75a56919b | 1 Gruppe »2 Dateien geschrieben, 2 Dateien gelesen« |
