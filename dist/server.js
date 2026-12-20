@@ -2224,7 +2224,7 @@ function piiStatusReport(sessionID, info) {
     "Prüfdialog: " + (info.dialog ? "offen" : "geschlossen") + " · öffnet " + (info.autoReview === false ? "nicht von selbst" : "von selbst, sobald neue Funde warten"),
   )
   if (info.mode) {
-    lines.push("Neue Funde in diesem Chat: " + (piiModeFixed(info.options) ? "von der Verwaltung festgelegt"
+    lines.push("Neue personenbezogene Daten in diesem Chat: " + (piiModeFixed(info.options) ? "von der Verwaltung festgelegt"
       : PII_MODE_LABEL[info.mode] + " (umschalten mit /pii-modus)"))
   }
   return lines.join("\n")

@@ -105,7 +105,9 @@
       if (!mine && !x) return;
       var eur = (mine ? mine.spent_eur : (x.cost_usd || 0) / rate) + (extraEUR || 0);
       var row = { key: p[0], label: p[1], eur: eur };
-      if (mine && mine.guide_eur > 0) {
+      // before the first counted day the guide says nothing (Router 0.1.336: complete false)
+      if (mine && mine.complete === false) row.since = mine.data_since;
+      else if (mine && mine.guide_eur > 0) {
         row.quota = mine.guide_eur;
         row.share = eur / mine.guide_eur;
         row.level = level(row.share, COST_WARN, COST_FULL);

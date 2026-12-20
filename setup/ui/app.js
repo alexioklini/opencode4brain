@@ -1583,7 +1583,7 @@ function bindScheme() {
 function piiChatCard() {
   if (!piiState.mode) return '';
   var cur = piiState.chatAuto ? 'auto' : 'ask';
-  return '<section class="card span2"><h2>Neue Funde in neuen Chats</h2><div class="seg" id="piichat-seg">' +
+  return '<section class="card span2"><h2>Neue personenbezogene Daten</h2><div class="seg" id="piichat-seg">' +
     [['ask', 'Ich entscheide'], ['auto', 'Automatisch schützen']].map(function (o) {
       return '<button type="button" data-piichat="' + o[0] + '"' + (o[0] === cur ? ' class="on"' : '') + '>' + o[1] + '</button>';
     }).join('') + '</div></section>';
@@ -2250,9 +2250,11 @@ function costsCard(s) {
     var tile = function (label, x, name) {
       x = x || {};
       var mine = me && me[name];
-      return '<div class="tile"><div class="tile-label">' + label + '</div><div class="tile-value">' + (mine ? euro.format(mine.spent_eur) : money(x.cost_usd)) + '</div>' +
+      // a period that began before costs were counted for the person: »seit …«, no guide (Router 0.1.336)
+      var partial = mine && mine.complete === false;
+      return '<div class="tile"><div class="tile-label">' + label + (partial ? ' <span class="muted">· seit ' + esc(budgetDay(mine.data_since).slice(0, 6)) + '</span>' : '') + '</div><div class="tile-value">' + (mine ? euro.format(mine.spent_eur) : money(x.cost_usd)) + '</div>' +
         '<div class="tile-sub">' + num.format(x.requests || 0) + ' Anfragen · ' + tokens((x.input_tokens || 0) + (x.output_tokens || 0)) + ' Tokens</div>' +
-        budgetLine(mine) + '</div>';
+        (partial ? '' : budgetLine(mine)) + '</div>';
     };
     body = '<div class="tiles">' + tile('Heute', p.today, 'today') + tile('Diese Woche', p.week, 'week') + tile('Letzte 7 Tage', p.last_7_days, 'last_7_days') +
       tile('Letzte 30 Tage', p.last_30_days, 'last_30_days') + '</div>' + (s.costs.scope === 'user' ? budgetTeam(b) : '');

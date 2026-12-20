@@ -180,7 +180,8 @@ function meterCostPop(anchor, again) {
   var rows = brainMeter.costRows(costs, brainMeter.chatEUR(m, rate), meter.extra, rate, local);
   var html = '<div class="mp-top"><span class="mp-muted">Deine Kosten</span><button type="button" class="mp-link" id="meter-all">Alle anzeigen →</button></div>' +
     rows.map(function (r) {
-      var value = r.eur === null ? 'lokal, ohne Kosten' : brainMeter.amount(r.eur) + (r.quota ? ' von ' + brainMeter.money(r.quota) : '');
+      var value = r.eur === null ? 'lokal, ohne Kosten' : brainMeter.amount(r.eur) + (r.quota ? ' von ' + brainMeter.money(r.quota) : '') +
+        (r.since ? ' · seit ' + r.since.split('-').reverse().join('.').slice(0, 6) : '');
       return '<div class="mp-cost"><div class="mp-line"><span class="mp-title">' + esc(r.label) + '</span><span class="mp-num">' + esc(value) + '</span></div>' +
         (r.quota ? '<div class="mp-line mp-muted"><span>' + esc(r.reset || '') + '</span><span>' + brainMeter.pct(r.share) + '</span></div>' +
           '<div class="mp-bar" data-level="' + r.level + '"><i style="width:' + Math.min(100, r.share * 100).toFixed(1) + '%"></i></div>' : '') + '</div>';

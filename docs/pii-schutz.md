@@ -1315,18 +1315,18 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 | **Ich entscheide** (Vorgabe) | neue Funde gehen in den Prüfdialog, die Anfrage wartet (Abschnitt 7.2) |
 | **Automatisch schützen** | kein Dialog, keine Wartezeit: jeder neue Fund wird sofort gedeckt; danach kurz „n neue Werte geschützt“ |
 
-- **Wo umschalten:** in der App „Brain-Agent“ über den Knopf „PII“ in der Leiste über dem Chat
+- **Wo umschalten:** in der App „Brain-Agent“ über den Knopf „DSGVO“ (bis Beta 247 „PII“) in der Leiste über dem Chat
   (dort, wo Ordner, Fähigkeiten und Wissen des Chats stehen; bei „Automatisch“ heißt er
   „PII · automatisch“); im Terminal mit `/pii-modus`. `/pii-status` nennt
   den Modus des Chats.
-- **Vorgabe für neue Chats:** unter „Einstellungen“ → „Neue Funde in neuen Chats“. Gemerkt in
+- **Vorgabe für neue Chats:** unter „Einstellungen“ → „Neue personenbezogene Daten“ (bis Beta 247 „Neue Funde in neuen Chats“). Gemerkt in
   `~/.brain-setup/settings.json` (`piiChat: "auto"`); der Server-Teil liest die Datei bei jeder
   Anfrage (nur wenn sie sich geändert hat) und schickt sie als `auto_default` mit.
-  Ein Chat ohne eigene Wahl folgt dieser Vorgabe; ab Brain Setup 0.26.1 zeigt der Knopf „PII“
+  Ein Chat ohne eigene Wahl folgt dieser Vorgabe; ab Brain Setup 0.26.1 zeigt der Knopf „DSGVO“ (früher „PII“)
   das auch so an (vorher stand dort „Ich entscheide“, obwohl die Vorgabe „Automatisch schützen“
   galt, und ein Klick darauf änderte nichts). Wer im Menü die Vorgabe wählt, macht sie zur
   eigenen Wahl des Chats.
-- **Übersetzungen** haben eine eigene Einstellung („Neue Funde bei »Cloud«“, `pii_auto` in den
+- **Übersetzungen** haben eine eigene Einstellung („Neue personenbezogene Daten bei »Cloud«“, `pii_auto` in den
   Einstellungen der Übersetzungen, Abschnitt 8.1).
 - **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), werden
   seine Nachrichten nicht geprüft und nicht gedeckt; der Schalter ist dann ausgegraut („Lokales
@@ -1511,7 +1511,7 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   - `POST /v1/anonymize` mit der Sitzung `uebersetzung-<Auftrag>`, `mode: "full"`,
     `interactive` wie `autoReview`, `confidential: true`. Ein Dokument geht mit allen Stücken in
     **einem** Aufruf, also in einer Prüfung. Seit brain-setup 0.22.0 mit `auto` nach der Einstellung
-    „Neue Funde bei »Cloud«“: „Automatisch schützen“ fragt niemanden, der Auftrag wartet nicht
+    „Neue personenbezogene Daten bei »Cloud«“: „Automatisch schützen“ fragt niemanden, der Auftrag wartet nicht
     (Abschnitt 7.2.1).
   - Eine Prüfung sendet das Fenster-Ereignis `pii`; das Fenster öffnet den **gemeinsamen
     Prüfdialog** (`ui/pii.js` mit `ui/pii-core.js`). Seit 0.21.4 nimmt es die Prüfung einer
@@ -1699,7 +1699,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}`; `decision` `confirmed` / `once` / `false_positive` / ab 1.8.0 `once_false_positive`; das Plugin schickt seit 1.8.0 jede Zeile einzeln, `default` passt zum Knopf (`once` bzw. `confirmed`) |
 | Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer seine eigenen, ab 1.5.6 mit `limit` auch die seiner Teams und für alle, mit `own` und `name`, gedeckte davon mit `hidden: true` ohne `text`/`norm_key`; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“; ab 1.5.6 seitenweise mit `limit`, `offset`, `q`, `level`, `decision`, `entity_type`, `sort`, `order`, Abschnitt 7.3), `POST /v1/decisions/reset-matching` (ab 1.5.6), `GET /v1/column-rules` (ab 1.5.6 mit `own`, mit `all=1` auch Team und alle), `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
-| Oberfläche | `/pii-modus`, Knopf „PII“ über dem Chat | `GET /v1/sessions/{id}/mode` → `{mode, chosen, auto_values}`; `PUT …/mode` `{mode}` (ab Dienst 1.7.0, Abschnitt 7.2.1); `POST …/mode/keep` für „Behalten“ (ab 1.7.1) |
+| Oberfläche | `/pii-modus`, Knopf „DSGVO“ über dem Chat | `GET /v1/sessions/{id}/mode` → `{mode, chosen, auto_values}`; `PUT …/mode` `{mode}` (ab Dienst 1.7.0, Abschnitt 7.2.1); `POST …/mode/keep` für „Behalten“ (ab 1.7.1) |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
 | Oberfläche | `/pii-status` | `GET /v1/me` → `{admin: true}` oder `{admin: false, user: {id, name, display_name, teams}}` |

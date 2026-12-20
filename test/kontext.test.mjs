@@ -189,3 +189,13 @@ test("the kinds sit in the »Kontext« popover below the chat's cost, »Deine Ko
   const costPop = js.slice(js.indexOf("function meterCostPop"))
   assert.ok(!costPop.includes("meterKinds"))
 })
+
+test("a period before the first counted day: »seit …«, no guide and no ring", () => {
+  const c = costs(0.21)
+  c.budget.me.last_30_days = { spent_eur: 0.09, guide_eur: 13.47, complete: false, data_since: "2026-12-16" }
+  const rows = M.costRows(c, 0.23, 0, 1.25, false)
+  const month = rows.find((r) => r.key === "last_30_days")
+  assert.equal(month.since, "2026-12-16")
+  assert.equal(month.quota, undefined)
+  assert.notEqual(M.binding(rows).key, "last_30_days")
+})

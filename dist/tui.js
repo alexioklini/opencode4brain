@@ -2221,7 +2221,7 @@ function piiStatusReport(sessionID, info) {
     "Prüfdialog: " + (info.dialog ? "offen" : "geschlossen") + " · öffnet " + (info.autoReview === false ? "nicht von selbst" : "von selbst, sobald neue Funde warten"),
   )
   if (info.mode) {
-    lines.push("Neue Funde in diesem Chat: " + (piiModeFixed(info.options) ? "von der Verwaltung festgelegt"
+    lines.push("Neue personenbezogene Daten in diesem Chat: " + (piiModeFixed(info.options) ? "von der Verwaltung festgelegt"
       : PII_MODE_LABEL[info.mode] + " (umschalten mit /pii-modus)"))
   }
   return lines.join("\n")
@@ -3286,7 +3286,7 @@ const plugin = {
           const chosen = await ctx.ui.dialog.select({
             title: (group
               ? `${group.column ? piiGroupTitle(group) : piiType(group.entity_type) + " aus Tabellenspalten"} · ${total} Werte`
-              : `PII in diesem Chat · ${values} Werte · ${part.count} ${part.summary}`)
+              : `Personenbezogene Daten in diesem Chat · ${values} Werte · ${part.count} ${part.summary}`)
               + (some ? ` · ${some} markiert` : "") + (sort ? " · " + piiSortLabel(sort) : ""),
             placeholder: "Suchen …",
             ...(current !== undefined && current !== null ? { current } : {}),
@@ -3555,10 +3555,10 @@ const plugin = {
       try {
         const now = await vault.mode(sessionID)
         const chosen = await ctx.ui.dialog.select({
-          title: "Neue Funde in diesem Chat",
+          title: "Neue personenbezogene Daten in diesem Chat",
           current: now.mode,
-          options: [{ title: PII_MODE_LABEL.ask, value: "ask", description: "Neue Funde werden dir zur Entscheidung gezeigt" },
-            { title: PII_MODE_LABEL.auto, value: "auto", description: "Neue Funde werden ohne Rückfrage geschützt" }],
+          options: [{ title: PII_MODE_LABEL.ask, value: "ask", description: "Neue personenbezogene Daten werden dir zur Entscheidung gezeigt" },
+            { title: PII_MODE_LABEL.auto, value: "auto", description: "Neue personenbezogene Daten werden ohne Rückfrage geschützt" }],
         })
         if (!chosen || chosen === now.mode) return
         const after = await vault.setMode(sessionID, chosen)
@@ -3602,7 +3602,7 @@ const plugin = {
         run: () => void statusPanel(),
       }, {
         id: "opencode4brain.review",
-        title: "PII in diesem Chat",
+        title: "Personenbezogene Daten in diesem Chat",
         description: "Maskierte Werte dieses Chats ansehen und als korrekt oder Fehlalarm einstufen",
         group: "PII-Schutz",
         palette: true,

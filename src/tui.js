@@ -477,7 +477,7 @@ const plugin = {
           const chosen = await ctx.ui.dialog.select({
             title: (group
               ? `${group.column ? piiGroupTitle(group) : piiType(group.entity_type) + " aus Tabellenspalten"} · ${total} Werte`
-              : `PII in diesem Chat · ${values} Werte · ${part.count} ${part.summary}`)
+              : `Personenbezogene Daten in diesem Chat · ${values} Werte · ${part.count} ${part.summary}`)
               + (some ? ` · ${some} markiert` : "") + (sort ? " · " + piiSortLabel(sort) : ""),
             placeholder: "Suchen …",
             ...(current !== undefined && current !== null ? { current } : {}),
@@ -746,10 +746,10 @@ const plugin = {
       try {
         const now = await vault.mode(sessionID)
         const chosen = await ctx.ui.dialog.select({
-          title: "Neue Funde in diesem Chat",
+          title: "Neue personenbezogene Daten in diesem Chat",
           current: now.mode,
-          options: [{ title: PII_MODE_LABEL.ask, value: "ask", description: "Neue Funde werden dir zur Entscheidung gezeigt" },
-            { title: PII_MODE_LABEL.auto, value: "auto", description: "Neue Funde werden ohne Rückfrage geschützt" }],
+          options: [{ title: PII_MODE_LABEL.ask, value: "ask", description: "Neue personenbezogene Daten werden dir zur Entscheidung gezeigt" },
+            { title: PII_MODE_LABEL.auto, value: "auto", description: "Neue personenbezogene Daten werden ohne Rückfrage geschützt" }],
         })
         if (!chosen || chosen === now.mode) return
         const after = await vault.setMode(sessionID, chosen)
@@ -793,7 +793,7 @@ const plugin = {
         run: () => void statusPanel(),
       }, {
         id: "opencode4brain.review",
-        title: "PII in diesem Chat",
+        title: "Personenbezogene Daten in diesem Chat",
         description: "Maskierte Werte dieses Chats ansehen und als korrekt oder Fehlalarm einstufen",
         group: "PII-Schutz",
         palette: true,

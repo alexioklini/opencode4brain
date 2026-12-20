@@ -673,8 +673,8 @@ function piiFindings(sessionID) {
     body.append(rows);
   }
 
-  dialog = piiDialog('findings', 'PII in diesem Chat', function (view) {
-    view.title = st.mode === 'decisions' ? 'Gemerkte Entscheidungen' : 'PII in diesem Chat';
+  dialog = piiDialog('findings', 'Personenbezogene Daten in diesem Chat', function (view) {
+    view.title = st.mode === 'decisions' ? 'Gemerkte Entscheidungen' : 'Personenbezogene Daten in diesem Chat';
     if (st.mode === 'decisions') saved(view); else values(view);
     var right = piiEl('div', 'right');
     if (st.mode === 'values') piiButton(right, 'Gemerkte Entscheidungen', 'btn-ghost', function () { mode('decisions'); });
@@ -689,12 +689,12 @@ function piiBarButton(bar, chatID) {
   if (!piiState.findings) return;
   var b = piiEl('button', 'chat-dir chat-pii');
   b.type = 'button';
-  b.title = 'PII in diesem Chat';
-  b.setAttribute('aria-label', 'PII in diesem Chat');
+  b.title = 'Personenbezogene Daten in diesem Chat';
+  b.setAttribute('aria-label', 'Personenbezogene Daten in diesem Chat');
   var label = function () {
     var mode = piiState.modes[chatID];
     var extra = !piiState.mode ? '' : piiState.local[chatID] ? ' · lokal' : mode === 'auto' ? ' · automatisch' : '';
-    b.innerHTML = icon('shield') + '<span>PII' + extra + '</span>' + (piiState.mode ? icon('chevron') : '');
+    b.innerHTML = icon('shield') + '<span>DSGVO' + extra + '</span>' + (piiState.mode ? icon('chevron') : '');
   };
   label();
   // Without the switch (the administrator decided): straight to the values, as before.
@@ -744,7 +744,7 @@ function piiModeMenu(anchor, chatID) {
     }).catch(function (e) { toast(e.message); });
   };
   var local = Boolean(piiState.local[chatID]);
-  popup(anchor, [{ head: local ? 'Lokales Modell – keine Prüfung' : 'Neue Funde in diesem Chat' },
+  popup(anchor, [{ head: local ? 'Lokales Modell – keine Prüfung' : 'Neue personenbezogene Daten' },
     { label: 'Ich entscheide', icon: 'shield', check: cur === 'ask', disabled: local, act: function () { set('ask'); } },
     { label: 'Automatisch schützen', icon: 'shield', check: cur === 'auto', disabled: local, act: function () { set('auto'); } },
     { sep: true },

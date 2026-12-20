@@ -478,7 +478,7 @@ function ueSettings() {
     (models.length ? '<div class="field"><label>Modell</label><select id="ues-model">' + ueModelOptions(models, s.model) + '</select></div>' : '') +
     (clouds.length ? '<div class="field"><label>Cloud-Modell</label><select id="ues-cloud">' + ueModelOptions(clouds, s.cloud_model) + '</select></div>' : '') +
     // »Cloud«: new values shown first or masked without asking (not offered when the administrator decided).
-    (clouds.length && piiState.mode ? '<div class="field"><label>Neue Funde bei »Cloud«</label><select id="ues-pii">' +
+    (clouds.length && piiState.mode ? '<div class="field"><label>Neue personenbezogene Daten bei »Cloud«</label><select id="ues-pii">' +
       '<option value="ask"' + (s.pii_auto ? '' : ' selected') + '>Ich entscheide</option>' +
       '<option value="auto"' + (s.pii_auto ? ' selected' : '') + '>Automatisch schützen</option></select></div>' : '') +
     '</div><div class="sheet-foot"><div class="right"><button class="btn" id="ues-cancel">Abbrechen</button><button class="btn btn-primary" id="ues-save">Speichern</button></div></div>');
