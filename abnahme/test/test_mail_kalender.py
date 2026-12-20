@@ -101,9 +101,11 @@ class Data(unittest.TestCase):
             self.assertEqual("Mail und Kalender" in clicks, not c["id"].startswith("gui-skill-aus"), c["id"])
             self.assertIn({"ordner_waehlen": "{arbeit}"}, c["schritte"])
 
-    def test_short_suite_is_no_gate(self):
+    def test_short_suite_is_a_gate(self):
+        # since beta 246 (operator 2026-12-20) part of the short acceptance, only cases without handwork
         info = runner.areas()["bereiche"]["mail-kalender"]
-        self.assertIs(info["freigabe_kurz"], False)
+        self.assertIs(info["freigabe_kurz"], True)
+        self.assertNotIn("vor-zugriff-erlauben", info["kurz"])
         ids = [c["id"] for c in CASES]
         self.assertTrue(set(info["kurz"]) <= set(ids))
         # per VM (a case for one platform runs only there), with vor-zugriff-erlauben (macOS asks Brain
@@ -111,6 +113,28 @@ class Data(unittest.TestCase):
         for plat in ("mac", "windows"):
             total = sum(c["limit_s"] for c in CASES if c["id"] in info["kurz"] and c["platforms"] in ("both", plat))
             self.assertLessEqual(total, 23 * 60, plat)
+
+
+class MailQuestions(unittest.TestCase):
+    def test_a_question_for_brain_mail_counts(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "opencode", "opencode4brain", "sicherheit"))
+        with open(os.path.join(d, "opencode", "opencode4brain", "sicherheit", "ses_1.jsonl"), "w", encoding="utf-8") as f:
+            for e in ({"kind": "pruefung", "outcome": "rueckfrage", "command": "/x/mail-kalender/bin/brain-mail suchen"},
+                      {"kind": "pruefung", "outcome": "rueckfrage", "command": "curl -s x"},
+                      {"kind": "pruefung", "outcome": "lokal", "command": "brain-mail termine"}):
+                f.write(json.dumps(e) + "\n")
+        old = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = d
+        try:
+            self.assertEqual(F.mail_questions("ses_1"), 1)
+            self.assertEqual(F.mail_questions("ses_2"), 0)
+        finally:
+            if old is None:
+                del os.environ["XDG_CONFIG_HOME"]
+            else:
+                os.environ["XDG_CONFIG_HOME"] = old
 
 
 class Foreign(unittest.TestCase):
@@ -447,7 +471,6 @@ class ThroughBrainSetup(Folders):
         case = next(c for c in CASES if c["id"] == "vor-zugriff-erlauben")
         self.assertEqual(case["platforms"], "mac")
         self.assertIn({"klicke": "Zugriff erlauben", "rolle": "Knopf"}, case["schritte"])
-        self.assertIn("vor-zugriff-erlauben", runner.areas()["bereiche"]["mail-kalender"]["kurz"])
         F.window_access = lambda app: {"mail": "erlaubt", "kalender": "abgelehnt", "mail_daten": "erlaubt", "hinweis": "Kalender: …"}
         case, rep = self.report("vor-zugriff-erlauben")
         with contextlib.redirect_stdout(io.StringIO()):

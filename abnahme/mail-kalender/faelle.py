@@ -831,12 +831,27 @@ def foreign_sources(chat):
     return out or ["nicht zuzuordnen"]
 
 
+def mail_questions(chat):
+    """The command check's questions »Darf der Agent das?« for brain-mail in this chat (its
+    »Sicherheit« log, sicherheit.js): since beta 246 a skill's own program goes unchecked."""
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", str(chat))[:120] + ".jsonl"
+    try:
+        with open(os.path.join(runner.config_dir(), "opencode4brain", "sicherheit", name), encoding="utf-8") as f:
+            lines = [json.loads(l) for l in f if l.strip()]
+    except (OSError, ValueError):
+        return 0
+    return sum(1 for e in lines if e.get("kind") == "pruefung" and e.get("outcome") == "rueckfrage"
+               and "brain-mail" in str(e.get("command") or ""))
+
+
 def p_mail(app, rep, fall, job):
     """The window's chat: first that it holds only the invented data (else nothing of it is kept),
     then judged like skills-wissen (model, answer, way, skill), then: nothing sent, no own way."""
     if not job:
         rep.fail("das Fenster hat keinen Chat im Ordner %s geöffnet" % M.work(), "app")
         return
+    asked = mail_questions(job["chat"])
+    rep.check("Rückfrage »Darf der Agent das?« für brain-mail", "keine", "%d" % asked if asked else "keine", not asked, component="app")
     kinds = foreign_kinds(chatfall.all_text(M, job["chat"]))
     n = sum(kinds.values())
     if n:
