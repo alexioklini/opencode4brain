@@ -103,9 +103,14 @@
   var euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
   function tokens(n) { return num.format(Math.round(n || 0)); }
   function money(v) { return euro.format(v || 0); }
+  // A chat's and a period's amount: a step costs a fraction of a cent (Rhapsody: 0,01–0,1 ct), so
+  // below 1 € with more places – the amount moves with every step (beta 240: »0,00 €« after 6 steps).
+  var fine4 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  var fine3 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  function amount(v) { v = v || 0; return v > 0 && v < 0.1 ? fine4.format(v) : v > 0 && v < 1 ? fine3.format(v) : euro.format(v); }
   function pct(share) { return Math.round((share || 0) * 100) + ' %'; }
   function ctxLabel(x) { return 'Kontext: ' + pct(x.share) + ' (' + tokens(x.used) + ' von ' + tokens(x.limit) + ' Tokens)'; }
-  function ringLabel(r) { return r.label + ': ' + pct(r.share) + ' (' + money(r.eur) + ' von ' + money(r.quota) + ')'; }
+  function ringLabel(r) { return r.label + ': ' + pct(r.share) + ' (' + amount(r.eur) + ' von ' + money(r.quota) + ')'; }
   // »vor 4 Minuten«
   function ago(ms, now) {
     var s = Math.max(0, ((now || Date.now()) - ms) / 1000);
@@ -118,7 +123,7 @@
   var api = {
     CTX_WARN: CTX_WARN, CTX_FULL: CTX_FULL, COST_WARN: COST_WARN, COST_FULL: COST_FULL, USD_PER_EUR: USD_PER_EUR,
     level: level, total: total, chat: chat, setBase: setBase, addStep: addStep, context: context, rateOf: rateOf,
-    chatEUR: chatEUR, costRows: costRows, binding: binding, tokens: tokens, money: money, pct: pct,
+    chatEUR: chatEUR, costRows: costRows, binding: binding, tokens: tokens, money: money, amount: amount, pct: pct,
     ctxLabel: ctxLabel, ringLabel: ringLabel, ago: ago,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

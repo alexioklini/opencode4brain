@@ -1025,11 +1025,12 @@ tr.w-r:hover td { background: var(--hover); }
 .th-lbl span { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Context and cost on the right of the title bar (kontext.js) ── */
-.chat-bar { container-type: inline-size; container-name: chatbar; }
 .meter { order: 99; margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .meter:empty { display: none; }
-/* the buttons on the left give way (their words end in …), pill and ring keep their place */
-.chat-bar > .chat-dir { min-width: 0; }
+/* too little room: buttons show only their symbol and number (leiste.js), in a fixed order */
+.chat-bar .chat-dir.icon-only { gap: 4px; padding: 0 8px; }
+.chat-bar .chat-dir.icon-only > span:not(.i):not(.w-n) { display: none; }
+.meter .bar-hidden { display: none; }
 .meter button { display: inline-flex; align-items: center; height: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent;
   color: var(--muted); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .meter button:hover { background: var(--hover); color: var(--text); }
@@ -1046,8 +1047,6 @@ tr.w-r:hover td { background: var(--hover); }
 .meter-ring[data-level="warn"] .meter-ring-arc { stroke: var(--ctx-warn); }
 .meter-ring[data-level="full"] .meter-ring-arc { stroke: var(--ctx-full); }
 @media (prefers-reduced-motion: reduce) { .meter-pill i, .meter-ring-arc { transition: none; } }
-/* a narrow window: the amount goes first, pill and ring stay */
-@container chatbar (max-width: 620px) { .meter-cost { display: none !important; } }
 
 /* the popovers: Kontext, Deine Kosten */
 .popup.meter-pop { width: 372px; max-width: calc(100vw - 16px); padding: 12px 14px; font-size: 13px; }

@@ -113,3 +113,31 @@ test("the chat view sends each step, its start and its end to the window; the wi
   const words = read("kontext.js") + read("kontext-core.js")
   assert.doesNotMatch(words.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""), /context window|Token-Limit|Compaction|Prompt/)
 })
+
+test("amounts below 1 € keep their places: a step of a fraction of a cent moves them (beta 240)", () => {
+  const n = (v) => M.amount(v).replace(/\s/g, " ")
+  assert.equal(n(0), "0,00 €")
+  assert.equal(n(0.0034), "0,0034 €")
+  assert.equal(n(0.0041), "0,0041 €")
+  assert.equal(n(0.173), "0,173 €")
+  assert.equal(n(0.23), "0,230 €")
+  assert.equal(n(5.04), "5,04 €")
+  // six Rhapsody steps of beta 240's test (USD, router request_log): every one moves the chat's amount
+  const c = M.chat()
+  M.setBase(c, base({ cost_usd: 0, last: "" }))
+  const seen = [0.000955, 0.000156, 0.000768, 0.000141, 0.000867, 0.00011].map((cost, i) => {
+    M.addStep(c, { id: "msg_02" + i, tokens: tok(9000), cost })
+    return n(M.chatEUR(c, 1.17))
+  })
+  assert.equal(new Set(seen).size, 6, seen.join(" "))
+})
+
+test("the bar above the chat folds buttons to their symbol in a fixed order, the pill and the ring never", () => {
+  const js = read("leiste.js")
+  const order = js.match(/var BAR_FOLD = \[([^\]]*)\]/)[1]
+  assert.deepEqual(order.split(",").map((s) => s.trim().replace(/'/g, "")),
+    ["#chat-feedback", "#chat-bchat", "#chat-connectors", "#chat-skills", "#chat-wissen", "#chat-sicherheit", "#meter-cost", ".chat-pii", "#chat-dir"])
+  assert.doesNotMatch(order, /meter-ctx|meter-ring/)
+  assert.match(read("app.js"), /meterBar\(bar, c\);\n  barWatch\(\);\n\}/)
+  assert.match(read("app.css"), /\.chat-dir\.icon-only > span:not\(\.i\):not\(\.w-n\) \{ display: none; \}/)
+})

@@ -75,7 +75,7 @@ function meterDraw() {
     html += '<button type="button" class="meter-ctx" id="meter-ctx" data-level="' + ctx.level + '" title="' + esc(brainMeter.ctxLabel(ctx)) +
       '" aria-label="' + esc(brainMeter.ctxLabel(ctx)) + '" aria-haspopup="dialog"><span class="meter-pill"><i style="width:' + w.toFixed(1) + '%"></i></span></button>';
   }
-  if (!local && m.base) html += '<button type="button" class="meter-cost" id="meter-cost" title="Kosten dieses Chats" aria-haspopup="dialog">' + esc(brainMeter.money(rows[0].eur)) + '</button>';
+  if (!local && m.base) html += '<button type="button" class="meter-cost" id="meter-cost" title="Kosten dieses Chats" aria-haspopup="dialog">' + esc(brainMeter.amount(rows[0].eur)) + '</button>';
   if (ring) {
     var r = 7, len = 2 * Math.PI * r, part = Math.min(1, ring.share);
     var lines = brainMeter.ringLabel(ring) + (ring.reset ? '\n' + ring.reset : '');
@@ -141,7 +141,7 @@ function meterContextPop(anchor, again) {
     '<button type="button" class="btn btn-sm mp-compact" id="meter-compact"' + (busy || !x.used ? ' disabled' : '') + '>' +
       (running ? 'Wird komprimiert …' : 'Jetzt komprimieren') + '</button>' +
     '<div class="mp-hint">Fasst ältere Nachrichten zusammen, damit wieder mehr Platz ist.</div>' +
-    '<div class="mp-foot"><span>Kosten dieses Chats</span><span class="mp-num">' + (local ? 'lokal, ohne Kosten' : esc(brainMeter.money(brainMeter.chatEUR(m, rate)))) + '</span></div>' +
+    '<div class="mp-foot"><span>Kosten dieses Chats</span><span class="mp-num">' + (local ? 'lokal, ohne Kosten' : esc(brainMeter.amount(brainMeter.chatEUR(m, rate)))) + '</span></div>' +
     (x.compacted ? '<div class="mp-foot mp-muted">Komprimiert: ' + esc(brainMeter.ago(x.compacted)) + '</div>' : '');
   var pop = meterPop(anchor, 'ctx', html, again);
   var b = pop.querySelector('#meter-compact');
@@ -162,7 +162,7 @@ function meterCostPop(anchor, again) {
   var rows = brainMeter.costRows(costs, brainMeter.chatEUR(m, rate), meter.extra, rate, local);
   var html = '<div class="mp-top"><span class="mp-muted">Deine Kosten</span><button type="button" class="mp-link" id="meter-all">Alle anzeigen →</button></div>' +
     rows.map(function (r) {
-      var value = r.eur === null ? 'lokal, ohne Kosten' : brainMeter.money(r.eur) + (r.quota ? ' von ' + brainMeter.money(r.quota) : '');
+      var value = r.eur === null ? 'lokal, ohne Kosten' : brainMeter.amount(r.eur) + (r.quota ? ' von ' + brainMeter.money(r.quota) : '');
       return '<div class="mp-cost"><div class="mp-line"><span class="mp-title">' + esc(r.label) + '</span><span class="mp-num">' + esc(value) + '</span></div>' +
         (r.quota ? '<div class="mp-line mp-muted"><span>' + esc(r.reset || '') + '</span><span>' + brainMeter.pct(r.share) + '</span></div>' +
           '<div class="mp-bar" data-level="' + r.level + '"><i style="width:' + Math.min(100, r.share * 100).toFixed(1) + '%"></i></div>' : '') + '</div>';

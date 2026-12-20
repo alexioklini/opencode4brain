@@ -1302,7 +1302,7 @@ App oder der letzten Prüfung (alle 30 Minuten) – direkt nach dem Update auf B
 bis zu einer halben Stunde überall 0. Noch ohne Person: die Texterkennung des Übersetzungs-Skills
 (`ue_ocr.py`).
 
-**Kontext und Kosten in der Titelleiste (main, unveröffentlicht).** Rechts in der Leiste über dem
+**Kontext und Kosten in der Titelleiste (seit 0.39.0, Beta 240).** Rechts in der Leiste über dem
 Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js`, Logik in
 `ui/kontext-core.js`, Zahlen aus `chat_usage.go`):
 
@@ -1322,9 +1322,13 @@ Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js
   der Chat arbeitet, sonst »Wird komprimiert …«), »Kosten dieses Chats« und »Komprimiert: vor 4
   Minuten«, wenn die Sitzung eine fertige Komprimierung hat. Nach einer Komprimierung gilt als
   genutzt: fester Teil + Zusammenfassung, bis der nächste Schritt kommt.
-- **Kosten des Chats** in €, in der gedämpften Schriftfarbe; im schmalen Fenster fällt der Betrag
-  zuerst weg (Container-Abfrage auf der Leiste), Pille und Ring bleiben. Lokales Modell (Preise 0 im
-  Manifest oder `pii.local`): kein Betrag, im Popover »lokal, ohne Kosten«.
+- **Kosten des Chats** in €, in der gedämpften Schriftfarbe. Unter 1 € mit mehr Stellen (unter
+  0,10 € vier, sonst drei: »0,0034 €«, »0,173 €«; ab 1 € zwei): ein Schritt mit Rhapsody kostet
+  0,01–0,1 ct, auf ganze Cent gerundet stand nach sechs Schritten noch »0,00 €« da (mac-test,
+  Beta 240). Dasselbe für die Beträge der Zeiträume; der Router liefert `spent_eur` dafür seit dem
+  Zweig `fix/budget-cent-genau` auf 0,0001 € genau (bis 0.1.334 auf ganze Cent: »Heute« blieb bei
+  0,17 € stehen, und ein eigener Aufschlag fiel beim Abgleich wieder auf den Cent zurück). Lokales
+  Modell (Preise 0 im Manifest oder `pii.local`): kein Betrag, im Popover »lokal, ohne Kosten«.
 - **Budget-Ring** (18 px), nur mit laufendem Budget des Keys: der Richtwert, der am meisten
   gebunden ist (höchster Anteil von Heute, Diese Woche, 7 und 30 Tage – dieselben Zahlen wie
   »Meine Kosten«, `budget.me`); blau, ab 80 % orange, ab 100 % rot. Ein Klick (auch auf den
@@ -1333,12 +1337,25 @@ Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js
   Montag, 00:00« (die gleitenden 7/30 Tage ohne Zeitpunkt). Ohne Budget: Beträge ohne Richtwert,
   kein Ring.
 
+**Die Leiste passt sich an (`ui/leiste.js`).** Reicht die Breite nicht, zeigen Knöpfe nur noch
+ihr Symbol (die Zahl bleibt), einer nach dem anderen in fester Reihenfolge: Feedback, Ansicht,
+Konnektoren, Skills, Wissen, Sicherheit, dann fällt der Betrag des Chats weg, dann PII, zuletzt der
+Ordner. Pille und Ring bleiben immer. Die ganzen Worte (»Sicherheit · 1 Rückfrage«, »Skills: 8«,
+»PII · automatisch«) stehen dann in Tooltip und `aria-label`; kein Wort wird mehr mit »…«
+abgeschnitten (Beta 240 bei 1400 px: »S… 8«, »Wis…«, »Feedb…«). Gemessen wird nach jedem Zeichnen
+und bei jeder Breitenänderung (ResizeObserver, MutationObserver auf Inhalt, einmal je Frame): erst
+alle aufklappen, dann so lange falten, bis nichts mehr übersteht. Bei 1400 px (Seitenleiste offen,
+alle Knöpfe) ist nur Feedback gefaltet, bei 1200 px auch Skills, Konnektoren und Wissen, bei 1000 px
+dazu Sicherheit und der Betrag.
+
 Quellen und Takt: `GET /api/chat/usage?id=` (beim Öffnen eines Chats) liefert `used`, `limit`,
 `buffer`, `fixed`, `last` (neuester gezählter Schritt), `cost_usd` (opencodes Summe zu den
 Listenpreisen des Manifests), `router`/`router_eur`/`usd_per_eur` (die echten Kosten der Sitzung
 vom Router, `GET <llmrouter.url>/usage/client-sessions/<opencode-Sitzung>` – neben `usage.path`
-`/usage/summary`, gleiche Schlüssel; Router-Zweig `feat/client-session-usage`, noch nicht
-ausgerollt: ein Router ohne die Adresse antwortet 404, dann gilt opencodes Summe),
+`/usage/summary`, gleiche Schlüssel; seit Router 0.1.334; ein älterer Router antwortet 404, dann
+gilt opencodes Summe; geprüft am 20.12.2026 auf dem M4: opencode schickt in `x-opencode-session` die
+Sitzungs-ID, der Router findet die Sitzung unter `router-<key>-sha256(<key>:client:<id>)` und seine
+Summe stimmt mit opencodes Listenpreisen fast überein, 0,028234 gegen 0,028306 $),
 `compacted`, `local`. Live ohne Arbeit je Anfrage: die eigene Chat-Ansicht schickt jeden fertigen
 Schritt mit Tokens und Kosten (`session.step.ended`, opencode rechnet sie zu den Preisen des
 Manifests) als `{brain:'usage', session, step}` ans Fenster, das ihn im nächsten Frame auf Pille,

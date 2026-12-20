@@ -1268,6 +1268,7 @@ function drawChatBar(id) {
   feedbackBarButton(bar, c.id);
   bchatBar();
   meterBar(bar, c);
+  barWatch();
 }
 function chatFolderMenu(anchor, c) {
   // the chat's own folder first, then outside folders only: no »Eigener Ordner je Chat« (that is how
