@@ -587,7 +587,7 @@ Where the model puts files, told to it with every request, also to a local model
   line). A command whose programs are all allowed always does not go to the router. Since 0.35.1 a program in the `bin` folder of an installed
   skill or plugin called by its full path (mail-kalender's `brain-mail`) stays local like the skills'
   scripts – its own locks (mail) decide; a backslash before a character outside quotes (`eiza\ gonsalez`)
-  is read as bash reads it. Command and folder
+  is read as bash reads it. Since 0.35.2 the system's temp folder (`os.tmpdir()` and its real path) counts like a folder released for writing, for the router and locally: a helper script there is no change outside. Command and folder
   go **masked** (the chat's placeholders from the vault, [PII](docs/pii-schutz.md)). Commands made only
   of plainly reading programs (`ls`, `cat`, `grep`, `rg`, `find` without `-delete`/`-exec`, `jq`, `sort`
   without `-o` …, no `$`, backticks, subshells, background, no redirection outside the chat's folder

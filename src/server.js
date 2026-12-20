@@ -435,6 +435,7 @@ const plugin = {
     // `opencode run` answers a question with a refusal: there nobody is asked. The command is the
     // first word after the program (a `run --attach` to another server is not seen here).
     const cliCommand = process.argv.slice(1).filter((word) => !/^-/.test(word) && !/\$bunfs|[\\/]opencode(\.exe)?$|\.m?js$/i.test(word))[0] || ""
+    const tempFolders = [...new Set([os.tmpdir(), (() => { try { return fs.realpathSync(os.tmpdir()) } catch { return os.tmpdir() } })()])]
     const shellCheck = createBefehlspruefung({
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
       exists: (file) => fs.existsSync(file),
@@ -453,7 +454,12 @@ const plugin = {
         },
       },
       // the chat's extra folders: those released for writing count like its own folder
-      released: async (sessionID) => ordReleases((await sessionRules(sessionID)).flat()),
+      released: async (sessionID) => {
+        const list = ordReleases((await sessionRules(sessionID)).flat())
+        // the system's temp folder counts like a folder released for writing: a helper script there is
+        // no change outside (mac-test, Beta 246: an openpyxl script in $TMPDIR/opencode was asked about)
+        return list === null ? null : [...list, ...tempFolders.map((pfad) => ({ pfad, schreiben: true }))]
+      },
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       log: (sessionID, entry) => {
         const { plain, ...rest } = entry
