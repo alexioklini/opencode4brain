@@ -458,6 +458,8 @@ def plan_items(full=False):
     items = []
     for vm in areas_file.get("vms", []):
         for area, info in areas_file.get("bereiche", {}).items():
+            if not full and not info.get("kurz"):
+                continue   # no short run (e.g. last): only in the full one
             items.append({"kind": "e2e", "ref": area if full else area + "-kurz", "vm": vm})
     items += [{"kind": "unit", "ref": name, "vm": ""} for job in JOBS for name, _ in job_suites(job)]
     return items
