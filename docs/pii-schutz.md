@@ -1621,6 +1621,12 @@ nicht gesucht werden.«, der ganze Text bleibt ansehbar. Der maskierte Text lieg
 die Frage offen ist, und ist mit der Antwort weg. Die Prüfung selbst wird dadurch nicht langsamer (eine
 Anfrage je Text wie bisher).
 
+**Dauer (seit 20.12.2026).** Jeder Eintrag einer Rückfrage oder Sperre der Prüfung hält fest, wie lange
+es dauerte (`ms`, nur Zahlen): `vorher` (Beginn der Anfrage bis zum Aufruf des Routers: Maskieren,
+frühere Schritte), `pruefung`, `anzeige` (bis ein Bildschirm die Frage abholte), `antwort`. Die
+Chat-Ansicht holt die Frage auch ohne Ereignis ab (alle 0,5 s, solange der Chat arbeitet), damit sie
+höchstens etwa eine Sekunde nach der Antwort des Routers steht.
+
 Mehrere Funde eines Durchgangs stehen in **einer** Karte, je Fund eine Wahl, dann »Übernehmen«; Escape
 (Terminal und Fenster) ist für alle die sichere Seite (Nein). Ja: der Text geht unverändert ans Modell
 und wird im selben Chat nicht noch einmal gefragt (gleicher Text, nur im Speicher; ein anderer Chat fragt

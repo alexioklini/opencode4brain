@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A stand-in for opencode's background service: sessions in every state, and a page.
@@ -52,6 +53,7 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 				{"id":"s-busy","title":"Läuft","time":{"created":%[1]d,"updated":%[3]d}},
 				{"id":"s-wait","title":"Wartet","time":{"created":%[1]d,"updated":%[1]d}},
 				{"id":"s-failed","title":"Kaputt","outcome":"failed","time":{"created":%[1]d,"updated":%[1]d,"idle":%[1]d,"viewed":1}},
+				{"id":"s-held","title":"Nicht ausgeführt","outcome":"failed","time":{"created":%[1]d,"updated":%[1]d,"idle":%[1]d,"viewed":1}},
 				{"id":"s-agent","title":"KYC Muster","metadata":{"brainAgent":"kyc","trigger":"schedule"},"time":{"created":%[1]d,"updated":%[1]d}},
 				{"id":"s-setup","title":"Einrichtung","metadata":{"setup":true},"time":{"created":%[1]d,"updated":%[1]d}},
 				{"id":"s-old","title":"Archiviert","time":{"created":1,"updated":1,"archived":5}}
@@ -116,6 +118,10 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 func TestChatsListStatesAndHidesSetupAndArchived(t *testing.T) {
 	d := newDevice(t)
 	newFakeOcService(t, d)
+	// »Nicht ausführen« on the check's question ended s-held (opencode: failed) – no failure in the list
+	held := d.env().secFile("s-held")
+	os.MkdirAll(filepath.Dir(held), 0o755)
+	os.WriteFile(held, []byte(`{"at":"`+time.UnixMilli(1_800_000_000_000-200).UTC().Format(time.RFC3339Nano)+`","kind":"rueckfrage","lock":"auftrag","reply":"nein"}`+"\n"), 0o600)
 	srv, err := newAppServer(d.env())
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +143,7 @@ func TestChatsListStatesAndHidesSetupAndArchived(t *testing.T) {
 	if order[0] != "s-busy" {
 		t.Errorf("newest change first: %v", order)
 	}
-	want := map[string]string{"s-idle": "idle", "s-busy": "busy", "s-wait": "waiting", "s-failed": "failed", "s-agent": "idle"}
+	want := map[string]string{"s-idle": "idle", "s-busy": "busy", "s-wait": "waiting", "s-failed": "failed", "s-held": "idle", "s-agent": "idle"}
 	for id, st := range want {
 		if got[id] == nil || got[id].State != st {
 			t.Errorf("%s: want %s, got %+v", id, st, got[id])

@@ -93,6 +93,41 @@ func (e *env) readSicherheit(id string) []json.RawMessage {
 	return out
 }
 
+// taskWithheld: the chat's last run ended because the check of the task held it back – a block, or
+// the user's »Nicht ausführen« (mac-test, Beta 239). opencode marks such a run »failed«; the list
+// shows it as an ordinary chat, not »Fehlgeschlagen«. idle: when the run ended (ms).
+func (e *env) taskWithheld(id string, idle int64) bool {
+	if idle == 0 || !chatIDPattern.MatchString(id) {
+		return false
+	}
+	for _, raw := range e.readSicherheit(id) {
+		var x struct {
+			At    string `json:"at"`
+			Kind  string `json:"kind"`
+			Lock  string `json:"lock"`
+			Reply string `json:"reply"`
+		}
+		if json.Unmarshal(raw, &x) != nil {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, x.At)
+		if err != nil {
+			continue
+		}
+		ms := at.UnixMilli()
+		if ms < idle-30000 {
+			return false // older than the run's end: not what ended it
+		}
+		if ms > idle+5000 || x.Lock != "auftrag" {
+			continue
+		}
+		if x.Kind == "sperre" || (x.Kind == "rueckfrage" && x.Reply != "ja") {
+			return true
+		}
+	}
+	return false
+}
+
 // sicherheitView answers GET /api/sicherheit?id=<chat>: {entries} newest first.
 func (a *appServer) sicherheitView(id string) (map[string]any, bool) {
 	if !chatIDPattern.MatchString(id) {

@@ -627,7 +627,9 @@ Where the model puts files, told to it with every request, also to a local model
   Assistenten verwenden?« – for a router that asks, in »blockieren« and before the first answer (unless
   the last one was off/404); withheld where nobody is there; reported best effort as local lock
   `nicht-geprueft-auftrag`/`-inhalt` with the answer. An older router in »warnen« still fails open; »off«/404 stop it for
-  10 minutes. Same text once per chat; at most 60 read contents per chat and hour; shorter than 40
+  10 minutes. The chat view asks for questions every 0.5 s while the chat works (not only on the
+  event); a run the check ended shows the plugin's sentence, not a failure (also not in the chat list);
+  each entry keeps `ms` {vorher, pruefung, anzeige, antwort}. Same text once per chat; at most 60 read contents per chat and hour; shorter than 40
   characters (task: 12) not checked. Where nobody is there: checked with `unattended: true`, a hint is
   only recorded, a block blocks. Option `contentCheck: false` switches it off.
 - **Central reports** (`createSicherheitsmeldungen` in `src/sicherheit.js`): what only the plugin knows

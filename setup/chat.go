@@ -347,7 +347,8 @@ func (a *appServer) chatsView() (map[string]any, error) {
 			c.Agent = agentID
 			c.Trigger, _ = s.Metadata["trigger"].(string)
 		}
-		if s.Outcome == "failed" {
+		// a task held back by the check (block, »Nicht ausführen«) is no failure (Beta 239)
+		if s.Outcome == "failed" && !e.taskWithheld(s.ID, s.Time.Idle) {
 			c.State = "failed"
 		}
 		if r, ok := runs[s.ID]; ok && r.State == "failed" {

@@ -320,15 +320,20 @@ test("the questions wait for a screen: taken (fragen), answered (antworten); els
   assert.deepEqual(plain(open[0].items.map((i) => i.quelle)), ["example.org", ""])
   await wait(60)   // taken: the time to take it does not end it
   assert.deepEqual(plain(asker.reply(open[0].id, { 0: "ja", 1: "egal" })), { ok: true })
-  assert.deepEqual(JSON.parse(JSON.stringify(await waiting)), { answers: { 0: "ja", 1: "nein" }, shown: true })
+  const done = plain(await waiting)
+  assert.deepEqual({ answers: done.answers, shown: done.shown }, { answers: { 0: "ja", 1: "nein" }, shown: true })
+  // how long until a screen took it and until the answer, kept with the entry
+  assert.ok(Number.isFinite(done.ms.anzeige) && done.ms.antwort >= done.ms.anzeige)
   assert.deepEqual(plain(asker.reply(open[0].id, { 0: "ja" })), { ok: false }, "answered once")
   assert.equal(store.size, 0)
   // nobody takes it
-  assert.deepEqual(JSON.parse(JSON.stringify(await asker.ask("ses_1", items))), { answers: {}, shown: false })
+  const none = plain(await asker.ask("ses_1", items))
+  assert.deepEqual({ answers: none.answers, shown: none.shown, anzeige: none.ms.anzeige }, { answers: {}, shown: false, anzeige: null })
   // taken, never answered
   const slow = asker.ask("ses_1", items)
   asker.open("ses_1")
-  assert.deepEqual(JSON.parse(JSON.stringify(await slow)), { answers: { 0: "zeit", 1: "zeit" }, shown: true })
+  const late = plain(await slow)
+  assert.deepEqual({ answers: late.answers, shown: late.shown }, { answers: { 0: "zeit", 1: "zeit" }, shown: true })
   clearInterval(keep)
 })
 
@@ -437,6 +442,9 @@ test("server: a question is offered over RPC and the screen's answer settles the
     assert.deepEqual(plain(await methods.fundstellen({ id: open.fragen[0].id, item: open.fragen[0].items[0].id })), { ok: false })
     const entries = events.filter((e) => e.name === "security").map((e) => e.data.entry)
     assert.ok(entries.some((e) => e.kind === "rueckfrage" && e.reply === "nein" && e.lock === "inhalt"))
+    // how long it took, kept with the entry (numbers only): to the router, the check, the screen, the answer
+    const timed = entries.find((e) => e.kind === "rueckfrage")
+    assert.ok(["vorher", "pruefung", "anzeige", "antwort"].every((k) => Number.isInteger(timed.ms[k])), JSON.stringify(timed.ms))
     for (let n = 0; n < 200 && !answered.length; n++) await wait(60)
     assert.ok(answered.some((e) => e.type === "antwort" && e.answer === "abgelehnt" && e.request_id === "chk_inhalt_web"), JSON.stringify(answered))
   } finally {

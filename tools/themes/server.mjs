@@ -7,7 +7,9 @@
 //   chat and the first name of the greeting (empty: none); the empty chat is ses_empty, a finished
 //   answer with many steps ses_steps (set({ thinking: "current"|"show"|"hide" }) for »Denken im Chat«);
 //   set({ fragen: [{id, items}] }): questions of the content check the chat view takes over RPC;
-//   set({ fundstellen: {...} }): what »Mehr zeigen« gets (method fundstellen)
+//   set({ fundstellen: {...} }): what »Mehr zeigen« gets (method fundstellen);
+//   set({ fragenFrom: <ms> }): until then »fragen« answers 400 (the chat's folder still loading) and
+//   no event comes; set({ messages: [...] }): the messages of ses_custom
 //   /__set?ctx=30&budget=21   the context of the chat in % of 128.000 and the budget used today in %
 //   (title bar, kontext.js); set({ usage, costs }) for other numbers
 import http from "node:http"
@@ -141,7 +143,7 @@ export function start(ui, port = 0) {
       if (p === "/api/config") return json(res, { model: "brain/rhapsody-4.1" })
       if (p === "/api/session/active") return json(res, { data: {} })
       let m
-      if ((m = p.match(/^\/api\/session\/([^/]+)\/message$/))) return json(res, { data: m[1] === "ses_empty" ? [] : m[1] === "ses_steps" ? steps : (m[1] === "ses_short" || (st.short && m[1] === "ses_a1")) ? short : long })
+      if ((m = p.match(/^\/api\/session\/([^/]+)\/message$/))) return json(res, { data: m[1] === "ses_custom" ? st.messages || [] : m[1] === "ses_empty" ? [] : m[1] === "ses_steps" ? steps : (m[1] === "ses_short" || (st.short && m[1] === "ses_a1")) ? short : long })
       if ((m = p.match(/^\/api\/session\/([^/]+)\/permission$/))) return json(res, m[1] === "ses_empty" || m[1] === "ses_steps" ? [] : perms)
       if ((m = p.match(/^\/api\/session\/([^/]+)\/form$/))) return json(res, [])
       if ((m = p.match(/^\/api\/session\/([^/]+)$/))) return json(res, { data: { id: m[1], title: "Kreditportfolio Q4 zusammenfassen", directory: "/Users/x/Brain/Chats/2026-12-18", model: { id: "rhapsody-4.1", providerID: "brain" }, agent: "Chat" } })
@@ -157,7 +159,9 @@ export function start(ui, port = 0) {
         const k = p.slice(5)
         if (req.method === "POST" && k.startsWith("rpc/opencode4brain/")) {
           // the plugin's questions of the content check (set({ fragen: [...] })), answered at once
-          st.got.push({ k, body })
+          st.got.push({ k, body, at: Date.now() })
+          if (k.endsWith("/fragen") && st.fragenFrom && Date.now() < st.fragenFrom)
+            return send(res, 400, "application/json", JSON.stringify({ _tag: "RpcError", type: "rpc.unavailable", message: "RPC is unavailable: opencode4brain" }))
           return json(res, { output: k.endsWith("/fragen") ? { fragen: st.fragen } : k.endsWith("/fundstellen") ? (st.fundstellen || { ok: false }) : { ok: true } })
         }
         if (req.method === "POST") {
@@ -206,6 +210,8 @@ export function start(ui, port = 0) {
         if (Array.isArray(o.fragen)) st.fragen = o.fragen
         if (o.usage) st.usage = o.usage; if (o.costs) st.costs = o.costs
         if ("fundstellen" in o) st.fundstellen = o.fundstellen
+        if ("fragenFrom" in o) st.fragenFrom = o.fragenFrom
+        if (Array.isArray(o.messages)) st.messages = o.messages
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },

@@ -5404,7 +5404,7 @@ function createInhaltsfragen(deps) {
         const secret = new Map(items.filter((one) => one && one.pruef && typeof one.pruef.text === "string")
           .map((one) => [String(one.id), { kind: one.art, text: one.pruef.text, source: String(one.pruef.source || ""),
             questions: (Array.isArray(one.pruef.questions) ? one.pruef.questions : []).filter((q) => typeof q === "string").slice(0, 10) }]))
-        const entry = { id, sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
+        const entry = { id, created: Date.now(), sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
           erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
           quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
         const finish = (answers, shown) => {
@@ -5413,7 +5413,7 @@ function createInhaltsfragen(deps) {
           clearTimeout(entry.attend)
           clearTimeout(entry.max)
           store.delete(id)
-          resolve({ answers, shown })
+          resolve({ answers, shown, ms: { anzeige: entry.shownAt ? entry.shownAt - entry.created : null, antwort: Date.now() - entry.created } })
         }
         entry.finish = finish
         entry.attend = timer(() => { if (!entry.shown) finish({}, false) }, attendMs)
@@ -5428,6 +5428,7 @@ function createInhaltsfragen(deps) {
       for (const entry of store.values()) {
         if (entry.done || entry.sessionID !== String(sessionID || "")) continue
         entry.shown = true
+        if (!entry.shownAt) entry.shownAt = Date.now()
         clearTimeout(entry.attend)
         out.push({ id: entry.id, items: entry.items })
       }
@@ -5642,7 +5643,8 @@ function createInhaltspruefung(deps) {
   }
 
   const entry = (item, result, extra) => ({ art: item.art, source: item.source || "", name: item.name || "", command: excerpt(item.sent),
-    reasons: result.reasons || [], model: result.model || "", cached: result.cached === true, ...(result.decision === "fehler" ? { unchecked: true } : {}), ...extra })
+    reasons: result.reasons || [], model: result.model || "", cached: result.cached === true, ...(result.decision === "fehler" ? { unchecked: true } : {}),
+    ...(result.ms ? { ms: result.ms } : {}), ...extra })
 
   /**
    * A text the check could not judge, to the router's findings (best effort, never waited for): the
@@ -5718,6 +5720,7 @@ function createInhaltspruefung(deps) {
     held.forEach((item, n) => {
       const result = item.result
       const reply = answer && answer.shown && answer.answers ? answer.answers[String(n)] : ""
+      if (answer && answer.ms) result.ms = { ...(result.ms || {}), ...answer.ms }
       const frage = inhQuestion(item.art, item.source, result.reasons, result.decision === "fehler")
       const tell = (word) => { try { if (deps.answer) deps.answer(sessionID, { reply: word, findingId: result.findingId || "", text: item.sent || "" }) } catch {} }
       if (reply === "ja") {
@@ -5846,7 +5849,12 @@ function createInhaltspruefung(deps) {
         return
       }
       const modeBefore = mode
-      const results = await Promise.all(todo.map((item) => ask(sessionID, item, wait)))
+      // how long it took (mac-test, Beta 239): from the request's start to the router's call
+      // (`vorher`: masking, earlier hooks) and the check itself; kept with the entries
+      const asked = Date.now()
+      const start = deps.startedAt ? Number(deps.startedAt(input)) : 0
+      const results = (await Promise.all(todo.map((item) => ask(sessionID, item, wait))))
+        .map((result) => (result && typeof result === "object" ? { ...result, ms: { ...(start > 0 ? { vorher: asked - start } : {}), pruefung: Date.now() - asked } } : result))
       const closed = failClosed(modeBefore)
       if (mode === null) mode = "warnen"
       const held = []
@@ -6443,7 +6451,8 @@ function createChatDateien(deps) {
 // nobody watches (no question, no notice).
 //   rueckfrage  opencode asked the user: {request, permission, command, message, own}; or the check of
 //               task and read content asked (inhalte.js): {lock: auftrag | inhalt, frage, reply: ja |
-//               nein | zeit, key, art, source, name, command, reasons, model}
+//               nein | zeit, key, art, source, name, command, reasons, model, ms {vorher, pruefung, anzeige,
+//               antwort} (ms from the request to the router, the check, a screen taking it, the answer)}
 //   antwort     the user's answer to it: {request, reply: once | always | reject}
 // The command is kept as it went to the router (placeholders of the PII vault); what never went there
 // is masked the same way before it is written (server.js). Known kinds of secrets are blanked as
@@ -6488,6 +6497,11 @@ function secClean(entry) {
       out.reasons = (Array.isArray(value) ? value : []).slice(0, 10)
         .map((one) => ({ label: text(one && one.label).slice(0, 200), p: Number(one && one.p) || 0 }))
         .filter((one) => one.label)
+    } else if (key === "ms" && typeof value === "object") {
+      // how long the check of task and read content took (inhalte.js): numbers only
+      const ms = {}
+      for (const [name, n] of Object.entries(value)) if (/^[a-z]{1,20}$/.test(name) && Number.isFinite(n)) ms[name] = Math.round(n)
+      if (Object.keys(ms).length) out.ms = ms
     } else if (typeof value === "string") out[key] = text(value)
     else if (typeof value === "boolean" || typeof value === "number") out[key] = value
   }
@@ -7103,11 +7117,14 @@ const plugin = {
     // the request until the user answers in the chat (terminal, Brain Agent); a block reaches the
     // user as a notice in Brain Agent (the entry's `meldung`).
     const contentOn = options.contentCheck !== false && Boolean(webRouter && options.apiKey)
+    // when a request's context hook began: the check notes how long it took to reach the router
+    const hookStarts = new WeakMap()
     const contentCheck = createInhaltspruefung({
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       active: async () => contentOn,
       attended: (input) => chatAttended(input),
+      startedAt: (input) => hookStarts.get(input) || 0,
       kinds: (sessionID) => messageKinds(sessionID),
       mailCall: (command) => postProgramIn(command),
       ownFile: (sessionID, file) => ownFile(sessionID, file),
@@ -7288,6 +7305,7 @@ const plugin = {
     if (options.protect === false) {
       if (confidentialNote || shellNote || contentOn) {
         await ctx.session.hook("context", async (input) => {
+          hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
@@ -7702,6 +7720,7 @@ const plugin = {
     // The folders are told to every model, also a local one: it writes files all the same.
     const check = protect(true)
     await ctx.session.hook("context", async (input) => {
+      hookStarts.set(input, Date.now())
       await check(input)
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)
