@@ -53,7 +53,7 @@ AREA_NAMES = {
     "skills-wissen": "Skills und Wissen im Chat", "agenten": "Agenten und Ansichten",
     "skills": "Skills und Konnektoren", "office": "Office und PDF", "setup": "Brain Setup",
     "abnahme": "Abnahme-Werkzeug", "plugin": "Plugin opencode4brain", "mail-kalender": "Mail und Kalender", "tambas": "TAMBAS",
-    "last": "Mail und Kalender unter Last", "ansichten": "Ansichten und KI-Applikationen",
+    "last": "Mail und Kalender unter Last", "ansichten": "Ansichten und KI-Applikationen", "sperren": "Sperren und Selbstschutz",
 }
 UNIT_ONLY = {
     "agenten": "Agenten, KI-Applikationen, Ansichten, Teilen und zentrale Läufe",
