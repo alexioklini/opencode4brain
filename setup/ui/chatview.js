@@ -1275,6 +1275,13 @@
       toBottom();
     }).catch(function (e) {
       input.value = keep.text; files = keep.files; drawChips(); grow();
+      // the chat was deleted meanwhile (cleanup after the retention period, another window): no
+      // English »Session not found«, the window goes to the start page (Beta 249, both VMs)
+      if (/session not found/i.test(String(e && e.message))) {
+        banner('Dieser Chat ist nicht mehr da – er wurde gelöscht.');
+        post({ brain: 'gone', session: S && S.id });
+        return;
+      }
       banner(e.message);
     });
   }

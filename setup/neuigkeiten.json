@@ -13,6 +13,10 @@
         {
           "titel": "Meine Kosten",
           "text": "An freien Tagen steht bei »Heute« kein Richtwert von 0,00 € mehr."
+        },
+        {
+          "titel": "Gelöschter Chat",
+          "text": "Wurde ein offener Chat inzwischen gelöscht, etwa nach Ablauf der Aufbewahrungsfrist, kehrt das Fenster beim Senden zur Startseite zurück, statt eine englische Fehlermeldung zu zeigen."
         }
       ]
     },
