@@ -38,6 +38,8 @@ window.addEventListener('message', function (ev) {
   var c = meterChat(d.session);
   if (d.busy) c.busy = true;
   if (d.step && brainMeter.addStep(c, d.step)) meter.extra += (Number(d.step.cost) || 0) / brainMeter.rateOf(meterCosts(), c.base);
+  // the model was switched in the composer: the limit and prices of the new one, now
+  if (d.model) meterLoad(d.session);
   if (d.done) {
     c.busy = false;
     if (meter.compacting === d.session) meter.compacting = '';

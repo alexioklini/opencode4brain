@@ -1412,7 +1412,8 @@
           S.model = { id: mm.id, providerID: mm.providerID };
           $('cv-model').textContent = mm.name || mm.id;
           drawVariant();
-          call('POST', sp('/model'), { model: { id: mm.id, providerID: mm.providerID } }).catch(function (e) { banner(e.message); });
+          // the title bar counts the context against the new model's limit at once (not after the next answer)
+          call('POST', sp('/model'), { model: { id: mm.id, providerID: mm.providerID } }).then(function () { usage({ model: true }); }).catch(function (e) { banner(e.message); });
           input.focus();
         } };
       }));
