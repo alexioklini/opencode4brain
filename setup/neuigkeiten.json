@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 244,
+      "datum": "2026-12-20",
+      "titel": "Kleine Korrekturen",
+      "punkte": [
+        {
+          "titel": "Neuigkeiten wieder erreichbar",
+          "text": "Ein Klick auf »Stand …« oben links öffnet wieder die Neuigkeiten."
+        },
+        {
+          "titel": "Aktualisieren ohne neue Version",
+          "text": "Gibt es nichts Neues, sagt Brain-Agent das jetzt – der Hinweis »Update wird vorbereitet« bleibt nicht mehr stehen."
+        }
+      ]
+    },
+    {
       "beta": 243,
       "datum": "2026-12-20",
       "titel": "Wofür die Kosten anfallen",
