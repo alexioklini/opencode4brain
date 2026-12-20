@@ -1,5 +1,5 @@
 {
-  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich>-kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt. \"freigabe_kurz\": false – auch die kurze Abnahme sperrt nicht (mail-kalender: braucht die Konten des Besitzers und von Hand beantwortete Abfragen des Systems); sie zählt nur, wenn --bereiche den Bereich nennt.",
+  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich>-kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt. \"freigabe_kurz\": false – auch die kurze Abnahme sperrt nicht (seit Beta 246 kein Bereich mehr; mail-kalender zählt mit Fällen ohne Handarbeit); sie zählt nur, wenn --bereiche den Bereich nennt.",
   "vms": [
     "mac-test",
     "win-test"
@@ -58,16 +58,13 @@
     "mail-kalender": {
       "titel": "Mail und Kalender: eigene Mails und Termine lesen (Outlook, Apple Mail und Kalender) – nur erfundene Testdaten im Ordner Brain-Abnahme und im März 2031, Testsperre von brain-mail, Fenster, nur lesen",
       "freigabe": false,
-      "freigabe_kurz": false,
+      "freigabe_kurz": true,
       "kurz": [
-        "vor-zugriff-erlauben",
         "vor-mail-kalender",
-        "gui-skill-seite",
         "gui-mail-suchen-rhapsody",
-        "gui-termine-rhapsody",
-        "gui-mail-oeffnen-rhapsody",
-        "gui-mail-oeffnen-mac-rhapsody"
-      ]
+        "gui-termine-rhapsody"
+      ],
+      "hinweis_kurz": "Seit Beta 246 Teil der Kurzabnahme vor stable (Betreiber 2026-12-20: brain-mail fragte nach der Befehlsprüfung, die Abnahme hatte Mail seit Beta 161 nicht mehr laufen lassen): nur Fälle ohne Handarbeit; eine Rückfrage »Darf der Agent das?« bei brain-mail ist ein Fehler. Die Zugriffsabfragen (vor-zugriff-erlauben) und das Öffnen in Outlook/Mail laufen nur mit --bereiche."
     },
     "last": {
       "titel": "Mail und Kalender unter Last: brain-mail mit 20 000 erfundenen Mails und 2 000 Terminen (Ordner und Kalender Brain-Last), je Schritt höchstens 2 s und die erwarteten Treffer; ohne Lastdaten übersprungen",
