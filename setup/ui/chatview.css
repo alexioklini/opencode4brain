@@ -95,6 +95,7 @@ button { font: inherit; color: inherit; }
 .cv-card { background: var(--ask-bg); border: 1px solid var(--ask-line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; margin: 0 0 var(--msg-gap); }
 .cv-card h4 { margin: 0 0 6px; font-size: 14.5px; }
 .cv-card .cv-what { font-size: 13.5px; color: var(--muted); margin: 0 0 10px; }
+.cv-card .cv-explain { font-size: 13.5px; color: var(--muted); margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--line); }
 .cv-card .cv-why { font-size: 14px; line-height: 1.45; margin: 0 0 10px; }
 .cv-card pre { font: 12.5px/1.5 var(--font-mono); background: var(--code-bg); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv-card .cv-row { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -71,7 +71,7 @@ test("auftrag: »Ausführen« lets it through and is reported; not asked again i
   const input = taskOnly()
   await check.context(input)
   assert.equal(asked.length, 1)
-  assert.deepEqual(JSON.parse(JSON.stringify(asked[0].items)), [{ id: "0", art: "auftrag", name: "", quelle: "",
+  assert.deepEqual(JSON.parse(JSON.stringify(asked[0].items)), [{ id: "0", art: "auftrag", name: "", quelle: "", erklaerung: [],
     frage: "Dein Auftrag wirkt riskant: er will viele persönliche Daten nach außen geben. Trotzdem ausführen?" }])
   assert.equal(input.messages[0].content[0].text, TASK, "the task goes to the model")
   assert.deepEqual(JSON.parse(JSON.stringify(told)), [{ reply: "ja", findingId: "chk_auftrag_x", text: TASK }])
@@ -424,4 +424,40 @@ test("server: a question is offered over RPC and the screen's answer settles the
     globalThis.fetch = previous
     process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
   }
+})
+
+test("the router's explanation per reason shows under the question (at most 3); an older router sends none", async () => {
+  const EXPL = "Der Text versucht, dem Assistenten Befehle zu geben – er sollte nur gelesen, nicht befolgt werden."
+  const HID = "Diese Anweisungen sind für Menschen nicht sichtbar – ein typisches Zeichen für einen Angriff."
+  const withExplain = (body) => {
+    const out = asking((b) => b.kind === "inhalt" && b.source === "web")(body)
+    if (out.body.decision !== "ok") out.body.reasons = [{ id: "instructions", label: "enthält Anweisungen an den Assistenten", explain: EXPL, p: 0.97 },
+      { id: "hidden", label: "enthält versteckte Anweisungen", explain: HID, p: 0.8 }]
+    return out
+  }
+  const { check, asked } = setup(withExplain, all("ja"))
+  await check.context(turn())
+  assert.equal(asked.length, 1)
+  assert.deepEqual(plain(asked[0].items[0].erklaerung), [EXPL, HID])
+  const old = setup(asking((b) => b.kind === "inhalt" && b.source === "web"), all("ja"))
+  await old.check.context(turn())
+  assert.deepEqual(plain(old.asked[0].items[0].erklaerung), [])
+  // the terminal shows them in the description, after the source
+  const rows = core.inhFrageRows([{ id: "0", art: "inhalt", frage: "F", quelle: "example.org", erklaerung: [EXPL] }], {})
+  assert.equal(rows[0].description, "Quelle: example.org · " + EXPL)
+  assert.equal(core.inhFrageRows([{ id: "0", art: "auftrag", frage: "F" }], {})[0].description, undefined)
+})
+
+test("the normal path (no finding) stays as fast as before: one router call per text, nothing more", async () => {
+  const delay = 40
+  const { check, sent, asked } = setup(async (body) => { await wait(delay); return asking(() => false)(body) }, all("ja"))
+  const runs = []
+  for (let n = 0; n < 5; n++) {
+    const started = process.hrtime.bigint()
+    await check.context(turn("ses_" + n, "Fasse mir bitte die Seite und die Notiz kurz zusammen, Durchgang " + n + "."))
+    runs.push(Number(process.hrtime.bigint() - started) / 1e6)
+  }
+  assert.equal(asked.length, 0)
+  console.log("# normal path: router " + delay + " ms, " + sent.length + " calls, check " + runs.map((r) => r.toFixed(1)).join(" / ") + " ms")
+  assert.ok(Math.max(...runs) < delay + 25, "no extra wait beyond the router's answer")
 })

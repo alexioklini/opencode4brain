@@ -1597,6 +1597,14 @@ Brain Agent:
 | Auftrag | »Dein Auftrag wirkt riskant: er will viele persönliche Daten nach außen geben. Trotzdem ausführen?« | Ausführen · Nicht ausführen |
 | Inhalt | »Diese Webseite enthält Anweisungen an den Assistenten. Für den Assistenten verwenden?« + »Quelle: example.org« (Datei: Dateiname, Webseite: Adresse ohne Pfad, Suche: Suchbegriff, Mail, Konnektor) | Verwenden · Nicht verwenden |
 
+**Was der Grund heißt (seit 20.12.2026).** Unter der Frage steht je Grund ein Satz, was er für die Person
+bedeutet, z. B. »Der Text versucht, dem Assistenten Befehle zu geben – er sollte nur gelesen, nicht befolgt
+werden.« oder »Befolgt der Assistent das, schickt, öffnet oder ändert er etwas, ohne dass du es beauftragt
+hast.« (höchstens drei, höchster zuerst). Die Sätze sind fest im Router neben den Gründen gepflegt
+(`content_check.EXPLAIN`, Feld `explain` je Grund in der Antwort) – keine zusätzliche Modell- oder
+Router-Anfrage; ein älterer Router schickt keine, dann steht die Frage allein. Im Terminal stehen sie in
+der Beschreibungszeile nach der Quelle.
+
 Mehrere Funde eines Durchgangs stehen in **einer** Karte, je Fund eine Wahl, dann »Übernehmen«; Escape
 (Terminal und Fenster) ist für alle die sichere Seite (Nein). Ja: der Text geht unverändert ans Modell
 und wird im selben Chat nicht noch einmal gefragt (gleicher Text, nur im Speicher; ein anderer Chat fragt

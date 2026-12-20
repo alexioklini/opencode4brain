@@ -109,7 +109,12 @@ const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt:
 function inhFrageRows(items, answers) {
   const list = Array.isArray(items) ? items : []
   const labels = (item) => INH_ANSWER_LABELS[item && item.art] || INH_ANSWER_LABELS.inhalt
-  const where = (item) => (item && item.quelle ? "Quelle: " + item.quelle : undefined)
+  // the source and what the reasons mean (the router's fixed sentences), on one line
+  const where = (item) => {
+    const parts = [...(item && item.quelle ? ["Quelle: " + item.quelle] : []),
+      ...(item && Array.isArray(item.erklaerung) ? item.erklaerung.filter((t) => typeof t === "string" && t) : [])]
+    return parts.length ? parts.join(" · ") : undefined
+  }
   if (list.length === 1) {
     const [yes, no] = labels(list[0])
     return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
@@ -5267,6 +5272,16 @@ function inhReasons(reasons) {
   return labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " und " + labels[labels.length - 1]
 }
 
+/**
+ * What the reasons mean for the user: the router's fixed sentence per reason (`explain`, since
+ * 20.12.2026), highest first, at most 3; an older router sends none – then the question stands alone.
+ */
+function inhExplain(reasons) {
+  return [...new Set((Array.isArray(reasons) ? reasons : [])
+    .map((one) => (one && typeof one.explain === "string" ? one.explain.trim().slice(0, 240) : ""))
+    .filter(Boolean))].slice(0, 3)
+}
+
 /** The question to the user for one held text: one German sentence, no scores, no model. */
 function inhQuestion(art, source, reasons, unchecked) {
   if (art === "auftrag") return unchecked ? "Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?"
@@ -5293,7 +5308,9 @@ function createInhaltsfragen(deps) {
     ask(sessionID, items) {
       return new Promise((resolve) => {
         const id = "inh-" + Date.now().toString(36) + "-" + (++counter).toString(36) + Math.random().toString(36).slice(2, 6)
-        const entry = { id, sessionID: String(sessionID), items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage, quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
+        const entry = { id, sessionID: String(sessionID), items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
+          erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
+          quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
         const finish = (answers, shown) => {
           if (entry.done) return
           entry.done = true
@@ -5588,7 +5605,8 @@ function createInhaltspruefung(deps) {
     if (deps.ask) {
       try {
         answer = await deps.ask(sessionID, held.map((item, n) => ({ id: String(n), art: item.art, name: item.name || "",
-          frage: inhQuestion(item.art, item.source, item.result.reasons, item.result.decision === "fehler"), quelle: item.art === "inhalt" ? item.name || "" : "" })))
+          frage: inhQuestion(item.art, item.source, item.result.reasons, item.result.decision === "fehler"),
+          erklaerung: inhExplain(item.result.reasons), quelle: item.art === "inhalt" ? item.name || "" : "" })))
       } catch { answer = null }
     }
     let stop = ""

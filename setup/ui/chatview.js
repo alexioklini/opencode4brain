@@ -958,7 +958,9 @@
     var html = '<h4>' + (one ? (items[0].art === 'auftrag' ? 'Vor dem Ausführen' : 'Bevor der Assistent das verwendet') : 'Bevor es weitergeht') + '</h4>';
     items.forEach(function (it) {
       var labels = FRAGE_LABELS[it.art] || FRAGE_LABELS.inhalt;
+      var explain = Array.isArray(it.erklaerung) ? it.erklaerung.slice(0, 3) : [];
       html += '<div class="cv-frage-item" data-i="' + esc(it.id) + '"><div class="cv-why">' + esc(it.frage || '') + '</div>' +
+        explain.map(function (t) { return '<div class="cv-explain">' + esc(String(t)) + '</div>'; }).join('') +
         (it.quelle ? '<div class="cv-what">Quelle: ' + esc(it.quelle) + '</div>' : '') +
         '<div class="cv-row"><button type="button" class="cv-btn' + (one ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
         '<button type="button" class="cv-btn" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';

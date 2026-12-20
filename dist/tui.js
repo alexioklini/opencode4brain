@@ -106,7 +106,12 @@ const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt:
 function inhFrageRows(items, answers) {
   const list = Array.isArray(items) ? items : []
   const labels = (item) => INH_ANSWER_LABELS[item && item.art] || INH_ANSWER_LABELS.inhalt
-  const where = (item) => (item && item.quelle ? "Quelle: " + item.quelle : undefined)
+  // the source and what the reasons mean (the router's fixed sentences), on one line
+  const where = (item) => {
+    const parts = [...(item && item.quelle ? ["Quelle: " + item.quelle] : []),
+      ...(item && Array.isArray(item.erklaerung) ? item.erklaerung.filter((t) => typeof t === "string" && t) : [])]
+    return parts.length ? parts.join(" · ") : undefined
+  }
   if (list.length === 1) {
     const [yes, no] = labels(list[0])
     return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },

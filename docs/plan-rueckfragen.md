@@ -122,6 +122,8 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
   - Inhalt: »Diese Webseite / Diese Datei / Diese Mail / Dieses Suchergebnis / Diese Antwort eines
     Konnektors … Für den Assistenten verwenden?« mit »Quelle: …« [Verwenden] [Nicht verwenden]; Nein →
     für das Modell der feste Ersatztext wie bei der Sperre, auch in späteren Anfragen.
+  - Unter der Frage je Grund ein fester Satz, was er für die Person heißt (`explain` aus dem Router,
+    höchstens drei; Betreiber 20.12.2026). Keine zusätzliche Anfrage; ältere Router: ohne.
   - Mehrere Funde eines Durchgangs: eine Karte, je Fund eine Wahl, dann »Übernehmen«; Escape = Nein für alle.
   - Ja gilt für denselben Text im selben Chat (nur im Speicher), nie chatübergreifend.
   - Keine Oberfläche übernimmt binnen 5 s (anderer Chat offen, alte Oberfläche): diesmal zurückgehalten,
