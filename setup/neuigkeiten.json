@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 233,
+      "datum": "2026-12-20",
+      "titel": "Updates sichtbar",
+      "punkte": [
+        {
+          "titel": "Update läuft",
+          "text": "Wird gerade ein Update geladen und eingespielt, steht das links unten in der Seitenleiste – auch wenn es von selbst kommt. Danach startet Brain-Agent kurz neu."
+        },
+        {
+          "titel": "Dokumente anlegen",
+          "text": "Beim Erstellen von Dokumenten legt der Assistent den Ordner für das Ergebnis zuverlässig an."
+        }
+      ]
+    },
+    {
       "beta": 232,
       "datum": "2026-12-19",
       "titel": "Ordner-Menü zuverlässig",

@@ -215,3 +215,13 @@ test("a click into the chat frame closes a menu of the window", () => {
   assert.match(app, /ev\.data\.brain === 'pointer'\) \{\n    closePopup\(\);/)
   assert.doesNotMatch(app, /window\.addEventListener\('blur'/)
 })
+
+test("an update on its way shows a strip in every view, also one the service brings in on its own", () => {
+  const app = fs.readFileSync(new URL("../setup/ui/app.js", import.meta.url), "utf8")
+  const html = fs.readFileSync(new URL("../setup/ui/index.html", import.meta.url), "utf8")
+  assert.match(html, /id="upd-strip" role="status" aria-live="polite"/)
+  assert.match(app, /function render\(\) \{\n  var s = state\.status;\n  if \(!s\) return;\n  drawFoot\(\);\n  updStrip\(\);/)
+  assert.match(app, /st === 'updating'\) html = .*Update wird geladen und eingespielt/)
+  assert.match(app, /state\.updAsked = Date\.now\(\); updStrip\(\);/)
+  assert.doesNotMatch(app, /toast\(force \|\| !box \? 'Das Update wird eingespielt\.'/)
+})

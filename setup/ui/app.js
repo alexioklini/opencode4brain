@@ -173,7 +173,7 @@ function listen() {
     else if (ev.kind === 'op') { opState(ev.data); }
     else if (ev.kind === 'agent') {
       // The update service reported something; a fresh status follows by itself.
-      if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
+      if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); else updStrip(); }
       cleanupNotice(ev.data);
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); boardsEvent(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
@@ -264,6 +264,7 @@ function render() {
   var s = state.status;
   if (!s) return;
   drawFoot();
+  updStrip();
   // The state this device has, beside the name; amber while a newer one waits.
   var stand = $('brand-stand');
   if (stand) {
@@ -2094,6 +2095,23 @@ function heroCard(s) {
     '<div class="hero-actions">' + actions + '</div></section>';
 }
 
+// An update on its way, in every view (sidebar, above the foot): asked for in the window, or
+// brought in by the service on its own (also when the device was idle). Brain-Agent restarts at
+// the end, so the strip stays until then; a failure or a later time ends it with the service's text.
+function updStrip() {
+  var el = $('upd-strip');
+  if (!el) return;
+  var s = state.status || {}, a = s.agent_running ? s.agent : null, st = a && a.state;
+  var asked = state.updAsked && Date.now() - state.updAsked < 15 * 60 * 1000;
+  if (st === 'failed' || st === 'waiting' || st === 'forced' || st === 'error') state.updAsked = 0, asked = false;
+  var html = '';
+  if (st === 'updating') html = '<span class="spinner small"></span><span><b>Update wird geladen und eingespielt …</b><br>Brain-Agent startet danach kurz neu.</span>';
+  else if (asked) html = '<span class="spinner small"></span><span><b>Update wird vorbereitet …</b><br>Brain-Agent startet danach kurz neu.</span>';
+  else if (st === 'forced') html = icon('download') + '<span>' + esc(a.text || 'Update gleich.') + '</span>';
+  el.innerHTML = html;
+  el.classList.toggle('hidden', !html);
+}
+
 // What the update service says, for the head card ('' when there is nothing to say).
 function agentLine(s) {
   var a = s.agent;
@@ -2363,7 +2381,9 @@ function updateByService(s) {
         return updateByService(state.status);
       }
       closeSheet();
-      toast(force || !box ? 'Das Update wird eingespielt.' : 'Das Update kommt in wenigen Minuten – der Chat wird vorher informiert.');
+      // until the service takes it up (a few seconds), the strip says it is on its way
+      if (force || !box) { state.updAsked = Date.now(); updStrip(); }
+      else toast('Das Update kommt in wenigen Minuten – der Chat wird vorher informiert.');
     }).catch(function (e) { $('upd-go').disabled = false; toast(e.message || 'Das hat nicht geklappt.'); });
   };
 }

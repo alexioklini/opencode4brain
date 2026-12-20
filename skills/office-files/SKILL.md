@@ -47,6 +47,7 @@ A new Word, PowerPoint or PDF document: load the skill **office-create** (one Ma
 
 Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `__PYTHON__ script.py`. Not `-c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
+- A folder for the result that may not exist yet: create it in the same command as the script (`mkdir -p "<folder>" && __PYTHON__ script.py`); do not read or list it first.
 - **Save** where the system note "Files in this chat" says: scripts and other helper files in the helper folder, the result in the folder for results unless the user names a place. Without that note: the result in the working directory. Tell the user the full path; do not copy it anywhere else unasked.
 - **Change** a file by opening and saving it with the library, so that styles, formulas and layout stay. Never rebuild a document from its Markdown version.
 - `openpyxl.load_workbook(path, data_only=True)` gives computed values but **loses the formulas on save**: never save a workbook opened that way.

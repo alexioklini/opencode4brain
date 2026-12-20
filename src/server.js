@@ -725,8 +725,11 @@ const plugin = {
     // Whether files can be put into a folder: it is made, and a file is written to it once. Asked
     // again only for a folder that could not be used (access rights do not tell on Windows).
     const usable = new Set()
+    // A folder known as usable is still looked at: one deleted while opencode runs (by the user, or
+    // between two test cases) was told to the model as existing, and it failed writing into it
+    // (abnahme skill-aus-von-anfang, beta 232).
     const canWrite = (folder) => {
-      if (usable.has(folder)) return true
+      if (usable.has(folder) && fs.existsSync(folder)) return true
       const probe = path.join(folder, ".opencode4brain-" + process.pid + ".tmp")
       try {
         fs.mkdirSync(folder, { recursive: true })

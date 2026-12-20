@@ -317,6 +317,10 @@ button.hist-row:hover { background: var(--soft); }
 .side-chats { flex: 1 1 0; min-height: min(172px, 26vh); overflow: auto; padding: 4px 0 4px; }
 /* a little denser up there: at 900 pt (mac-test) every section and a chat fit (Beta 189) */
 .side-nav .item { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+.upd-strip { flex: none; display: flex; gap: 10px; align-items: flex-start; margin: 6px 8px; padding: 9px 11px; border-radius: 10px;
+  background: var(--brand-soft, var(--bg-soft)); color: var(--text); font-size: 12.5px; line-height: 1.4; }
+.upd-strip .spinner.small, .upd-strip .i { flex: none; margin-top: 2px; }
+.upd-strip b { font-weight: 600; }
 .side-foot { flex: none; border-top: 1px solid var(--line); padding: 6px 8px 8px; }
 .side-foot .item { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
 /* »Chats« with Archiv and Papierkorb in its row (operator, 2026-12-18) */
