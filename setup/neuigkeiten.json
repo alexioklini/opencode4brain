@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 248,
+      "datum": "2026-12-20",
+      "titel": "Klarere Namen und Kosten",
+      "punkte": [
+        {
+          "titel": "»DSGVO« statt »PII«",
+          "text": "Der Knopf über dem Chat heißt jetzt »DSGVO«, sein Dialog »Personenbezogene Daten in diesem Chat«, die Einstellung »Neue personenbezogene Daten«."
+        },
+        {
+          "titel": "Meine Kosten",
+          "text": "Reichen die gezählten Tage nicht für einen ganzen Zeitraum, steht dort »seit …« und kein Richtwert."
+        }
+      ]
+    },
+    {
       "beta": 247,
       "datum": "2026-12-20",
       "titel": "Korrekturen",
