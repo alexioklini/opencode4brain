@@ -112,7 +112,10 @@ function secLabel(b, chatID) {
   var extra = c.gesperrt ? ' · ' + c.gesperrt + ' gesperrt'
     : c.rueckfragen ? ' · ' + c.rueckfragen + (c.rueckfragen === 1 ? ' Rückfrage' : ' Rückfragen')
     : c.hinweise ? ' · ' + c.hinweise + (c.hinweise === 1 ? ' Hinweis' : ' Hinweise') : '';
+  // its colour says the state, as »PII« does: green nothing stood out, orange a question, red a lock
   b.classList.toggle('sec-locked', c.gesperrt > 0);
+  b.classList.toggle('sec-asked', !c.gesperrt && c.rueckfragen > 0);
+  b.classList.toggle('sec-ok', !c.gesperrt && !c.rueckfragen);
   b.innerHTML = icon('shield-lock') + '<span>Sicherheit' + extra + '</span>';
 }
 
