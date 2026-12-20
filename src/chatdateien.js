@@ -2,7 +2,7 @@
 // own tools (write, edit, patch, shell, code mode) the plugin notes in
 // ~/.brain-setup/chats/<chat>.json the files of the chat's results folder that came into being
 // after the chat began, and the files the model wrote itself that did:
-//   { "chat", "arbeit": "<work folder>", "ordner": "<chat's folder>",
+//   { "chat", "arbeit": "<work folder>", "ergebnisordner": "<results folder>", "ordner": "<chat's folder>",
 //     "ergebnisse": [{ "pfad", "angelegt", "groesse", "geaendert" }] }
 // Only paths, no content. Brain Setup deletes from it (»Ergebnisse mitlöschen«) only what is still
 // as the chat left it (size and time of the last change unchanged): a file the user changed since
@@ -108,7 +108,7 @@ function createChatDateien(deps) {
         changed = true
       }
     }
-    for (const key of ["arbeit", "ordner"]) {
+    for (const key of ["arbeit", "ergebnisordner", "ordner"]) {
       const value = info[key] ? String(info[key]).replace(/\\/g, "/") : ""
       if (value && before[key] !== value) { before[key] = value; changed = true }
     }

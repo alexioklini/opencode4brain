@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -77,5 +78,56 @@ func TestChatPlaces(t *testing.T) {
 	placesConfig(t, e, `false`)
 	if p = e.chatPlaces("ses_1", project); p.Results != "" || p.Work != "" || p.ResultsExists || p.WorkExists {
 		t.Fatalf("switched off: %+v", p)
+	}
+}
+
+// What the plugin noted for the chat in this folder wins – also its fallback; a note made in
+// another folder does not.
+func TestChatPlacesNotedWin(t *testing.T) {
+	e := capEnv(t)
+	project := filepath.Join(e.home, "Projekt")
+	used := filepath.Join(e.home, "Documents", "opencode")
+	work := filepath.Join(e.home, "tmp", "opencode", "ses_n")
+	os.MkdirAll(project, 0o755)
+	os.MkdirAll(used, 0o755)
+	placesConfig(t, e, `{"work": ".opencode/work", "output": "Ergebnisse"}`)
+	put(t, filepath.Join(e.chatFilesDir(), "ses_n.json"), `{"chat":"ses_n","ordner":"`+filepath.ToSlash(project)+`","ergebnisordner":"`+
+		filepath.ToSlash(used)+`","arbeit":"`+filepath.ToSlash(work)+`","ergebnisse":[]}`)
+	p := e.chatPlaces("ses_n", project)
+	if p.Results != used || !p.ResultsExists || p.Work != work || p.WorkExists {
+		t.Fatalf("noted: %+v", p)
+	}
+	other := filepath.Join(e.home, "Anderswo")
+	os.MkdirAll(other, 0o755)
+	if p = e.chatPlaces("ses_n", other); p.Results != filepath.Join(other, "Ergebnisse") || p.Work != filepath.Join(other, ".opencode", "work", "ses_n") {
+		t.Fatalf("noted for another folder: %+v", p)
+	}
+}
+
+// Nothing noted yet: a project that cannot be written to gets the fallback, as in the plugin; the
+// probe leaves nothing behind.
+func TestChatPlacesUnwritableProject(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("folder rights as on macOS, not as root")
+	}
+	e := capEnv(t)
+	temp := t.TempDir()
+	saved := placesTemp
+	placesTemp = func() string { return temp }
+	t.Cleanup(func() { placesTemp = saved })
+	project := filepath.Join(e.home, "Nur-lesen")
+	os.MkdirAll(project, 0o755)
+	placesConfig(t, e, `{"work": ".opencode/work", "output": "Ergebnisse", "outputFallback": "~/Documents/Berichte"}`)
+	if p := e.chatPlaces("ses_r", project); p.Results != filepath.Join(project, "Ergebnisse") {
+		t.Fatalf("writable: %+v", p)
+	}
+	if entries, _ := os.ReadDir(project); len(entries) != 0 {
+		t.Fatalf("the probe stayed: %v", entries)
+	}
+	os.Chmod(project, 0o555)
+	t.Cleanup(func() { os.Chmod(project, 0o755) })
+	p := e.chatPlaces("ses_r", project)
+	if p.Results != filepath.Join(e.home, "Documents", "Berichte") || p.Work != filepath.Join(temp, "opencode", "ses_r") {
+		t.Fatalf("unwritable: %+v", p)
 	}
 }

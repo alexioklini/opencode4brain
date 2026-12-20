@@ -57,6 +57,8 @@ type chatFiles struct {
 	Chat   string `json:"chat"`
 	Work   string `json:"arbeit"`
 	Folder string `json:"ordner"`
+	// the results folder the plugin used for the chat in `ordner` (also a fallback, ordner_chat_orte.go)
+	ResultsDir string `json:"ergebnisordner"`
 	// the folders the chat worked in before (Brain Setup notes them when the chat moves, chat_umzug.go)
 	Former  []string `json:"fruehereOrdner"`
 	Results []struct {

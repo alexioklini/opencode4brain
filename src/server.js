@@ -834,10 +834,12 @@ const plugin = {
       if (!folderOptions || !sessionID) return null
       let directory = ""
       let since = 0
+      let main = false
       try {
         const session = await ctx.session.get({ sessionID })
         directory = sessionDirectory(session)
         since = Number(session && session.time && session.time.created) || 0
+        main = Boolean(session) && !(session.parentID || (session.parent && session.parent.id))
       } catch {
         directory = ""
       }
@@ -845,6 +847,9 @@ const plugin = {
       const base = choose(folderOptions.work, fixed(folderOptions.workFallback, path.join(os.tmpdir(), "opencode")), directory, chat)
       const out = choose(folderOptions.output, fixed(folderOptions.outputFallback, path.join(os.homedir(), "Documents", "opencode")), directory, "")
       const work = path.join(base, chat)
+      // the folders really used – also a fallback taken because the project could not be written
+      // to: Brain Agent's folder menu opens these (setup/ordner_chat_orte.go); main chats only
+      if (main) chatFiles.note(sessionID, { arbeit: work, ergebnisordner: out, ordner: directory })
       const absolute = (file) => path.resolve(directory || process.cwd(), String(file || ""))
       const born = (file) => {
         try {

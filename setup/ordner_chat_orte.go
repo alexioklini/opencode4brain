@@ -55,21 +55,41 @@ func (e *env) folderOptions() map[string]string {
 //
 //	results  folders.output (relative: in the chat's directory, not when the chat runs in no
 //	         project), else folders.outputFallback, else ~/Documents/opencode
-//	work     folders.work the same way (else <temp>/opencode), one folder per chat below it; the
-//	         folder the plugin noted for the chat (~/.brain-setup/chats/<id>.json `arbeit`) when the
-//	         one found is not there (the chat moved to another folder since)
+//	work     folders.work the same way (else <temp>/opencode), one folder per chat below it
 //
-// The plugin takes the fallback also when the first choice cannot be written to; it tries that by
-// writing, which is not done here: such a first choice shows as »noch keine«.
+// The fallback is also taken when the first choice cannot be written to (tried with a probe file,
+// placeWritable). The folders the plugin noted for the chat (~/.brain-setup/chats/<id>.json
+// `ergebnisordner`, `arbeit`, noted with `ordner`) win when they were noted for this folder; a noted
+// work folder of another folder only when the one found is not there (the chat moved since).
 func (e *env) chatPlaces(id, directory string) chatPlaces {
 	p := e.chatPlacesIn(id, directory)
-	chat := placesChatSafe.ReplaceAllString(id, "_")
-	if p.Work != "" && !isDir(p.Work) {
-		if noted := filepath.Clean(filepath.FromSlash(e.readChatFiles(id).Work)); e.readChatFiles(id).Work != "" &&
-			filepath.IsAbs(noted) && filepath.Base(noted) == chat && isDir(noted) {
-			p.Work, p.WorkExists = noted, true
-		}
+	if p.Results == "" && p.Work == "" {
+		return p // `folders: false`
 	}
+	chat := placesChatSafe.ReplaceAllString(id, "_")
+	note := e.readChatFiles(id)
+	clean := func(s string) string {
+		if strings.TrimSpace(s) == "" {
+			return ""
+		}
+		if c := filepath.Clean(filepath.FromSlash(s)); filepath.IsAbs(c) {
+			return c
+		}
+		return ""
+	}
+	// What the plugin used for this chat in this folder wins (also a fallback it took because the
+	// project could not be written to): it notes both whenever it finds them (src/server.js folders).
+	if folder := clean(note.Folder); folder != "" && strings.EqualFold(folder, filepath.Clean(directory)) {
+		if r := clean(note.ResultsDir); r != "" {
+			p.Results = r
+		}
+		if w := clean(note.Work); w != "" && filepath.Base(w) == chat {
+			p.Work = w
+		}
+	} else if w := clean(note.Work); p.Work != "" && !isDir(p.Work) && w != "" && filepath.Base(w) == chat && isDir(w) {
+		p.Work = w // noted for another folder (the chat moved since)
+	}
+	p.ResultsExists, p.WorkExists = isDir(p.Results), isDir(p.Work)
 	return p
 }
 
@@ -130,8 +150,35 @@ func (e *env) placeChoose(first, fallback, directory, below string) string {
 	if !filepath.IsAbs(wanted) {
 		folder = filepath.Join(directory, wanted)
 	}
-	if isDir(filepath.Join(folder, below)) || filepath.IsAbs(wanted) || isDir(directory) {
+	if placeWritable(filepath.Join(folder, below)) {
 		return folder
 	}
 	return fallback
+}
+
+// placeWritable: a file can be put into `folder` – tried like the plugin's canWrite, but without
+// making the folder: a probe file is written into it, or, while it is not there, into the nearest
+// folder above it that is (the plugin makes the rest), and removed at once.
+func placeWritable(folder string) bool {
+	p := filepath.Clean(folder)
+	for {
+		if _, err := os.Lstat(p); err == nil {
+			break
+		}
+		up := filepath.Dir(p)
+		if up == p {
+			return false
+		}
+		p = up
+	}
+	if !isDir(p) {
+		return false
+	}
+	f, err := os.CreateTemp(p, ".brain-setup-probe-*.tmp")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	f.Close()
+	return os.Remove(name) == nil
 }
