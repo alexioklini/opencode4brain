@@ -2254,7 +2254,7 @@ function costsCard(s) {
       var partial = mine && mine.complete === false;
       return '<div class="tile"><div class="tile-label">' + label + (partial ? ' <span class="muted">· seit ' + esc(budgetDay(mine.data_since).slice(0, 6)) + '</span>' : '') + '</div><div class="tile-value">' + (mine ? euro.format(mine.spent_eur) : money(x.cost_usd)) + '</div>' +
         '<div class="tile-sub">' + num.format(x.requests || 0) + ' Anfragen · ' + tokens((x.input_tokens || 0) + (x.output_tokens || 0)) + ' Tokens</div>' +
-        (partial ? '' : budgetLine(mine)) + '</div>';
+        (partial || !(mine && mine.guide_eur > 0) ? '' : budgetLine(mine)) + '</div>';   // a day off: no »Richtwert 0,00 €«
     };
     body = '<div class="tiles">' + tile('Heute', p.today, 'today') + tile('Diese Woche', p.week, 'week') + tile('Letzte 7 Tage', p.last_7_days, 'last_7_days') +
       tile('Letzte 30 Tage', p.last_30_days, 'last_30_days') + '</div>' + (s.costs.scope === 'user' ? budgetTeam(b) : '');
