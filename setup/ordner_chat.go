@@ -164,9 +164,36 @@ func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 	var s struct {
 		Permissions []json.RawMessage `json:"permissions"`
 		Metadata    map[string]any    `json:"metadata"`
+		Location    struct {
+			Directory string `json:"directory"`
+		} `json:"location"`
+		Directory string `json:"directory"`
 	}
 	if err := e.oc("GET", "/api/session/"+url.PathEscape(req.ID), nil, &s); err != nil {
 		fail(w, 502, err.Error())
+		return
+	}
+	directory := ocSession{Directory: s.Directory, Location: s.Location}.dir()
+	// {id, place}: opens the chat's results or work folder; one not there yet stays shut and is not
+	// made – the menu shows it greyed out, gone since then nothing opens (operator, 2026-12-20)
+	if req.Place != "" {
+		p := e.chatPlaces(req.ID, directory)
+		dir, there := p.Results, p.ResultsExists
+		if req.Place == "work" {
+			dir, there = p.Work, p.WorkExists
+		} else if req.Place != "results" {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		if !there || !isDir(dir) {
+			answer(w, 200, map[string]any{"opened": false, "places": p})
+			return
+		}
+		if err := e.openURL("file://" + filepath.ToSlash(dir)); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]any{"opened": true, "places": p})
 		return
 	}
 	// {id, dir, open}: shows a folder of this chat's list, or one of the working folders the menu
@@ -222,7 +249,7 @@ func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 			s.Metadata = meta
 		}
 	}
-	answer(w, 200, map[string]any{"folders": chatFolderList(s.Permissions, s.Metadata)})
+	answer(w, 200, map[string]any{"folders": chatFolderList(s.Permissions, s.Metadata), "places": e.chatPlaces(req.ID, directory)})
 }
 
 // folderOfChats: `dir` is in the chat's list of added folders or is the folder of a chat (the

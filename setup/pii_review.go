@@ -95,6 +95,48 @@ type piiOptions struct {
 // piiOptions reads the plugin's entry in opencode.json, as the plugin does (core.js,
 // piiResolveOptions): vaultURL plus userKey, or vaultKey; {file:…} and {env:…} resolved.
 func (e *env) piiOptions() piiOptions {
+	text, options, dir := e.pluginOptions()
+	if options == nil {
+		return piiOptions{}
+	}
+	value := func(name string) string {
+		n := options.get(name)
+		if n == nil {
+			return ""
+		}
+		var s string
+		if json.Unmarshal(nodeJSON(text, n), &s) != nil {
+			return ""
+		}
+		return e.substitute(s, dir)
+	}
+	o := piiOptions{URL: strings.TrimRight(value("vaultURL"), "/"), Key: value("userKey"), AutoReview: true,
+		Router: strings.TrimSuffix(strings.TrimRight(value("baseURL"), "/"), "/v1"), RouterKey: value("apiKey"), UserKey: value("userKey")}
+	if o.Key == "" {
+		o.Key = value("vaultKey")
+	}
+	for _, key := range []string{"localModels", "plainModels"} {
+		var list []string
+		if n := options.get(key); n != nil && json.Unmarshal(nodeJSON(text, n), &list) == nil {
+			o.Local = append(o.Local, list...)
+		}
+	}
+	if n := options.get("autoReview"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
+		o.AutoReview, o.Fixed = false, true
+	}
+	if n := options.get("review"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
+		o.Fixed = true
+	}
+	if n := options.get("protect"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
+		o.AutoReview, o.Off, o.Fixed = false, true, true
+	}
+	return o
+}
+
+// pluginOptions finds the plugin's entry in opencode.json, as the plugin is found by opencode: the
+// file's text, the node of its options (nil without an entry) and the configuration folder. Also
+// for the option `folders` (ordner_chat_orte.go).
+func (e *env) pluginOptions() (string, *node, string) {
 	dir := e.configDir()
 	for _, name := range []string{"opencode.json", "opencode.jsonc", "config.json"} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
@@ -131,42 +173,11 @@ func (e *env) piiOptions() piiOptions {
 				if options == nil || (piiPackageName(spec) != "opencode4brain" && options.get("vaultURL") == nil) {
 					continue
 				}
-				value := func(name string) string {
-					n := options.get(name)
-					if n == nil {
-						return ""
-					}
-					var s string
-					if json.Unmarshal(nodeJSON(text, n), &s) != nil {
-						return ""
-					}
-					return e.substitute(s, dir)
-				}
-				o := piiOptions{URL: strings.TrimRight(value("vaultURL"), "/"), Key: value("userKey"), AutoReview: true,
-					Router: strings.TrimSuffix(strings.TrimRight(value("baseURL"), "/"), "/v1"), RouterKey: value("apiKey"), UserKey: value("userKey")}
-				if o.Key == "" {
-					o.Key = value("vaultKey")
-				}
-				for _, key := range []string{"localModels", "plainModels"} {
-					var list []string
-					if n := options.get(key); n != nil && json.Unmarshal(nodeJSON(text, n), &list) == nil {
-						o.Local = append(o.Local, list...)
-					}
-				}
-				if n := options.get("autoReview"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
-					o.AutoReview, o.Fixed = false, true
-				}
-				if n := options.get("review"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
-					o.Fixed = true
-				}
-				if n := options.get("protect"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
-					o.AutoReview, o.Off, o.Fixed = false, true, true
-				}
-				return o
+				return text, options, dir
 			}
 		}
 	}
-	return piiOptions{}
+	return "", nil, dir
 }
 
 // piiPackageName: the plugin's name from its package, as core.js piiPackageName.

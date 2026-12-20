@@ -158,7 +158,10 @@ export function start(ui, port = 0) {
             if (k === "chat/folders") return json(res, { folders: [
               { path: "/Users/x/Dokumente/Akten", write: true, flat: false },
               { path: "/Users/x/Dokumente/Vorlagen", write: false, flat: true },
-              { path: "/Users/x/Privat/Steuer", write: true, flat: false, off: true }] })
+              { path: "/Users/x/Privat/Steuer", write: true, flat: false, off: true }],
+              // its results folder is there, its helper files not yet (ordner_chat_orte.go)
+              places: { results: "/Users/x/Brain/Chats/2026-12-18/Ergebnisse", resultsExists: true,
+                work: "/Users/x/Brain/Chats/2026-12-18/.opencode/work/ses_a1", workExists: false } })
             if (k === "theme") return json(res, { theme: what })
             json(res, { ok: true })
           }, later)

@@ -650,7 +650,7 @@ function popup(anchor, items) {
     if (x.sep) return '<div class="popup-sep"></div>';
     if (x.head) return '<div class="popup-head">' + esc(x.head) + '</div>';
     var cls = (x.danger ? ' danger' : '') + (x.muted ? ' muted' : '');
-    var b = '<button data-i="' + i + '"' + (cls ? ' class="' + cls.slice(1) + '"' : '') + (x.disabled ? ' disabled' : '') +
+    var b = '<button data-i="' + i + '"' + (cls ? ' class="' + cls.slice(1) + '"' : '') + (x.disabled ? ' disabled' : '') + (x.title ? ' title="' + esc(x.title) + '"' : '') +
       (x.toggle ? ' role="menuitemcheckbox" aria-checked="' + (x.on ? 'true' : 'false') + '"' : ' role="menuitem"') + '>' +
       (x.icon ? icon(x.icon) : '<span class="i"></span>') + '<span>' + esc(x.label) + '</span>' +
       (x.note ? '<em class="popup-note">' + esc(x.note) + '</em>' : '') + (x.check ? icon('check') : '') +
@@ -1303,6 +1303,13 @@ function chatFolderMenu(anchor, c) {
   // switched off stays in the list, muted, and is closed like the rest until it is switched on.
   api('POST', 'chat/folders', { id: c.id }).then(function (res) {
     var extra = res.folders || [];
+    // the chat's results and its helper files (ordner_chat_orte.go); one not there yet is greyed out
+    var places = res.places || {};
+    [['results', 'Ergebnisse öffnen', 'file', places.results, places.resultsExists],
+      ['work', 'Arbeitsdateien öffnen', 'wrench', places.work, places.workExists]].forEach(function (p) {
+      items.push({ label: p[1], icon: p[2], title: p[3] ? shortPath(p[3]) : '', disabled: !p[4], muted: !p[4], note: p[4] ? '' : 'noch keine',
+        act: function () { api('POST', 'chat/folders', { id: c.id, place: p[0] }).catch(function (e) { toast(e.message); }); } });
+    });
     items.push({ sep: true }, { head: 'Weitere Ordner für diesen Chat' });
     extra.forEach(function (f) {
       items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen') + (f.flat ? ' · ohne Unterordner' : ''), icon: 'folder',

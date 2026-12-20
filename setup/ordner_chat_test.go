@@ -144,6 +144,22 @@ func TestChatFolderSwitch(t *testing.T) {
 	if rec.Code != 400 {
 		t.Errorf("opened a folder of no chat: %d", rec.Code)
 	}
+	// the chat's results and work folder: not there yet, nothing opens and nothing is made
+	for _, place := range []string{"results", "work"} {
+		rec = httptest.NewRecorder()
+		app.chatFolders(rec, request{ID: "s-ord", Place: place})
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"opened":false`) {
+			t.Errorf("%s not there: %d %s", place, rec.Code, rec.Body)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(d.home, "Documents", "opencode")); !os.IsNotExist(err) {
+		t.Error("the results folder was made")
+	}
+	rec = httptest.NewRecorder()
+	app.chatFolders(rec, request{ID: "s-ord", Place: "anderswo"})
+	if rec.Code != 400 {
+		t.Errorf("unknown place: %d", rec.Code)
+	}
 	call(request{Dir: akten, Off: true})
 	if got = call(request{Dir: akten, Remove: true}); len(got) != 0 {
 		t.Fatalf("removed: %+v", got)
