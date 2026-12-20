@@ -1606,7 +1606,20 @@ ersetzt, auch in allen späteren Anfragen des Chats und nach einem Neustart (Sch
 »Sicherheit«). Übernimmt binnen 5 s keine Oberfläche die Frage (der Chat ist gerade nicht offen), wird
 der Text für diese Anfrage zurückgehalten und mit der nächsten wieder gefragt. Ohne Nutzer (Zeitpläne,
 KI-Applikationen, Agenten-Läufe, Subagenten, `opencode run`) wird nie gefragt: der Router antwortet dort
-»sperre«. Ein Fehler oder eine Zeitüberschreitung der Prüfung hält nichts an. Die Ersatztexte sind feste
+»sperre«.
+
+**Prüfung gescheitert (seit 20.12.2026).** Fehler, Zeitüberschreitung (6 s), 5xx/503, kein Netz oder
+eine unsinnige Antwort lassen den Text nicht mehr still durch – wie bei der Befehlsprüfung wird gefragt:
+»Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?« [Ausführen] [Nicht ausführen] bzw.
+»Diese Webseite (Datei, Mail …) konnte nicht geprüft werden. Für den Assistenten verwenden?« mit »Quelle:
+…« [Verwenden] [Nicht verwenden] – dieselbe Karte, dieselben Folgen der Antworten. Ohne Nutzer:
+zurückgehalten. Das gilt für einen Router, der fragen lässt (`asks`), für die Stufe »blockieren« und
+vor der ersten Antwort des Prozesses (Stufe noch unbekannt), außer die letzte Antwort war »off« oder 404.
+404 (Router ohne Prüfung) und »off« ändern nichts; ein älterer Router in »warnen« lässt bei einem Fehler
+wie bisher durch. Der Router hat für so einen Text keinen eigenen Fund: das Plugin meldet ihn (ohne zu
+warten) als lokale Sperre »nicht-geprueft-auftrag« / »nicht-geprueft-inhalt« mit eigener Kennung, die
+Antwort folgt mit dieser Kennung. **Bekannte Lücken** (bleiben so): mehr als 60 gelesene Inhalte je Chat
+und Stunde, Inhalte unter 40 und Aufträge unter 12 Zeichen werden gar nicht geprüft und gehen ohne Frage. Die Ersatztexte sind feste
 Sätze ohne Gründe oder Kennungen: der Anfang des Chats bleibt von Anfrage zu Anfrage gleich (Cache).
 Jede Rückfrage ist ein Fund in der Fundliste des Routers; die Antwort geht mit seiner `request_id` als
 `antwort` (`erlaubt`, `abgelehnt`, `keine-antwort`) hinterher – nur das Wort, der gedeckte Text wie beim

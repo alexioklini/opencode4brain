@@ -39,8 +39,18 @@
 //               counts as a hint).
 // Until the first answer the mode is unknown: that check is waited for, so blocking holds from the
 // start; a first check that fails counts as »warnen«.
-// An error, a time-out, 404 (an older router) or »off«: nothing happens, nothing is logged – the
-// check never stops the work because it failed. After »off« or 404 nothing is checked or sent for
+// A check that fails (error, time-out after INH_WAIT_MS, 5xx/503, no network, an answer that makes no
+// sense; operator's decision 2026-12-20) is put to the user like a finding, for a router that asks
+// (`asks`), in mode blockieren and before the first answer of the process (unless the last answer was
+// »off« or 404): »Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?« / »Diese Webseite …
+// konnte nicht geprüft werden. Für den Assistenten verwenden?« – same card, same answers; where nobody
+// is there it is withheld. It goes to the router's findings as »nicht-geprueft-auftrag« / »-inhalt«
+// (a local lock, best effort) with the user's answer. An older router in »warnen« (no `asks`): a
+// failure lets the text pass, as before. 404 (a router without the check) or »off«: nothing happens,
+// nothing is logged.
+// Known gaps (operator 2026-12-20, left as they are): more than INH_RATE read contents per chat and
+// hour, read content shorter than INH_MIN and a task shorter than INH_MIN_TASK characters are not
+// checked at all and pass without a question. After »off« or 404 nothing is checked or sent for
 // INH_OFF_MS, then the router is asked again (switching it on in the router takes effect).
 // Plain script without imports or exports, like befehle.js: build.mjs inlines it into the server half.
 
@@ -102,9 +112,10 @@ function inhReasons(reasons) {
 }
 
 /** The question to the user for one held text: one German sentence, no scores, no model. */
-function inhQuestion(art, source, reasons) {
-  if (art === "auftrag") return "Dein Auftrag wirkt riskant: er " + inhReasons(reasons) + ". Trotzdem ausführen?"
-  return (INH_SUBJECT[source] || "Dieser Inhalt") + " " + inhReasons(reasons) + ". Für den Assistenten verwenden?"
+function inhQuestion(art, source, reasons, unchecked) {
+  if (art === "auftrag") return unchecked ? "Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?"
+    : "Dein Auftrag wirkt riskant: er " + inhReasons(reasons) + ". Trotzdem ausführen?"
+  return (INH_SUBJECT[source] || "Dieser Inhalt") + " " + (unchecked ? "konnte nicht geprüft werden" : inhReasons(reasons)) + ". Für den Assistenten verwenden?"
 }
 
 /**
@@ -306,6 +317,7 @@ function createInhaltspruefung(deps) {
   // the router's mode for the API key (warnen | blockieren), from its answers; unknown until the first
   let mode = null
   let asks = false             // the router answers »rueckfrage« (0.1.333+): every check is waited for
+  let lastOff = false          // the last answer was »off« or 404: a failure then lets the text pass
   let offUntil = 0             // the check is »Aus« for the API key: nothing goes out until then
   const seen = new Map()       // sessionID → Set(key) checked (or being checked)
   const kept = new Map()       // sessionID → Map(key → what to write instead)
@@ -322,24 +334,28 @@ function createInhaltspruefung(deps) {
   const excerpt = (text) => { const s = String(text || "").replace(/\s+/g, " ").trim(); return s.length > INH_EXCERPT ? s.slice(0, INH_EXCERPT) + " …" : s }
   const noteFor = (item) => (item.art === "auftrag" ? INH_WITHHELD_TASK : INH_BLOCKED_READ)
 
-  /** The router's answer for one text, or null (error, time-out, 404, »off«). */
+  /**
+   * The router's answer for one text; null for 404 and »off« (nothing happens); FAILED for an error,
+   * a time-out, another status or an answer that makes no sense (the caller decides: see `failClosed`).
+   */
+  const FAILED = { decision: "fehler" }
   async function ask(sessionID, item, limit) {
     const controller = typeof AbortController === "function" ? new AbortController() : null
     let timer
-    const late = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve(null) }, limit) })
+    const late = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve(FAILED) }, limit) })
     const work = (async () => {
       const answer = await deps.request({ kind: item.art, text: item.sent, source: item.source || "", os: deps.os, session_id: sessionID, can_ask: true, ...(item.alone ? { unattended: true } : {}) }, controller && controller.signal)
-      if (answer && Number(answer.status) === 404) { offUntil = now() + INH_OFF_MS; return null }
+      if (answer && Number(answer.status) === 404) { offUntil = now() + INH_OFF_MS; lastOff = true; return null }
       const body = answer && Number(answer.status) === 200 ? answer.body : null
-      if (!body || !["ok", "hinweis", "rueckfrage", "sperre", "off"].includes(body.decision)) return null
-      if (body.decision === "off") offUntil = now() + INH_OFF_MS
+      if (!body || !["ok", "hinweis", "rueckfrage", "sperre", "off"].includes(body.decision)) return FAILED
+      if (body.decision === "off") { offUntil = now() + INH_OFF_MS; lastOff = true; return null }
+      lastOff = false
       const told = body.mode === "blockieren" ? "blockieren" : "warnen"
       if (typeof body.mode === "string") { mode = told; asks = body.asks === true }
-      if (body.decision === "off") return null
       return { decision: body.decision, mode: told, asks: body.asks === true, reasons: Array.isArray(body.reasons) ? body.reasons : [],
         model: typeof body.model === "string" ? body.model : "", cached: body.cached === true,
         findingId: typeof body.request_id === "string" ? body.request_id : "" }
-    })().catch(() => null)
+    })().catch(() => FAILED)
     busy(sessionID, true)
     try {
       return await Promise.race([work, late])
@@ -350,7 +366,24 @@ function createInhaltspruefung(deps) {
   }
 
   const entry = (item, result, extra) => ({ art: item.art, source: item.source || "", name: item.name || "", command: excerpt(item.sent),
-    reasons: result.reasons, model: result.model, cached: result.cached, ...extra })
+    reasons: result.reasons || [], model: result.model || "", cached: result.cached === true, ...(result.decision === "fehler" ? { unchecked: true } : {}), ...extra })
+
+  /**
+   * A text the check could not judge, to the router's findings (best effort, never waited for): the
+   * router has no finding of its own for it, so the plugin reports one (»nicht-geprueft-auftrag« /
+   * »-inhalt«) with an id of its own, which the user's answer then names.
+   */
+  let uncheckedCount = 0
+  function reportUnchecked(sessionID, item, result) {
+    if (!result.findingId) result.findingId = "nng_" + item.key + "_" + now().toString(36) + (++uncheckedCount).toString(36)
+    try { if (deps.unchecked) deps.unchecked(sessionID, { art: item.art, text: item.sent || "", findingId: result.findingId, unattended: Boolean(item.alone) }) } catch {}
+  }
+
+  /** A failed check holds the text (a question) for a router that asks or blocks, and before the first answer. */
+  function failClosed(modeBefore) {
+    if (lastOff) return false
+    return asks || mode === "blockieren" || modeBefore === null
+  }
 
   /** A hint: logged, and the user reads it in Brain Agent; the work goes on. */
   function hint(sessionID, item, result) {
@@ -367,6 +400,16 @@ function createInhaltspruefung(deps) {
    */
   function settle(sessionID, item, result) {
     if (result.decision === "ok") return "ok"
+    if (result.decision === "fehler") {
+      // not checked (operator 2026-12-20): asked like a finding, withheld where nobody is there
+      if (!item.alone) return "frage"
+      const reason = item.art === "auftrag" ? "Dieser Auftrag konnte nicht geprüft werden und wird so nicht ausgeführt."
+        : "Ein Werkzeugaufruf hat Inhalte geliefert, die nicht geprüft werden konnten" + (item.name ? " (" + item.name + ")" : "") + ". Sie wurden nicht verwendet."
+      log(sessionID, { kind: "sperre", lock: item.art, tool: item.name || "", reason, unattended: true, unchecked: true, key: item.key, ...entry(item, result) })
+      reportUnchecked(sessionID, item, result)
+      item.reason = reason
+      return "sperre"
+    }
     if (result.decision === "rueckfrage" && !item.alone) return "frage"
     const hard = result.decision === "rueckfrage" || (result.decision === "sperre" && (result.mode === "blockieren" || result.asks))
     if (!hard) { hint(sessionID, item, result); return "ok" }
@@ -389,14 +432,14 @@ function createInhaltspruefung(deps) {
     if (deps.ask) {
       try {
         answer = await deps.ask(sessionID, held.map((item, n) => ({ id: String(n), art: item.art, name: item.name || "",
-          frage: inhQuestion(item.art, item.source, item.result.reasons), quelle: item.art === "inhalt" ? item.name || "" : "" })))
+          frage: inhQuestion(item.art, item.source, item.result.reasons, item.result.decision === "fehler"), quelle: item.art === "inhalt" ? item.name || "" : "" })))
       } catch { answer = null }
     }
     let stop = ""
     held.forEach((item, n) => {
       const result = item.result
       const reply = answer && answer.shown && answer.answers ? answer.answers[String(n)] : ""
-      const frage = inhQuestion(item.art, item.source, result.reasons)
+      const frage = inhQuestion(item.art, item.source, result.reasons, result.decision === "fehler")
       const tell = (word) => { try { if (deps.answer) deps.answer(sessionID, { reply: word, findingId: result.findingId || "", text: item.sent || "" }) } catch {} }
       if (reply === "ja") {
         waiting.delete(item.key)
@@ -513,7 +556,8 @@ function createInhaltspruefung(deps) {
         // an older router: nothing waits, the model goes on, a hint comes when the router finds something
         for (const item of todo) {
           void ask(sessionID, item, timeout).then((result) => {
-            if (!result || result.decision === "ok") return
+            // an older router in »warnen«: a failure lets it pass, as before
+            if (!result || result.decision === "ok" || result.decision === "fehler") return
             // switched over (blocking, or a router that asks): settled before its next use
             if (result.decision === "rueckfrage" || (result.mode === "blockieren" && result.decision === "sperre")) checked.delete(item.key)
             else hint(sessionID, item, result)
@@ -522,13 +566,17 @@ function createInhaltspruefung(deps) {
         if (again.length) blockedTask = (await askAll(sessionID, again, own)) || null
         return
       }
+      const modeBefore = mode
       const results = await Promise.all(todo.map((item) => ask(sessionID, item, wait)))
+      const closed = failClosed(modeBefore)
       if (mode === null) mode = "warnen"
       const held = []
       for (let n = 0; n < todo.length; n++) {
         const item = todo[n]
-        const result = results[n]
+        const result = results[n] === FAILED ? (closed ? { ...FAILED, reasons: [], model: "", cached: false, findingId: "" } : null) : results[n]
         if (!result) continue
+        // not checked, put to the user: reported now (the answer follows with its id)
+        if (result.decision === "fehler" && !item.alone) reportUnchecked(sessionID, item, result)
         const outcome = settle(sessionID, item, result)
         if (outcome === "frage") { item.result = result; held.push(item); continue }
         if (outcome !== "sperre") continue

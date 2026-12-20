@@ -492,6 +492,11 @@ const plugin = {
       busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
       ask: (sessionID, items) => inhQuestions.ask(sessionID, items),
       answer: secAnswer,
+      // a text the check could not judge: a finding of its own at the router (best effort)
+      unchecked: (sessionID, one) => {
+        void secRoot(sessionID).then((root) => secReports.report(root, { check: "sperre-lokal", lock: "nicht-geprueft-" + one.art,
+          requestId: one.findingId, text: one.text, unattended: one.unattended })).catch(() => {})
+      },
       // blocked, or the user said no to it (»Nicht verwenden«, »Nicht ausführen«, no answer)
       withheld: async (sessionID) => secLog.read(await secRoot(sessionID))
         .filter((e) => e && typeof e.key === "string" && (e.lock === "auftrag" || e.lock === "inhalt")

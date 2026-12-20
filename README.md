@@ -616,7 +616,12 @@ Where the model puts files, told to it with every request, also to a local model
   verwendet.«; what was withheld stays withheld in later requests of the chat (key in the log; the
   replacement is a fixed text, the chat's start stays the same for the cache). A router that asks, or
   mode »blockieren«: waited for up to 6 s (plus the user's answer); »warnen« of an older router: nothing
-  waits; the first check of a process is waited for (it tells the mode). Errors and time-outs change nothing; »off«/404 stop it for
+  waits; the first check of a process is waited for (it tells the mode). A check that fails (error,
+  time-out, 5xx, no network, a senseless answer) is put to the user the same way – »Dein Auftrag konnte
+  nicht geprüft werden. Trotzdem ausführen?« / »Diese Webseite … konnte nicht geprüft werden. Für den
+  Assistenten verwenden?« – for a router that asks, in »blockieren« and before the first answer (unless
+  the last one was off/404); withheld where nobody is there; reported best effort as local lock
+  `nicht-geprueft-auftrag`/`-inhalt` with the answer. An older router in »warnen« still fails open; »off«/404 stop it for
   10 minutes. Same text once per chat; at most 60 read contents per chat and hour; shorter than 40
   characters (task: 12) not checked. Where nobody is there: checked with `unattended: true`, a hint is
   only recorded, a block blocks. Option `contentCheck: false` switches it off.

@@ -172,19 +172,21 @@ test("the first check of the process is waited for: it tells the mode", async ()
   assert.equal(logged[0].kind, "sperre")
 })
 
-test("503, errors and time-outs: nothing logged, nothing thrown, nothing withheld", async () => {
-  for (const answer of [{ status: 503, body: { error: "x" } }, async () => { throw new Error("down") }, () => new Promise(() => {}),
+test("an older router in »warnen« (no `asks`): 503, errors and time-outs let it pass – nothing logged, thrown or withheld", async () => {
+  for (const failure of [{ status: 503, body: { error: "x" } }, async () => { throw new Error("down") }, () => new Promise(() => {}),
     { status: 200, body: { decision: "seltsam" } }]) {
-    const { check, logged } = setup(answer)
+    let first = true
+    const { check, logged } = setup((body) => { if (first) { first = false; return ok() } return typeof failure === "function" ? failure(body) : failure })
+    await warm(check)
     const input = request()
     await check.context(input)
     await wait(250)
     assert.equal(logged.length, 0)
     assert.equal(input.messages[2].content[1].result.value[0].text, PAGE)
   }
-  // a first check that fails counts as »warnen«: no waiting next time
+  // a first check that fails counts as »warnen« afterwards (the failure itself is held: inhalte-rueckfrage.test.mjs)
   const { check } = setup({ status: 503, body: null })
-  await check.context(request())
+  await check.context(request()).catch(() => {})
   assert.equal(check.mode, "warnen")
 })
 

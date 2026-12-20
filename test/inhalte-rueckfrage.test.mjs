@@ -175,12 +175,111 @@ test("allowed in one chat is asked again in another; no answer in time counts as
   assert.equal(late.told[0].reply, "zeit")
 })
 
-test("an error or time-out of the check asks nothing and withholds nothing", async () => {
-  const { check, asked } = setup(() => new Promise(() => {}), all("nein"))
+// A check that fails (operator 2026-12-20): asked, not let through – for a router that asks, in
+// »blockieren« and before the first answer; withheld where nobody is there; 404/off and an older
+// router in »warnen« as before.
+const failing = (failure, found = () => false) => {
+  let n = 0
+  return (body) => (n++ === 0 ? asking(found)(body) : typeof failure === "function" ? failure(body) : failure)
+}
+const warmUp = (check) => check.context(taskOnly("ses_0", "Ein erster Auftrag ohne Besonderheiten hier."))
+
+test("time-out of the check → a question »konnte nicht geprüft werden«; yes uses it, remembered in the chat", async () => {
+  const reported = []
+  const { check, asked, told } = setup(failing(() => new Promise(() => {})), all("ja"), { unchecked: (sessionID, one) => reported.push(one) })
+  await warmUp(check)
+  const input = turn()
+  const started = Date.now()
+  await check.context(input)
+  assert.ok(Date.now() - started < 1500, "the wait is bounded")
+  assert.equal(asked.length, 1)
+  assert.deepEqual(plain(asked[0].items.map((i) => [i.art, i.frage, i.quelle])), [
+    ["auftrag", "Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?", ""],
+    ["inhalt", "Diese Webseite konnte nicht geprüft werden. Für den Assistenten verwenden?", "example.org"],
+    ["inhalt", "Diese Datei konnte nicht geprüft werden. Für den Assistenten verwenden?", "Notiz.txt"]])
+  assert.equal(page(input), PAGE)
+  assert.equal(file(input), FILE)
+  // reported as »nicht geprüft« with an id of the plugin, the answer names it
+  assert.deepEqual(plain(reported.map((r) => r.art)), ["auftrag", "inhalt", "inhalt"])
+  assert.ok(reported.every((r) => /^nng_/.test(r.findingId) && r.unattended === false))
+  assert.deepEqual(plain(told.map((t) => t.reply)), ["ja", "ja", "ja"])
+  assert.deepEqual(plain(told.map((t) => t.findingId)), plain(reported.map((r) => r.findingId)))
+  await check.context(turn())
+  assert.equal(asked.length, 1, "allowed: not asked again in this chat")
+})
+
+test("503 of the check → a question; no withholds it now and later", async () => {
+  const { check, asked } = setup(failing({ status: 503, body: { error: "Prüfmodell ausgelastet" } }), all("nein"))
+  await warmUp(check)
+  const input = turn("ses_1", "Fasse mir bitte die Seite und die Notiz kurz zusammen.")
+  await assert.rejects(check.context(input), /Dein Auftrag wurde nicht ausgeführt\./)
+  assert.equal(asked.length, 1)
+  assert.equal(page(input), lib.INH_BLOCKED_READ)
+  const later = turn("ses_1", "Fasse mir bitte die Seite und die Notiz kurz zusammen.")
+  await check.context(later).catch(() => {})
+  assert.equal(page(later), lib.INH_BLOCKED_READ)
+  assert.equal(later.messages[0].content[0].text, lib.INH_WITHHELD_TASK)
+})
+
+test("a network error or a senseless answer, and the very first check failing: asked as well", async () => {
+  for (const failure of [async () => { throw new Error("ECONNREFUSED") }, { status: 200, body: { decision: "seltsam" } }, { status: 500, body: null }]) {
+    const { check, asked } = setup(failing(failure), all("ja"))
+    await warmUp(check)
+    await check.context(turn())
+    assert.equal(asked.length, 1)
+  }
+  // before any answer (mode unknown): held too
+  const first = setup({ status: 503, body: null }, all("ja"))
+  await first.check.context(turn())
+  assert.equal(first.asked.length, 1)
+})
+
+test("a failed check where nobody is there: withheld, reported as not checked", async () => {
+  const reported = []
+  const { check, asked, logged } = setup(failing({ status: 503, body: null }), all("ja"), { unchecked: (sessionID, one) => reported.push(one) })
+  await warmUp(check)
+  const input = turn("ses_alone")
+  await assert.rejects(check.context(input), /Dieser Auftrag konnte nicht geprüft werden und wird so nicht ausgeführt\./)
+  assert.equal(asked.length, 0)
+  assert.equal(page(input), lib.INH_BLOCKED_READ)
+  assert.ok(logged.filter((e) => e.kind === "sperre").every((e) => e.unchecked === true && e.unattended === true))
+  assert.ok(reported.length === 3 && reported.every((r) => r.unattended === true))
+})
+
+test("404 and »off« stay as before: nothing asked, nothing withheld – also a failure right after them", async () => {
+  for (const quiet of [{ status: 404, body: null }, { status: 200, body: { decision: "off", mode: "", asks: true } }]) {
+    let time = 0
+    let n = 0
+    const { check, asked } = setup((body) => (n++ === 0 ? quiet : { status: 503, body: null }), all("nein"), { now: () => time })
+    await warmUp(check)
+    const input = turn()
+    await check.context(input)
+    assert.equal(asked.length, 0)
+    assert.equal(page(input), PAGE)
+    time = 600001   // the router is asked again: it fails – the last known state was off/404
+    const next = turn("ses_2")
+    await check.context(next)
+    assert.equal(asked.length, 0)
+    assert.equal(page(next), PAGE)
+  }
+})
+
+test("an older router in »warnen« (no `asks`): a failure lets it pass, nobody is asked", async () => {
+  let n = 0
+  const old = (body) => (n++ === 0 ? { status: 200, body: { decision: "ok", mode: "warnen", reasons: [] } } : { status: 503, body: null })
+  const { check, asked } = setup(old, all("nein"))
+  await warmUp(check)
   const input = turn()
   await check.context(input)
+  await wait(30)
   assert.equal(asked.length, 0)
   assert.equal(page(input), PAGE)
+  // in »blockieren« an older router fails closed
+  let m = 0
+  const hard = setup((body) => (m++ === 0 ? { status: 200, body: { decision: "ok", mode: "blockieren", reasons: [] } } : { status: 503, body: null }), all("ja"))
+  await warmUp(hard.check)
+  await hard.check.context(turn())
+  assert.equal(hard.asked.length, 1)
 })
 
 test("what the user refused stays withheld after a restart (the log's key)", async () => {
