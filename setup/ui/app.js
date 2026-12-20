@@ -282,7 +282,9 @@ function render() {
     stand.classList.toggle('behind', !coming && !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
     stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : 'Neuigkeiten';
     stand.setAttribute('role', 'button');
-    stand.onclick = function () { go({ kind: 'neuigkeiten' }); };
+    // its own click: the name around it leads to the start page (stable 103: the click went there too)
+    stand.onclick = function (ev) { ev.stopPropagation(); go({ kind: 'neuigkeiten' }); };
+    stand.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); go({ kind: 'neuigkeiten' }); } };
     stand.classList.toggle('unseen', newsUnseen());
   }
   if (s.overall === 'setup' && !render.setupShown && !s.cli.installed) {
@@ -2161,6 +2163,13 @@ function updStrip() {
   var s = state.status || {}, a = s.agent || null, st = updInProgress(s) ? 'updating' : s.agent_running && a && a.state;
   var asked = state.updAsked && Date.now() - state.updAsked < 15 * 60 * 1000;
   if (st === 'failed' || st === 'waiting' || st === 'forced' || st === 'error') state.updAsked = 0, asked = false;
+  // The service looked after the click and found nothing new: no »vorbereitet« for 15 minutes
+  // (stable 103: it stayed when there was no newer version).
+  if (asked && a && (a.state === 'current' || a.state === 'updated') && Date.parse(a.checkedAt || '') >= Math.floor(state.updAsked / 1000) * 1000 &&
+      !(s.manifest && s.manifest.serial > s.applied)) {
+    state.updAsked = 0; asked = false;
+    if (a.state === 'current') toast('Brain-Agent ist auf dem neuesten Stand.');
+  }
   var html = '';
   if (st === 'updating' && a && /abgeschlossen/.test(a.text || '')) html = '<span class="spinner small"></span><span><b>Update wird abgeschlossen …</b><br>Noch einen Moment.</span>';
   else if (st === 'updating') html = '<span class="spinner small"></span><span><b>Update wird geladen und eingespielt …</b><br>Brain-Agent startet danach kurz neu.</span>';
