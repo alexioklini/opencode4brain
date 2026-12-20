@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 246,
+  "serial": 247,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.39.6",
+    "version": "0.39.7",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.6-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-darwin-arm64",
-        "sha256": "0374f5a263a84b8230c4442e97ee95f0790659b1a7b45ebbcc51d7a18c17de4f",
+        "file": "brain-setup-0.39.7-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.7/brain-setup-darwin-arm64",
+        "sha256": "f77e02cedb1eb79a783568ce9988c05ccfd83ce0bdee18f081ea13ca8732b73f",
         "size": 14043632
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.6-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-darwin-x64",
-        "sha256": "85daa875f94862d03517a2d7988387d3552139045fe2095353c266fc3cc44f42",
+        "file": "brain-setup-0.39.7-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.7/brain-setup-darwin-x64",
+        "sha256": "5c681ff553e5165188f8f99c1c6782591436559eb8f5d656a2e32035981af05c",
         "size": 15119152
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-cli-windows-x64.zip",
-        "sha256": "d38251605cc775dd1b440fbfa58589af58672790f8faa504f222bbf0b68f29e0",
-        "size": 7023351
+        "file": "brain-setup-cli-0.39.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.7/brain-setup-cli-windows-x64.zip",
+        "sha256": "80f7def95d9b70857a44c4ec37d6b1163e40d7a4afd579ada61c536829479bcc",
+        "size": 7023971
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-cli-windows-arm64.zip",
-        "sha256": "c8eb0f16cba8b5a7a98f1aede6ce2fe6510186439aad810be56639a7f7187a20",
-        "size": 6480804
+        "file": "brain-setup-cli-0.39.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.7/brain-setup-cli-windows-arm64.zip",
+        "sha256": "73372692909b56f8abd206f626109406f2a7d4843a31d3cc8eea6c66a685352e",
+        "size": 6481735
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-app-windows-x64.zip",
-        "sha256": "543583eab4e90bf470d112e586ad41d919462b827b809ae346f7db9a2f01c15b",
-        "size": 7023559
+        "file": "brain-setup-app-0.39.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.7/brain-setup-app-windows-x64.zip",
+        "sha256": "0752174d78790bec28a300c6c99cf0e3e98aba949a7a4dbead73dfc8c62ed7a9",
+        "size": 7024232
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.6/brain-setup-app-windows-arm64.zip",
-        "sha256": "67b62306a84127fb120f0f986ea45f78a6e261a2acc957f2897855b11f8c067c",
-        "size": 6480702
+        "file": "brain-setup-app-0.39.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.7/brain-setup-app-windows-arm64.zip",
+        "sha256": "4e50291c55988fc173070cd55c9befcf77c4567543fd8b62d27998a44a645b07",
+        "size": 6481708
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.1",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.2",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -348,7 +348,7 @@
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.1::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
-      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.11::path:uebersetzungen",
+      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.12::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender"
     ],
     "credentials": [
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.1": {
-        "file": "opencode4brain-0.35.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.1/opencode4brain-0.35.1.zip",
-        "sha256": "c14a0be7104fd89e3ffb7d9516f1ca90acd0cd93e323e606c0806b4f8e25b52e",
-        "size": 1172063
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.2": {
+        "file": "opencode4brain-0.35.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.2/opencode4brain-0.35.2.zip",
+        "sha256": "30c0207138fae0adac3053203b315a450f809157cbf0eb00d8580f9d92995e19",
+        "size": 1172317
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -404,11 +404,11 @@
         "sha256": "d56bf7858f1f54fbdeb14a441ba1ffe23c7012504e4b2ffccf03e4f8bd6a467b",
         "size": 32189
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.11::path:uebersetzungen": {
-        "file": "opencode-uebersetzungen-1.0.11.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-v1.0.11/opencode-uebersetzungen-1.0.11.zip",
-        "sha256": "81bbc42dc49d6370d19c19b9f40658142803b022b175741dc6d8e97629174b8f",
-        "size": 55340
+      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.12::path:uebersetzungen": {
+        "file": "opencode-uebersetzungen-1.0.12.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-v1.0.12/opencode-uebersetzungen-1.0.12.zip",
+        "sha256": "a2c20a29ab1d4b536f0c1435dbcc4fe66137cd68dc0b9def568c5720c2c4cdea",
+        "size": 55577
       },
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender": {
         "file": "opencode-mail-kalender-1.3.2.zip",
@@ -517,6 +517,33 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 247,
+      "datum": "2026-12-20",
+      "titel": "Korrekturen",
+      "punkte": [
+        {
+          "titel": "Mail & Kalender auch unter Windows ohne Rückfrage",
+          "text": "Die eingebauten Fähigkeiten fragen jetzt auch unter Windows nicht mehr »Darf der Agent das?«."
+        },
+        {
+          "titel": "Ungelesen-Punkt",
+          "text": "Der Punkt neben einem Chat verschwindet, sobald du den Chat öffnest."
+        },
+        {
+          "titel": "Sicherheit auf einen Blick",
+          "text": "Der Knopf »Sicherheit« über dem Chat zeigt seinen Zustand in Farbe: grün, orange nach einer Rückfrage, rot nach einer Sperre."
+        },
+        {
+          "titel": "Kontext nach Modellwechsel",
+          "text": "Wechselst du das Modell, zeigt die Anzeige oben rechts sofort die Auslastung für das neue Modell."
+        },
+        {
+          "titel": "Weniger unnötige Rückfragen",
+          "text": "Hilfsdateien im Temp-Ordner lösen keine Rückfrage mehr aus; beim Laden einer Fähigkeit steht ihr Name im Chat."
+        }
+      ]
+    },
     {
       "beta": 246,
       "datum": "2026-12-20",
@@ -1087,25 +1114,6 @@
         {
           "titel": "Denken",
           "text": "Die Auswahl zeigt nur noch Standard, wenig, mittel, viel."
-        }
-      ]
-    },
-    {
-      "beta": 202,
-      "datum": "2026-12-18",
-      "titel": "Mehr Platz für Ihre Chats",
-      "punkte": [
-        {
-          "titel": "Chatliste",
-          "text": "Auch auf kleinen Bildschirmen sehen Sie alle Bereiche und drei Chats auf einmal. Einstellungen und Admin stehen dafür unten in einer Zeile."
-        },
-        {
-          "titel": "Übersprungene Rückfragen",
-          "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen«."
-        },
-        {
-          "titel": "Skills",
-          "text": "Skills, die Ihre Verwaltung abgeschaltet hat, bleiben auch direkt nach einem Neustart aus."
         }
       ]
     }
