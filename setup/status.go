@@ -358,6 +358,17 @@ func shortError(err error) string {
 	return text
 }
 
+// updatingNow: the update service is installing or restarting right now (a fresh heartbeat): the
+// opencode service is stopped on purpose then and is no problem (win-test showed »Problem« for 4 s
+// during »Update wird abgeschlossen«, beta 239).
+func (s *deviceStatus) updatingNow() bool {
+	if s.Agent == nil || (s.Agent.State != "updating" && s.Agent.State != "restarting") {
+		return false
+	}
+	beat, err := time.Parse(time.RFC3339, s.Agent.Beat)
+	return err != nil || time.Since(beat) < 3*time.Minute
+}
+
 // assess sets Overall and Headline.
 func (s *deviceStatus) assess() {
 	missing := false
@@ -371,7 +382,7 @@ func (s *deviceStatus) assess() {
 	for _, p := range s.Plugins {
 		bad = bad || pluginBad(p.Status)
 	}
-	if s.CLI.Installed != "" && !s.Service.Running {
+	if s.CLI.Installed != "" && !s.Service.Running && !s.updatingNow() {
 		bad = true
 	}
 	bad = bad || s.OtherCLI != nil || s.Failed != nil
@@ -409,7 +420,7 @@ func (s *deviceStatus) problemList() []string {
 	if s.Config.Exists && !s.Config.Valid {
 		list = append(list, "opencode.json ist kein gültiges JSON: "+s.Config.Error)
 	}
-	if s.CLI.Installed != "" && !s.Service.Running {
+	if s.CLI.Installed != "" && !s.Service.Running && !s.updatingNow() {
 		list = append(list, "opencode-Dienst antwortet nicht")
 	}
 	if s.OtherCLI != nil {

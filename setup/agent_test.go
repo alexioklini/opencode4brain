@@ -419,3 +419,20 @@ func TestContinueUpdateAfterRestart(t *testing.T) {
 		t.Errorf("nil: %s", info.State)
 	}
 }
+
+// While the update service installs or restarts, the stopped opencode service is no problem.
+func TestServiceStoppedDuringUpdateIsNoProblem(t *testing.T) {
+	s := &deviceStatus{}
+	s.CLI.Installed = "2.6.4"
+	s.Config.Exists, s.Config.Valid = true, true
+	s.Agent = &agentInfo{State: "updating", Beat: time.Now().Format(time.RFC3339)}
+	s.assess()
+	if s.Overall == "problem" || len(s.problemList()) != 0 {
+		t.Fatalf("updating: %s %v", s.Overall, s.problemList())
+	}
+	s.Agent = &agentInfo{State: "updating", Beat: time.Now().Add(-10 * time.Minute).Format(time.RFC3339)}
+	s.assess()
+	if s.Overall != "problem" {
+		t.Fatalf("stale update still hides the stopped service: %s", s.Overall)
+	}
+}
