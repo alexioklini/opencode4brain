@@ -992,7 +992,12 @@ Plugin eine Anfrage, weil der Auftrag riskant wirkt oder ein gelesener Inhalt An
 Assistenten enthält, steht am Ende des Chats eine Karte – »Vor dem Ausführen« (»Dein Auftrag wirkt
 riskant: er … Trotzdem ausführen?«, »Ausführen« / »Nicht ausführen«) bzw. »Bevor der Assistent das
 verwendet« (»Diese Webseite … Für den Assistenten verwenden?«, »Quelle: example.org«, »Verwenden« /
-»Nicht verwenden«); mehrere Funde: »Bevor es weitergeht«, je Fund eine Wahl (`aria-pressed`), dann
+»Nicht verwenden«); unter der Frage je Grund ein Satz, was er bedeutet (`erklaerung`, vom Router als
+`explain`, Klasse `cv-explain`, Farben aus den Theme-Variablen); darunter »Mehr zeigen« (`button.cv-link`,
+`aria-expanded`): erst dann `POST /api/rpc/opencode4brain/fundstellen` `{input: {id, item}}` →
+`{ok, fundstellen: [Zitat], ganz: [{text, mark}], vollstaendig, fehler}` (entmaskiert und sichtbar gemacht
+im Plugin), »Wird gesucht …«, dann »Gefunden in …:« mit Zitaten (`.cv-quote`) und `<details>` »Ganzen
+geprüften Text ansehen« (`.cv-whole`, Fundstellen als `<mark>`); mehrere Funde: »Bevor es weitergeht«, je Fund eine Wahl (`aria-pressed`), dann
 »Übernehmen«. Der erste Knopf hat den Fokus, Tab wechselt, Escape = »Nicht …« für alle. Die Karte holt
 die Fragen über opencodes Plugin-RPC (`POST /api/rpc/opencode4brain/fragen?location[directory]=<Ordner des
 Chats>` `{input: {sessionID}}`, beim Öffnen des Chats und auf das Ereignis `rpc.opencode4brain.frage`)

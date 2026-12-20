@@ -928,18 +928,30 @@ const plugin = {
       }
       try { return await once(directory) } catch (error) { if (!directory) throw error; return once("") }
     }
-    async function frageDialog(frage) {
+    async function frageDialog(frage, directory) {
       const items = Array.isArray(frage.items) ? frage.items : []
       const answers = {}
       const title = "Rückfrage zur Sicherheit · die Anfrage wartet"
+      // »Fundstellen ansehen«: asked only now, then back to the question
+      const showMore = async (chosen) => {
+        const id = String(chosen).slice(5)
+        const item = items.find((one) => one.id === id)
+        let out = null
+        try { out = await rpcCall("fundstellen", { id: frage.id, item: id }, directory) } catch {}
+        await ctx.ui.dialog.alert({ title: "Fundstellen", message: inhFundText(item, out) })
+      }
       if (items.length === 1) {
-        const chosen = await ctx.ui.dialog.select({ title, options: inhFrageRows(items, answers) })
-        return { [items[0].id]: chosen === "ja" ? "ja" : "nein" }
+        for (;;) {
+          const chosen = await ctx.ui.dialog.select({ title, options: inhFrageRows(items, answers) })
+          if (typeof chosen === "string" && chosen.startsWith("mehr:")) { await showMore(chosen); continue }
+          return { [items[0].id]: chosen === "ja" ? "ja" : "nein" }
+        }
       }
       let cursor = "send"
       for (;;) {
         const chosen = await ctx.ui.dialog.select({ title, placeholder: "Enter: zulassen ↔ nicht zulassen", current: cursor, options: inhFrageRows(items, answers) })
         if (chosen === undefined || chosen === null) return Object.fromEntries(items.map((item) => [item.id, "nein"]))
+        if (typeof chosen === "string" && chosen.startsWith("mehr:")) { cursor = chosen; await showMore(chosen); continue }
         if (chosen === "send") return Object.fromEntries(items.map((item) => [item.id, answers[item.id] === "ja" ? "ja" : "nein"]))
         const id = String(chosen).replace(/^item:/, "")
         answers[id] = answers[id] === "ja" ? "nein" : "ja"
@@ -953,7 +965,7 @@ const plugin = {
         const out = await rpcCall("fragen", { sessionID }, directory)
         for (const frage of Array.isArray(out.fragen) ? out.fragen : []) {
           void ctx.attention.notify({ title: "Rückfrage", message: "Brain Agent wartet auf deine Entscheidung." })
-          const answers = await frageDialog(frage)
+          const answers = await frageDialog(frage, directory)
           await rpcCall("antworten", { id: frage.id, answers }, directory)
         }
       } catch {

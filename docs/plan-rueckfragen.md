@@ -122,6 +122,13 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
   - Inhalt: »Diese Webseite / Diese Datei / Diese Mail / Dieses Suchergebnis / Diese Antwort eines
     Konnektors … Für den Assistenten verwenden?« mit »Quelle: …« [Verwenden] [Nicht verwenden]; Nein →
     für das Modell der feste Ersatztext wie bei der Sperre, auch in späteren Anfragen.
+  - Unter der Frage je Grund ein fester Satz, was er für die Person heißt (`explain` aus dem Router,
+    höchstens drei; Betreiber 20.12.2026). Keine zusätzliche Anfrage; ältere Router: ohne.
+  - »Mehr zeigen« (Terminal: »Fundstellen ansehen«): erst auf Klick fragt das Plugin
+    `/v1/content-check/evidence` mit dem maskierten Text (nur im Speicher, bis die Frage beantwortet ist);
+    bis zu drei Zitate »Gefunden in …:«, aufklappbar der ganze geprüfte Text mit markierten Stellen; auf
+    dem Gerät entmaskiert, unsichtbare Zeichen als »[unsichtbar: …]«, verborgene Teile als
+    »[versteckt: …]«. Die Karte wartet nie darauf.
   - Mehrere Funde eines Durchgangs: eine Karte, je Fund eine Wahl, dann »Übernehmen«; Escape = Nein für alle.
   - Ja gilt für denselben Text im selben Chat (nur im Speicher), nie chatübergreifend.
   - Keine Oberfläche übernimmt binnen 5 s (anderer Chat offen, alte Oberfläche): diesmal zurückgehalten,
@@ -130,6 +137,13 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
   - Jede Rückfrage ist ein Fund im Router (`rueckfrage`), die Antwort kommt als `antwort`
     (`erlaubt`/`abgelehnt`/`keine-antwort`) mit derselben `request_id`.
   - Bei »Nachfragen und blockieren« sperrt ab »Blockieren ab« (0,9) weiter ohne Frage.
+  - **Prüfung gescheitert** (Betreiber 20.12.2026; Fehler, 6 s ohne Antwort, 5xx, kein Netz, unsinnige
+    Antwort): ebenfalls eine Rückfrage – »Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?« /
+    »Diese Webseite … konnte nicht geprüft werden. Für den Assistenten verwenden?«; ohne Nutzer
+    zurückgehalten; Meldung an den Router als lokale Sperre »nicht-geprueft-…« mit der Antwort. Gilt bei
+    `asks`, »blockieren« und unbekannter Stufe (außer nach »off«/404); 404/»off« und ein älterer Router in
+    »warnen« wie bisher. Lücken: Ratenlimit (60 Inhalte je Chat und Stunde) und Mindestlängen (40/12
+    Zeichen) – nicht geprüft, keine Frage.
 - **Älterer Router** (ohne `asks: true`): »hinweis« → die Arbeit läuft weiter, Hinweis im Fenster von Brain Agent und Zeile
   in »Sicherheit«. »sperre« (nur Stufe »blockieren«) → ein Auftrag bricht die Anfrage mit
   einem deutschen Satz ab, gelesener Inhalt wird für das Modell durch einen Hinweis ersetzt („nicht
@@ -137,8 +151,8 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
   ersetzt (Schlüssel im Verlauf, auch nach Neustart).
 - **Warten**: ein Router, der fragen lässt, oder Stufe »blockieren« → höchstens 6 s vorher (dazu die
   Antwort des Nutzers); »warnen« eines älteren Routers → läuft nebenher; die erste Prüfung des Prozesses
-  wird abgewartet (sie nennt die Stufe). Fehler → weiter wie bisher, nie eine Rückfrage. »off«/404 →
-  10 Minuten nichts.
+  wird abgewartet (sie nennt die Stufe). Fehler → Rückfrage »konnte nicht geprüft werden« (siehe oben;
+  beim älteren Router in »warnen« weiter wie bisher). »off«/404 → 10 Minuten nichts.
 - **Sparsam**: derselbe Text einmal je Chat, höchstens 60 Inhalte je Chat und Stunde, Inhalte unter 40
   Zeichen (Auftrag unter 12) nicht; ein Auftrag höchstens 12 000 Zeichen (Anfang 9000, Ende 2997),
   gelesener Inhalt nur Anfang (3000) und Ende (1000); eine Datei, die der Chat selbst in seinem Ordner

@@ -91,8 +91,14 @@ const plugin = {
       store: globalThis.__brainInhFragen || (globalThis.__brainInhFragen = new Map()),
       announce: (data) => announceQuestion(data),
     })
+    // »Mehr zeigen« in a question: set below, where the router and the vault are known
+    let inhEvidence = async () => ({ ok: false })
     const inhMethods = {
       fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
+      fundstellen: async (input) => {
+        const one = inhQuestions.detail(input && input.id, input && input.item)
+        return one ? inhEvidence(one) : { ok: false }
+      },
       antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
     }
     try {
@@ -492,6 +498,11 @@ const plugin = {
       busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
       ask: (sessionID, items) => inhQuestions.ask(sessionID, items),
       answer: secAnswer,
+      // a text the check could not judge: a finding of its own at the router (best effort)
+      unchecked: (sessionID, one) => {
+        void secRoot(sessionID).then((root) => secReports.report(root, { check: "sperre-lokal", lock: "nicht-geprueft-" + one.art,
+          requestId: one.findingId, text: one.text, unattended: one.unattended })).catch(() => {})
+      },
       // blocked, or the user said no to it (»Nicht verwenden«, »Nicht ausführen«, no answer)
       withheld: async (sessionID) => secLog.read(await secRoot(sessionID))
         .filter((e) => e && typeof e.key === "string" && (e.lock === "auftrag" || e.lock === "inhalt")
@@ -509,6 +520,30 @@ const plugin = {
         return { status: answer.status, body: json }
       },
     })
+    // »Mehr zeigen« (only on the user's click, never during the check): the router finds the pieces
+    // in the masked text (8 s at most); the placeholders are turned back here, on the device, with
+    // the chat's values – nothing in clear text leaves it. Without an answer: the whole text alone.
+    inhEvidence = async (one) => {
+      let found = [], complete = false, failed = false
+      if (one.questions.length) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 8000)
+        try {
+          const answer = await fetch(webRouter + "/v1/content-check/evidence", {
+            method: "POST",
+            headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+            body: JSON.stringify({ kind: one.kind, text: one.text, source: one.source, questions: one.questions,
+              os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux" }),
+            signal: controller.signal,
+          })
+          const json = await answer.json().catch(() => null)
+          if (answer.status === 200 && json && Array.isArray(json.evidence)) { found = json.evidence; complete = json.complete === true } else failed = true
+        } catch { failed = true } finally { clearTimeout(timer) }
+      }
+      let map = {}
+      try { if (vault && one.text.includes("[[")) map = await vault.tokens(await vaultSession(one.sessionID)) } catch {}
+      return { ok: true, ...inhEvidenceView(one.text, found, (part) => piiRestoreText(part, map, false)), vollstaendig: complete, fehler: failed }
+    }
     if (ctx.event && typeof ctx.event.subscribe === "function") {
       // What the user answers on a question: what they allowed is not asked again in the chat.
       const listen = async (round) => {

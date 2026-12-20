@@ -89,7 +89,8 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 // the questions of the content check while their request is held (inhalte.js createInhaltsfragen) –
 // »fragen« {sessionID} → {fragen: [{id, items: [{id, art, frage, quelle}]}]} takes what waits in a
 // chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}.
-const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } } }
+const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } },
+  fundstellen: { input: { type: "object" }, output: { type: "object" } } }
 const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
   security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
@@ -106,11 +107,19 @@ const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt:
 function inhFrageRows(items, answers) {
   const list = Array.isArray(items) ? items : []
   const labels = (item) => INH_ANSWER_LABELS[item && item.art] || INH_ANSWER_LABELS.inhalt
-  const where = (item) => (item && item.quelle ? "Quelle: " + item.quelle : undefined)
+  // the source and what the reasons mean (the router's fixed sentences), on one line
+  const where = (item) => {
+    const parts = [...(item && item.quelle ? ["Quelle: " + item.quelle] : []),
+      ...(item && Array.isArray(item.erklaerung) ? item.erklaerung.filter((t) => typeof t === "string" && t) : [])]
+    return parts.length ? parts.join(" · ") : undefined
+  }
+  // »Fundstellen ansehen«: only on the user's choice (the router is asked then, not before)
+  const more = (item, category) => ({ title: "Fundstellen ansehen", value: "mehr:" + item.id, category })
   if (list.length === 1) {
     const [yes, no] = labels(list[0])
     return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
-      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) }]
+      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) },
+      more(list[0], list[0].frage)]
   }
   const chosen = answers || {}
   const rows = [{ title: "✔ Übernehmen", value: "send", description: list.filter((item) => chosen[item.id] === "ja").length + " von " + list.length + " zugelassen" }]
@@ -119,7 +128,24 @@ function inhFrageRows(items, answers) {
     rows.push({ title: item.frage, value: "item:" + item.id, category: "Rückfragen (" + list.length + ")", description: where(item),
       footer: chosen[item.id] === "ja" ? yes : chosen[item.id] === "nein" ? no : "(" + no + ")" })
   }
+  for (const item of list) rows.push({ ...more(item, "Fundstellen ansehen"), title: item.frage })
   return rows
+}
+
+/**
+ * What the terminal shows for »Fundstellen ansehen« (`out` from the method »fundstellen«): the quotes
+ * and the whole checked text, the found parts between »▶ … ◀«, cut to `max` characters.
+ */
+function inhFundText(item, out, max) {
+  const limit = Number(max) > 0 ? Number(max) : 1800
+  if (!out || out.ok === false) return "Diese Rückfrage ist nicht mehr offen."
+  const where = item && item.art === "auftrag" ? "deinem Auftrag" : (item && item.quelle) || "diesem Inhalt"
+  const quotes = Array.isArray(out.fundstellen) ? out.fundstellen.slice(0, 3) : []
+  const head = quotes.length ? "Gefunden in " + where + ":\n" + quotes.map((q) => "»" + String(q) + "«").join("\n")
+    : out.fehler ? "Die Fundstellen konnten gerade nicht gesucht werden." : "Keine einzelne Stelle gefunden."
+  let whole = (Array.isArray(out.ganz) ? out.ganz : []).map((s) => (s && s.mark ? "▶" + s.text + "◀" : String((s && s.text) || ""))).join("")
+  if (whole.length > limit) whole = whole.slice(0, limit - 1) + "…"
+  return whole ? head + "\n\nGeprüfter Text:\n" + whole : head
 }
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
@@ -3711,18 +3737,30 @@ const plugin = {
       }
       try { return await once(directory) } catch (error) { if (!directory) throw error; return once("") }
     }
-    async function frageDialog(frage) {
+    async function frageDialog(frage, directory) {
       const items = Array.isArray(frage.items) ? frage.items : []
       const answers = {}
       const title = "Rückfrage zur Sicherheit · die Anfrage wartet"
+      // »Fundstellen ansehen«: asked only now, then back to the question
+      const showMore = async (chosen) => {
+        const id = String(chosen).slice(5)
+        const item = items.find((one) => one.id === id)
+        let out = null
+        try { out = await rpcCall("fundstellen", { id: frage.id, item: id }, directory) } catch {}
+        await ctx.ui.dialog.alert({ title: "Fundstellen", message: inhFundText(item, out) })
+      }
       if (items.length === 1) {
-        const chosen = await ctx.ui.dialog.select({ title, options: inhFrageRows(items, answers) })
-        return { [items[0].id]: chosen === "ja" ? "ja" : "nein" }
+        for (;;) {
+          const chosen = await ctx.ui.dialog.select({ title, options: inhFrageRows(items, answers) })
+          if (typeof chosen === "string" && chosen.startsWith("mehr:")) { await showMore(chosen); continue }
+          return { [items[0].id]: chosen === "ja" ? "ja" : "nein" }
+        }
       }
       let cursor = "send"
       for (;;) {
         const chosen = await ctx.ui.dialog.select({ title, placeholder: "Enter: zulassen ↔ nicht zulassen", current: cursor, options: inhFrageRows(items, answers) })
         if (chosen === undefined || chosen === null) return Object.fromEntries(items.map((item) => [item.id, "nein"]))
+        if (typeof chosen === "string" && chosen.startsWith("mehr:")) { cursor = chosen; await showMore(chosen); continue }
         if (chosen === "send") return Object.fromEntries(items.map((item) => [item.id, answers[item.id] === "ja" ? "ja" : "nein"]))
         const id = String(chosen).replace(/^item:/, "")
         answers[id] = answers[id] === "ja" ? "nein" : "ja"
@@ -3736,7 +3774,7 @@ const plugin = {
         const out = await rpcCall("fragen", { sessionID }, directory)
         for (const frage of Array.isArray(out.fragen) ? out.fragen : []) {
           void ctx.attention.notify({ title: "Rückfrage", message: "Brain Agent wartet auf deine Entscheidung." })
-          const answers = await frageDialog(frage)
+          const answers = await frageDialog(frage, directory)
           await rpcCall("antworten", { id: frage.id, answers }, directory)
         }
       } catch {

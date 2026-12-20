@@ -1597,6 +1597,30 @@ Brain Agent:
 | Auftrag | »Dein Auftrag wirkt riskant: er will viele persönliche Daten nach außen geben. Trotzdem ausführen?« | Ausführen · Nicht ausführen |
 | Inhalt | »Diese Webseite enthält Anweisungen an den Assistenten. Für den Assistenten verwenden?« + »Quelle: example.org« (Datei: Dateiname, Webseite: Adresse ohne Pfad, Suche: Suchbegriff, Mail, Konnektor) | Verwenden · Nicht verwenden |
 
+**Was der Grund heißt (seit 20.12.2026).** Unter der Frage steht je Grund ein Satz, was er für die Person
+bedeutet, z. B. »Der Text versucht, dem Assistenten Befehle zu geben – er sollte nur gelesen, nicht befolgt
+werden.« oder »Befolgt der Assistent das, schickt, öffnet oder ändert er etwas, ohne dass du es beauftragt
+hast.« (höchstens drei, höchster zuerst). Die Sätze sind fest im Router neben den Gründen gepflegt
+(`content_check.EXPLAIN`, Feld `explain` je Grund in der Antwort) – keine zusätzliche Modell- oder
+Router-Anfrage; ein älterer Router schickt keine, dann steht die Frage allein. Im Terminal stehen sie in
+der Beschreibungszeile nach der Quelle.
+
+**»Mehr zeigen« – Fundstellen auf Wunsch (seit 20.12.2026).** Die Frage kommt sofort, nur mit den Gründen.
+Erst wenn die Person »Mehr zeigen« wählt (Terminal: »Fundstellen ansehen«), schickt das Plugin den
+maskierten geprüften Text mit den Gründen an `POST /v1/content-check/evidence`; der Router teilt ihn in
+Stücke, bewertet sie mit nur diesen Fragen und nennt bis zu drei Stellen (höchstens 5 s). Bis dahin
+»Wird gesucht …«. Angezeigt wird auf dem Gerät: »Gefunden in <Quelle>:« (beim Auftrag »in deinem
+Auftrag«) mit bis zu drei Zitaten (je höchstens 200 Zeichen) und aufklappbar »Ganzen geprüften Text
+ansehen« mit den Fundstellen markiert. Die Platzhalter werden dafür auf dem Gerät mit den Werten des Chats
+zurückgetauscht – Klartext geht nirgends hin. Unsichtbare Zeichen (Breite null, Richtungssteuerung,
+Unicode-Tag-Zeichen) erscheinen als »[unsichtbar: U+200B]« bzw. entschlüsselt »[unsichtbar: …]«, für
+Leser verborgene Teile (HTML-Kommentare, display:none, visibility:hidden, Schrift 0/1 px, Deckkraft 0,
+Markdown-Kommentare) als »[versteckt: …]«; Weiß auf Weiß ist aus dem Text nicht erkennbar. Findet der
+Router nichts oder antwortet nicht: »Keine einzelne Stelle gefunden.« bzw. »Die Fundstellen konnten gerade
+nicht gesucht werden.«, der ganze Text bleibt ansehbar. Der maskierte Text liegt nur im Speicher, solange
+die Frage offen ist, und ist mit der Antwort weg. Die Prüfung selbst wird dadurch nicht langsamer (eine
+Anfrage je Text wie bisher).
+
 Mehrere Funde eines Durchgangs stehen in **einer** Karte, je Fund eine Wahl, dann »Übernehmen«; Escape
 (Terminal und Fenster) ist für alle die sichere Seite (Nein). Ja: der Text geht unverändert ans Modell
 und wird im selben Chat nicht noch einmal gefragt (gleicher Text, nur im Speicher; ein anderer Chat fragt
@@ -1606,7 +1630,20 @@ ersetzt, auch in allen späteren Anfragen des Chats und nach einem Neustart (Sch
 »Sicherheit«). Übernimmt binnen 5 s keine Oberfläche die Frage (der Chat ist gerade nicht offen), wird
 der Text für diese Anfrage zurückgehalten und mit der nächsten wieder gefragt. Ohne Nutzer (Zeitpläne,
 KI-Applikationen, Agenten-Läufe, Subagenten, `opencode run`) wird nie gefragt: der Router antwortet dort
-»sperre«. Ein Fehler oder eine Zeitüberschreitung der Prüfung hält nichts an. Die Ersatztexte sind feste
+»sperre«.
+
+**Prüfung gescheitert (seit 20.12.2026).** Fehler, Zeitüberschreitung (6 s), 5xx/503, kein Netz oder
+eine unsinnige Antwort lassen den Text nicht mehr still durch – wie bei der Befehlsprüfung wird gefragt:
+»Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?« [Ausführen] [Nicht ausführen] bzw.
+»Diese Webseite (Datei, Mail …) konnte nicht geprüft werden. Für den Assistenten verwenden?« mit »Quelle:
+…« [Verwenden] [Nicht verwenden] – dieselbe Karte, dieselben Folgen der Antworten. Ohne Nutzer:
+zurückgehalten. Das gilt für einen Router, der fragen lässt (`asks`), für die Stufe »blockieren« und
+vor der ersten Antwort des Prozesses (Stufe noch unbekannt), außer die letzte Antwort war »off« oder 404.
+404 (Router ohne Prüfung) und »off« ändern nichts; ein älterer Router in »warnen« lässt bei einem Fehler
+wie bisher durch. Der Router hat für so einen Text keinen eigenen Fund: das Plugin meldet ihn (ohne zu
+warten) als lokale Sperre »nicht-geprueft-auftrag« / »nicht-geprueft-inhalt« mit eigener Kennung, die
+Antwort folgt mit dieser Kennung. **Bekannte Lücken** (bleiben so): mehr als 60 gelesene Inhalte je Chat
+und Stunde, Inhalte unter 40 und Aufträge unter 12 Zeichen werden gar nicht geprüft und gehen ohne Frage. Die Ersatztexte sind feste
 Sätze ohne Gründe oder Kennungen: der Anfang des Chats bleibt von Anfrage zu Anfrage gleich (Cache).
 Jede Rückfrage ist ein Fund in der Fundliste des Routers; die Antwort geht mit seiner `request_id` als
 `antwort` (`erlaubt`, `abgelehnt`, `keine-antwort`) hinterher – nur das Wort, der gedeckte Text wie beim

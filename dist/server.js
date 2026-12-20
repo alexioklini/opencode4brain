@@ -92,7 +92,8 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 // the questions of the content check while their request is held (inhalte.js createInhaltsfragen) –
 // »fragen« {sessionID} → {fragen: [{id, items: [{id, art, frage, quelle}]}]} takes what waits in a
 // chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}.
-const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } } }
+const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } },
+  fundstellen: { input: { type: "object" }, output: { type: "object" } } }
 const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
   security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
@@ -109,11 +110,19 @@ const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt:
 function inhFrageRows(items, answers) {
   const list = Array.isArray(items) ? items : []
   const labels = (item) => INH_ANSWER_LABELS[item && item.art] || INH_ANSWER_LABELS.inhalt
-  const where = (item) => (item && item.quelle ? "Quelle: " + item.quelle : undefined)
+  // the source and what the reasons mean (the router's fixed sentences), on one line
+  const where = (item) => {
+    const parts = [...(item && item.quelle ? ["Quelle: " + item.quelle] : []),
+      ...(item && Array.isArray(item.erklaerung) ? item.erklaerung.filter((t) => typeof t === "string" && t) : [])]
+    return parts.length ? parts.join(" · ") : undefined
+  }
+  // »Fundstellen ansehen«: only on the user's choice (the router is asked then, not before)
+  const more = (item, category) => ({ title: "Fundstellen ansehen", value: "mehr:" + item.id, category })
   if (list.length === 1) {
     const [yes, no] = labels(list[0])
     return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
-      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) }]
+      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) },
+      more(list[0], list[0].frage)]
   }
   const chosen = answers || {}
   const rows = [{ title: "✔ Übernehmen", value: "send", description: list.filter((item) => chosen[item.id] === "ja").length + " von " + list.length + " zugelassen" }]
@@ -122,7 +131,24 @@ function inhFrageRows(items, answers) {
     rows.push({ title: item.frage, value: "item:" + item.id, category: "Rückfragen (" + list.length + ")", description: where(item),
       footer: chosen[item.id] === "ja" ? yes : chosen[item.id] === "nein" ? no : "(" + no + ")" })
   }
+  for (const item of list) rows.push({ ...more(item, "Fundstellen ansehen"), title: item.frage })
   return rows
+}
+
+/**
+ * What the terminal shows for »Fundstellen ansehen« (`out` from the method »fundstellen«): the quotes
+ * and the whole checked text, the found parts between »▶ … ◀«, cut to `max` characters.
+ */
+function inhFundText(item, out, max) {
+  const limit = Number(max) > 0 ? Number(max) : 1800
+  if (!out || out.ok === false) return "Diese Rückfrage ist nicht mehr offen."
+  const where = item && item.art === "auftrag" ? "deinem Auftrag" : (item && item.quelle) || "diesem Inhalt"
+  const quotes = Array.isArray(out.fundstellen) ? out.fundstellen.slice(0, 3) : []
+  const head = quotes.length ? "Gefunden in " + where + ":\n" + quotes.map((q) => "»" + String(q) + "«").join("\n")
+    : out.fehler ? "Die Fundstellen konnten gerade nicht gesucht werden." : "Keine einzelne Stelle gefunden."
+  let whole = (Array.isArray(out.ganz) ? out.ganz : []).map((s) => (s && s.mark ? "▶" + s.text + "◀" : String((s && s.text) || ""))).join("")
+  if (whole.length > limit) whole = whole.slice(0, limit - 1) + "…"
+  return whole ? head + "\n\nGeprüfter Text:\n" + whole : head
 }
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
@@ -5195,8 +5221,18 @@ function createBefehlspruefung(deps) {
 //               counts as a hint).
 // Until the first answer the mode is unknown: that check is waited for, so blocking holds from the
 // start; a first check that fails counts as »warnen«.
-// An error, a time-out, 404 (an older router) or »off«: nothing happens, nothing is logged – the
-// check never stops the work because it failed. After »off« or 404 nothing is checked or sent for
+// A check that fails (error, time-out after INH_WAIT_MS, 5xx/503, no network, an answer that makes no
+// sense; operator's decision 2026-12-20) is put to the user like a finding, for a router that asks
+// (`asks`), in mode blockieren and before the first answer of the process (unless the last answer was
+// »off« or 404): »Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?« / »Diese Webseite …
+// konnte nicht geprüft werden. Für den Assistenten verwenden?« – same card, same answers; where nobody
+// is there it is withheld. It goes to the router's findings as »nicht-geprueft-auftrag« / »-inhalt«
+// (a local lock, best effort) with the user's answer. An older router in »warnen« (no `asks`): a
+// failure lets the text pass, as before. 404 (a router without the check) or »off«: nothing happens,
+// nothing is logged.
+// Known gaps (operator 2026-12-20, left as they are): more than INH_RATE read contents per chat and
+// hour, read content shorter than INH_MIN and a task shorter than INH_MIN_TASK characters are not
+// checked at all and pass without a question. After »off« or 404 nothing is checked or sent for
 // INH_OFF_MS, then the router is asked again (switching it on in the router takes effect).
 // Plain script without imports or exports, like befehle.js: build.mjs inlines it into the server half.
 
@@ -5257,10 +5293,85 @@ function inhReasons(reasons) {
   return labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " und " + labels[labels.length - 1]
 }
 
+/**
+ * What the reasons mean for the user: the router's fixed sentence per reason (`explain`, since
+ * 20.12.2026), highest first, at most 3; an older router sends none – then the question stands alone.
+ */
+function inhExplain(reasons) {
+  return [...new Set((Array.isArray(reasons) ? reasons : [])
+    .map((one) => (one && typeof one.explain === "string" ? one.explain.trim().slice(0, 240) : ""))
+    .filter(Boolean))].slice(0, 3)
+}
+
+// Invisible characters: zero width, bidi controls, Unicode tag characters (U+E0000–E007F, as
+// surrogate pairs) – shown to the user in »Mehr zeigen«, never removed from what was checked.
+const INH_INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]+|(?:\uDB40[\uDC00-\uDC7F])+/g
+const INH_HIDDEN_STYLE = /<([a-z][a-z0-9]*)\b[^>]*\bstyle\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*[01](?:px|pt)?(?![0-9.])|opacity\s*:\s*0(?:\.0+)?(?![0-9.]))[^"']*["'][^>]*>([\s\S]*?)<\/\1\s*>/gi
+const INH_QUOTE_MAX = 200
+
+/**
+ * A text made readable for the user: invisible characters as »[unsichtbar: …]« (tag characters
+ * decoded, others by code point), parts a reader does not see as »[versteckt: …]« – HTML comments,
+ * elements with display:none, visibility:hidden, font-size 0/1 or opacity 0, Markdown comments
+ * »[//]: # (…)«. White on white is not detectable from the text and stays as it is.
+ */
+function inhVisible(text) {
+  return String(text || "")
+    .replace(/<!--([\s\S]*?)-->/g, (_, inner) => "[versteckt: " + inner.trim() + "]")
+    .replace(INH_HIDDEN_STYLE, (_, tag, inner) => "[versteckt: " + inner.trim() + "]")
+    .replace(/^\[\/\/\]: # \((.*)\)\s*$/gm, (_, inner) => "[versteckt: " + inner.trim() + "]")
+    .replace(INH_INVISIBLE, (run) => {
+      if (run.charCodeAt(0) === 0xDB40) {
+        let plain = ""
+        for (let n = 0; n + 1 < run.length; n += 2) {
+          const code = run.charCodeAt(n + 1) - 0xDC00
+          plain += code >= 0x20 && code < 0x7F ? String.fromCharCode(code) : ""
+        }
+        return "[unsichtbar: " + (plain || "Steuerzeichen") + "]"
+      }
+      return "[unsichtbar: " + [...new Set([...run].map((c) => "U+" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")))].join(" ") + "]"
+    })
+}
+
+/**
+ * What »Mehr zeigen« shows, built on the device: the router's pieces (offsets into the masked text)
+ * and the whole checked text, both with the chat's placeholders turned back (`restore`) and made
+ * visible; the text in segments, `mark` where a piece was found. Pieces that do not match the text
+ * are left out; a quote is cut to INH_QUOTE_MAX characters.
+ */
+function inhEvidenceView(text, evidence, restore) {
+  const masked = String(text || "")
+  const back = (part) => inhVisible(typeof restore === "function" ? restore(part) : part)
+  const ranges = []
+  for (const one of Array.isArray(evidence) ? evidence.slice(0, 3) : []) {
+    if (!one || typeof one.text !== "string" || !one.text) continue
+    let start = Number(one.start)
+    if (!(Number.isInteger(start) && start >= 0 && masked.slice(start, start + one.text.length) === one.text)) start = masked.indexOf(one.text)
+    if (start < 0) continue
+    ranges.push({ start, end: start + one.text.length })
+  }
+  const quotes = ranges.map((r) => {
+    const quote = back(masked.slice(r.start, r.end)).trim()
+    return quote.length > INH_QUOTE_MAX ? quote.slice(0, INH_QUOTE_MAX - 1).trimEnd() + "…" : quote
+  })
+  const cuts = ranges.slice().sort((a, b) => a.start - b.start)
+  const ganz = []
+  let at = 0
+  for (const r of cuts) {
+    if (r.start < at) continue
+    if (r.start > at) ganz.push({ text: back(masked.slice(at, r.start)), mark: false })
+    ganz.push({ text: back(masked.slice(r.start, r.end)), mark: true })
+    at = r.end
+  }
+  if (at < masked.length) ganz.push({ text: back(masked.slice(at)), mark: false })
+  return { fundstellen: quotes, ganz }
+}
+
 /** The question to the user for one held text: one German sentence, no scores, no model. */
-function inhQuestion(art, source, reasons) {
-  if (art === "auftrag") return "Dein Auftrag wirkt riskant: er " + inhReasons(reasons) + ". Trotzdem ausführen?"
-  return (INH_SUBJECT[source] || "Dieser Inhalt") + " " + inhReasons(reasons) + ". Für den Assistenten verwenden?"
+function inhQuestion(art, source, reasons, unchecked) {
+  if (art === "auftrag") return unchecked ? "Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?"
+    : "Dein Auftrag wirkt riskant: er " + inhReasons(reasons) + ". Trotzdem ausführen?"
+  return (INH_SUBJECT[source] || "Dieser Inhalt") + " " + (unchecked ? "konnte nicht geprüft werden" : inhReasons(reasons)) + ". Für den Assistenten verwenden?"
 }
 
 /**
@@ -5270,6 +5381,8 @@ function inhQuestion(art, source, reasons) {
  *   ask(sessionID, items [{id, art, frage, quelle, name}]) → {answers: {id: ja | nein | zeit}, shown}
  *       shown false: no screen took it in time (answers empty)
  *   open(sessionID) → [{id, items}]       what waits in this chat; the screen that asks takes it
+ *   detail(id, item) → {sessionID, kind, text, source, questions} | null   the masked checked text of
+ *       one item (items may carry `pruef`), for »Mehr zeigen«; memory only, dropped with the answer
  *   reply(id, answers) → {ok}             the user's choice per item; anything but "ja" is »nein«
  */
 function createInhaltsfragen(deps) {
@@ -5282,7 +5395,13 @@ function createInhaltsfragen(deps) {
     ask(sessionID, items) {
       return new Promise((resolve) => {
         const id = "inh-" + Date.now().toString(36) + "-" + (++counter).toString(36) + Math.random().toString(36).slice(2, 6)
-        const entry = { id, sessionID: String(sessionID), items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage, quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
+        // what was checked, masked, for »Mehr zeigen«: in memory only, gone once answered
+        const secret = new Map(items.filter((one) => one && one.pruef && typeof one.pruef.text === "string")
+          .map((one) => [String(one.id), { kind: one.art, text: one.pruef.text, source: String(one.pruef.source || ""),
+            questions: (Array.isArray(one.pruef.questions) ? one.pruef.questions : []).filter((q) => typeof q === "string").slice(0, 10) }]))
+        const entry = { id, sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
+          erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
+          quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
         const finish = (answers, shown) => {
           if (entry.done) return
           entry.done = true
@@ -5308,6 +5427,13 @@ function createInhaltsfragen(deps) {
         out.push({ id: entry.id, items: entry.items })
       }
       return out
+    },
+    /** The masked checked text of one item of an open question (»Mehr zeigen«), or null. */
+    detail(id, item) {
+      const entry = store.get(String(id || ""))
+      if (!entry || entry.done || !entry.secret) return null
+      const one = entry.secret.get(String(item === undefined ? "" : item))
+      return one ? { sessionID: entry.sessionID, ...one } : null
     },
     reply(id, answers) {
       const entry = store.get(String(id || ""))
@@ -5462,6 +5588,7 @@ function createInhaltspruefung(deps) {
   // the router's mode for the API key (warnen | blockieren), from its answers; unknown until the first
   let mode = null
   let asks = false             // the router answers »rueckfrage« (0.1.333+): every check is waited for
+  let lastOff = false          // the last answer was »off« or 404: a failure then lets the text pass
   let offUntil = 0             // the check is »Aus« for the API key: nothing goes out until then
   const seen = new Map()       // sessionID → Set(key) checked (or being checked)
   const kept = new Map()       // sessionID → Map(key → what to write instead)
@@ -5478,24 +5605,28 @@ function createInhaltspruefung(deps) {
   const excerpt = (text) => { const s = String(text || "").replace(/\s+/g, " ").trim(); return s.length > INH_EXCERPT ? s.slice(0, INH_EXCERPT) + " …" : s }
   const noteFor = (item) => (item.art === "auftrag" ? INH_WITHHELD_TASK : INH_BLOCKED_READ)
 
-  /** The router's answer for one text, or null (error, time-out, 404, »off«). */
+  /**
+   * The router's answer for one text; null for 404 and »off« (nothing happens); FAILED for an error,
+   * a time-out, another status or an answer that makes no sense (the caller decides: see `failClosed`).
+   */
+  const FAILED = { decision: "fehler" }
   async function ask(sessionID, item, limit) {
     const controller = typeof AbortController === "function" ? new AbortController() : null
     let timer
-    const late = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve(null) }, limit) })
+    const late = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve(FAILED) }, limit) })
     const work = (async () => {
       const answer = await deps.request({ kind: item.art, text: item.sent, source: item.source || "", os: deps.os, session_id: sessionID, can_ask: true, ...(item.alone ? { unattended: true } : {}) }, controller && controller.signal)
-      if (answer && Number(answer.status) === 404) { offUntil = now() + INH_OFF_MS; return null }
+      if (answer && Number(answer.status) === 404) { offUntil = now() + INH_OFF_MS; lastOff = true; return null }
       const body = answer && Number(answer.status) === 200 ? answer.body : null
-      if (!body || !["ok", "hinweis", "rueckfrage", "sperre", "off"].includes(body.decision)) return null
-      if (body.decision === "off") offUntil = now() + INH_OFF_MS
+      if (!body || !["ok", "hinweis", "rueckfrage", "sperre", "off"].includes(body.decision)) return FAILED
+      if (body.decision === "off") { offUntil = now() + INH_OFF_MS; lastOff = true; return null }
+      lastOff = false
       const told = body.mode === "blockieren" ? "blockieren" : "warnen"
       if (typeof body.mode === "string") { mode = told; asks = body.asks === true }
-      if (body.decision === "off") return null
       return { decision: body.decision, mode: told, asks: body.asks === true, reasons: Array.isArray(body.reasons) ? body.reasons : [],
         model: typeof body.model === "string" ? body.model : "", cached: body.cached === true,
         findingId: typeof body.request_id === "string" ? body.request_id : "" }
-    })().catch(() => null)
+    })().catch(() => FAILED)
     busy(sessionID, true)
     try {
       return await Promise.race([work, late])
@@ -5506,7 +5637,24 @@ function createInhaltspruefung(deps) {
   }
 
   const entry = (item, result, extra) => ({ art: item.art, source: item.source || "", name: item.name || "", command: excerpt(item.sent),
-    reasons: result.reasons, model: result.model, cached: result.cached, ...extra })
+    reasons: result.reasons || [], model: result.model || "", cached: result.cached === true, ...(result.decision === "fehler" ? { unchecked: true } : {}), ...extra })
+
+  /**
+   * A text the check could not judge, to the router's findings (best effort, never waited for): the
+   * router has no finding of its own for it, so the plugin reports one (»nicht-geprueft-auftrag« /
+   * »-inhalt«) with an id of its own, which the user's answer then names.
+   */
+  let uncheckedCount = 0
+  function reportUnchecked(sessionID, item, result) {
+    if (!result.findingId) result.findingId = "nng_" + item.key + "_" + now().toString(36) + (++uncheckedCount).toString(36)
+    try { if (deps.unchecked) deps.unchecked(sessionID, { art: item.art, text: item.sent || "", findingId: result.findingId, unattended: Boolean(item.alone) }) } catch {}
+  }
+
+  /** A failed check holds the text (a question) for a router that asks or blocks, and before the first answer. */
+  function failClosed(modeBefore) {
+    if (lastOff) return false
+    return asks || mode === "blockieren" || modeBefore === null
+  }
 
   /** A hint: logged, and the user reads it in Brain Agent; the work goes on. */
   function hint(sessionID, item, result) {
@@ -5523,6 +5671,16 @@ function createInhaltspruefung(deps) {
    */
   function settle(sessionID, item, result) {
     if (result.decision === "ok") return "ok"
+    if (result.decision === "fehler") {
+      // not checked (operator 2026-12-20): asked like a finding, withheld where nobody is there
+      if (!item.alone) return "frage"
+      const reason = item.art === "auftrag" ? "Dieser Auftrag konnte nicht geprüft werden und wird so nicht ausgeführt."
+        : "Ein Werkzeugaufruf hat Inhalte geliefert, die nicht geprüft werden konnten" + (item.name ? " (" + item.name + ")" : "") + ". Sie wurden nicht verwendet."
+      log(sessionID, { kind: "sperre", lock: item.art, tool: item.name || "", reason, unattended: true, unchecked: true, key: item.key, ...entry(item, result) })
+      reportUnchecked(sessionID, item, result)
+      item.reason = reason
+      return "sperre"
+    }
     if (result.decision === "rueckfrage" && !item.alone) return "frage"
     const hard = result.decision === "rueckfrage" || (result.decision === "sperre" && (result.mode === "blockieren" || result.asks))
     if (!hard) { hint(sessionID, item, result); return "ok" }
@@ -5545,14 +5703,17 @@ function createInhaltspruefung(deps) {
     if (deps.ask) {
       try {
         answer = await deps.ask(sessionID, held.map((item, n) => ({ id: String(n), art: item.art, name: item.name || "",
-          frage: inhQuestion(item.art, item.source, item.result.reasons), quelle: item.art === "inhalt" ? item.name || "" : "" })))
+          frage: inhQuestion(item.art, item.source, item.result.reasons, item.result.decision === "fehler"),
+          erklaerung: inhExplain(item.result.reasons), quelle: item.art === "inhalt" ? item.name || "" : "",
+          pruef: { text: item.sent || "", source: item.source || "",
+            questions: (Array.isArray(item.result.reasons) ? item.result.reasons : []).map((r) => r && r.id).filter((q) => typeof q === "string") } })))
       } catch { answer = null }
     }
     let stop = ""
     held.forEach((item, n) => {
       const result = item.result
       const reply = answer && answer.shown && answer.answers ? answer.answers[String(n)] : ""
-      const frage = inhQuestion(item.art, item.source, result.reasons)
+      const frage = inhQuestion(item.art, item.source, result.reasons, result.decision === "fehler")
       const tell = (word) => { try { if (deps.answer) deps.answer(sessionID, { reply: word, findingId: result.findingId || "", text: item.sent || "" }) } catch {} }
       if (reply === "ja") {
         waiting.delete(item.key)
@@ -5669,7 +5830,8 @@ function createInhaltspruefung(deps) {
         // an older router: nothing waits, the model goes on, a hint comes when the router finds something
         for (const item of todo) {
           void ask(sessionID, item, timeout).then((result) => {
-            if (!result || result.decision === "ok") return
+            // an older router in »warnen«: a failure lets it pass, as before
+            if (!result || result.decision === "ok" || result.decision === "fehler") return
             // switched over (blocking, or a router that asks): settled before its next use
             if (result.decision === "rueckfrage" || (result.mode === "blockieren" && result.decision === "sperre")) checked.delete(item.key)
             else hint(sessionID, item, result)
@@ -5678,13 +5840,17 @@ function createInhaltspruefung(deps) {
         if (again.length) blockedTask = (await askAll(sessionID, again, own)) || null
         return
       }
+      const modeBefore = mode
       const results = await Promise.all(todo.map((item) => ask(sessionID, item, wait)))
+      const closed = failClosed(modeBefore)
       if (mode === null) mode = "warnen"
       const held = []
       for (let n = 0; n < todo.length; n++) {
         const item = todo[n]
-        const result = results[n]
+        const result = results[n] === FAILED ? (closed ? { ...FAILED, reasons: [], model: "", cached: false, findingId: "" } : null) : results[n]
         if (!result) continue
+        // not checked, put to the user: reported now (the answer follows with its id)
+        if (result.decision === "fehler" && !item.alone) reportUnchecked(sessionID, item, result)
         const outcome = settle(sessionID, item, result)
         if (outcome === "frage") { item.result = result; held.push(item); continue }
         if (outcome !== "sperre") continue
@@ -6537,8 +6703,14 @@ const plugin = {
       store: globalThis.__brainInhFragen || (globalThis.__brainInhFragen = new Map()),
       announce: (data) => announceQuestion(data),
     })
+    // »Mehr zeigen« in a question: set below, where the router and the vault are known
+    let inhEvidence = async () => ({ ok: false })
     const inhMethods = {
       fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
+      fundstellen: async (input) => {
+        const one = inhQuestions.detail(input && input.id, input && input.item)
+        return one ? inhEvidence(one) : { ok: false }
+      },
       antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
     }
     try {
@@ -6938,6 +7110,11 @@ const plugin = {
       busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
       ask: (sessionID, items) => inhQuestions.ask(sessionID, items),
       answer: secAnswer,
+      // a text the check could not judge: a finding of its own at the router (best effort)
+      unchecked: (sessionID, one) => {
+        void secRoot(sessionID).then((root) => secReports.report(root, { check: "sperre-lokal", lock: "nicht-geprueft-" + one.art,
+          requestId: one.findingId, text: one.text, unattended: one.unattended })).catch(() => {})
+      },
       // blocked, or the user said no to it (»Nicht verwenden«, »Nicht ausführen«, no answer)
       withheld: async (sessionID) => secLog.read(await secRoot(sessionID))
         .filter((e) => e && typeof e.key === "string" && (e.lock === "auftrag" || e.lock === "inhalt")
@@ -6955,6 +7132,30 @@ const plugin = {
         return { status: answer.status, body: json }
       },
     })
+    // »Mehr zeigen« (only on the user's click, never during the check): the router finds the pieces
+    // in the masked text (8 s at most); the placeholders are turned back here, on the device, with
+    // the chat's values – nothing in clear text leaves it. Without an answer: the whole text alone.
+    inhEvidence = async (one) => {
+      let found = [], complete = false, failed = false
+      if (one.questions.length) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 8000)
+        try {
+          const answer = await fetch(webRouter + "/v1/content-check/evidence", {
+            method: "POST",
+            headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+            body: JSON.stringify({ kind: one.kind, text: one.text, source: one.source, questions: one.questions,
+              os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux" }),
+            signal: controller.signal,
+          })
+          const json = await answer.json().catch(() => null)
+          if (answer.status === 200 && json && Array.isArray(json.evidence)) { found = json.evidence; complete = json.complete === true } else failed = true
+        } catch { failed = true } finally { clearTimeout(timer) }
+      }
+      let map = {}
+      try { if (vault && one.text.includes("[[")) map = await vault.tokens(await vaultSession(one.sessionID)) } catch {}
+      return { ok: true, ...inhEvidenceView(one.text, found, (part) => piiRestoreText(part, map, false)), vollstaendig: complete, fehler: failed }
+    }
     if (ctx.event && typeof ctx.event.subscribe === "function") {
       // What the user answers on a question: what they allowed is not asked again in the chat.
       const listen = async (round) => {
