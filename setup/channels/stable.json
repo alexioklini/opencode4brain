@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 102,
+  "serial": 103,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.37.16",
+    "version": "0.39.2",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.16-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-darwin-arm64",
-        "sha256": "3a2ba80d146c5525d6b430870aa8ffe8d65baa0a79ade588a6ad8aad1f4d1abd",
-        "size": 13945008
+        "file": "brain-setup-0.39.2-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-darwin-arm64",
+        "sha256": "43ee3572aece56e9f4b7ae36587673127a7b987f85dd39bd6edb451d1570df8b",
+        "size": 14027200
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.16-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-darwin-x64",
-        "sha256": "5cc9b00c062f4a5ec362c0a64113568f3374e21dcac78125877e8e2e6c1a6cc3",
-        "size": 14999296
+        "file": "brain-setup-0.39.2-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-darwin-x64",
+        "sha256": "d2b5c402d0c29af714dd6f983308e4694b861baa74d7260f81af1b7c1637a7ec",
+        "size": 15106752
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.16-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-cli-windows-x64.zip",
-        "sha256": "76dce2366814c9f9ff46d886d311ab8daa754483a959b2048dd43a19e4a27af1",
-        "size": 6980377
+        "file": "brain-setup-cli-0.39.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-cli-windows-x64.zip",
+        "sha256": "6b5b7d1a2bae3a9c0cb3fe64c99366a549dec5dd29d95035aaebdb09ac7dd1a3",
+        "size": 7017278
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.16-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-cli-windows-arm64.zip",
-        "sha256": "3efcd19bb99d62d413896726babf7b2cc05b9ea11fd65a448754268ca4dcb982",
-        "size": 6442521
+        "file": "brain-setup-cli-0.39.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-cli-windows-arm64.zip",
+        "sha256": "77a651d477ad2e41a6536dbede78da98da9e15726332ebdb56db5911421dffff",
+        "size": 6478856
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.16-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-app-windows-x64.zip",
-        "sha256": "f7e5177f495302cf036a0ef760422fa3903fb415d0b8eba98d2deca846f8e097",
-        "size": 6980214
+        "file": "brain-setup-app-0.39.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-app-windows-x64.zip",
+        "sha256": "f113ee9b62703d29632d11d08e1d16f9a20ca0cd869625dc04b15a66a32029ee",
+        "size": 7017157
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.16-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-app-windows-arm64.zip",
-        "sha256": "d6471dbe7582c8bf1725e3ec9cdb180d3c7ea68652eceea6de47ca546b2ae4be",
-        "size": 6442586
+        "file": "brain-setup-app-0.39.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.2/brain-setup-app-windows-arm64.zip",
+        "sha256": "5f0e3123e250989a2fc7a3ce0fc397052431b73be95a642ae025698bce5f4acc",
+        "size": 6478909
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.33.7",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.0",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.33.7": {
-        "file": "opencode4brain-0.33.7.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.33.7/opencode4brain-0.33.7.zip",
-        "sha256": "8532c0bffe5352bc87682c09e1dcce4ab511819aebbc967ba65d20343d69b8b2",
-        "size": 1158689
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.0": {
+        "file": "opencode4brain-0.35.0.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.0/opencode4brain-0.35.0.zip",
+        "sha256": "1241cdff9c12d6e83cc638ae051a3b68735de86c5ae94d646844c7444913b052",
+        "size": 1171156
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -517,6 +517,66 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 242,
+      "datum": "2026-12-20",
+      "titel": "Kontext und Kosten auch im schmalen Fenster",
+      "punkte": [
+        {
+          "titel": "Immer sichtbar",
+          "text": "Kontext, Kosten und Budget bleiben auch in einem schmalen Fenster oben rechts stehen; die Knöpfe über dem Chat rücken bei Bedarf in eine zweite Zeile."
+        },
+        {
+          "titel": "Genaue Beträge",
+          "text": "Beträge unter 1 € stehen mit vier Nachkommastellen da – auch »Heute« in »Deine Kosten«."
+        }
+      ]
+    },
+    {
+      "beta": 241,
+      "datum": "2026-12-20",
+      "titel": "Kosten genauer, Leiste aufgeräumt",
+      "punkte": [
+        {
+          "titel": "Kosten auf den Bruchteil eines Cents",
+          "text": "Kleine Beträge stehen jetzt genau da, etwa »0,0034 €«, und wachsen mit jedem Schritt des Chats."
+        },
+        {
+          "titel": "Leiste über dem Chat passt",
+          "text": "Ist das Fenster schmaler, zeigen die Knöpfe über dem Chat nur noch ihr Symbol – die Beschriftung steht im Hinweis beim Darüberfahren."
+        }
+      ]
+    },
+    {
+      "beta": 240,
+      "datum": "2026-12-20",
+      "titel": "Kontext, Kosten und Ordner auf einen Blick",
+      "punkte": [
+        {
+          "titel": "Kontext und Kosten oben rechts",
+          "text": "Eine kleine Leiste zeigt, wie voll der Chat ist, daneben stehen seine Kosten und ein Ring für dein Budget. Ein Klick zeigt die Einzelheiten – und »Jetzt komprimieren«, wenn der Chat voll wird."
+        },
+        {
+          "titel": "Rückfragen verständlicher",
+          "text": "Wirkt ein Auftrag oder ein gelesener Inhalt riskant, sagt die Rückfrage jetzt, was das bedeutet. »Mehr zeigen« zeigt die betroffenen Stellen. Konnte etwas nicht geprüft werden, fragt Brain-Agent ebenfalls nach."
+        },
+        {
+          "titel": "Ergebnisse und Arbeitsdateien öffnen",
+          "text": "Im Ordner-Menü des Chats öffnest du jetzt direkt seine Ergebnisse und Arbeitsdateien. Wechselst du den Ordner, kannst du die Dateien des Chats mitnehmen."
+        }
+      ]
+    },
+    {
+      "beta": 239,
+      "datum": "2026-12-20",
+      "titel": "Rückfrage bei riskanten Inhalten",
+      "punkte": [
+        {
+          "titel": "Erst fragen, dann ausführen",
+          "text": "Wirkt ein Auftrag riskant oder enthält eine Webseite, Mail oder Datei Anweisungen an den Assistenten, fragt Brain-Agent dich, bevor es weitergeht. Du entscheidest, ob ausgeführt bzw. verwendet wird."
+        }
+      ]
+    },
     {
       "beta": 238,
       "datum": "2026-12-20",
@@ -1048,95 +1108,7 @@
           "text": "Unter Windows kommt das Fenster nach vorn, wenn Sie Brain Agent erneut starten, während es im Infobereich läuft."
         }
       ]
-    },
-    {
-      "beta": 193,
-      "datum": "2026-12-17",
-      "titel": "Kleine Verbesserungen auf dem Mac",
-      "punkte": [
-        {
-          "titel": "Ausblenden und im Dock ablegen",
-          "text": "Brain Agent lässt sich auf dem Mac wie jedes andere Programm mit ⌘H ausblenden und mit ⌘M im Dock ablegen."
-        },
-        {
-          "titel": "Fenster wieder öffnen",
-          "text": "Haben Sie das Fenster geschlossen, holt ein Klick auf Brain Agent im Dock oder im Programme-Ordner es wieder nach vorn."
-        }
-      ]
-    },
-    {
-      "beta": 192,
-      "datum": "2026-12-17",
-      "titel": "Neue Chat-Ansicht",
-      "punkte": [
-        {
-          "titel": "Chats öffnen sofort",
-          "text": "Der Chat rechts im Fenster ist neu gebaut: Er öffnet sich deutlich schneller, auch lange Chats, und bleibt beim Tippen flüssig, während die Antwort noch kommt."
-        },
-        {
-          "titel": "Übersichtlicher",
-          "text": "Jeder Arbeitsschritt steht als eine kurze Zeile im Chat, Einzelheiten sehen Sie per Klick. Rückfragen mit mehreren Fragen beantworten Sie in einem Formular, Bilder sehen Sie direkt im Chat."
-        },
-        {
-          "titel": "Zurück zur bisherigen Ansicht",
-          "text": "Falls etwas fehlt: Unter Einstellungen → »Chat-Ansicht« wählen Sie »Bisherige«."
-        },
-        {
-          "titel": "Hinweise auch bei verdecktem Fenster",
-          "text": "War Brain Agent verdeckt, als alte Chats aufgeräumt wurden, sehen Sie den Hinweis jetzt, sobald Sie das Fenster wieder nach vorn holen."
-        },
-        {
-          "titel": "Datenschutz-Anfragen",
-          "text": "Sucht oder löscht Ihre Verwaltung für eine Datenschutz-Anfrage auf Ihrem Gerät, zeigt Brain Agent Ihnen das mit einem kurzen Hinweis an."
-        }
-      ]
-    },
-    {
-      "beta": 188,
-      "datum": "2026-12-17",
-      "titel": "Chatliste und Aufräumen verbessert",
-      "punkte": [
-        {
-          "titel": "Ihre Chats sofort im Blick",
-          "text": "Die Liste Ihrer Chats bleibt immer sichtbar, auch wenn oben viele Bereiche aufgeklappt sind. Ist das Fenster dafür zu niedrig, blättern Sie die Bereiche oben für sich."
-        },
-        {
-          "titel": "Hinweis beim Aufräumen",
-          "text": "Wenn alte Chats bald gelöscht werden oder gerade in den Papierkorb gewandert sind, sagt Ihnen Brain Agent das jetzt direkt im Fenster, und die Chatliste ist sofort aktuell."
-        },
-        {
-          "titel": "Zurückgeholte Chats vollständig",
-          "text": "Holen Sie einen Chat aus dem Papierkorb zurück, sehen Sie sofort wieder alle seine Nachrichten."
-        }
-      ]
-    },
-    {
-      "beta": 187,
-      "datum": "2026-12-17",
-      "titel": "Alte Chats räumen sich selbst auf",
-      "punkte": [
-        {
-          "titel": "Chats aufräumen",
-          "text": "Chats, die Sie länger nicht benutzt haben, wandern von selbst in den Papierkorb – Vorgabe nach 30 Tagen. Eine Woche vorher steht beim Chat »wird am … gelöscht«, und Sie werden darauf hingewiesen. Unter Einstellungen → »Chats aufräumen« stellen Sie die Frist ein oder schalten das Aufräumen ab, sofern Ihre IT das nicht festgelegt hat."
-        },
-        {
-          "titel": "Einen Chat behalten",
-          "text": "Im Menü eines Chats wählen Sie »Behalten«: Dieser Chat wird nie automatisch gelöscht. »Nicht mehr behalten« hebt das wieder auf."
-        },
-        {
-          "titel": "Papierkorb mit Wiederherstellen",
-          "text": "Gelöschte Chats und ihre Dateien liegen 30 Tage im Papierkorb (unten links). Dort holen Sie einen Chat mit allen Nachrichten und Dateien zurück oder löschen ihn sofort endgültig."
-        },
-        {
-          "titel": "Mehr Platz für die Chatliste",
-          "text": "»Archiv« und »Papierkorb« teilen sich unten links eine schmale Zeile – die Liste Ihrer Chats hat wieder mehr Raum."
-        },
-        {
-          "titel": "Gesperrte Webseiten auch über ihre Adresse gesperrt",
-          "text": "Eine Webseite, die Ihre IT gesperrt hat, öffnet Brain Agent jetzt auch dann nicht, wenn sie über ihre Zahlenadresse statt über ihren Namen aufgerufen wird."
-        }
-      ]
     }
   ],
-  "beta": 238
+  "beta": 242
 }
