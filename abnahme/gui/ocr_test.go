@@ -150,3 +150,22 @@ func TestSettingsCasesPageToTheirCard(t *testing.T) {
 		}
 	}
 }
+
+// beta 241, mac-test: the recognition read the skills popup's row »Infografik« as »nfografik«
+func TestFirstLetterDroppedBesideAnIcon(t *testing.T) {
+	rows := []textBox{
+		{Text: "Nicht dabei", X: 1633, Y: 1219, Width: 149, Height: 23},
+		{Text: "nfografik", X: 1721, Y: 1274, Width: 135, Height: 34},
+		{Text: "Grafiken und Diagramme als Datei", X: 1716, Y: 1316, Width: 395, Height: 23},
+	}
+	if h, ok := find(nil, rows, "Infografik", "", "rechtes", 0); !ok || h.y != 1291 {
+		t.Errorf("row without its first letter not found: %v %v", h, ok)
+	}
+	// only a whole line: »grafik« inside another line never counts, nor a short target
+	if _, ok := find(nil, []textBox{{Text: "Die nfografik-Datei", X: 1, Y: 1, Width: 100, Height: 20}}, "Infografik", "", "", 0); ok {
+		t.Error("a part of a line taken")
+	}
+	if _, ok := find(nil, []textBox{{Text: "ission", X: 1, Y: 1, Width: 100, Height: 20}}, "Mission", "", "", 0); ok {
+		t.Error("a short target taken without its first letter")
+	}
+}

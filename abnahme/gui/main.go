@@ -274,6 +274,17 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 			}
 		}
 	}
+	// still nothing: a whole line that is the target without its first letter – the recognition
+	// drops a capital beside an icon (beta 241, mac-test: the row »Infografik« under the star of the
+	// skills popup was read »nfografik«); only the whole line, so a word inside another never counts
+	if want := ocrFold(target); len(exact) == 0 && len(part) == 0 && !lead && utf8.RuneCountInString(want) > ocrFoldMin+2 {
+		_, size := utf8.DecodeRuneInString(want)
+		for _, b := range boxes {
+			if line := ocrFold(b.Text); line == want[size:] {
+				part = append(part, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text (erster Buchstabe nicht erkannt)", b.X})
+			}
+		}
+	}
 	if len(below) > 0 { // only what lies below this line of the screen
 		keep := func(l []hit) []hit {
 			return slices.DeleteFunc(l, func(h hit) bool { return h.y <= below[0] })

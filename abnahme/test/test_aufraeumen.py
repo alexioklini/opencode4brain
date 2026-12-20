@@ -259,3 +259,33 @@ class Cleanup(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloseOfficeTest(unittest.TestCase):
+    """beta 241, win-test: Word held the translated document, the clean-up failed (WinError 32)."""
+
+    def test_only_on_windows_and_only_the_office_programs(self):
+        calls = []
+
+        class Done:
+            def __init__(self, code):
+                self.returncode = code
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return Done(0 if cmd[-1] == "WINWORD.EXE" else 128)
+
+        old, runner.PLATFORM = runner.PLATFORM, "mac"
+        try:
+            self.assertEqual(runner.close_office(run), [])
+            self.assertEqual(calls, [])
+            runner.PLATFORM = "windows"
+            sleep, runner.time.sleep = runner.time.sleep, lambda s: None
+            try:
+                self.assertEqual(runner.close_office(run), ["WINWORD.EXE"])
+            finally:
+                runner.time.sleep = sleep
+        finally:
+            runner.PLATFORM = old
+        self.assertEqual([c[-1] for c in calls], ["WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE"])
+        self.assertTrue(all(c[:3] == ["taskkill", "/F", "/IM"] for c in calls))

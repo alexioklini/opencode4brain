@@ -317,6 +317,28 @@ def known_problem(case):
     return known.get(PLATFORM) or known.get("alle") or ""
 
 
+OFFICE = ("WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE")
+
+
+def close_office(run=subprocess.run):
+    """Windows test VM only: ends Word, Excel and PowerPoint. A case that opens its result (»Öffnen«)
+    leaves the program holding the file, and the next clean-up could not delete it (beta 241,
+    win-test: WinError 32 on »Darlehensvertrag (Englisch).docx«). Returns the programs ended."""
+    if PLATFORM != "windows":
+        return []
+    ended = []
+    for name in OFFICE:
+        try:
+            r = run(["taskkill", "/F", "/IM", name], capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.returncode == 0:
+            ended.append(name)
+    if ended:
+        time.sleep(2)  # the handles go a moment after the process
+    return ended
+
+
 def screenshot(path):
     """The whole screen as PNG; False where that is not possible (then quietly nothing) and in
     the self-tests (ABNAHME_OHNE_BILD=1: not the developer's screen)."""

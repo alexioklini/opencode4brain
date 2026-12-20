@@ -302,6 +302,10 @@ class Cleanup:
 
     def translations(self):
         k = self.kind("Übersetzungen")
+        if self.platform == "windows":  # an opened result keeps its file locked (WinError 32)
+            ended = runner.close_office()
+            if ended:
+                self._out("Office beendet: %s" % ", ".join(ended))
         page = self._call(k, "Liste", "GET", "uebersetzungen") or {}
         jobs = page.get("jobs") or []
         running = [j["id"] for j in jobs if j.get("state") == "running"]

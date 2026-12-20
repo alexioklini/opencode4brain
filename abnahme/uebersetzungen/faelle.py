@@ -17,7 +17,7 @@ import zipfile
 from collections import Counter
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
-from runner import screenshot  # noqa: E402
+from runner import close_office, screenshot  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, "daten")
@@ -985,6 +985,11 @@ def p_improve(app, rep, fall, job):
 
 
 def p_document(app, rep, fall, job):
+    # the window case opened the result (»Öffnen«): Word must not keep holding the file
+    if any(s.get("klicke") == "Öffnen" for s in fall.get("schritte") or ()):
+        ended = close_office()
+        if ended:
+            rep.step("geöffnetes Ergebnis geschlossen: %s" % ", ".join(ended))
     if not job:
         return
     case = context(fall)["case"]
