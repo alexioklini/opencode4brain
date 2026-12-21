@@ -618,6 +618,42 @@ sie als »Offene Rückfrage«.
   die Fälle ändert `sperren/make_faelle.py` (danach `python3 sperren/make_faelle.py`), den Selbsttest
   hat `test/test_sperren.py`.
 
+## Bereich `belege`: Streifen unter der Antwort und »Gründlich prüfen«
+
+Seit Beta 255 (`docs/plan-belege-pruefen.md`, Abschnitt 9). Jeder Fall öffnet im Fenster einen neuen
+Chat im Ordner `<abn>/belege/arbeit` (`{arbeit}`), in den `vorher` die erfundenen Dateien aus
+`belege/daten/` legt (`quartalsbericht.pdf` 3 Seiten mit Silbentrennung und »Hans Peter Wimmer«,
+`planung.xlsx` mit Summe 2.600 statt 2.500 und Anteilen 101 %, `bericht.docx` mit 4,53 statt 4,35 Mio.,
+»Montag, 15.12.2026«, +12 % bei 100 → 110, Tabellensumme 1.830 statt 1.730 und »deutlich gestiegen« bei
+sinkendem Volumen, `notiz.md`; gemacht von `belege/make_daten.py`).
+
+**Geprüft wird am Belege-Protokoll des Chats** (`<config>/opencode4brain/belege/<chat>.jsonl`, ein
+Eintrag je geprüfter Antwort), an den gespeicherten Nachrichten und an den Dateien. Eine »belegt«-
+Aussage, deren Zahlen nicht im Zitat stehen, ist immer FEHLER. Der Prüfer muss eine eigene Sitzung des
+Agenten `pruefer` sein, nur mit Lyric 4; die Originale bleiben gleich (Prüfsumme).
+
+| Fall | Kurz | Prüft |
+|---|---|---|
+| `streifen-belegt` | ja | Rhapsody liest das PDF: Streifen »Belege: …«, eine Aussage »belegt« mit Zitat aus `quartalsbericht.pdf`, S. 2 (aufgeklappt sichtbar) |
+| `streifen-widerspruch` | ja | 4,53 aus `bericht.docx` als Wert des Quartalsberichts: »Widerspruch« mit dem Wortlaut 4,35 des PDFs, nie »belegt« |
+| `ohne-quellen` | ja | Plauderei: kein Eintrag, kein Streifen |
+| `streifen-canto` | ja | Canto 4 (lokal, maskiert geprüft): Streifen, Eintrag »fertig« |
+| `datei-befund` | ja | Tabelle aus `planung.xlsx` in `zusammenfassung.xlsx` kopiert: Befunde Summe 2.600/2.500 und Anteile 101 % |
+| `aussagen-ohne-quelle` | ja | Antwort aus dem Gedächtnis mit Zahlen: »n Aussagen ohne Quelle« (`quellenlos`), nichts »belegt« |
+| `knopf-gruendlich` | ja | Knopf »Gründlich prüfen«, Kosten, »Prüfen«: Prüfer mit Lyric 4, »Prüfbericht <Datum>.md« mit Nachgerechnet/Geprüft/Einschätzung, `bericht (geprüft).docx`, Befunde 4,53/4,35, Dienstag, 10 % statt 12 % |
+| `einheit-falsch` | nein | »1.250 Mio. Euro« (PDF: Tsd.): nie »belegt« |
+| `router-aus` | nein | nur mit `ABNAHME_ROUTER_AUS=1` im Gast, nachdem das Prüfmodell des Keys im Router von Hand geleert wurde (sonst übersprungen): »nicht geprüft« oder kein Eintrag |
+| `cache-stabil` | nein | zwei Antworten: Runde 2 liest mindestens die Hälfte der Anfrage von Runde 1 aus dem Cache |
+| `pruefen-befehl-canto` | nein | im Canto-Chat »Prüfe deine letzte Antwort gründlich«, Rückfrage → »Prüfen«: Prüfer mit Lyric 4, kein Schritt mit Canto |
+| `bericht-detail` | nein | »Prüfe bericht.docx gründlich«: dazu Tabellensumme 1.830/1.730 und »deutlich gestiegen« bei 820 → 804 Mio. |
+
+- Nicht vom Gast aus prüfbar: dass am Router nur maskierter Text ankommt (`streifen-canto`) und die
+  Kosten in »Meine Kosten« – dafür der Router-Log bzw. die Seite von Hand.
+- Die Suite **`belege-kurz` ist noch nicht in der Router-Gruppe »Abnahme«**: sie sperrt eine Freigabe
+  erst, wenn sie dort angehakt ist.
+- Aufräumen je Fall: die Chats, die Belege-Protokolle des Chats und seines Prüfers, der Ordner
+  `arbeit`. Die Fälle ändert `belege/make_faelle.py`, den Selbsttest hat `test/test_belege.py`.
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):

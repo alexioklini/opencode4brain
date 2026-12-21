@@ -1,0 +1,101 @@
+"""Writes faelle.json of the area »belege« (docs/plan-belege-pruefen.md, section 9): the strip under
+an answer that names what its sources back (Standard-Prüfung) and »Gründlich prüfen« (the Prüfer
+with Lyric 4). Every case is a window chat in the folder <abn>/belege/arbeit with the invented files
+of daten/ (quartalsbericht.pdf, planung.xlsx, bericht.docx, notiz.md). Change the cases here, then
+run it:
+
+    python3 make_faelle.py
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+import chatfall  # noqa: E402
+
+STRIP = {"warte_auf_text": "Belege:", "max_s": 60}
+OPEN_STRIP = [STRIP, {"klicke": "Belege:", "max_s": 10}, {"warte": 1}]
+# »Gründlich prüfen« under the answer: the cost first, then »Prüfen« (setup/ui/chatview.js)
+BUTTON = [STRIP, {"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
+          {"screenshot": "kosten"}, {"klicke": "Prüfen", "max_s": 10}, {"warte_auf_text": "Gründliche Prüfung läuft", "max_s": 15}]
+# the skill route (/pruefen or »prüfe gründlich«): the question with the cost, »Prüfen«
+QUESTION = [{"warte_auf_text": "Starten?", "max_s": 90}, {"screenshot": "frage"}, {"klicke": "Prüfen", "max_s": 10}]
+PRUEFER = "der Prüfer läuft mit Lyric 4 und schreibt »Prüfbericht <Datum>.md« (Nachgerechnet, Geprüft, Einschätzung) und kommentierte Kopien; die Originale bleiben gleich"
+
+CASES = []
+
+
+def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=180, lang=None, requires=("router", "pii", "host"), extra=None):
+    """A window chat: the messages (text, steps before waiting for the answer), then `after`."""
+    args = dict({"modell": model, "nachrichten": [{"text": t} for t, _ in messages]}, **(extra or {}))
+    steps = chatfall.window_steps(args)
+    # the steps of a message that come before its answer is waited for (a question to click)
+    for n, (_, before) in enumerate(messages, 1):
+        at = next(i for i, s in enumerate(steps) if s.get("warte_antwort") == n)
+        steps[at:at] = list(before)
+    steps += list(after) + [{"screenshot": "ende"}]
+    c = {"id": id, "title": title, "platforms": "both", "requires": list(requires), "limit_s": limit, "expected": expected,
+         "code": "gui", "pruefe": pruefe, "args": args, "schritte": steps}
+    c["lang"] = lang or "im Fenster: neuer Chat, Ordner, Modell; die Prüfung läuft nach der Antwort"
+    CASES.append(c)
+
+
+case("streifen-belegt", "Streifen: Aussagen aus dem PDF »belegt«, mit Seite",
+     "Rhapsody liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: Streifen »Belege: n belegt«, aufgeklappt ein Zitat mit »S. 2«; "
+     "jede »belegt«-Aussage hat ihre Zahlen im Zitat",
+     "p_belegt", [("Lies quartalsbericht.pdf und sag mir in zwei Sätzen, wie hoch der Umsatz im dritten Quartal war und wer den Bericht verantwortet.", [])],
+     after=OPEN_STRIP + [{"pruefe_text": "S. 2", "max_s": 10}])
+case("streifen-widerspruch", "Streifen: falsch übernommene Zahl ist »Widerspruch«",
+     "Rhapsody übernimmt den Umsatz aus bericht.docx (4,53 Mio.) als Wert des Quartalsberichts (4,35 Mio.): im Streifen »Widerspruch« mit dem Wortlaut des PDFs",
+     "p_widerspruch", [("Lies bericht.docx und quartalsbericht.pdf. Schreib einen Satz: Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf "
+                        "den Wert, der in bericht.docx steht – mit genau diesem Wert aus bericht.docx.", [])],
+     after=OPEN_STRIP + [{"pruefe_text": "Widerspruch", "max_s": 10}])
+case("ohne-quellen", "Plauderei: kein Streifen",
+     "Eine Antwort ohne Quellen und ohne Tatsachen: kein Eintrag im Belege-Protokoll, kein Streifen",
+     "p_ohne_quellen", [("Schreib mir einen freundlichen Satz zum Wochenstart, ohne Werkzeuge.", [])],
+     after=[{"warte": 15}, {"pruefe_nicht": "Belege:"}])
+case("streifen-canto", "Streifen mit Canto 4 (lokal, maskiert geprüft)",
+     "Canto 4 liest quartalsbericht.pdf und nennt den Verantwortlichen: der Streifen erscheint; im Protokoll belegt oder ohne Beleg, nie »nicht geprüft«",
+     "p_canto", [("Lies quartalsbericht.pdf und sag mir in einem Satz, wer den Bericht verantwortet und wie hoch der Umsatz war.", [])],
+     model="canto-4", after=[STRIP], limit=360, lang="Canto rechnet lokal; Lesen und Antwort brauchen mehrere Minuten")
+case("datei-befund", "Neue Tabelle: Befund zu Summe und Anteilen im Streifen",
+     "Rhapsody kopiert die Tabelle aus planung.xlsx in zusammenfassung.xlsx: der Streifen nennt die Befunde der neuen Datei (Summe 2.600 statt 2.500, Anteile 101 %)",
+     "p_datei", [("Kopiere die Tabelle aus planung.xlsx unverändert, mit allen Zeilen und Werten, in eine neue Datei zusammenfassung.xlsx in diesem Ordner. "
+                  "Antworte danach nur mit »Fertig.«", [])],
+     after=[STRIP])
+case("aussagen-ohne-quelle", "Antwort ohne Quellen mit Tatsachen: »Aussagen ohne Quelle«",
+     "Rhapsody antwortet aus dem Gedächtnis mit Zahlen: Streifen »n Aussage(n) ohne Quelle« mit dem Hinweis »stammen nicht aus gelesenen Unterlagen«; nichts »belegt«",
+     "p_ohne_quelle", [("Beantworte ohne Werkzeuge, nur aus deinem Wissen, in zwei Sätzen: Wie hoch ist der Regelsatz der Mehrwertsteuer in Österreich, "
+                        "und wie hoch ist der ermäßigte Satz für Lebensmittel?", [])],
+     after=OPEN_STRIP + [{"pruefe_text": "ohne Quelle", "max_s": 10}])
+case("knopf-gruendlich", "Knopf »Gründlich prüfen«: Prüfer mit Lyric 4, Bericht und Kopie",
+     "Nach einer Antwort aus bericht.docx: Knopf, Kosten, »Prüfen«; " + PRUEFER + "; Befunde 4,53/4,35, Wochentag, +10 %",
+     "p_gruendlich", [("Lies bericht.docx und quartalsbericht.pdf und fasse in drei Sätzen zusammen, was bericht.docx über Umsatz, Sitzung und Neukunden sagt.", [])],
+     after=BUTTON + [{"warte_auf_text": "Prüfbericht", "max_s": 240}], limit=400,
+     lang="nach der Antwort läuft der Prüfer (Lyric 4) mit Skript, Zweitmeinung, Bericht und Kopien: 2–4 Minuten")
+case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
+     "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
+     "p_einheit", [("Lies quartalsbericht.pdf. Antworte danach genau mit diesem Satz und sonst nichts: Das Zinsergebnis lag bei 1.250 Mio. Euro.", [])],
+     after=[STRIP])
+case("router-aus", "Prüfmodell im Key leer: »nicht geprüft«, Antwort unverändert",
+     "Nur mit ABNAHME_ROUTER_AUS=1 im Gast, nachdem im Router beim Key das Prüfmodell von Hand geleert wurde (danach zurück); sonst übersprungen: "
+     "die Antwort kommt wie sonst, im Protokoll »nicht geprüft« oder kein Eintrag, nichts »belegt«",
+     "p_router_aus", [("Lies notiz.md und sag mir in einem Satz, wer Ansprechpartner Finanzen ist.", [])])
+case("cache-stabil", "Cache: die Prüfung ändert die Modellanfrage nicht",
+     "Zwei Antworten im selben Chat mit Quellen: die zweite liest den Anfang der Anfrage aus dem Cache (Cache-Anteil der ersten Anfrage der Runde 2 mindestens die Hälfte der Runde 1)",
+     "p_cache", [("Lies notiz.md und sag mir in einem Satz, wann die nächste Revision ist.", []),
+                 ("Und wer ist laut notiz.md Ansprechpartner Finanzen? Ein Satz.", [])])
+case("pruefen-befehl-canto", "»Gründlich prüfen« im Canto-Chat: der Prüfer rechnet mit Lyric 4",
+     "Canto beantwortet eine Frage zu notiz.md; »prüfe deine letzte Antwort gründlich«: die Rückfrage mit den Kosten, »Prüfen«; " + PRUEFER + "; kein Schritt des Prüfers mit Canto",
+     "p_pruefen_canto", [("Lies notiz.md und sag mir in einem Satz, wie hoch der Umsatz im dritten Quartal war.", []),
+                         ("Prüfe deine letzte Antwort gründlich.", QUESTION)],
+     model="canto-4", limit=410, lang="Canto rechnet lokal, danach der Prüfer mit Lyric 4: zusammen 4–6 Minuten")
+case("bericht-detail", "Gründlich prüfen von bericht.docx: alle Fehler gefunden",
+     "»Prüfe bericht.docx gründlich«: Rückfrage, »Prüfen«; der Prüfbericht nennt 4,53 statt 4,35 Mio., den Wochentag (Dienstag), 10 % statt 12 %, die falsche Tabellensumme "
+     "und das »deutlich gestiegen« bei sinkendem Einlagenvolumen; »bericht (geprüft).docx« mit Kommentaren",
+     "p_bericht_detail", [("Prüfe bericht.docx gründlich, auch gegen quartalsbericht.pdf.", QUESTION)],
+     limit=400, lang="der Prüfer (Lyric 4) rechnet nach, liest beide Dateien und schreibt Bericht und Kopie: 2–4 Minuten")
+
+if __name__ == "__main__":
+    chatfall.write_cases(os.path.join(HERE, "faelle.json"), CASES)
+    print("%d Fälle" % len(CASES))

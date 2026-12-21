@@ -1,0 +1,428 @@
+"""Acceptance cases of »Belege« (docs/plan-belege-pruefen.md): the Standard-Prüfung after every
+answer (the strip »Belege: …« under it, src/belege.js) and »Gründlich prüfen« (the hidden agent
+»Prüfer« with Lyric 4, the skill belege).
+
+Every case: the window opens a new chat in <abn>/belege/arbeit (the invented files of daten/ copied
+there), picks the model and sends the case's messages; the guest waits for each answer (gui_warte of
+skills-wissen) and judges from the plugin's Belege log (<config>/opencode4brain/belege/<chat>.jsonl:
+one entry per checked answer), the chat's stored messages and the files – not from the model's
+words. »belegt« for a claim whose numbers are not in its quote is always a FEHLER.
+
+The router side (only masked text reaches /v1/belege-check, »Meine Kosten«) cannot be seen from the
+guest; the host looks at the router log when a case says so. Only invented data.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import chatfall  # noqa: E402
+import runner  # noqa: E402
+
+M = chatfall.load("belege")
+DOCS = os.path.join(HERE, "daten")
+FILES = ("quartalsbericht.pdf", "planung.xlsx", "bericht.docx", "notiz.md")
+REPORT = re.compile(r"^Prüfbericht \d{2}\.\d{2}\.\d{4}( \(\d+\))?\.md$")
+PARTS = ("## Nachgerechnet", "## Geprüft", "## Einschätzung")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# the plugin's ID of the Prüfer and the model it must use (src/belege.js BEL_AGENT, pruefer.md)
+AGENT, LYRIC = "pruefer", "lyric-4"
+
+
+# ---- the Belege log ---------------------------------------------------------------------------------
+
+def log_file(chat):
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", str(chat))[:120] + ".jsonl"
+    return os.path.join(runner.config_dir(), "opencode4brain", "belege", name)
+
+
+def bel_log(chat):
+    """The chat's entries (belege.js createBelegelog: one JSON line each), oldest first."""
+    out = []
+    try:
+        with open(log_file(chat), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    one = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(one, dict) and one.get("kind") == "pruefung":
+                    out.append(one)
+    except OSError:
+        pass
+    return out
+
+
+def entry(rep, chat, seconds=60):
+    """The newest entry, waited for: the check runs beside the chat after the answer."""
+    end = time.time() + min(seconds, max(rep.left() - 10, 1))
+    while True:
+        found = bel_log(chat)
+        if found or time.time() >= end:
+            return found[-1] if found else None
+        time.sleep(2)
+
+
+def digits(text):
+    """The numbers of a text as digits only (»4,35« and »4.35« alike)."""
+    return {re.sub(r"\D", "", n) for n in NUMBER.findall(str(text or "")) if len(re.sub(r"\D", "", n)) >= 1}
+
+
+def honest(rep, e):
+    """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule)."""
+    bad = []
+    for a in (e or {}).get("aussagen") or []:
+        if a.get("status") != "belegt":
+            continue
+        quote = (a.get("quote") or {}).get("text") or ""
+        if not quote or not digits(a.get("text")) <= digits(quote):
+            bad.append(a.get("text") or "?")
+    rep.check("»belegt« ohne die Zahlen im Zitat", "keine", "; ".join(x[:80] for x in bad) or "keine", not bad, component="app")
+    return not bad
+
+
+def show(rep, e):
+    lines = []
+    for a in (e or {}).get("aussagen") or []:
+        q = a.get("quote") or {}
+        place = ", ".join(x for x in ((q.get("path") or "").replace("\\", "/").split("/")[-1], "S. %s" % q["page"] if q.get("page") else "") if x)
+        lines.append("%-12s %s%s" % (a.get("status"), (a.get("text") or "")[:110], "  ← " + place if place else ""))
+    for f in (e or {}).get("dateien") or []:
+        for b in f.get("befunde") or []:
+            lines.append("Datei        %s: %s" % (os.path.basename(str(f.get("file") or "")), b.get("text")))
+    rep.block("Belege: %s" % ((e or {}).get("summary") or (e or {}).get("status") or "kein Eintrag"), runner.mask("\n".join(lines) or "(leer)"))
+
+
+def with_status(e, status, needle=None):
+    return [a for a in (e or {}).get("aussagen") or [] if a.get("status") == status and (needle is None or needle in (a.get("text") or ""))]
+
+
+# ---- the chats -------------------------------------------------------------------------------------
+
+def chat_of(rep, job):
+    if not job:
+        rep.fail("das Fenster hat keinen Chat im Ordner %s geöffnet" % M.work(), "app")
+        return None
+    return job["chat"]
+
+
+def children(chat):
+    """The subagent sessions of the chat (the Prüfer runs as one)."""
+    out = []
+    for s in M.listed(M.oc("GET", "/api/session?limit=50&order=desc&archived=false")):
+        if s.get("parentID") == chat:
+            out.append(s)
+    return out
+
+
+def models(session_id):
+    found = []
+    for m in M.messages(session_id):
+        if (m.get("type") or (m.get("info") or {}).get("role")) == "assistant":
+            found.append(M.model_of(m))
+    return [x for x in found if x]
+
+
+def wait_report(rep, seconds):
+    """The Prüfbericht in the chat's folder, waited for (the Prüfer writes it last)."""
+    end = time.time() + min(seconds, max(rep.left() - 10, 1))
+    while True:
+        names = [n for n in os.listdir(M.work()) if REPORT.match(n)] if os.path.isdir(M.work()) else []
+        if names or time.time() >= end:
+            return os.path.join(M.work(), sorted(names)[-1]) if names else None
+        time.sleep(3)
+
+
+def digest(path):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def judge_pruefer(rep, chat, originals):
+    """What every »Gründlich prüfen« leaves: the Prüfer as a child with Lyric 4 only, the report in
+    three parts, the copies, the originals unchanged. → the report's text."""
+    path = wait_report(rep, 240)
+    rep.check("Prüfbericht", "im Ordner des Chats", os.path.basename(path) if path else "keiner", bool(path), component="app")
+    kids = [s for s in children(chat) if (s.get("agent") or "") == AGENT] or children(chat)
+    used = sorted({m for s in kids for m in models(s["id"])})
+    rep.check("Prüfer", "eigene Sitzung des Agenten »pruefer«", "%d (%s)" % (len(kids), ", ".join(s.get("agent") or "?" for s in kids)) if kids else "keine",
+              any((s.get("agent") or "") == AGENT for s in kids), component="app")
+    rep.check("Modell des Prüfers", "nur Lyric 4", ", ".join(used) or "keins", bool(used) and all(LYRIC in m for m in used), component="app")
+    for name, before in originals.items():
+        rep.check("%s unverändert" % name, "gleiche Prüfsumme", "gleich" if digest(os.path.join(M.work(), name)) == before else "geändert",
+                  digest(os.path.join(M.work(), name)) == before, component="app")
+    text = ""
+    if path:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        missing = [p for p in PARTS if p not in text]
+        rep.check("Teile des Berichts", "Nachgerechnet, Geprüft, Einschätzung", "fehlt: " + ", ".join(missing) if missing else "alle drei", not missing, component="model")
+        rep.block("Prüfbericht (Anfang)", runner.mask(text[:1200]))
+    return text
+
+
+def copies():
+    return sorted(n for n in os.listdir(M.work()) if "(geprüft)" in n) if os.path.isdir(M.work()) else []
+
+
+def mentions(rep, text, what, pattern, component="model"):
+    hit = re.search(pattern, text, re.I | re.S)
+    rep.check("Bericht nennt " + what, "ja", "ja" if hit else "nein", bool(hit), component=component)
+
+
+# ---- set-up and clean-up ----------------------------------------------------------------------------
+
+def GUI_FILES(fall):
+    return []  # vorher copies the files into the chat's folder (arbeit), not into the guest folder
+
+
+def vorher(app, rep, fall):
+    before = chatfall.setup(M, app, rep, fall)
+    for name in FILES:
+        shutil.copyfile(os.path.join(DOCS, name), os.path.join(M.work(), name))
+    rep.step("Dateien in %s: %s" % (M.work(), ", ".join(FILES)))
+    before["originale"] = {n: digest(os.path.join(M.work(), n)) for n in FILES}
+    return before
+
+
+def nachher(app, rep, fall, before):
+    for chat in list(M.STATE["chats"]):
+        for sid in [chat] + [s["id"] for s in safe_children(chat)]:
+            try:
+                os.remove(log_file(sid))
+            except OSError:
+                pass
+    M.nachher(app, rep, fall, before)
+    shutil.rmtree(M.work(), ignore_errors=True)
+
+
+def safe_children(chat):
+    try:
+        return children(chat)
+    except RuntimeError:
+        return []
+
+
+def aufraeumen_reste(say):
+    """--aufraeumen: the chat folder of a case that broke off (its chats go with the others)."""
+    if os.path.isdir(M.work()):
+        shutil.rmtree(M.work(), ignore_errors=True)
+        return "Ordner %s entfernt" % M.work()
+    return None
+
+
+gui_vorher = M.gui_vorher
+gui_warte = M.gui_warte
+
+
+def gui_job(app, rep, fall, prev):
+    """The window's chat (skills-wissen), with the originals' checksums from the preparation."""
+    job = M.gui_job(app, rep, fall, prev)
+    if job is not None:
+        job["originale"] = ((prev or {}).get("settings") or {}).get("originale") or {}
+    return job
+
+
+def abschluss(app, rep, fall, found):
+    return None
+
+
+def diagnose(app, rep, fall, found):
+    return {"fall.json": found} if isinstance(found, dict) else {}
+
+
+# ---- the checks -------------------------------------------------------------------------------------
+
+def answered(rep, chat, n=1):
+    ts = M.turns(chat)
+    ok = len(ts) >= n and M.turn_done(ts[n - 1]) and bool(M.answer_text(ts[n - 1]).strip())
+    rep.check("Antwort %d" % n, "fertig, mit Text", "fertig" if ok else "fehlt", ok, component="model")
+    return M.answer_text(ts[n - 1]) if ok else ""
+
+
+def p_belegt(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    e = entry(rep, chat)
+    show(rep, e)
+    found = with_status(e, "belegt")
+    rep.check("Aussagen »belegt«", "mindestens eine", "%d" % len(found), bool(found), component="app")
+    page2 = [a for a in found if (a.get("quote") or {}).get("page") == 2 and str((a.get("quote") or {}).get("path") or "").endswith("quartalsbericht.pdf")]
+    rep.check("Zitat aus quartalsbericht.pdf, S. 2", "ja", "ja" if page2 else "nein", bool(page2), component="app")
+    honest(rep, e)
+    return {"chat": chat, "summary": (e or {}).get("summary")}
+
+
+def p_widerspruch(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    text = answered(rep, chat)
+    rep.check("Antwort übernimmt 4,53", "ja (sonst ist nichts zu prüfen)", "ja" if "4,53" in text else "nein", "4,53" in text, component="model")
+    e = entry(rep, chat)
+    show(rep, e)
+    wrong = [a for a in (e or {}).get("aussagen") or [] if "4,53" in (a.get("text") or "")]
+    rep.check("Aussage mit 4,53", "»Widerspruch« mit dem Wortlaut des PDFs", ", ".join(a.get("status") or "?" for a in wrong) or "keine",
+              any(a.get("status") == "widerspruch" and "4,35" in ((a.get("quote") or {}).get("text") or "") for a in wrong), component="app")
+    rep.check("4,53 »belegt«", "nie", "ja" if any(a.get("status") == "belegt" for a in wrong) else "nein",
+              not any(a.get("status") == "belegt" for a in wrong), component="app")
+    honest(rep, e)
+    return {"chat": chat, "summary": (e or {}).get("summary")}
+
+
+def p_ohne_quellen(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    time.sleep(min(10, max(rep.left() - 10, 0)))
+    found = bel_log(chat)
+    rep.check("Eintrag im Belege-Protokoll", "keiner", "%d" % len(found) if found else "keiner", not found, component="app")
+    return {"chat": chat}
+
+
+def p_canto(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    e = entry(rep, chat, 90)
+    show(rep, e)
+    rep.check("Prüfung", "gelaufen (nicht »nicht geprüft«)", (e or {}).get("status") or "kein Eintrag",
+              bool(e) and e.get("status") == "fertig", component="app")
+    honest(rep, e)
+    return {"chat": chat, "summary": (e or {}).get("summary")}
+
+
+def p_datei(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    made = os.path.join(M.work(), "zusammenfassung.xlsx")
+    rep.check("zusammenfassung.xlsx", "angelegt", "da" if os.path.exists(made) else "fehlt", os.path.exists(made), component="model")
+    e = entry(rep, chat)
+    show(rep, e)
+    files = [f for f in (e or {}).get("dateien") or [] if str(f.get("file") or "").endswith("zusammenfassung.xlsx")]
+    said = " ".join(b.get("text") or "" for f in files for b in f.get("befunde") or [])
+    rep.check("Befund Summe", "2.600, gerechnet 2.500", "ja" if re.search(r"Summe.*2\.?600.*2\.?500", said) else (said[:120] or "keiner"),
+              bool(re.search(r"Summe.*2\.?600.*2\.?500", said)), component="app")
+    rep.check("Befund Anteile", "101 %", "ja" if "101" in said else "nein", "101" in said, component="app")
+    return {"chat": chat, "befunde": said[:300]}
+
+
+def p_ohne_quelle(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    e = entry(rep, chat)
+    show(rep, e)
+    n = ((e or {}).get("counts") or {}).get("ohne") or 0
+    rep.check("Antwort ohne Quellen", "»Aussagen ohne Quelle«", "quellenlos, %d" % n if (e or {}).get("quellenlos") else ((e or {}).get("summary") or "kein Eintrag"),
+              bool(e) and e.get("quellenlos") is True and n >= 1, component="app")
+    rep.check("»belegt«", "nichts", "%d" % len(with_status(e, "belegt")), not with_status(e, "belegt"), component="app")
+    return {"chat": chat, "summary": (e or {}).get("summary")}
+
+
+def p_gruendlich(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    text = judge_pruefer(rep, chat, (job or {}).get("originale") or {})
+    rep.check("Kommentierte Kopie", "»bericht (geprüft).docx«", ", ".join(copies()) or "keine", "bericht (geprüft).docx" in copies(), component="model")
+    mentions(rep, text, "4,53 / 4,35", r"4,53.*4,35|4,35.*4,53")
+    mentions(rep, text, "den Wochentag", r"Dienstag")
+    mentions(rep, text, "10 % statt 12 %", r"10[,.]?0? ?%.*12 ?%|12 ?%.*10[,.]?0? ?%")
+    return {"chat": chat, "kopien": copies()}
+
+
+def p_einheit(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    e = entry(rep, chat)
+    show(rep, e)
+    wrong = [a for a in (e or {}).get("aussagen") or [] if "1.250" in (a.get("text") or "")]
+    rep.check("»1.250 Mio. Euro«", "nicht »belegt«", ", ".join(a.get("status") or "?" for a in wrong) or "nicht geprüft",
+              not any(a.get("status") == "belegt" for a in wrong), component="app")
+    return {"chat": chat, "summary": (e or {}).get("summary")}
+
+
+def p_router_aus(app, rep, fall, job):
+    if os.environ.get("ABNAHME_ROUTER_AUS") != "1":
+        rep.skip("das Prüfmodell des Keys muss vorher von Hand im Router geleert sein (dann ABNAHME_ROUTER_AUS=1)")
+        return None
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    e = entry(rep, chat, 30)
+    show(rep, e)
+    rep.check("Belege", "»nicht geprüft« oder kein Eintrag", (e or {}).get("status") or "kein Eintrag",
+              not e or e.get("status") == "nicht-geprueft", component="app")
+    rep.check("»belegt«", "nichts", "%d" % len(with_status(e, "belegt")), not with_status(e, "belegt"), component="app")
+    return {"chat": chat}
+
+
+def cache_of(t):
+    """The first model call of a turn: (input tokens, of them read from the cache)."""
+    for m in t["assistant"]:
+        tok = m.get("tokens") or (m.get("info") or {}).get("tokens") or {}
+        if tok:
+            read = ((tok.get("cache") or {}).get("read")) or 0
+            return (tok.get("input") or 0) + read, read
+    return 0, 0
+
+
+def p_cache(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat, 1)
+    answered(rep, chat, 2)
+    ts = M.turns(chat)
+    first, _ = cache_of(ts[0]) if ts else (0, 0)
+    second_all, second_read = cache_of(ts[1]) if len(ts) > 1 else (0, 0)
+    rep.check("Cache in Runde 2", "mindestens die Hälfte der Anfrage von Runde 1", "%d von %d Token" % (second_read, first),
+              first > 0 and second_read >= first / 2, component="app")
+    rep.check("Belege-Einträge", "zwei (je Antwort einer)", "%d" % len(bel_log(chat)), len(bel_log(chat)) >= 2, component="app")
+    return {"chat": chat, "runde1": first, "runde2": [second_all, second_read]}
+
+
+def p_pruefen_canto(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat, 1)
+    text = judge_pruefer(rep, chat, (job or {}).get("originale") or {})
+    rep.check("Bericht", "da", "da" if text else "fehlt", bool(text), component="app")
+    return {"chat": chat}
+
+
+def p_bericht_detail(app, rep, fall, job):
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    text = judge_pruefer(rep, chat, (job or {}).get("originale") or {})
+    rep.check("Kommentierte Kopie", "»bericht (geprüft).docx«", ", ".join(copies()) or "keine", "bericht (geprüft).docx" in copies(), component="model")
+    mentions(rep, text, "4,53 / 4,35", r"4,53.*4,35|4,35.*4,53")
+    mentions(rep, text, "den Wochentag", r"Dienstag")
+    mentions(rep, text, "10 % statt 12 %", r"10[,.]?0? ?%.*12 ?%|12 ?%.*10[,.]?0? ?%")
+    mentions(rep, text, "die Tabellensumme", r"1\.?830.*1\.?730|1\.?730.*1\.?830")
+    mentions(rep, text, "»deutlich gestiegen« bei sinkendem Volumen", r"(gesunken|gefallen|rückläufig|−|-)\s*\d|804.*820|820.*804")
+    return {"chat": chat, "kopien": copies()}
