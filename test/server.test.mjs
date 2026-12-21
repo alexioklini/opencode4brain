@@ -1197,7 +1197,7 @@ test("Gründlich prüfen: agent and command written (hidden), the Prüfer's chil
     assert.match(task, /- \/work\/bericht\.md/)
     // the second opinion: the other model, only the stored (masked) claim and passage
     const second = routerCalls.find((c) => c.model)
-    assert.equal(second.model, "microsoft-decision-1.1")
+    assert.equal(second.model, "openrouter/microsoft/microsoft-decision-1.1")
     assert.deepEqual(second.items, [{ id: "z0", claim: "Der Umsatz stieg 2026 auf 4,53 Mio. Euro.", passages: ["Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro."] }])
     // the Prüfer runs belege.py only, writes only into its helper folder
     const before = host.hooks["execute.before"]
@@ -1206,6 +1206,41 @@ test("Gründlich prüfen: agent and command written (hidden), the Prüfer's chil
     await before({ sessionID: "ses_pruefer", tool: "write", input: { filePath: path.join(chat, ".opencode", "work", "belege", "bericht.md") } })
     // the chat itself is not affected
     await before({ sessionID: "ses_bel", tool: "bash", input: { command: "ls" } })
+  } finally {
+    host.restore()
+  }
+})
+
+test("Gründlich prüfen without PII protection: the task file is written, and read back it is not sent to the check of read content", async (t) => {
+  if (!["darwin", "win32"].includes(process.platform)) return t.skip("no office Python on this platform")
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-detail2-cfg-"))
+  const chat = fs.mkdtempSync(path.join(os.tmpdir(), "belege-detail2-chat-"))
+  const checked = []
+  const script = {
+    "POST /v1/belege-check": () => ({ decision: "ok", model: "clef", cached: false, results: {} }),
+    "POST /v1/content-check": (body) => { checked.push(JSON.stringify(body)); return { decision: "ok", mode: "warnen", reasons: [], model: "jev-2", cached: false } },
+  }
+  const stored = [{ type: "user", id: "m1", content: [{ type: "text", text: "Wie hoch war der Umsatz?" }] },
+    { type: "assistant", id: "msg_answer", content: [{ type: "text", text: BEL_ANSWER }] }]
+  const sessions = {
+    ses_bel: { id: "ses_bel", location: { directory: chat } },
+    ses_pruefer: { id: "ses_pruefer", agent: "pruefer", parentID: "ses_bel", location: { directory: chat } },
+  }
+  // live 21.12.: without protection the chat's folder was not known yet (»no folder«), no task file
+  const options = { ...OPTIONS, protect: false, baseURL: "http://router.test/v1", apiKey: "lr-test", shellCheck: false }
+  const host = await load(options, { script, config, sessions, context: () => stored })
+  try {
+    const ask = { role: "user", content: [{ type: "text", text: "Prüfauftrag msg_answer" }] }
+    await host.hooks.context({ sessionID: "ses_pruefer", model: { providerID: "llmrouter", modelID: "lyric-4" }, system: [], messages: [ask] })
+    const file = path.join(chat, ".opencode", "work", "belege", "pruefauftrag-msg_answer.md")
+    const task = fs.readFileSync(file, "utf8")
+    assert.match(task, /## Antwort, die du prüfst/)
+    // the Prüfer reads it: the plugin's own words, not »instructions to the assistant« from outside
+    checked.length = 0
+    await host.hooks.context({ sessionID: "ses_pruefer", model: { providerID: "llmrouter", modelID: "lyric-4" }, system: [], messages: [ask,
+      { role: "assistant", content: [{ type: "tool-call", id: "r1", name: "read", input: { filePath: file } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "r1", name: "read", result: { type: "text", value: task } }] }] })
+    assert.ok(!checked.some((body) => body.includes("Antwort, die du prüfst")), "the task file went to the content check")
   } finally {
     host.restore()
   }

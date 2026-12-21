@@ -13,7 +13,7 @@ so the user decides after hearing the cost.
 1. **Cost:** `__PYTHON__ __BELEGE__ schaetzung --zeichen <length of the answer to check> [<files>…]`
    prints »Gründlich prüfen kostet etwa … ct.«
 2. **Ask** with the `question` tool: that sentence plus »Starten?«, options »Prüfen« and »Abbrechen«.
-   »Abbrechen«: stop and say nothing more about it.
+   »Abbrechen«, no answer or the question failed: stop and say nothing more about it – only »Prüfen« starts it.
 3. **Prüfen:** call the `subagent` tool with agent `pruefer`, description »Gründlich prüfen« and the
    prompt `Prüfauftrag letzte` – followed by one file path per line when the user named files. Add
    nothing else: the Prüfer reads the answer from the chat itself.

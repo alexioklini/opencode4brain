@@ -225,6 +225,9 @@ const plugin = {
     // brain-mail itself runs only with a release, which the shell commands of a chat get while the
     // skill is on there (postfach.js, createPostfachPass): a copy of the program under another
     // name, which the lock above cannot see, refuses all the same.
+    // A session's folder (opencode's `location`) – defined before the early return without PII
+    // protection below, so chatDirectory() works in that mode too (the Prüfer's task file).
+    const sessionDirectory = (session) => String((session && ((session.location && session.location.directory) || session.directory)) || "")
     // The chat's folders for brain-mail (attachments from them go along at once): the chat's
     // directory, and with the folder options also its helper and results folders (set below).
     let mailFolders = async (sessionID) => [await chatFolder(sessionID)].filter(Boolean)
@@ -331,11 +334,14 @@ const plugin = {
         let stat = null
         try { stat = fs.statSync(file) } catch {}
         if (!stat || !stat.isFile()) continue
-        if (!ownWrites.has(root)) { if (ownWrites.size > 300) ownWrites.delete(ownWrites.keys().next().value); ownWrites.set(root, new Map()) }
-        const own = ownWrites.get(root)
-        if (own.size > 2000) own.delete(own.keys().next().value)
-        own.set(ownKey(file), stat.mtimeMs)
+        ownNote(root, file, stat.mtimeMs)
       }
+    }
+    function ownNote(root, file, mtimeMs) {
+      if (!ownWrites.has(root)) { if (ownWrites.size > 300) ownWrites.delete(ownWrites.keys().next().value); ownWrites.set(root, new Map()) }
+      const own = ownWrites.get(root)
+      if (own.size > 2000) own.delete(own.keys().next().value)
+      own.set(ownKey(file), mtimeMs)
     }
     async function ownFile(sessionID, given) {
       const own = ownWrites.get(await secRoot(sessionID))
@@ -661,6 +667,9 @@ const plugin = {
         const file = path.join(dir, relative)
         fs.mkdirSync(path.dirname(file), { recursive: true })
         fs.writeFileSync(file, text)
+        // the plugin's own words: read back by the Prüfer, the check of read content leaves it alone
+        // (it talks to the Prüfer and would look like »instructions to the assistant«; live 21.12.)
+        try { ownNote(await secRoot(sessionID), path.resolve(file), fs.statSync(file).mtimeMs) } catch {}
       },
     })
     // the agent of a session (the Prüfer's lock), asked once
@@ -1019,7 +1028,6 @@ const plugin = {
       canWrite(tail(fallback))
       return fallback
     }
-    const sessionDirectory = (session) => String((session && ((session.location && session.location.directory) || session.directory)) || "")
     async function chatDirectory(sessionID) {
       if (!sessionID) return ""
       try {

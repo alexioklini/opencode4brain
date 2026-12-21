@@ -6083,7 +6083,7 @@ const BEL_FILE_MAX = 2 * 1024 * 1024
 const BEL_FILE_EXT = /\.(xlsx|xlsm|docx|md|csv)$/i
 const BEL_CLAIM_P = 0.5           // »aussagen«: from here a sentence is a claim
 const BEL_SUPPORT_P = 0.8         // »gestuetzt« from here (and the guard) → belegt
-const BEL_CONTRA_P = 0.7          // »widersprochen« from here → Widerspruch
+const BEL_CONTRA_P = 0.6          // »widersprochen« from here → Widerspruch (live measurement 21.12.: 0.7 lost a 0.65 contradiction, no false one from 0.6)
 const BEL_NEAR = 0.92             // near-literal quote (operator default 2026-12-21: all figures equal)
 const BEL_MAX = 200               // lines per chat file
 const BEL_EARLIER_CHARS = 40000   // sources of earlier turns of the chat: at most this much text, newest first
@@ -6852,7 +6852,7 @@ function createBelegelog(deps) {
 const BEL_AGENT = "pruefer"
 const BEL_COMMAND = "belege-pruefer"
 const BEL_MARK = "<!-- opencode4brain: belege -->"
-const BEL_SECOND_MODEL = "microsoft-decision-1.1"
+const BEL_SECOND_MODEL = "openrouter/microsoft/microsoft-decision-1.1"   // the router has no family name for 1.1; »microsoft-decision-1« judged like Clef (live 21.12.)
 const BEL_SECOND_MS = 12000
 const BEL_TASK = /Prüfauftrag\s+([A-Za-z0-9_-]{1,80})([^\n]*(?:\n[\s\S]*)?)$/
 
@@ -8068,6 +8068,9 @@ const plugin = {
     // brain-mail itself runs only with a release, which the shell commands of a chat get while the
     // skill is on there (postfach.js, createPostfachPass): a copy of the program under another
     // name, which the lock above cannot see, refuses all the same.
+    // A session's folder (opencode's `location`) – defined before the early return without PII
+    // protection below, so chatDirectory() works in that mode too (the Prüfer's task file).
+    const sessionDirectory = (session) => String((session && ((session.location && session.location.directory) || session.directory)) || "")
     // The chat's folders for brain-mail (attachments from them go along at once): the chat's
     // directory, and with the folder options also its helper and results folders (set below).
     let mailFolders = async (sessionID) => [await chatFolder(sessionID)].filter(Boolean)
@@ -8174,11 +8177,14 @@ const plugin = {
         let stat = null
         try { stat = fs.statSync(file) } catch {}
         if (!stat || !stat.isFile()) continue
-        if (!ownWrites.has(root)) { if (ownWrites.size > 300) ownWrites.delete(ownWrites.keys().next().value); ownWrites.set(root, new Map()) }
-        const own = ownWrites.get(root)
-        if (own.size > 2000) own.delete(own.keys().next().value)
-        own.set(ownKey(file), stat.mtimeMs)
+        ownNote(root, file, stat.mtimeMs)
       }
+    }
+    function ownNote(root, file, mtimeMs) {
+      if (!ownWrites.has(root)) { if (ownWrites.size > 300) ownWrites.delete(ownWrites.keys().next().value); ownWrites.set(root, new Map()) }
+      const own = ownWrites.get(root)
+      if (own.size > 2000) own.delete(own.keys().next().value)
+      own.set(ownKey(file), mtimeMs)
     }
     async function ownFile(sessionID, given) {
       const own = ownWrites.get(await secRoot(sessionID))
@@ -8504,6 +8510,9 @@ const plugin = {
         const file = path.join(dir, relative)
         fs.mkdirSync(path.dirname(file), { recursive: true })
         fs.writeFileSync(file, text)
+        // the plugin's own words: read back by the Prüfer, the check of read content leaves it alone
+        // (it talks to the Prüfer and would look like »instructions to the assistant«; live 21.12.)
+        try { ownNote(await secRoot(sessionID), path.resolve(file), fs.statSync(file).mtimeMs) } catch {}
       },
     })
     // the agent of a session (the Prüfer's lock), asked once
@@ -8862,7 +8871,6 @@ const plugin = {
       canWrite(tail(fallback))
       return fallback
     }
-    const sessionDirectory = (session) => String((session && ((session.location && session.location.directory) || session.directory)) || "")
     async function chatDirectory(sessionID) {
       if (!sessionID) return ""
       try {
