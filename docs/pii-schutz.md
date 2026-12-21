@@ -331,6 +331,16 @@ von Text: kein lokales Modell), gilt jetzt vor dem Decken (`core.js` `piiFilePar
   Ohne Antwort wird beim nächsten Mal wieder gefragt. Läufe ohne Person (KI-Applikationen,
   Zeitpläne, Unteragenten, `opencode run`) senden nie ein Bild. Nebenanfragen (Titel,
   Zusammenfassung) senden keines.
+- **Ton und Video** (opencode reicht `audio/*` und `video/*` ebenfalls als `media`): wie ein Bild erst
+  nach »Senden« (»Die Tonaufnahme ›…‹ geht ungeschwärzt an …«), sonst ein Hinweis. Auf dem Gerät wird
+  daraus kein gedeckter Text.
+- **Office-Anhänge** (docx, xlsx, pptx über »+«) erreichen das Modell in opencode 2.6.4 gar nicht als
+  Datei: opencode schickt nur den Satz »The attached file … is saved, read-only, at "<Pfad>"« (nur
+  Bilder, PDF, Ton, Video und Text gehen als Inhalt). Das Modell liest sie mit dem Skill office-files
+  über den gewöhnlichen gedeckten Weg – so beobachtet auf mac-test, Beta 259.
+- Die Textfassung beginnt mit »Datei ›…‹ als Text, auf diesem Gerät gelesen:«; ein PDF trägt
+  Seitenmarken ab Seite 1, auch bei nur einer Seite. »nicht mitgeschickt« steht nur in den Hinweisen
+  für weggelassene Dateien.
 - Andere Dateien bleiben, wie sie sind.
 - **Form der Teile (Beta 258, mac-test):** opencode 2.6.4 reicht einen Anhang des Nutzers dem Plugin
   nicht als `file`, sondern als `media` (`{type: "media", media: {source: {type: "base64" | "url" |

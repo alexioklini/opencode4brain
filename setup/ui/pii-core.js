@@ -870,7 +870,9 @@ function piiFileOf(part) {
   const name = String(part.name || part.filename || part.path || "")
   const byName = (name.match(PII_DOC_EXT) || [])[0] || ""
   const ext = PII_DOC_TYPES[mime] || byName.toLowerCase()
-  const kind = ext ? "dokument" : mime.startsWith("image/") ? "bild" : mime.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(name) ? "text" : "andere"
+  // sound and video (opencode passes them as media too) are asked like a picture: nothing on the
+  // device turns them into masked text
+  const kind = ext ? "dokument" : /^(image|audio|video)\//.test(mime) ? "bild" : mime.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(name) ? "text" : "andere"
   return { mime, name, ext, uri, kind, data: typeof part.data === "string" && !uri ? part.data : "" }
 }
 
@@ -887,16 +889,21 @@ function piiFileText(file) {
 /** A document's text version for the model: its name, its pages marked (»<!-- Seite 2 -->«). */
 function piiDocumentText(name, text) {
   const pages = String(text).split("\f")
-  const body = pages.length > 1 ? pages.map((page, n) => `<!-- Seite ${n + 1} -->\n${page.trim()}`).join("\n\n") : String(text).trim()
-  return `Datei »${piiShortName(name)}« als Text (die Datei selbst wird zum Schutz der Daten nicht mitgeschickt):\n\n${body}`
+  // a PDF is marked from its first page on, also when it has only one (one form to recognise)
+  const marked = pages.length > 1 || /\.pdf$/i.test(String(name || ""))
+  const body = marked ? pages.map((page, n) => `<!-- Seite ${n + 1} -->\n${page.trim()}`).join("\n\n") : String(text).trim()
+  // the wording differs from the notes for what was left out (»nicht mitgeschickt«): a trace that
+  // counts them tells a text version from a note
+  return `Datei »${piiShortName(name)}« als Text, auf diesem Gerät gelesen:\n\n${body}`
 }
 function piiShortName(name) { return String(name || "Datei").replace(/\\/g, "/").split("/").pop() || "Datei" }
 function piiDocumentNote(name) {
   return `Datei »${piiShortName(name)}«: wird zum Schutz der Daten nicht mitgeschickt, und ihr Text ließ sich nicht lesen. Lies sie mit dem Skill office-files.`
 }
 
-function piiImageNote(name) {
-  return `Bild »${piiShortName(name)}«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).`
+function piiImageNote(name, mime) {
+  const what = /^audio\//.test(String(mime || "")) ? "Tonaufnahme" : /^video\//.test(String(mime || "")) ? "Video" : "Bild"
+  return `${what} »${piiShortName(name)}«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).`
 }
 
 /**
@@ -926,7 +933,7 @@ async function piiFileParts(request, convert, images) {
     if (file.kind === "bild") {
       if (keep.has(part)) { out.bilder++; return null }
       out.bilderRaus++
-      return piiImageNote(file.name)
+      return piiImageNote(file.name, file.mime)
     }
     if (file.kind === "andere") { out.andere++; return null }
     let text = null

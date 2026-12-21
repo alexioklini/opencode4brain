@@ -1330,7 +1330,7 @@ const plugin = {
           const file = files[keys.indexOf(k)]
           const name = piiShortName(file.name || "Bild")
           return { id: k.slice(0, 16), art: "bild", name, quelle: "", vorschau: await preview(file),
-            frage: `Das Bild »${name}« geht ungeschwärzt an ${modelShown(input.model)}. Senden?` }
+            frage: `${/^audio\//.test(file.mime) ? "Die Tonaufnahme" : /^video\//.test(file.mime) ? "Das Video" : "Das Bild"} »${name}« geht ungeschwärzt an ${modelShown(input.model)}. Senden?` }
         }))
         const got = await inhQuestions.ask(input.sessionID, items)
         for (const k of open) {
