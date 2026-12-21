@@ -2,6 +2,29 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 264,
+      "datum": "2026-12-21",
+      "titel": "Korrigieren lassen",
+      "punkte": [
+        {
+          "titel": "Korrigieren lassen",
+          "text": "Hat eine Antwort Widersprüche oder Aussagen ohne Beleg, korrigiert Brain Agent auf Knopfdruck die Antwort und ihre Dateien – als Kopie »(korrigiert)«, das Original bleibt."
+        },
+        {
+          "titel": "Kommentare in PowerPoint und PDF",
+          "text": "»Gründlich prüfen« legt jetzt auch für PowerPoint und PDF eine Kopie mit den Befunden als Kommentare an."
+        },
+        {
+          "titel": "Prüfung läuft weiter",
+          "text": "Schreibst du schon die nächste Nachricht, wird die vorige Antwort trotzdem fertig geprüft."
+        },
+        {
+          "titel": "Vergleiche",
+          "text": "Ein Vergleich zweier Dokumente, der die Abweichung richtig benennt, gilt als belegt."
+        }
+      ]
+    },
+    {
       "beta": 263,
       "datum": "2026-12-21",
       "titel": "Belege ohne Nachklicken",
