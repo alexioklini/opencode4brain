@@ -772,6 +772,18 @@ Where the model puts files, told to it with every request, also to a local model
   (»Meine Kosten«). The plugin writes `agents/pruefer.md`, `commands/belege-pruefer.md` and the skill
   `belege` into opencode's configuration (only files with its mark; `belege: false`,
   `belegeDetail: false` or `office: false` remove them).
+- **Korrigieren lassen, checks side by side, pre-check** (branch `feat/belege-korrigieren`, not released): when the
+  last answer's newest check has a Widerspruch or ohne Beleg, the popover »Belege« offers »Korrigieren lassen« with
+  »Letzte Antwort und ihre Dateien« (default) or »Alle Dateien des Chats«; it sends one German message as the user's own
+  through the chat view's `POST /api/session/<id>/prompt` (PII review, folder lock etc. as for anything typed):
+  the findings (sentence, status, the source's words with file and place, the place in a written file) and the
+  rules (Widerspruch → the source's value; ohne Beleg → check against the chat's sources, else remove; never invent;
+  only these places; files as a copy `<Name> (korrigiert).<ext>`, never the original; a short list of changes);
+  builder `belFixText` (setup/ui/belege.js). The next turn is checked as usual, copies included. A check that runs
+  is no longer stopped by the next turn: it finishes within its own limits beside the new one. The on-device
+  pre-check (`belVorpruefung`: word for word or ≥ 0.92 near-literal, every figure equal) runs in **shadow mode** –
+  it changes no status, the router is asked as before; each entry gets only counters
+  `vorpruefung: {geprueft, waere_belegt, uebereinstimmung, abweichung}`.
 - **No question for the chat's own work folder** (since 0.26.2): the agent Chat asks before deleting
   or moving (manifest, beta 166); the plugin's opencode hook `permission` `evaluate` lets such a
   command through when every path it names lies in `<chat>/.opencode/work` (`progWorkAllowed`) – a

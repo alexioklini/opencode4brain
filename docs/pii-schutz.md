@@ -1797,6 +1797,20 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   entstehen auf dem Gerät im Ordner des Chats (»<Name> (geprüft)« als xlsx, docx, pptx mit
   Folienkommentaren oder pdf mit Notizen und markierter Stelle, Autor »Brain Agent«); das Original
   bleibt unverändert.
+- **»Korrigieren lassen«** (Branch `feat/belege-korrigieren`, nicht veröffentlicht): Hat die letzte
+  Antwort einen Widerspruch oder eine Aussage ohne Beleg, schickt der Knopf im Popover eine Nachricht
+  **als Eingabe der Person** in den Chat – denselben Weg wie das Eingabefeld (`POST
+  /api/session/<id>/prompt`). Sie enthält die Befunde aus dem Belege-Protokoll mit **Klarwerten**
+  (Satz, Zitat der Quelle mit Datei und Stelle) und geht deshalb wie alles Getippte durch den
+  PII-Schutz: gedeckt, neue Werte mit Prüfdialog; Ordnersperre und Inhaltsprüfung gelten ebenso. Es
+  gibt keinen Nebenweg am Schutz vorbei. Das Modell schreibt korrigierte Dateien nur als Kopie
+  `<Name> (korrigiert).<Endung>`; der Zug danach wird wie jeder andere geprüft.
+- **Vorprüfung auf dem Gerät (Schattenbetrieb):** Vor dem Router-Aufruf rechnet das Plugin aus, ob
+  eine Aussage auch ohne Router als belegt gälte (wörtlich oder fast wörtlich, alle Zahlen gleich).
+  Das ändert nichts an Status oder Router-Aufruf; im Protokoll steht je Prüfung nur ein Zähler
+  `vorpruefung` (geprüft, wäre belegt, Übereinstimmung, Abweichung) – keine Texte.
+- Eine laufende Prüfung bricht der nächste Zug nicht mehr ab; sie endet in ihren eigenen
+  Zeitgrenzen neben der Prüfung der neuen Antwort.
 - Abschalten: Plugin-Option `belege: false`; je Key im Router kein Prüfmodell (dann »off«, nichts
   wird gezeigt). Die Modellanfrage des Chats bleibt unverändert (kein Text, kein Eingriff in den Anfang).
 

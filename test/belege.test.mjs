@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1036,4 +1036,131 @@ test("Beta 263 win: a comparison that names the digits it swapped is belegt, als
   // »Ziffern 3 und 5« gives no figures; »4,35« stays whole
   const f = plain(lib.belFacts("die Ziffern 3 und 5 bei 4,35 Mio."))
   assert.deepEqual(f.filter((x) => x.kind === "zahl").map((x) => x.value), [4350000])
+})
+
+// ---- 2026-12-21: a running check is not stopped by the next turn; the pre-check in shadow mode ----
+
+test("a new turn does not stop the check of the answer before: both finish, each under its own answer", async () => {
+  // the router is slow for the first answer only
+  const base = fakeRouter()
+  let first = true
+  const router = { calls: base.calls, request: async (body, signal) => {
+    if (first && body.kind === "stuetzt") { first = false; await new Promise((r) => setTimeout(r, 300)) }
+    return base.request(body, signal)
+  } }
+  let answer = { id: "msg_a", text: ANSWER }
+  const logged = [], emitted = []
+  const belege = lib.createBelege({
+    request: router.request,
+    messages: async () => [{ type: "user", id: "u1" }, { type: "assistant", id: answer.id, content: [{ type: "text", text: answer.text }] }],
+    clear: async () => false,
+    mask: async (_, texts) => texts.map((t) => t.replace("Hans Peter Wimmer", "[[PERSON_1]]")),
+    restore: async (_, texts) => texts.map((t) => t.replace("[[PERSON_1]]", "Hans Peter Wimmer")),
+    log: (id, entry) => logged.push([id, plain(entry)]),
+    emit: (id, data) => emitted.push([id, plain(data)]),
+  })
+  await belege.remember(request())
+  const a = belege.finished("ses_1")
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(belege.runningCount("ses_1"), 1)
+  // the next turn begins and ends while A's check still runs
+  const next = request()
+  next.messages = [...next.messages, { role: "assistant", content: [{ type: "text", text: ANSWER }] }, { role: "user", id: "u2", content: [{ type: "text", text: "Und der Zins?" }] }]
+  await belege.remember(next)
+  assert.ok(belege.turn("ses_1"), "B's turn is remembered beside A's running check")
+  answer = { id: "msg_b", text: "Der Zins lag bei 10 %." }
+  const b = belege.finished("ses_1")
+  assert.equal(belege.runningCount("ses_1"), 2, "A and B run side by side")
+  const [ea, eb] = (await Promise.all([a, b])).map(plain)
+  assert.equal(ea.messageID, "msg_a")
+  assert.equal(ea.status, "fertig", "A is not »nicht geprüft«")
+  assert.deepEqual(ea.counts, { belegt: 2, ohne: 0, widerspruch: 1 })
+  assert.equal(eb.messageID, "msg_b")
+  assert.equal(eb.status, "fertig")
+  assert.deepEqual(eb.counts, { belegt: 1, ohne: 0, widerspruch: 0 })
+  assert.deepEqual(logged.map(([, e]) => e.messageID).sort(), ["msg_a", "msg_b"])
+  assert.ok(emitted.some(([, d]) => d.messageID === "msg_a" && d.state === "laeuft") && emitted.some(([, d]) => d.messageID === "msg_b" && d.state === "laeuft"))
+  assert.equal(belege.runningCount("ses_1"), 0)
+  assert.equal(belege.turn("ses_1"), null)
+})
+
+test("a running check keeps its own time limit after the next turn began", async () => {
+  const router = { calls: [], request: (body, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("abort")))) }
+  const { belege } = setup({ router, extra: { totalMs: 300 } })
+  await belege.remember(request())
+  const started = Date.now()
+  const a = belege.finished("ses_1")
+  await belege.remember({ ...request(), messages: [...request().messages, { role: "user", id: "u2", content: [{ type: "text", text: "Weiter" }] }] })
+  const entry = await a
+  assert.ok(Date.now() - started < 1500)
+  assert.ok(entry.status === "nicht-geprueft" || entry.aussagen.every((x) => x.status === "offen"))
+})
+
+test("pre-check (shadow): near-literal with equal figures would be belegt; one figure different not; never more", () => {
+  const passage = "Quartalsbericht\n\nIm dritten Quartal 2026 stieg der Umsatz der Bank auf 4,35 Mio. Euro.\n\nDer Zins lag bei 10 %."
+  // near-literal (one word differs), all figures equal
+  assert.equal(lib.belVorpruefung("Im dritten Quartal 2026 stieg der Umsatz der Bank auf 4,35 Mio. EUR.", passage, passage), true)
+  // word for word
+  assert.equal(lib.belVorpruefung("Im dritten Quartal 2026 stieg der Umsatz der Bank auf 4,35 Mio. Euro.", passage, passage), true)
+  // one figure different
+  assert.equal(lib.belVorpruefung("Im dritten Quartal 2026 stieg der Umsatz der Bank auf 4,53 Mio. Euro.", passage, passage), false)
+  // a different date
+  assert.equal(lib.belVorpruefung("Im dritten Quartal 2025 stieg der Umsatz der Bank auf 4,35 Mio. Euro.", passage, passage), false)
+  // the figures alone are not enough: a paraphrase is left to the router
+  assert.equal(lib.belVorpruefung("Die Bank setzte 2026 im Q3 4,35 Mio. Euro um.", passage, passage), false)
+})
+
+test("pre-check (shadow): counters per entry, the router is asked as before, no status changes, no texts", async () => {
+  const withOut = setup()
+  await withOut.belege.remember(request())
+  const entry = plain(await withOut.belege.finished("ses_1"))
+  // the statuses as before: 2 belegt, 1 Widerspruch
+  assert.deepEqual(entry.counts, { belegt: 2, ohne: 0, widerspruch: 1 })
+  // »Der Umsatz stieg 2026 auf 4,35 Mio. Euro.« is not near-literal to »Im Jahr 2026 stieg der Umsatz …«;
+  // »Verantwortlich ist [[PERSON_1]].« is word for word; »Der Zins lag bei 20 %.« has another figure
+  assert.equal(entry.vorpruefung.geprueft, 3)
+  assert.ok(entry.vorpruefung.waere_belegt >= 1)
+  assert.equal(entry.vorpruefung.uebereinstimmung, entry.vorpruefung.waere_belegt)
+  assert.equal(entry.vorpruefung.abweichung, 0)
+  assert.deepEqual(Object.keys(entry.vorpruefung).sort(), ["abweichung", "geprueft", "uebereinstimmung", "waere_belegt"])
+  assert.ok(Object.values(entry.vorpruefung).every((v) => typeof v === "number"))
+  // the router got every claim, as before
+  assert.equal(withOut.router.calls.filter((c) => c.kind === "stuetzt").reduce((n, c) => n + c.items.length, 0) >= 3, true)
+  // a router that contradicts what the device would back: counted as abweichung, the status stays the router's
+  const contra = fakeRouter()
+  const req = contra.request
+  contra.request = async (body) => {
+    const got = await req(body)
+    if (body.kind === "stuetzt") for (const k of Object.keys(got.body.results)) got.body.results[k] = { choice: "widersprochen", p: { gestuetzt: 0.02, widersprochen: 0.9, nicht_erwaehnt: 0.08 } }
+    return got
+  }
+  const c = setup({ router: contra })
+  await c.belege.remember(request())
+  const e2 = plain(await c.belege.finished("ses_1"))
+  const person = e2.aussagen.find((a) => /Verantwortlich/.test(a.text))
+  assert.equal(person.status, "widerspruch", "the router decides")
+  assert.ok(e2.vorpruefung.abweichung >= 1)
+  assert.equal(e2.vorpruefung.uebereinstimmung + e2.vorpruefung.abweichung, e2.vorpruefung.waere_belegt)
+})
+
+test("»Korrigieren lassen«: the turn of the correction is checked like any other – the new answer and the corrected copy against the chat's sources", async () => {
+  const seen = []
+  const { belege, logged } = setup({ answer: "Korrigiert: Der Zins lag bei 10 %.", extra: {
+    files: async () => ["/w/out/Bericht (korrigiert).docx"],
+    fileText: async (_, file) => { seen.push(file); return "# Ergebnis\n\nDer Zins lag bei 10 %.\n\nDer Umsatz stieg 2026 auf 4,35 Mio. Euro." },
+  } })
+  // the source was read in the turn before; this turn is the user's correction message
+  const before = request()
+  await belege.remember({ ...before, messages: [...before.messages,
+    { role: "assistant", content: [{ type: "text", text: ANSWER }] },
+    { role: "user", id: "u2", content: [{ type: "text", text: "Bitte korrigiere die folgenden Stellen deiner letzten Antwort. …" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "w1", name: "write", input: { filePath: "/w/out/Bericht (korrigiert).docx", content: "…" } }] },
+  ] })
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, ["/w/out/Bericht (korrigiert).docx"])
+  assert.equal(entry.status, "fertig")
+  const inCopy = entry.aussagen.filter((c) => c.datei === "/w/out/Bericht (korrigiert).docx")
+  assert.deepEqual(inCopy.map((c) => c.status), ["belegt", "belegt"])
+  assert.ok(entry.aussagen.some((c) => !c.datei && c.status === "belegt" && /10 %/.test(c.text)))
+  assert.equal(logged.length, 1)
 })

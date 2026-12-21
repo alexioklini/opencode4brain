@@ -566,3 +566,33 @@ Die Grenze von 10 % hält; die Detailprüfung bleibt der größte Posten.
 
 Abnahme: neuer Fall `bericht-viele` in »kurz« (erfundener `jahresbericht.md` mit 40 Kennzahlen):
 »30 von 40«, »Alle prüfen«, danach ganz geprüft, Tabelle im Ordner des Chats.
+
+## 21. Korrigieren lassen, Prüfungen nebeneinander, Vorprüfung (Branch `feat/belege-korrigieren`, 21.12.2026)
+
+- **Laufende Prüfung bleibt:** Beginnt ein neuer Zug, während die Prüfung der Antwort davor noch
+  läuft, bricht sie nicht mehr ab (bisher blieb die Antwort »nicht geprüft«). Sie endet im
+  Hintergrund in ihren eigenen Zeitgrenzen (20 s gesamt, 18 s Aussagen); die Prüfung des neuen Zuges
+  läuft daneben. Je Chat eine Menge laufender Prüfungen statt einer; Einträge und »Alle prüfen«
+  bleiben je Antwort (`messageID`) getrennt.
+- **Vorprüfung auf dem Gerät, Schattenbetrieb:** Vor »stuetzt« rechnet das Plugin aus, ob die
+  Aussage ohne Router als belegt gälte (`belVorpruefung`): wörtlich (`belVerbatim`) oder fast
+  wörtlich (ähnlichster Satz der Stelle ≥ `BEL_NEAR` 0,92) und alle Zahlen, Daten, Uhrzeiten gleich
+  (`belGuard` in beide Richtungen). Nur diese Richtung – nie »ohne« oder »Widerspruch«. In diesem
+  Stand ändert sie **nichts**: der Router wird gefragt wie bisher, der Status bleibt seiner. Je
+  Eintrag nur Zähler `vorpruefung: {geprueft, waere_belegt, uebereinstimmung, abweichung}`
+  (Übereinstimmung = Gerät »belegt« und Endstatus belegt; nicht beantwortete Aussagen zählen nicht),
+  keine Texte. Aus den Zählern der Abnahmen und des Betriebs folgt, ob die Vorprüfung später Router-
+  Aufrufe sparen darf.
+- **»Korrigieren lassen«** im Popover »Belege«, sichtbar, wenn die neueste Prüfung der letzten Antwort
+  mindestens einen Widerspruch oder eine Aussage ohne Beleg hat. Zwei Wahlen: »Letzte Antwort und
+  ihre Dateien« (Vorgabe) und »Alle Dateien des Chats« (Befunde aller Antworten, alle geschriebenen
+  Dateien). Der Klick schickt eine Nachricht als Eingabe der Person über die Chat-Ansicht (`POST
+  /api/session/<id>/prompt`, wie das Eingabefeld: PII-Schutz, Ordnersperre, Inhaltsprüfung gelten).
+  Inhalt (`belFixText`, `setup/ui/belege.js`, höchstens 40 Befunde, Sätze ≤ 400 Zeichen): Befunde mit
+  Satz, Status, beim Widerspruch das Zitat der Quelle mit Datei und Stelle, bei einer geschriebenen
+  Datei deren Stelle; Regeln: Widerspruch → Wert aus der Quelle; ohne Beleg → selbst an den Quellen
+  des Chats prüfen, sonst **entfernen** (Betreiber-Entscheidung); nie eine Quelle oder Zahl erfinden;
+  nur diese Stellen ändern; Dateien nur als Kopie `<Name> (korrigiert).<Endung>` neben dem Original,
+  nie überschreiben; danach eine kurze Liste der Änderungen. Der Zug danach wird wie jeder andere
+  geprüft – die neue Antwort und die geschriebenen Kopien.
+- Offen: im Terminal (TUI) gibt es den Knopf noch nicht.

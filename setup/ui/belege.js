@@ -18,7 +18,7 @@
 
 // per chat: entries (checks, oldest first), running {message id: true}, reports [{path, name}];
 // detail: per chat and answer 'ask' | 'started' (»Gründlich prüfen«); pop: the open popover {chatID, msg}
-var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null, alle: {}, exported: {} };
+var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null, alle: {}, exported: {}, fix: {} };
 
 function belPost(chatID, entries) {
   var f = typeof state !== 'undefined' && state.frame;
@@ -296,6 +296,66 @@ function belAnswerHtml(e, n, want, budget, chatID) {
   return html + '</div>';
 }
 
+// ---- »Korrigieren lassen« ---------------------------------------------------------------------------
+
+// what the last answer's newest check found: Widerspruch or ohne Beleg (the button shows with ≥ 1)
+function belFixFindings(e) {
+  return ((e && e.status !== 'nicht-geprueft' && e.aussagen) || []).filter(function (a) { return a && (a.status === 'widerspruch' || a.status === 'ohne'); });
+}
+function belFixFiles(list) {
+  var out = [];
+  list.forEach(function (e) {
+    (e.aussagen || []).forEach(function (a) { if (a && a.datei && out.indexOf(a.datei) < 0) out.push(a.datei); });
+    (e.dateien || []).forEach(function (f) { if (f && f.file && out.indexOf(f.file) < 0) out.push(f.file); });
+  });
+  return out;
+}
+var BEL_FIX_MAX = 40, BEL_FIX_CHARS = 400;
+/**
+ * The message »Korrigieren lassen« sends into the chat as the user's own (German, for the model).
+ * list: the newest check per answer (belLatest), the last one is the last answer; scope 'antwort'
+ * (the last answer and its files) or 'chat' (the findings of every answer and all the chat's files).
+ */
+function belFixText(list, scope) {
+  list = (list || []).filter(Boolean);
+  var last = list[list.length - 1];
+  var from = scope === 'chat' ? list : last ? [last] : [];
+  var cut = function (t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > BEL_FIX_CHARS ? t.slice(0, BEL_FIX_CHARS - 1) + '…' : t; };
+  var lines = [], n = 0, more = 0;
+  from.forEach(function (e) {
+    belFixFindings(e).forEach(function (a) {
+      if (n >= BEL_FIX_MAX) { more++; return; }
+      n++;
+      var head = n + '. ' + (a.status === 'widerspruch' ? 'Widerspruch' : 'Ohne Beleg') + ': »' + cut(a.text) + '«';
+      head += a.datei ? ' – in der Datei ' + a.datei + (a.stelle ? ', Stelle: ' + a.stelle : '') : ' – in deiner Antwort';
+      lines.push(head);
+      var q = a.quote;
+      if (a.status === 'widerspruch' && q && q.text) {
+        var at = belPlace(q);
+        lines.push('   Die Quelle sagt: »' + cut(q.text) + '« (' + (q.path || q.name || 'Quelle') + (at ? ', ' + at : '') + ')');
+      }
+    });
+  });
+  if (!n) return '';
+  if (more) lines.push('… und ' + more + ' weitere Stellen derselben Art.');
+  var files = belFixFiles(from);
+  var out = ['Bitte korrigiere ' + (scope === 'chat' ? 'die folgenden Stellen in diesem Chat' : 'die folgenden Stellen deiner letzten Antwort') + '. Die Prüfung der Belege hat sie gefunden.', '', 'Befunde:'].concat(lines);
+  out.push('', 'Regeln:',
+    '- Widerspruch: Übernimm den Wert aus der genannten Quelle.',
+    '- Ohne Beleg: Prüfe die Aussage selbst an den Quellen dieses Chats. Lässt sie sich nicht belegen, entferne sie.',
+    '- Erfinde nie eine Quelle, eine Zahl oder einen Wert.',
+    '- Ändere nur diese Stellen, sonst nichts.',
+    '- Dateien: Überschreibe nie das Original. Schreibe eine korrigierte Kopie »<Name> (korrigiert).<Endung>« in denselben Ordner wie das Original.',
+    '- Antworte danach mit einer kurzen Liste, was du geändert hast.');
+  if (scope === 'chat') {
+    out.push('', 'Umfang: alle Dateien dieses Chats. Steht ein betroffener Wert auch in anderen Dateien, die du in diesem Chat geschrieben hast, korrigiere ihn dort ebenso (als Kopie).');
+  } else {
+    out.push('', 'Umfang: nur die letzte Antwort und ihre Dateien.');
+  }
+  if (files.length) out.push('Betroffene Dateien:', files.map(function (f) { return '- ' + f; }).join('\n'));
+  return out.join('\n');
+}
+
 function belPopDraw(again) {
   var p = belState.pop, anchor = document.getElementById('chat-belege');
   if (!p || !anchor) return;
@@ -354,6 +414,21 @@ function belPopDraw(again) {
       (p.msg ? 'diese Antwort' : 'die letzte Antwort') + ' und die Dateien des Chats</span>';
     html += '</div>';
   }
+  // »Korrigieren lassen«: the last answer's newest check found a contradiction or something without proof
+  var lastE = all[all.length - 1];
+  if (lastE && belFixFindings(lastE).length && (!p.msg || p.msg === lastE.messageID)) {
+    var fk = chatID + ' ' + lastE.messageID, fx = belState.fix[fk];
+    html += '<div class="bel-fix">';
+    if (fx === 'sent') html += '<span class="mp-muted">Korrektur angefordert – die Antwort erscheint im Chat.</span>';
+    else if (fx && fx.ask) {
+      html += '<div class="bel-fix-ask"><span>Was soll korrigiert werden?</span>' +
+        '<label><input type="radio" name="bel-fix-scope" value="antwort"' + (fx.scope !== 'chat' ? ' checked' : '') + '> Letzte Antwort und ihre Dateien</label>' +
+        '<label><input type="radio" name="bel-fix-scope" value="chat"' + (fx.scope === 'chat' ? ' checked' : '') + '> Alle Dateien des Chats</label>' +
+        '<span class="mp-muted">Dateien werden nicht überschrieben: es entsteht jeweils eine Kopie mit »(korrigiert)« im Namen.</span>' +
+        '<div><button type="button" class="btn btn-sm" id="bel-fix-go">Senden</button><button type="button" class="btn btn-sm btn-ghost" id="bel-fix-no">Abbrechen</button></div></div>';
+    } else html += '<button type="button" class="btn btn-sm" id="bel-fix">Korrigieren lassen</button><span class="mp-muted">Widersprüche und Aussagen ohne Beleg</span>';
+    html += '</div>';
+  }
   // the findings as a table in the chat's folder
   if (all.length) {
     var ex = belState.exported[chatID];
@@ -381,6 +456,20 @@ function belPopDraw(again) {
   on('bel-go', function () {
     belState.detail[key] = 'started';
     belFrameSay({ brain: 'belege-detail', session: chatID, message: target });
+    belPopDraw(true);
+  });
+  on('bel-fix', function () { belState.fix[fk] = { ask: true, scope: 'antwort' }; belPopDraw(true); });
+  on('bel-fix-no', function () { delete belState.fix[fk]; belPopDraw(true); });
+  Array.prototype.forEach.call(pop.querySelectorAll('input[name="bel-fix-scope"]'), function (x) {
+    x.onchange = function () { if (belState.fix[fk] && belState.fix[fk].ask) belState.fix[fk].scope = x.value; };
+  });
+  on('bel-fix-go', function () {
+    var scope = (belState.fix[fk] && belState.fix[fk].scope) || 'antwort';
+    var text = belFixText(all, scope);
+    if (!text) return;
+    belState.fix[fk] = 'sent';
+    // the chat view sends it like a message typed in the chat (the same protection as anything typed)
+    belFrameSay({ brain: 'belege-korrigieren', session: chatID, message: lastE.messageID, text: text });
     belPopDraw(true);
   });
   on('bel-more', function () { belState.pop.show = (belState.pop.show || BEL_SHOW) + BEL_MORE; belPopDraw(true); });
@@ -454,6 +543,9 @@ window.addEventListener('message', function (ev) {
     if (isView('chat', d.session)) belOpen(d.session, d.message, typeof d.claim === 'number' ? d.claim : undefined);
   } else if (d.brain === 'belege-alle-failed' && typeof d.message === 'string') {
     belState.alle[d.session + ' ' + d.message] = 'failed';
+    belPaint(d.session);
+  } else if (d.brain === 'belege-korrigieren-failed' && typeof d.message === 'string') {
+    delete belState.fix[d.session + ' ' + d.message];
     belPaint(d.session);
   } else if (d.brain === 'belege-detail-failed' && typeof d.message === 'string') {
     delete belState.detail[d.session + ' ' + d.message];

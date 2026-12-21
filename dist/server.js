@@ -6471,6 +6471,39 @@ function belVerbatim(claim, passage) {
   return c.length >= 25 && norm(passage).includes(c)
 }
 
+/**
+ * The on-device pre-check (shadow mode, docs/plan-belege-pruefen.md): would the claim count as
+ * belegt against this passage without the router? Only that direction – never »ohne« or
+ * »Widerspruch«. Word for word, or near-literal (its closest sentence of the passage ≥ BEL_NEAR),
+ * and every figure, date and time equal both ways. In this release it changes no status: it is only
+ * counted beside the router's verdict.
+ */
+function belVorpruefung(claim, passage, context) {
+  if (!belGuard(claim, passage, context)) return false
+  if (belVerbatim(claim, passage)) return true
+  const best = belBestSentence(passage, claim)
+  return Boolean(best) && belSimilar(claim, best.text) >= BEL_NEAR && belGuard(claim, best.text, context) && belGuard(best.text, claim)
+}
+const BEL_VOR = Symbol("vorpruefung")   // on a judged claim: the pre-check said belegt (true) or not (false); never written
+
+/** The pre-check's counters of an entry, added up from judged claims (the mark is taken off). */
+function belVorTally(claims, into) {
+  const out = into ? { ...into } : { geprueft: 0, waere_belegt: 0, uebereinstimmung: 0, abweichung: 0 }
+  for (const c of claims || []) {
+    if (!c || !(BEL_VOR in c)) continue
+    const vor = c[BEL_VOR]
+    delete c[BEL_VOR]
+    // a claim the router did not answer is not compared
+    if (c.status === "offen") continue
+    out.geprueft++
+    if (!vor) continue
+    out.waere_belegt++
+    if (c.status === "belegt") out.uebereinstimmung++
+    else out.abweichung++
+  }
+  return out
+}
+
 function belGuard(claim, passage, context) {
   const want = belFacts(claim)
   if (!want.length) return true
@@ -7067,7 +7100,9 @@ function createBelege(deps) {
   const totalMs = Number(deps.totalMs) > 0 ? Number(deps.totalMs) : BEL_TOTAL_MS
   const allMs = Number(deps.allMs) > 0 ? Number(deps.allMs) : BEL_ALL_MS
   const turns = new Map()     // sessionID → {user, since, sources, written}
-  const running = new Map()   // sessionID → AbortController
+  // sessionID → Set of AbortController: every check of the chat that runs. A new turn does not stop
+  // the check of the answer before (it finishes in the background within its own time limits).
+  const running = new Map()
   const limit = (map) => { if (map.size > 300) map.delete(map.keys().next().value) }
 
   async function remember(input) {
@@ -7275,7 +7310,14 @@ function createBelege(deps) {
       const note = status === "belegt" ? belYearNote(c.text, q.text, source.text) : ""
       return { ...q, name: source.name, path: source.path, source: source.source, ...(source.origin ? { origin: source.origin } : {}), ...(note ? { kontext: note } : {}) }
     }
+    // the pre-check beside the router (shadow mode): marked on the claim, counted by belVorTally
     const out = claims.map((c) => {
+      const r = judgeOne(c)
+      if (c.passages.length) r[BEL_VOR] = c.passages.some((p) => { try { return belVorpruefung(c.text, p.text, whole(p)) } catch { return false } })
+      return r
+    })
+    return out
+    function judgeOne(c) {
       // its passages were asked, no answer came back (stopped, router busy): not checked
       if (c.passages.length && !c.passages.some((p, j) => support[c.id + "p" + j])) return { ...belItemBase(c.item), status: "offen" }
       const judged = c.passages.map((p, j) => {
@@ -7367,8 +7409,7 @@ function createBelege(deps) {
       const other = pair || (status === "ohne" ? null : judged.find((x) => x !== pick && x.status !== "ohne" && x.status !== status && x.p.source !== pick.p.source))
       const also = other ? quoteOf(other.segment ? { ...c, text: other.segment } : c, other.p, other.status) : null
       return { ...belItemBase(c.item), status, ...(quote ? { quote } : {}), ...(also ? { auch: { ...also, status: other.status } } : {}), ...(doubt ? { zweifel: doubt } : {}) }
-    })
-    return out
+    }
   }
 
   async function checkClaims(sessionID, turn, answer, signal, written) {
@@ -7457,10 +7498,9 @@ function createBelege(deps) {
     if (!turn) return null
     turns.delete(id)
     const sourceless = !turn.sources.length && !(turn.earlier || []).length
-    const before = running.get(id)
-    if (before) before.abort()
     const controller = new AbortController()
-    running.set(id, controller)
+    if (!running.has(id)) running.set(id, new Set())
+    running.get(id).add(controller)
     limit(running)
     let entry = null
     // the whole check is bounded: after totalMs everything stops and the answer is »nicht geprüft«
@@ -7539,6 +7579,9 @@ function createBelege(deps) {
           ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
           : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}) }
         if (!failed) coverage(entry)
+        // the pre-check's counters (numbers only, no texts)
+        const vor = belVorTally(claims)
+        if (!failed && vor.geprueft) entry.vorpruefung = vor
         if (keep && !failed) {
           kept.set(id + " " + answer.messageID, { ...keep, entry })
           if (kept.size > BEL_KEEP) kept.delete(kept.keys().next().value)
@@ -7560,7 +7603,8 @@ function createBelege(deps) {
       return entry
     } finally {
       clearTimeout(overall)
-      if (running.get(id) === controller) running.delete(id)
+      const set = running.get(id)
+      if (set) { set.delete(controller); if (!set.size) running.delete(id) }
     }
   }
 
@@ -7601,12 +7645,14 @@ function createBelege(deps) {
     clearTimeout(timer)
     clearTimeout(hardTimer)
     judged = judged.filter((c) => c.status !== "offen")
+    const vor = belVorTally(judged, k.entry.vorpruefung)
     await present(id, judged)
     const done = new Map(judged.map((c) => [c.id, c]))
     const entry = { ...k.entry, aussagen: (k.entry.aussagen || []).filter((c) => !dropped.has(c.id)).map((c) => done.get(c.id) || c), alle: true }
     delete entry.at
     entry.counts = belCounts(entry.aussagen)
     coverage(entry)
+    if (vor.geprueft) entry.vorpruefung = vor
     entry.summary = belSummary(entry)
     kept.delete(key)
     try { deps.log(id, entry, { update: true }) } catch {}
@@ -7617,8 +7663,10 @@ function createBelege(deps) {
     remember,
     finished,
     all,
-    /** a new turn began: an older check of the chat stops */
-    cancel(sessionID) { const c = running.get(String(sessionID)); if (c) c.abort() },
+    /** the chat's checks that still run, all stopped (the chat is gone); a new turn does NOT stop them */
+    cancel(sessionID) { const set = running.get(String(sessionID)); if (set) for (const c of set) c.abort() },
+    /** how many checks of the chat run now */
+    runningCount: (sessionID) => (running.get(String(sessionID)) || { size: 0 }).size,
     turn: (sessionID) => turns.get(String(sessionID)) || null,
   }
 }
