@@ -54,7 +54,7 @@ type caseDef struct {
 
 // Kinds of steps (the first key of a step that is one of them).
 var stepKinds = []string{"fenster", "vorn", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
-	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht", "menue_am_chat", "scrolle_zu"}
+	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht", "menue_am_chat", "scrolle_zu", "rad_bis"}
 
 // models: the names the chat's model button may show (the router's names without suffixes, stable 63)
 var models = []string{"Rhapsody", "Canto", "Epos", "Lyric", "Saga", "Ballad", "Elegy"}
@@ -919,6 +919,8 @@ func (d *driver) describe(s map[string]any) string {
 		return "Menü »Mehr« am Chat „" + d.fill(str(s, k)) + "“"
 	case "scrolle_zu":
 		return "blättere zu „" + d.fill(str(s, k)) + "“"
+	case "rad_bis":
+		return "Mausrad über „" + d.fill(str(s, "an")) + "“ bis „" + d.fill(str(s, k)) + "“"
 	}
 	return "unbekannter Schritt"
 }
@@ -1259,8 +1261,32 @@ func (d *driver) do(s map[string]any) error {
 		return d.chatMenu(d.fill(str(s, k)))
 	case "scrolle_zu":
 		return d.scrollTo(append([]string{d.fill(str(s, k))}, others(s)...))
+	case "rad_bis":
+		return d.wheelTo(d.fill(str(s, k)), d.fill(str(s, "an")))
 	}
 	return fmt.Errorf("unbekannter Schritt %v", s)
+}
+
+// wheelTo: the mouse wheel over a text that stands in a scrolling part (the popover »Belege« of beta
+// 262 scrolls by itself, keys would move the chat), a few notches at a time until the target shows.
+func (d *driver) wheelTo(target, over string) error {
+	if boxes, err := d.o.text(); err == nil && screenHas(boxes, target) {
+		return nil
+	}
+	h, _, err := d.look(over, "", "", 0, 10*time.Second)
+	if err != nil {
+		return err
+	}
+	for try := 0; try < 12 && d.left() > 0; try++ {
+		if _, err := d.o.run(30*time.Second, "vm", "scroll", d.o.vm, strconv.Itoa(h.x), strconv.Itoa(h.y), "--frame", d.frame, "--dy", "4"); err != nil {
+			return err
+		}
+		time.Sleep(d.pause + d.poll)
+		if boxes, err := d.o.text(); err == nil && screenHas(boxes, target) {
+			return nil
+		}
+	}
+	return fmt.Errorf("„%s“ nicht erreicht, auch nicht mit dem Mausrad über „%s“", target, over)
 }
 
 // scrollKeys: a page further down – Page Down, else the space bar (a page of the window with the

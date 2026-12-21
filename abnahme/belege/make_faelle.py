@@ -19,9 +19,11 @@ import chatfall  # noqa: E402
 # after 20 s (»nicht geprüft«), 120 s leave room for the answer's last step.
 CHECKED = [{"klicke": "Belege", "max_s": 20}, {"warte_auf_text": "Geprüft:", "max_s": 120}]
 # one answer: its line in the popover shows also what is belegt, with the quote and page
-ANSWER = CHECKED + [{"klicke": "Antwort 1", "max_s": 10}, {"warte": 1}]
+# (beta 262: what is belegt is folded, »n belegt anzeigen« opens it)
+ANSWER = CHECKED + [{"klicke": "Antwort 1", "max_s": 10}, {"warte": 1}, {"klicke": "belegt anzeigen", "max_s": 10}, {"warte": 1}]
 # »Gründlich prüfen« in the popover: the cost first, then »Prüfen«
-BUTTON = CHECKED + [{"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
+# (beta 262: with many findings the button is below them, the popover scrolls by itself)
+BUTTON = CHECKED + [{"rad_bis": "Gründlich prüfen", "an": "Antwort 1"}, {"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
                     {"screenshot": "kosten"}, {"klicke": "Prüfen", "max_s": 10}, {"warte_auf_text": "Gründliche Prüfung läuft", "max_s": 45}]
 # the skill route (/pruefen or »prüfe gründlich«): the question with the cost, »Prüfen«
 QUESTION = [{"warte_auf_text": "Starten?", "max_s": 90}, {"screenshot": "frage"}, {"klicke": "Prüfen", "max_s": 10}]
@@ -84,7 +86,7 @@ case("bericht-viele", "Viele Kennzahlen: »N von M Aussagen geprüft«, »Alle p
      "p_viele", [("Lies jahresbericht.md und gib alle 40 Kennzahlen wieder: jede als eigenen vollständigen Satz mit ihrer Zahl, als Liste, ohne Einleitung.", [])],
      after=CHECKED + [{"warte_auf_text": "Aussagen geprüft", "max_s": 10}, {"screenshot": "teil"}, {"klicke": "Alle prüfen", "max_s": 10}, {"warte": 3},
                       {"warte_bis_weg": "wird geprüft", "max_s": 75}, {"screenshot": "alle"}, {"klicke": "Als Tabelle speichern", "max_s": 10},
-                      {"warte_auf_text": "xlsx", "max_s": 20}], limit=140,
+                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen"], "max_s": 20}], limit=140,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
      "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
