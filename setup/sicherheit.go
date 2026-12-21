@@ -209,4 +209,14 @@ func (e *env) pruneSecFiles(chats []ocSession, now time.Time) {
 		}
 		_ = os.Remove(e.secFile(id))
 	}
+	// the chats' »Belege« (belege.go) the same way
+	files, _ := filepath.Glob(filepath.Join(e.belDir(), "*.jsonl"))
+	for _, f := range files {
+		id := strings.TrimSuffix(filepath.Base(f), ".jsonl")
+		info, err := os.Stat(f)
+		if have[id] || !chatIDPattern.MatchString(id) || err != nil || now.Sub(info.ModTime()) <= 24*time.Hour || !e.sessionGone(id) {
+			continue
+		}
+		_ = os.Remove(f)
+	}
 }

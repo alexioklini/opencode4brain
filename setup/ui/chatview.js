@@ -250,8 +250,85 @@
     // »Step interrupted«: the step was stopped (»Überspringen« of a question, »Anhalten«) – opencode's
     // own view shows nothing for it either (win-test, Beta 196: »Fehler: Step interrupted«)
     if (m.error && !stepInterrupted(m.error)) out += '<div class="cv-note cv-bad">' + esc(errorText(m.error)) + '</div>';
+    if (m.type === 'assistant') out += belegeHtml(m.id);
     return out;
   }
+
+  // ---- Belege (src/belege.js) -------------------------------------------------------------------
+  // The window reads the chat's checks (belege.go) and sends them ({brain: 'belege'}): a strip under
+  // the answer they belong to (by message id), collapsed: »Belege: 3 belegt · 1 ohne Beleg · 1
+  // Widerspruch«; open: each claim with the source's own words as a link to the file and where it
+  // stands, a contradiction in red with the source's wording, the files' findings below. While the
+  // check runs: »Belege werden geprüft …«. Answers without sources have none. The strip keeps a place
+  // for actions on the same answer (`.cv-bel-actions`).
+  var belege = {};        // chat → {message id → entry | {running: true}}
+  var belOpen = {};       // message id → true while open
+  var BEL_STATUS = { belegt: 'belegt', ohne: 'ohne Beleg', widerspruch: 'Widerspruch' };
+  function belPlace(q) {
+    var parts = [];
+    if (q.page) parts.push('S. ' + q.page);
+    if (q.sheet) parts.push('Blatt ' + q.sheet);
+    if (q.line && !q.page) parts.push('Zeile ' + q.line);
+    return parts.join(', ');
+  }
+  function belSummaryText(e) {
+    if (e.status === 'nicht-geprueft') return 'nicht geprüft';
+    if (typeof e.summary === 'string' && e.summary) return e.summary;
+    var c = e.counts || {}, parts = [];
+    if (c.belegt) parts.push(c.belegt + ' belegt');
+    if (c.ohne) parts.push(c.ohne + ' ohne Beleg');
+    if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? ' Widerspruch' : ' Widersprüche'));
+    return parts.join(' · ') || 'keine prüfbaren Aussagen';
+  }
+  function belegeHtml(id) {
+    var e = S && belege[S.id] && belege[S.id][id];
+    if (!e) return '';
+    if (e.running) return '<div class="cv-bel cv-bel-running" data-msg="' + esc(id) + '"><span class="cv-bel-head">Belege werden geprüft …</span><span class="cv-bel-actions"></span></div>';
+    var c = e.counts || {}, open = !!belOpen[id] && e.status !== 'nicht-geprueft';
+    var cls = 'cv-bel' + (c.widerspruch ? ' cv-bel-bad' : '') + (e.status === 'nicht-geprueft' ? ' cv-bel-off' : '') + (open ? ' cv-bel-open' : '');
+    var html = '<div class="' + cls + '" data-msg="' + esc(id) + '"><button type="button" class="cv-bel-head" aria-expanded="' + open + '">' +
+      '<span>Belege: ' + esc(belSummaryText(e)) + '</span></button><span class="cv-bel-actions"></span>';
+    if (open) {
+      html += '<ul class="cv-bel-list">';
+      (e.aussagen || []).forEach(function (a) {
+        var q = a.quote, where = q ? belPlace(q) : '';
+        html += '<li class="cv-bel-' + esc(a.status) + '"><span class="cv-bel-tag">' + esc(BEL_STATUS[a.status] || '') + '</span> ' +
+          '<span class="cv-bel-claim">' + esc(a.text) + '</span>';
+        if (q) {
+          var name = q.name || base(q.path || '') || 'Quelle';
+          html += '<div class="cv-bel-quote">' + (a.status === 'widerspruch' ? 'Die Quelle sagt: ' : '') + '„' + esc(q.text) + '“ – ' +
+            (q.path ? '<a data-href="' + esc(q.path) + '" href="#">' + esc(name) + '</a>' : esc(name)) + (where ? ', ' + esc(where) : '') + '</div>';
+        }
+        html += '</li>';
+      });
+      (e.dateien || []).forEach(function (f) {
+        if (!f || !(f.befunde || []).length) return;
+        html += '<li class="cv-bel-datei"><a data-href="' + esc(f.file) + '" href="#">' + esc(base(f.file)) + '</a><ul>';
+        f.befunde.forEach(function (b) { html += '<li>' + (b.where ? esc(b.where) + ': ' : '') + esc(b.text) + '</li>'; });
+        html += '</ul></li>';
+      });
+      html += '</ul>';
+    }
+    return html + '</div>';
+  }
+  function belRedraw(sid, id) {
+    if (!S || S.id !== sid) return;
+    var m = S.msgs[id];
+    if (m && S.els[id]) place(m);
+  }
+  function belTake(d) {
+    var sid = String(d.session), mine = belege[sid] || (belege[sid] = {});
+    var changed = {};
+    (Array.isArray(d.entries) ? d.entries : []).forEach(function (e) {
+      if (!e || !e.messageID) return;
+      if (e.kind === 'laeuft') { if (!mine[e.messageID] || mine[e.messageID].running) mine[e.messageID] = { running: true }; }
+      else if (e.kind === 'aus') { if (mine[e.messageID] && mine[e.messageID].running) delete mine[e.messageID]; }
+      else if (e.kind === 'pruefung') { var had = mine[e.messageID]; if (!had || had.running || String(had.at || '') <= String(e.at || '')) mine[e.messageID] = e; }
+      changed[e.messageID] = true;
+    });
+    Object.keys(changed).forEach(function (id) { belRedraw(sid, id); });
+  }
+
   function stepInterrupted(e) {
     var t = typeof e === 'string' ? e : (e && (e.message || (e.data && e.data.message))) || '';
     return /^(Step|Tool execution) interrupted$/.test(t) || (e && e.type === 'aborted');
@@ -1162,6 +1239,12 @@
     return null;
   }
   document.addEventListener('click', function (ev) {
+    var head = ev.target.closest && ev.target.closest('.cv-bel-head');
+    if (head && head.tagName === 'BUTTON') {
+      var box = head.closest('.cv-bel'), id = box && box.getAttribute('data-msg');
+      if (id) { belOpen[id] = !belOpen[id]; if (S) belRedraw(S.id, id); }
+      return;
+    }
     var a = ev.target.closest && ev.target.closest('a');
     if (a) {
       ev.preventDefault();
@@ -1500,6 +1583,8 @@
     } else if (d.brain === 'blocked' && d.session && typeof d.text === 'string') {
       var sid = String(d.session), at = Number(d.at) || 0, had = blocked[sid];
       if (!had || had.at <= at) { blocked[sid] = { text: d.text, at: at }; refreshNotes(sid); }
+    } else if (d.brain === 'belege' && d.session) {
+      belTake(d);
     } else if (d.brain === 'board-unlock') {
       Array.prototype.forEach.call(document.querySelectorAll('.cv-bv[data-sig="' + cssq(d.message + '#' + d.index) + '"]'), function (b) { bvLock(b, false); });
     }

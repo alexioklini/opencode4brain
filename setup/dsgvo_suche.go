@@ -370,10 +370,10 @@ func (e *env) chatText(id string) string {
 func (s *dsgvoSearcher) searchChats(chats []ocSession) {
 	for _, c := range chats {
 		// with its »Sicherheit« (sicherheit.go): it goes with the chat
-		text := c.Title + "\n" + s.e.chatText(c.ID) + "\n" + s.e.secWords(c.ID)
+		text := c.Title + "\n" + s.e.chatText(c.ID) + "\n" + s.e.secWords(c.ID) + "\n" + s.e.belWords(c.ID)
 		s.chats[c.ID] = true
 		for _, sub := range s.e.subSessions(c.ID) {
-			text += "\n" + s.e.chatText(sub) + "\n" + s.e.secWords(sub)
+			text += "\n" + s.e.chatText(sub) + "\n" + s.e.secWords(sub) + "\n" + s.e.belWords(sub)
 			s.chats[sub] = true
 		}
 		hits := hitsIn(s.terms, text)
@@ -440,6 +440,33 @@ func (s *dsgvoSearcher) searchSecOrphans() {
 		label := "Verlauf »Sicherheit« eines Chats"
 		if s.e.sessionGone(id) {
 			label = "Verlauf »Sicherheit« eines gelöschten Chats"
+		}
+		s.add(dsgvoPlace{Kind: "sicherheit", Path: p, Size: info.Size(), Modified: info.ModTime().UnixNano(), Deletable: true},
+			label, info.ModTime(), hits, text)
+	}
+	// the same for a chat's »Belege« (belege.go): claims and quotes hold its real values
+	files, _ := filepath.Glob(filepath.Join(s.e.belDir(), "*.jsonl"))
+	for _, p := range files {
+		id := strings.TrimSuffix(filepath.Base(p), ".jsonl")
+		if s.chats[id] || !chatIDPattern.MatchString(id) {
+			continue
+		}
+		info, err := os.Stat(p)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > dsgvoFileMax {
+			continue
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		text := secText(data)
+		hits := hitsIn(s.terms, text)
+		if len(hits) == 0 {
+			continue
+		}
+		label := "Belege eines Chats"
+		if s.e.sessionGone(id) {
+			label = "Belege eines gelöschten Chats"
 		}
 		s.add(dsgvoPlace{Kind: "sicherheit", Path: p, Size: info.Size(), Modified: info.ModTime().UnixNano(), Deletable: true},
 			label, info.ModTime(), hits, text)
@@ -843,7 +870,7 @@ func (e *env) dsgvoDeleteOne(p *dsgvoPlace, runs []agentRun, terms []dsgvoTerm) 
 		if _, err := e.deleteChat(p.Chat, chatDeleteHow{Work: true}, runs); err != nil {
 			return "fehler"
 		}
-		if !e.sessionGone(p.Chat) || exists(e.secFile(p.Chat)) {
+		if !e.sessionGone(p.Chat) || exists(e.secFile(p.Chat)) || exists(e.belFile(p.Chat)) {
 			return "rest"
 		}
 		return "geloescht"

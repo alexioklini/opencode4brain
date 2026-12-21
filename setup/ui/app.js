@@ -187,6 +187,7 @@ function listen() {
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'piimasked') { piiMaskedEvent(ev.data); }
     else if (ev.kind === 'sicherheit') { secEvent(ev.data); }
+    else if (ev.kind === 'belege') { belEvent(ev.data); }
     else if (ev.kind === 'pruefen') { secBusyEvent(ev.data); }
     else if (ev.kind === 'mail') { mailEvent(ev.data); }
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
@@ -1267,6 +1268,8 @@ function drawChatBar(id) {
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
   secBarButton(bar, c.id);
+  // the strips »Belege« under the answers of this chat (belege.js)
+  if (typeof belLoad === 'function') belLoad(c.id);
   capBarButtons(bar, c);
   wissenBarButton(bar, c);
   feedbackBarButton(bar, c.id);
@@ -1612,6 +1615,7 @@ window.addEventListener('message', function (ev) {
     postHello();
     // blocks of tasks known before the frame was there (sicherheit.js)
     if (typeof secState !== 'undefined') Object.keys(secState.blocked).forEach(secPostBlock);
+    if (typeof belFrameReady === 'function') belFrameReady();
   } else if (ev.data.brain === 'pointer') {
     closePopup();
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {

@@ -373,6 +373,13 @@ func (a *appServer) followEvents(s *ocService) {
 			}
 			continue
 		}
+		// »Belege« under an answer: a check finished or runs (belege.go).
+		if bytes.Contains(line, []byte(belEvent)) {
+			if notice := parseBelegeEvent(bytes.TrimSpace(line[5:])); notice != nil {
+				a.broadcast(event{"belege", notice})
+			}
+			continue
+		}
 		if bytes.Contains(line, []byte(secBusyEvent)) {
 			if notice := parseBusyEvent(bytes.TrimSpace(line[5:])); notice != nil {
 				a.broadcast(event{"pruefen", notice})

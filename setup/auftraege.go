@@ -237,7 +237,7 @@ func (e *env) jobEraseUser(raw json.RawMessage) (jobResult, error) {
 		out.Bin = true
 	}
 	// also the »Sicherheit« of chats deleted past Brain (sicherheit.go)
-	for _, p := range []string{e.chatFilesDir(), filepath.Join(e.configDir(), "llm-wiki-chats"), e.secDir()} {
+	for _, p := range []string{e.chatFilesDir(), filepath.Join(e.configDir(), "llm-wiki-chats"), e.secDir(), e.belDir()} {
 		_ = os.RemoveAll(p)
 	}
 	for _, f := range []string{e.keptFile(), filepath.Join(e.configDir(), "nutzer.key")} {

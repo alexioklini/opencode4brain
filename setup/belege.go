@@ -1,0 +1,104 @@
+package main
+
+// »Belege« under an answer (docs/plan-belege-pruefen.md phase 1): the plugin checks beside the chat
+// whether an answer's claims stand in the sources it read (src/belege.js) and keeps one JSON line per
+// check in <config>/opencode4brain/belege/<chat>.jsonl, like »Sicherheit« (sicherheit.go). The window
+// reads it (GET /api/belege?id=<chat>) and hears of new checks (event "belege"); the chat view draws
+// the strip (ui/belege.js, ui/chatview.js). The file goes and comes with its chat like »Sicherheit«:
+// into the Brain wastebasket and back, deleted with the chat, by a data protection request, and
+// with the daily tidying once opencode no longer has the chat.
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+const belEvent = "rpc.opencode4brain.belege"
+
+// belMax: the plugin keeps at most this many checks per chat.
+const belMax = 200
+
+// belBinName: the chat's file in its wastebasket entry.
+const belBinName = "belege.jsonl"
+
+func (e *env) belDir() string           { return filepath.Join(e.configDir(), "opencode4brain", "belege") }
+func (e *env) belFile(id string) string { return filepath.Join(e.belDir(), id+".jsonl") }
+
+// belNotice: a finished or running check of an answer, as the window takes it (event "belege").
+type belNotice struct {
+	SessionID string          `json:"sessionID"`
+	Entry     json.RawMessage `json:"entry"`
+}
+
+func parseBelegeEvent(data []byte) *belNotice {
+	var ev struct {
+		Type string    `json:"type"`
+		Data belNotice `json:"data"`
+	}
+	if json.Unmarshal(data, &ev) != nil || ev.Type != belEvent || ev.Data.SessionID == "" || !json.Valid(ev.Data.Entry) || !bytes.HasPrefix(bytes.TrimSpace(ev.Data.Entry), []byte("{")) {
+		return nil
+	}
+	return &ev.Data
+}
+
+// readBelege: the chat's checks, oldest first, at most belMax; lines that are no JSON object are left out.
+func (e *env) readBelege(id string) []json.RawMessage {
+	out := []json.RawMessage{}
+	f, err := os.Open(e.belFile(id))
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	scan := bufio.NewScanner(f)
+	scan.Buffer(make([]byte, 64<<10), 4<<20)
+	for scan.Scan() {
+		line := bytes.TrimSpace(scan.Bytes())
+		if len(line) == 0 || line[0] != '{' || !json.Valid(line) {
+			continue
+		}
+		out = append(out, json.RawMessage(append([]byte(nil), line...)))
+	}
+	if len(out) > belMax {
+		out = out[len(out)-belMax:]
+	}
+	return out
+}
+
+// belegeView answers GET /api/belege?id=<chat>: {entries} oldest first.
+func (a *appServer) belegeView(id string) (map[string]any, bool) {
+	if !chatIDPattern.MatchString(id) {
+		return nil, false
+	}
+	return map[string]any{"entries": a.base.readBelege(id)}, true
+}
+
+// belToBin copies the chat's file into its wastebasket entry (none: nothing to do).
+func (e *env) belToBin(id, folder string) error {
+	data, err := os.ReadFile(e.belFile(id))
+	if err != nil {
+		return nil
+	}
+	return os.WriteFile(filepath.Join(folder, belBinName), data, 0o600)
+}
+
+// belFromBin puts the file of a restored chat back where the plugin keeps it.
+func (e *env) belFromBin(folder, id string) {
+	data, err := os.ReadFile(filepath.Join(folder, belBinName))
+	if err != nil || !chatIDPattern.MatchString(id) || os.MkdirAll(e.belDir(), 0o700) != nil {
+		return
+	}
+	_ = os.WriteFile(e.belFile(id), data, 0o600)
+}
+
+// belWords: the words of the chat's »Belege« for the data protection search ("" without a file):
+// claims and quotes hold the chat's real values.
+func (e *env) belWords(id string) string {
+	data, err := os.ReadFile(e.belFile(id))
+	if err != nil {
+		return ""
+	}
+	return secText(data)
+}

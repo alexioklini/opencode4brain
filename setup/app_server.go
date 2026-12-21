@@ -525,6 +525,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			answer(w, 200, view)
+		case "belege":
+			// The checks of the answers' claims in the chat (belege.go).
+			view, ok := a.belegeView(r.URL.Query().Get("id"))
+			if !ok {
+				fail(w, 400, "unbekannt")
+				return
+			}
+			answer(w, 200, view)
 		case "chat/usage":
 			// The chat's context and cost in the title bar (chat_usage.go).
 			id := r.URL.Query().Get("id")

@@ -490,6 +490,7 @@ func (e *env) binRestore(rel string) (string, error) {
 		}
 		// its »Sicherheit« back where the plugin keeps it (sicherheit.go)
 		e.secFromBin(folder, list.Chat)
+		e.belFromBin(folder, list.Chat)
 		// used now: the automatic deletion starts anew for it
 		e.chatOpened(list.Chat)
 	}

@@ -78,3 +78,48 @@ test("chat view: a task the check held back ends with the plugin's sentence, cal
     await b.close()
   }
 })
+
+test("chat view: the strip »Belege« under its answer, collapsed with the counts, open with quotes and a red contradiction", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const now = Date.now()
+    srv.set({ messages: [
+      { id: "msg_1", type: "user", text: "Fasse den Bericht zusammen.", time: { created: now - 3000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: "Der Umsatz stieg auf 4,53 Mio. Euro. Verantwortlich ist Lukas Maier." }], time: { created: now - 2000, completed: now - 1000 } },
+    ] })
+    const page = await b.newPage()
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector(".cv-text", { timeout: 8000 })
+    const send = (entries) => page.evaluate((entries) => window.postMessage({ brain: "belege", session: "ses_custom", entries }, "*"), entries)
+    await send([{ kind: "laeuft", messageID: "msg_2" }])
+    await page.waitForSelector(".cv-bel-running", { timeout: 4000 })
+    assert.equal(await page.$eval(".cv-bel", (e) => e.textContent), "Belege werden geprüft …")
+    await send([{ kind: "pruefung", at: new Date().toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 0, widerspruch: 1 },
+      summary: "1 belegt · 1 Widerspruch",
+      aussagen: [
+        { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 } },
+        { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3 } },
+      ],
+      dateien: [{ file: "/work/planung.xlsx", status: "fertig", befunde: [{ art: "summe", where: "Blatt Q1, B11", text: "Summe 1.250, gerechnet 1.200" }] }] }])
+    await page.waitForFunction(() => document.querySelector(".cv-bel-head") && /Widerspruch/.test(document.querySelector(".cv-bel-head").textContent), null, { timeout: 4000 })
+    assert.equal(await page.$eval(".cv-bel-head", (e) => e.textContent), "Belege: 1 belegt · 1 Widerspruch")
+    assert.equal(await page.$$eval(".cv-bel-list", (x) => x.length), 0, "collapsed")
+    await page.click(".cv-bel-head")
+    await page.waitForSelector(".cv-bel-list", { timeout: 4000 })
+    const items = await page.$$eval(".cv-bel-list > li", (x) => x.map((e) => e.className + " | " + e.textContent))
+    assert.match(items[0], /cv-bel-widerspruch \| Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2/)
+    assert.match(items[1], /cv-bel-belegt \| belegt Verantwortlich ist Lukas Maier\..*S\. 3/)
+    assert.match(items[2], /planung\.xlsx.*Blatt Q1, B11: Summe 1\.250, gerechnet 1\.200/)
+    assert.deepEqual(await page.$$eval(".cv-bel-list a", (x) => x.map((a) => a.getAttribute("data-href"))), ["/work/bericht.pdf", "/work/bericht.pdf", "/work/planung.xlsx"])
+    // in red: the contradiction's quote takes the error colour
+    const colors = await page.$eval(".cv-bel-widerspruch .cv-bel-quote", (e) => [getComputedStyle(e).color, getComputedStyle(document.querySelector(".cv-bel-belegt .cv-bel-quote")).color])
+    assert.notEqual(colors[0], colors[1])
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
