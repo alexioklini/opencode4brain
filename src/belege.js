@@ -1693,16 +1693,17 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
 1. Dein Auftrag ist eine Zeile »Prüfauftrag <Kennung>«, darunter vielleicht Dateien. Lies zuerst
    \`.opencode/work/belege/pruefauftrag-<Kennung>.md\` im Ordner des Chats: Frage, Antwort, Ergebnis
    der Standard-Prüfung (mit Zitaten und zweiter Meinung) und die Dateien.
-2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv; ein PDF nicht – das liest du mit \`read\`)
+2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv; .pptx und .pdf liest du mit \`read\`)
    \`${prefix} pruefen "<Datei>" --json ".opencode/work/belege/<Name>.json"\`.
    Lies Quellen mit \`read\`, \`grep\`, \`glob\`, wo eine Aussage ohne Beleg ist.
 3. Prüfe selbst: Ist eine Aussage ohne Quelle plausibel (z. B. »Zinssatz 45 %«)? Fehlt etwas, wonach
    gefragt war? Passen Text und Zahlen über mehrere Dokumente zusammen? Was als »STRITTIG« markiert
    ist, entscheidest du anhand der Quelle.
 4. Kommentierte Kopie je geprüfter Datei mit Befunden: schreibe die Befunde (die des Skripts und
-   deine) als JSON \`{"befunde": [{"art", "text", "where", "blatt", "zelle", "suche"}]}\` nach
+   deine) als JSON \`{"befunde": [{"art", "text", "where", "blatt", "zelle", "folie", "seite", "suche"}]}\` nach
    \`.opencode/work/belege/befunde-<Name>.json\` und rufe
    \`${prefix} annotieren "<Datei>" --befunde ".opencode/work/belege/befunde-<Name>.json"\`.
+   Auch für .pptx (\`folie\`) und .pdf (\`seite\`, ab 1 wie »Folie 2«, »S. 3«); \`suche\` = Text der Stelle.
    Das Original bleibt unverändert. Aussagen der Standard-Prüfung aus Zellen einer Tabelle (»in
    <Datei>.xlsx, Blatt!B6«) mit Widerspruch oder ohne Beleg gehören mit \`blatt\` und \`zelle\` in die
    Befunde dieser Datei.

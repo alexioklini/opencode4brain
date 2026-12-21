@@ -1794,7 +1794,9 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   für neue Werte). Die Auftragsdatei gilt als eigene Datei des Chats: die Inhaltsprüfung lässt sie beim
   Zurücklesen aus (sie spricht den Prüfer an und sähe sonst wie »Anweisungen an den Assistenten« aus). Die zweite Meinung (`/v1/belege-check` mit anderem Prüfmodell) bekommt nur die bei
   der Standard-Prüfung gespeicherte gedeckte Aussage und ihre Stellen. Bericht und kommentierte Kopien
-  entstehen auf dem Gerät im Ordner des Chats; das Original bleibt unverändert.
+  entstehen auf dem Gerät im Ordner des Chats (»<Name> (geprüft)« als xlsx, docx, pptx mit
+  Folienkommentaren oder pdf mit Notizen und markierter Stelle, Autor »Brain Agent«); das Original
+  bleibt unverändert.
 - Abschalten: Plugin-Option `belege: false`; je Key im Router kein Prüfmodell (dann »off«, nichts
   wird gezeigt). Die Modellanfrage des Chats bleibt unverändert (kein Text, kein Eingriff in den Anfang).
 

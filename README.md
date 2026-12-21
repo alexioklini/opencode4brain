@@ -763,7 +763,10 @@ Where the model puts files, told to it with every request, also to a local model
   option `belegeZweitmodell`; only the stored masked claim and passages) – a different verdict is
   »STRITTIG«. The Prüfer runs `belege.py pruefen`, writes findings JSON, and `belege.py annotieren`
   makes `<Name> (geprüft).xlsx` (cell comments + fill) / `.docx` (Word comments, python-docx 1.2; else a
-  highlighted note) / `<Name> (Prüfhinweise).md` for md/csv, never touching the original;
+  highlighted note) / `.pptx` (slide comments by »Brain Agent«, classic comment parts, place `folie`
+  or `suche`, else slide 1) / `.pdf` (sticky notes with the `suche` text highlighted, pypdf +
+  pdfplumber, place `seite` or `suche`, else page 1) / `<Name> (Prüfhinweise).md` for md/csv, never
+  touching the original;
   `belege.py bericht` puts `Prüfbericht <Datum>.md` into the chat's folder; its answer (»Nachgerechnet«,
   »Geprüft«, »Einschätzung«) flows back into the chat. Costs are the router's under the user's key
   (»Meine Kosten«). The plugin writes `agents/pruefer.md`, `commands/belege-pruefer.md` and the skill

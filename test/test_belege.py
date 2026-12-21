@@ -238,6 +238,68 @@ class Detail(unittest.TestCase):
         belege.annotate_docx(str(p), found, str(out), comments=False)
         self.assertIn("[Prüfung:", "\n".join(x.text for x in docx.Document(out).paragraphs))
 
+    def test_pptx_copy_with_slide_comments(self):
+        import zipfile
+        from pptx import Presentation
+        prs = Presentation()
+        for title in ("Quartal Q3", "Umsatz 4,35 Mio. Euro", "Ausblick"):
+            slide = prs.slides.add_slide(prs.slide_layouts[1])
+            slide.shapes.title.text = title
+        p = self.dir / "Vortrag.pptx"
+        prs.save(p)
+        before = p.read_bytes()
+        found = [{"art": "kennzahl", "text": "4,53 laut Quelle", "suche": "Umsatz 4,35"},
+                 {"art": "summe", "text": "Ausblick ohne Beleg", "folie": 3},
+                 {"art": "einschaetzung", "text": "ohne Stelle", "where": "Abschnitt X"}]
+        done = belege.annotieren(p, found, folder=self.dir)
+        self.assertEqual(Path(done["kopie"]).name, "Vortrag (geprüft).pptx")
+        self.assertEqual((done["angebracht"], done["ohne_stelle"]), (2, 1))
+        self.assertEqual(p.read_bytes(), before)
+        self.assertEqual(len(Presentation(done["kopie"]).slides), 3)   # the copy loads
+        z = zipfile.ZipFile(done["kopie"])
+        types = z.read("[Content_Types].xml").decode()
+        self.assertIn('PartName="/ppt/commentAuthors.xml"', types)
+        self.assertIn("presentationml.comments+xml", types)
+        self.assertIn('name="Brain Agent" initials="BA"', z.read("ppt/commentAuthors.xml").decode())
+        self.assertIn("relationships/commentAuthors", z.read("ppt/_rels/presentation.xml.rels").decode())
+
+        def comments(n):
+            rels = z.read(f"ppt/slides/_rels/slide{n}.xml.rels").decode()
+            target = __import__("re").search(r'relationships/comments" Target="\.\./([^"]+)"', rels)
+            return z.read("ppt/" + target.group(1)).decode() if target else ""
+        self.assertIn("ohne Stelle (Stelle: Abschnitt X)", comments(1))
+        self.assertIn("4,53 laut Quelle", comments(2))
+        self.assertIn("Ausblick ohne Beleg", comments(3))
+        self.assertNotIn("Ausblick ohne Beleg", comments(2))
+
+    def test_pdf_copy_with_notes(self):
+        try:
+            import pypdf  # noqa: F401
+            from reportlab.pdfgen import canvas
+        except ImportError:
+            self.skipTest("pypdf or reportlab missing")
+        p = self.dir / "Quartalsbericht.pdf"
+        c = canvas.Canvas(str(p))
+        for line in ("Seite eins", "Der Umsatz lag bei 4,35 Mio. Euro.", "Ende"):
+            c.drawString(72, 700, line)
+            c.showPage()
+        c.save()
+        before = p.read_bytes()
+        found = [{"art": "kennzahl", "text": "4,53 laut Tabelle", "suche": "4,35 Mio. Euro"},
+                 {"art": "summe", "text": "auf Seite drei", "seite": 3},
+                 {"art": "summe", "text": "aus where", "where": "Quartalsbericht.pdf, S. 3"},
+                 {"art": "einschaetzung", "text": "ohne Stelle"}]
+        done = belege.annotieren(p, found, folder=self.dir)
+        self.assertEqual(Path(done["kopie"]).name, "Quartalsbericht (geprüft).pdf")
+        self.assertEqual((done["angebracht"], done["ohne_stelle"]), (3, 1))
+        self.assertEqual(p.read_bytes(), before)
+        pages = pypdf.PdfReader(done["kopie"]).pages
+        annots = [[a.get_object() for a in (page.get("/Annots") or [])] for page in pages]
+        kinds = [sorted(str(a["/Subtype"]) for a in page) for page in annots]
+        self.assertEqual(kinds, [["/Text"], ["/Highlight", "/Text"], ["/Text", "/Text"]])
+        self.assertTrue(all(a["/T"] == "Brain Agent" for page in annots for a in page))
+        self.assertIn("4,53 laut Tabelle", annots[1][0]["/Contents"])
+
     def test_md_and_csv_get_a_side_file(self):
         p = self.dir / "zahlen.csv"
         p.write_text("Posten;Betrag\nA;1\nB;2\nSumme;4\n", encoding="utf-8")

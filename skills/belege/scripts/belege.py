@@ -25,13 +25,17 @@ library is imported at the top: the plugin runs this with the office Python.
 The detailed check (agent »Prüfer«, docs/plan-belege-pruefen.md phase 2) adds:
   annotieren  a copy »<Name> (geprüft).xlsx/.docx« beside the original (in the chat's folder when
               the original lies elsewhere) with the findings as cell comments and a fill colour
-              (xlsx) or Word comments (docx; python-docx ≥ 1.2, else a highlighted note); for .md and
-              .csv a side file »<Name> (Prüfhinweise).md«. The original is never written.
+              (xlsx), Word comments (docx; python-docx ≥ 1.2, else a highlighted note), PowerPoint
+              slide comments (pptx; classic comment parts written by hand, author »Brain Agent«) or
+              sticky notes with the `suche` text highlighted (pdf; pypdf, pdfplumber finds the text);
+              for .md and .csv a side file »<Name> (Prüfhinweise).md«. The original is never written.
+              A finding without a place: a sheet/section »Prüfhinweise«, slide 1 or page 1.
   bericht     the report drafted in .opencode/work/belege as »Prüfbericht <date>.md« in the chat's folder
   schaetzung  what a detailed check costs about (prices of Lyric in opencode.json; same formula as
               belDetailCents in src/core.js)
 A finding may carry a place for the copy: blatt + zelle (xlsx), tabelle + zeile + spalte (docx,
-0-based), suche (a text of the document to put the note on).
+0-based), folie (pptx) or seite (pdf), 1-based as doc2md counts (»Folie 2«, »S. 3«; also read from
+where/stelle), suche (a text of the document to put the note on).
 """
 
 from __future__ import annotations
@@ -591,12 +595,242 @@ def annotate_text(path, findings, out):
     return 0, len(findings)
 
 
+def _place_number(b, key, words):
+    """A 1-based slide or page: `key` (folie/seite), else »Folie 3« / »S. 3« / »Seite 3« in where or stelle."""
+    try:
+        n = int(b.get(key))
+        return n if n >= 1 else None
+    except (TypeError, ValueError):
+        pass
+    for text in (b.get("stelle"), b.get("where")):
+        m = re.search(rf"\b(?:{words})\s*(\d+)\b", str(text or ""))
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _unplaced_note(b):
+    where = str(b.get("where") or b.get("stelle") or "").strip()
+    return _note(b) + (f" (Stelle: {where})" if where else "")
+
+
+# PowerPoint's classic comments (shown by PowerPoint 2016+, which converts them, and by LibreOffice):
+# ppt/commentAuthors.xml beside the presentation, ppt/comments/commentN.xml per slide.
+P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+CT_PPT_AUTHORS = "application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml"
+CT_PPT_COMMENTS = "application/vnd.openxmlformats-officedocument.presentationml.comments+xml"
+EMU_PER_MASTER = 1587.5   # comment positions are in master units, 576 per inch
+
+
+def _pptx_shape_texts(shapes):
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+    for shape in shapes:
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            yield from _pptx_shape_texts(shape.shapes)
+            continue
+        texts = []
+        if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
+            texts.append(shape.text_frame.text)
+        if getattr(shape, "has_table", False) and shape.has_table:
+            texts += [c.text for row in shape.table.rows for c in row.cells]
+        if texts:
+            yield shape, "\n".join(texts)
+
+
+def annotate_pptx(path, findings, out):
+    try:
+        from lxml import etree
+        from pptx import Presentation
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx.opc.package import Part
+    except ImportError:
+        raise SystemExit(3)
+    prs = Presentation(path)
+    slides = list(prs.slides)
+    if not slides:
+        raise ValueError("no slides")
+    package = prs.part.package
+    nsmap = {"p": P_NS}
+
+    # the author »Brain Agent« (an existing author list gets it added)
+    try:
+        authors_part = prs.part.part_related_by(RT.COMMENT_AUTHORS)
+        authors = etree.fromstring(authors_part.blob)
+    except KeyError:
+        authors_part = None
+        authors = etree.Element(f"{{{P_NS}}}cmAuthorLst", nsmap=nsmap)
+    me = next((a for a in authors.findall(f"{{{P_NS}}}cmAuthor") if a.get("name") == "Brain Agent"), None)
+    if me is None:
+        ids = [int(a.get("id", "0")) for a in authors.findall(f"{{{P_NS}}}cmAuthor")]
+        me = etree.SubElement(authors, f"{{{P_NS}}}cmAuthor", id=str(max(ids) + 1 if ids else 0),
+                              name="Brain Agent", initials="BA", lastIdx="0", clrIdx=str(len(ids) % 8))
+    author_id = me.get("id")
+    last = int(me.get("lastIdx", "0"))
+    now = dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S.000")
+
+    def find(needle):
+        needle = re.sub(r"\s+", " ", needle).strip().lower()
+        for i, slide in enumerate(slides):
+            for shape, text in _pptx_shape_texts(slide.shapes):
+                if needle in re.sub(r"\s+", " ", text).lower():
+                    return i, shape
+        return None, None
+
+    per_slide = {}
+    placed = rest = 0
+    for b in findings:
+        index, shape = None, None
+        n = _place_number(b, "folie", "Folie|Slide")
+        needle = str(b.get("suche") or "").strip()
+        if n is not None and n <= len(slides):
+            index = n - 1
+            if needle:
+                for s, text in _pptx_shape_texts(slides[index].shapes):
+                    if re.sub(r"\s+", " ", needle).lower() in re.sub(r"\s+", " ", text).lower():
+                        shape = s
+                        break
+        elif needle:
+            index, shape = find(needle)
+        if index is None:
+            index, text = 0, _unplaced_note(b)
+            rest += 1
+        else:
+            text = _note(b)
+            placed += 1
+        per_slide.setdefault(index, []).append((text, shape))
+
+    for index, notes in sorted(per_slide.items()):
+        slide_part = slides[index].part
+        try:
+            part = slide_part.part_related_by(RT.COMMENTS)
+            root = etree.fromstring(part.blob)
+        except KeyError:
+            part = None
+            root = etree.Element(f"{{{P_NS}}}cmLst", nsmap=nsmap)
+        for k, (text, shape) in enumerate(notes):
+            last += 1
+            cm = etree.SubElement(root, f"{{{P_NS}}}cm", authorId=author_id, dt=now, idx=str(last))
+            if shape is not None and shape.left is not None and shape.top is not None:
+                x, y = (int(shape.left) + int(shape.width or 0)) / EMU_PER_MASTER, int(shape.top) / EMU_PER_MASTER
+            else:
+                x, y = 10, 10
+            etree.SubElement(cm, f"{{{P_NS}}}pos", x=str(int(x)), y=str(int(y) + 10 * k))
+            etree.SubElement(cm, f"{{{P_NS}}}text").text = text
+        blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        if part is None:
+            part = Part(package.next_partname("/ppt/comments/comment%d.xml"), CT_PPT_COMMENTS, package, blob)
+            slide_part.relate_to(part, RT.COMMENTS)
+        else:
+            part._blob = blob
+    me.set("lastIdx", str(last))
+    blob = etree.tostring(authors, xml_declaration=True, encoding="UTF-8", standalone=True)
+    if authors_part is None:
+        from pptx.opc.packuri import PackURI
+        authors_part = Part(PackURI("/ppt/commentAuthors.xml"), CT_PPT_AUTHORS, package, blob)
+        prs.part.relate_to(authors_part, RT.COMMENT_AUTHORS)
+    else:
+        authors_part._blob = blob
+    prs.save(out)
+    return placed, rest
+
+
+def _pdf_hits(path, needle, pages):
+    """Where `needle` stands on the given pages (0-based): [(page, x0, top, x1, bottom)] in pdfplumber's
+    coordinates (from the page's top); none without pdfplumber."""
+    try:
+        import pdfplumber
+    except ImportError:
+        return []
+    words = [re.escape(w) for w in needle.split()]
+    if not words:
+        return []
+    pattern = r"\s*".join(words)
+    with pdfplumber.open(path) as pdf:
+        for i in pages:
+            if i >= len(pdf.pages):
+                continue
+            try:
+                found = pdf.pages[i].search(pattern, regex=True, case=False, return_chars=False)
+            except Exception:
+                found = []
+            if found:
+                h = found[0]
+                return [(i, h["x0"], h["top"], h["x1"], h["bottom"])]
+    return []
+
+
+def annotate_pdf(path, findings, out):
+    """Each finding as a sticky note (author »Brain Agent«) on its page, the `suche` text highlighted
+    (pypdf to write, pdfplumber to find the text – both in the office environment)."""
+    try:
+        from pypdf import PdfReader, PdfWriter
+        from pypdf.annotations import Highlight, Text
+        from pypdf.generic import ArrayObject, FloatObject, NameObject, TextStringObject
+    except ImportError:
+        raise SystemExit(3)
+    reader = PdfReader(path)
+    if reader.is_encrypted:
+        reader.decrypt("")
+    writer = PdfWriter(clone_from=reader)
+    count = len(writer.pages)
+    if not count:
+        raise ValueError("no pages")
+    stamp = dt.datetime.now().strftime("D:%Y%m%d%H%M%S")
+    free = {}   # page → how many notes stand at its left edge already
+    placed = rest = 0
+
+    def mark(annotation, text):
+        annotation[NameObject("/T")] = TextStringObject("Brain Agent")
+        annotation[NameObject("/Contents")] = TextStringObject(text)
+        annotation[NameObject("/M")] = TextStringObject(stamp)
+        return annotation
+
+    for b in findings:
+        n = _place_number(b, "seite", "S\\.|Seite|Page")
+        needle = str(b.get("suche") or "").strip()
+        page = n - 1 if n is not None and n <= count else None
+        hit = None
+        if needle:
+            found = _pdf_hits(path, needle, [page] if page is not None else range(count))
+            if found:
+                hit = found[0]
+                page = hit[0]
+        text = _note(b)
+        if page is None:
+            page, text = 0, _unplaced_note(b)
+            rest += 1
+        else:
+            placed += 1
+        box = writer.pages[page].mediabox
+        left, bottom, right, top = float(box.left), float(box.bottom), float(box.right), float(box.top)
+        if hit:
+            _, x0, t, x1, btm = hit
+            y_top, y_bottom = top - t, top - btm
+            xa, xb = left + x0, left + x1
+            quad = ArrayObject([FloatObject(v) for v in (xa, y_top, xb, y_top, xa, y_bottom, xb, y_bottom)])
+            writer.add_annotation(page, mark(Highlight(rect=(xa, y_bottom, xb, y_top), quad_points=quad,
+                                                       highlight_color="ffff00", printing=True), text))
+            nx = min(xb + 4, right - 24)
+            rect = (nx, y_top - 20, nx + 20, y_top)
+        else:
+            k = free.get(page, 0)
+            free[page] = k + 1
+            y = max(bottom + 24, top - 30 - 26 * k)
+            rect = (left + 8, y - 20, left + 28, y)
+        note = mark(Text(rect=rect, text=text, open=False), text)
+        note[NameObject("/Name")] = NameObject("/Comment")
+        writer.add_annotation(page, note)
+    with open(out, "wb") as fh:
+        writer.write(fh)
+    return placed, rest
+
+
 def annotieren(path, findings, out=None, folder=None):
     p = Path(path)
     if not p.is_file():
         raise SystemExit(2)
     kind = p.suffix.lower()
-    if kind not in (".xlsx", ".xlsm", ".docx", ".md", ".csv"):
+    if kind not in (".xlsx", ".xlsm", ".docx", ".pptx", ".pdf", ".md", ".csv"):
         raise SystemExit(4)
     if folder is None:
         here = Path.cwd().resolve()
@@ -610,6 +844,10 @@ def annotieren(path, findings, out=None, folder=None):
         placed, rest = annotate_xlsx(str(p), findings, str(target))
     elif kind == ".docx":
         placed, rest = annotate_docx(str(p), findings, str(target))
+    elif kind == ".pptx":
+        placed, rest = annotate_pptx(str(p), findings, str(target))
+    elif kind == ".pdf":
+        placed, rest = annotate_pdf(str(p), findings, str(target))
     else:
         placed, rest = annotate_text(str(p), findings, str(target))
     return {"kopie": str(target), "angebracht": placed, "ohne_stelle": rest}
@@ -682,7 +920,7 @@ def main(argv=None):
     pp = sub.add_parser("pruefen", help="Summen, Anteile, Prozente, Daten und Kennzahlen einer Datei prüfen")
     pp.add_argument("datei")
     pp.add_argument("--json", dest="out")
-    pa = sub.add_parser("annotieren", help="Kopie mit den Befunden als Kommentare (xlsx, docx) oder Hinweisdatei (md, csv)")
+    pa = sub.add_parser("annotieren", help="Kopie mit den Befunden als Kommentare (xlsx, docx, pptx, pdf) oder Hinweisdatei (md, csv)")
     pa.add_argument("datei")
     pa.add_argument("--befunde", required=True, help="JSON: {\"befunde\": [...]} oder eine Liste")
     pa.add_argument("--ausgabe")

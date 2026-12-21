@@ -398,6 +398,9 @@ test("Prüfer: which answer, which commands, the task line", () => {
   const spaced = ["C:/Users/a b/python.exe", "C:/Users/a b/belege.py"]
   assert.equal(lib.belPrueferCommandOk('"C:/Users/a b/python.exe" "C:/Users/a b/belege.py" pruefen x.pdf', spaced), true)
   assert.equal(lib.belPrueferCommandOk("C:/Users/a b/python.exe C:/Users/a b/belege.py pruefen x.pdf", spaced), false)
+  // annotated copies of a pptx and a pdf (names with brackets and spaces)
+  for (const file of ["Vortrag (2).pptx", "C:/w/Quartalsbericht Q3.pdf"])
+    assert.equal(lib.belPrueferCommandOk(win.join(" ") + ' annotieren "' + file + '" --befunde ".opencode/work/belege/befunde-x.json"', win), true, file)
   assert.equal(lib.belTaskLine("msg_1", ["/w/a.xlsx"]), "Prüfauftrag msg_1\n/w/a.xlsx")
   assert.equal(lib.belTaskLine("../x"), "Prüfauftrag letzte")
 })
@@ -412,6 +415,8 @@ test("Prüfer installed with the mark; the user's own file of that name stays; o
   // the same with the program and script in quotes (Beta 257 win: the model quoted them)
   assert.ok(agent.includes('resource: "\\"/py\\" \\"/s/belege.py\\" *"'), agent.split("\n").filter((l) => l.includes("shell")).join("\n"))
   assert.match(agent, /kein `find`/)
+  assert.match(agent, /\.pptx \(`folie`\) und \.pdf \(`seite`/)
+  assert.doesNotMatch(agent, /ein PDF nicht/)
   assert.ok(agent.indexOf('action: "*"') < agent.indexOf("action: shell"), "deny first, the last match wins")
   assert.equal(lib.belInstallAgent(args), false)          // unchanged: not written again
   fs.writeFileSync(path.join(config, "commands", "belege-pruefer.md"), "mein eigener Befehl")

@@ -1,6 +1,6 @@
 ---
 name: belege
-description: Check an answer or a produced Excel, Word, Markdown or CSV file thoroughly – sources, sums, shares, percent changes, dates, plausibility – by the Prüfer agent, after telling the user the cost. Use it when the user asks for a thorough check ("prüfe das gründlich", "prüf die Antwort genau", "stimmen die Zahlen in der Datei?").
+description: Check an answer or a produced Excel, Word, PowerPoint, PDF, Markdown or CSV file thoroughly – sources, sums, shares, percent changes, dates, plausibility – by the Prüfer agent, after telling the user the cost. Use it when the user asks for a thorough check ("prüfe das gründlich", "prüf die Antwort genau", "stimmen die Zahlen in der Datei?").
 ---
 
 # Gründlich prüfen
@@ -18,7 +18,7 @@ so the user decides after hearing the cost.
    prompt `Prüfauftrag letzte` – followed by one file path per line when the user named files. Add
    nothing else: the Prüfer reads the answer from the chat itself.
 4. Pass on the Prüfer's report as it is and name the files it made (»Prüfbericht <Datum>.md«,
-   »<Name> (geprüft).xlsx/.docx«, »<Name> (Prüfhinweise).md«). Originals are never changed.
+   »<Name> (geprüft).xlsx/.docx/.pptx/.pdf«, »<Name> (Prüfhinweise).md«). Originals are never changed.
 
 Only a recalculation of one file, without the agent and free of cost:
 `__PYTHON__ __BELEGE__ pruefen <file> --json <out.json>` (prints a short German summary; exit 2:

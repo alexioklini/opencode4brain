@@ -297,7 +297,11 @@ Rechte deny-all + lesen + nur belege.py + Schreiben nur `.opencode/work/belege`,
 Auftragsdatei vor der ersten Anfrage des Prüfers; zweite Meinung Microsoft Decision 1.1 über
 `/v1/belege-check` mit `model` (Router: nur freigegebene System-One-Modelle, ohne Ersatzmodelle);
 `belege.py annotieren` (xlsx Kommentar + Farbe, docx Word-Kommentare mit python-docx 1.2.0, sonst
-markierter Hinweis; md/csv Hinweisdatei), `belege.py bericht` (»Prüfbericht <Datum>.md«).
+markierter Hinweis; pptx Folienkommentare im klassischen Format – `commentAuthors.xml` und
+`comments/commentN.xml` von Hand, Autor »Brain Agent«/»BA«, Stelle über `folie` oder `suche`, sonst
+Folie 1; pdf Notizen (Text-Annotation) mit gelb markiertem `suche`-Text über pypdf und pdfplumber
+aus der Office-Umgebung – PyMuPDF ist dort nicht –, Stelle über `seite` oder `suche`, sonst Seite 1;
+md/csv Hinweisdatei), `belege.py bericht` (»Prüfbericht <Datum>.md«).
 
 Abweichungen:
 - Der Knopf sitzt an jeder Antwort mit Streifen (also jeder Antwort mit Quellen, Tatsachen oder
