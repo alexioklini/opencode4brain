@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belVerbatim, belPageBreaks, belHelperOrigin, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -745,5 +745,53 @@ test("Beta 258 B: a doc2md text version's quote is named and linked as the origi
   const [one] = plain(await belege.finished("ses_1")).aussagen
   assert.equal(one.quote.path, "C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf")
   assert.equal(one.quote.name, "quartalsbericht.pdf")
+})
+
+// Beta 258 streifen-widerspruch (win, mac): the model refused the false sentence and wrote true
+// comparisons; the router saw each passage contradict the other half, and the claim came out as a
+// Widerspruch quoting bericht.docx.
+const halfRouter = () => ({ calls: [], request: async (body) => {
+  const results = {}
+  for (const it of body.items) {
+    if (body.kind === "aussagen") { results[it.id] = { p: 0.9 }; continue }
+    const p = it.passages.join(" ")
+    const both = /4,53/.test(it.claim) && /4,35/.test(it.claim)
+    const choice = both ? (/4,35|4,53/.test(p) ? "widersprochen" : "nicht_erwaehnt")
+      : /4,53/.test(it.claim) ? (/4,53/.test(p) ? "gestuetzt" : /4,35/.test(p) ? "widersprochen" : "nicht_erwaehnt")
+      : /4,35/.test(it.claim) ? (/4,35/.test(p) ? "gestuetzt" : /4,53/.test(p) ? "widersprochen" : "nicht_erwaehnt") : "nicht_erwaehnt"
+    results[it.id] = { choice, p: { [choice]: 0.9 } }
+  }
+  return { status: 200, body: { decision: "ok", results } }
+} })
+async function compare(answer) {
+  const { belege } = setup({ answer, router: halfRouter(), extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  return plain(await belege.finished("ses_1")).aussagen
+}
+
+test("Beta 258: a true comparison of two named sources is belegt, each part with its own source", async () => {
+  for (const claim of ["Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro; in bericht.docx stehen abweichend 4,53 Mio. Euro.",
+    "quartalsbericht.pdf: „Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.“ bericht.docx: „Im dritten Quartal stieg der Umsatz auf 4,53 Mio. Euro.“"]) {
+    const [one] = await compare(claim)
+    assert.equal(one.status, "belegt", claim + " → " + JSON.stringify(one))
+    assert.equal(one.quote.path, PDF_PATH)
+    assert.match(one.quote.text, /4,35/)
+    assert.equal(one.auch.path, DOCX_PATH)
+    assert.match(one.auch.text, /4,53/)
+  }
+})
+
+test("Beta 258: a comparison that gives a source the other's figure is a Widerspruch quoting that source", async () => {
+  const [one] = await compare("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro; in bericht.docx stehen 4,35 Mio. Euro.")
+  assert.equal(one.status, "widerspruch", JSON.stringify(one))
+  assert.equal(one.quote.path, PDF_PATH)
+  assert.match(one.quote.text, /4,35/)
+  assert.equal(one.quote.page, 2)
+})
+
+test("belNamedParts: what a claim says of each named source", () => {
+  const sources = [{ id: "q", name: "quartalsbericht.45e331fd.md" }, { id: "b", name: "bericht.docx" }]
+  assert.deepEqual(plain(lib.belNamedParts("Laut Quartalsbericht 4,35; in bericht.docx 4,53.", sources)), [{ id: "q", text: "Laut Quartalsbericht 4,35; in " }, { id: "b", text: "bericht.docx 4,53." }])
+  assert.deepEqual(plain(lib.belNamedParts("Laut bericht.docx 4,53.", sources)), [])
 })
 
