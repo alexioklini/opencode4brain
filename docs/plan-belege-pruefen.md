@@ -448,3 +448,28 @@ Der aufklappbare Streifen unter der Antwort ist ersetzt:
 - **Was ein Skript über die Shell ausgibt** (Text eines Dokuments, z. B. doc2md) ist eine Quelle der
   Belegprüfung (ab 80 Zeichen, Name aus dem Dokument im Befehl); nur für diese Prüfung, nicht für die
   Inhaltsprüfung.
+
+## 17. Beta 258: Handprüfung auf win-test (Branch `fix/belege-258`)
+
+- **A. Zitat aus der Hilfsdatei des Modells.** Rhapsody schrieb `.opencode/work/<ses>/extract_pdf.py`
+  und `pdf_text.txt` (»===== SEITE 2 =====« als Seitenmarke) und las die Textdatei; das Zitat lief
+  über die Marke hinweg, die Quelle hieß »pdf_text.txt, Zeile 5« und öffnete die Hilfsdatei.
+  Jetzt: Seitenmarken auf eigener Zeile (»===== SEITE n =====«, »--- Page n ---«, »<!-- Seite n -->«,
+  »[Seite n]«, auch hinter der Zeilennummer von `read`) werden Seitenumbrüche (`belPageBreaks`), im
+  Zitat stehen keine Marken mehr. Eine Hilfsdatei (in `.opencode/work` oder vom Chat geschrieben)
+  steht für ihr Dokument, wenn es sich sagen lässt (`belHelperOrigin`): der Befehl, der sie nennt,
+  nennt genau ein Dokument; oder das Skript, das er ausführt bzw. das die Datei nennt, wie der Chat
+  es schrieb; oder der Abschnitt nennt überhaupt nur ein Dokument. Sonst bleibt die Hilfsdatei die
+  Quelle.
+- **B. Interner Name »quartalsbericht.45e331fd.md«.** `deps.original` bildete den Pfad richtig auf das
+  PDF ab (auch unter Windows), aber der angezeigte Name blieb der der Textfassung. Jetzt folgt der
+  Name dem Pfad.
+- **C. »Sicherheit · 10 gesperrt« (Prüfer).** Beweislauf-Chat: 9 Aufrufe von belege.py, gesperrt nur
+  wegen der Anführungszeichen um Interpreter und Skript (falsch, behoben in 258), und `echo hello`
+  (richtig). Wiederholung (10): `; echo "exit=$?"`, `ls … && file … | od`, `; ls`, `cd … &&`,
+  `2>"….err"`, `python -c exec(…)`, `ls -la`, `python -X dev …` richtig; `… 2>&1` allein falsch
+  (jetzt erlaubt). Ursache des Herumprobierens: `belege.py pruefen` endete bei einem PDF stumm mit
+  Code 4; jetzt sagt es, dass nur .xlsx/.xlsm/.docx/.md/.csv nachgerechnet werden und ein PDF mit
+  `read` gelesen wird. Der Prüfer-Auftrag nennt das und verbietet `find`, `ls`, `;`, `&&`, `|`,
+  `echo` ausdrücklich; die opencode-Freigabe erlaubt belege.py auch mit Anführungszeichen.
+

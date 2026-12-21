@@ -6734,7 +6734,7 @@ function belQuote(claim, sourceText, passage) {
   const lineStart = before.lastIndexOf("\n") + 1
   const prefix = src.slice(lineStart, lineStart + 12).match(/^\s*(\d{1,7})\s*(?:[:|→\t])/)
   const line = prefix ? Number(prefix[1]) : before.split("\n").length
-  const out = { text: belPassageText(found.text).replace(/\s+/g, " ").trim(), start: found.start, line, wortlaut }
+  const out = { text: belPassageText(found.text).replace(BEL_PAGE_INLINE, " ").replace(/\s+/g, " ").trim(), start: found.start, line, wortlaut }
   if (src.includes("\f")) out.page = before.split("\f").length
   else {
     const pageMark = [...before.matchAll(/(?:^|\n)\s*(?:<!--\s*)?(?:Seite|Page)\s+(\d+)\b/gi)].pop()
@@ -6804,6 +6804,73 @@ function belAnswer(messages) {
 }
 
 /** The files the turn's write tools named (after the user's last message), from a model request. */
+// A page marker a helper script or a text version wrote on a line of its own (Beta 257: Rhapsody's
+// extract_pdf.py wrote »===== SEITE 2 =====«): »===== SEITE n =====«, »--- Page n ---«,
+// »<!-- Seite n -->«, »[Seite n]«; a read result may carry its line number in front (»5: …«).
+const BEL_PAGE_LINE = /^([ \t]*(?:\d{1,7}[ \t]*[:|→\t][ \t]?)?)(?:<!--[ \t]*(?:Seite|Page)[ \t]+(\d+)[ \t]*-->|[=\-*#\[]{1,}[ \t]*(?:Seite|Page|SEITE|PAGE)[ \t]+(\d+)[ \t]*[=\-*\]]*)[ \t]*\r?$/gm
+const BEL_PAGE_INLINE = /(?:<!--\s*(?:Seite|Page)\s+\d+\s*-->|[=\-*]{3,}\s*(?:Seite|Page)\s+\d+\s*[=\-*]{3,}|\[(?:Seite|Page)\s+\d+\])/gi
+
+/** A source's page markers as page breaks (\f, page 2 onward; a first »Seite 1« goes) – the text
+ *  keeps its line numbers; the markers are no longer text for quotes. Unchanged with \f in it. */
+function belPageBreaks(text) {
+  const src = String(text || "")
+  if (src.includes("\f")) return src
+  let seen = 0
+  return src.replace(BEL_PAGE_LINE, (all, lead, a, b) => {
+    const n = Number(a || b)
+    if (!(n >= 1)) return all
+    seen++
+    return n === 1 && seen === 1 ? lead : lead + "\f"
+  })
+}
+
+const BEL_DOC_FILE = /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg)$/i
+
+/**
+ * The document a helper file of the chat came from (Beta 257: Rhapsody wrote .opencode/work/<ses>/
+ * pdf_text.txt with its own extract_pdf.py; the quote named »pdf text.txt« and opened it). A helper
+ * is a file in .opencode/work or one the chat wrote. Its document: the one document named by the
+ * command that names the helper (or by the script that command runs, as the chat wrote it); else
+ * the one document the turn named at all. → the name as written (may be relative) or "".
+ */
+function belHelperOrigin(messages, file, written) {
+  const path = String(file || "").replace(/\\/g, "/")
+  const base = path.split("/").pop()
+  if (!base || BEL_DOC_FILE.test(base)) return ""
+  const helper = /\/\.opencode\/work\//.test(path) || (written || []).some((w) => String(w).replace(/\\/g, "/") === path)
+  if (!helper) return ""
+  const words = (text) => [...String(text || "").matchAll(/"([^"]+)"|'([^']+)'|([^\s"'(),;=]+)/g)].map((x) => x[1] || x[2] || x[3])
+  const docsIn = (text) => [...new Set(words(text).map((w) => w.replace(/[)\]}>,;]+$/, "")).filter((w) => BEL_DOC_FILE.test(w)))]
+  const scripts = new Map()   // name → what the chat wrote into it
+  const commands = []
+  let all = []
+  for (const m of Array.isArray(messages) ? messages : []) {
+    for (const part of Array.isArray(m && m.content) ? m.content : []) {
+      if (!part || part.type !== "tool-call") continue
+      const a = part.input && typeof part.input === "object" ? part.input : {}
+      const tool = String(part.name || "").toLowerCase()
+      const target = ["filePath", "file_path", "path"].map((k) => a[k]).find((v) => typeof v === "string")
+      if (BEL_WRITE_TOOLS.has(tool) && target) scripts.set(String(target).replace(/\\/g, "/").split("/").pop(), String(a.content || a.newString || a.new_string || ""))
+      if (typeof a.command === "string") commands.push(a.command)
+      all = all.concat(docsIn(Object.values(a).filter((v) => typeof v === "string").join("\n")))
+    }
+  }
+  // one document (by its name), as written – the longest spelling (with its folder) wins
+  const one = (list) => { const names = new Set(list.map((d) => d.replace(/\\/g, "/").split("/").pop().toLowerCase())); return names.size === 1 ? [...list].sort((x, y) => y.length - x.length)[0] : "" }
+  for (const command of commands) {
+    if (!command.replace(/\\/g, "/").includes(base)) continue
+    const direct = docsIn(command)
+    if (direct.length) { const d = one(direct); if (d) return d }
+    for (const w of words(command)) {
+      const own = scripts.get(String(w).replace(/\\/g, "/").split("/").pop())
+      if (own) { const d = one(docsIn(own)); if (d) return d }
+    }
+  }
+  // the script that wrote it, named in what the chat wrote
+  for (const [name, text] of scripts) if (text.includes(base)) { const d = one(docsIn(text)); if (d) return d }
+  return one(all)
+}
+
 function belWritten(request) {
   const messages = Array.isArray(request && request.messages) ? request.messages : []
   let last = -1
@@ -6861,11 +6928,14 @@ function createBelege(deps) {
       // a PDF the model got as a file: its text comes from the device later (deps.document)
       const media = (it) => BEL_MEDIA.test(it.text) ? { media: true } : {}
       const shell = belShellSources(input.messages, user)
+      // a helper file of the chat stands for the document it came from
+      const wrote = belWritten({ messages: input.messages.map((m, i) => i < user ? { ...m, role: "assistant" } : m) })
+      const origin = (it) => { const o = it.path ? belHelperOrigin(input.messages, it.path, wrote) : ""; return o ? { origin: o } : {} }
       const sources = [...items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim() && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => it.fresh)]
-        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text, ...media(it) }))
+        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: belPageBreaks(it.text), ...media(it), ...origin(it) }))
       // what earlier turns of the chat read: candidates as well (operator 2026-12-21), newest first, bounded
       const earlier = belEarlier([...items.filter((it) => it.art === "inhalt" && !it.fresh && it.text && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => !it.fresh)])
-        .map((it, n) => ({ id: "f" + n, ...it, ...media(it) }))
+        .map((it, n) => ({ id: "f" + n, ...it, text: belPageBreaks(it.text), ...media(it), ...origin(it) }))
       turns.delete(sessionID)
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
@@ -6961,7 +7031,7 @@ function createBelege(deps) {
       const q = belQuote(c.text, source.text, { ...p, text: p.raw || p.text })
       if (!q) return null
       const note = status === "belegt" ? belYearNote(c.text, q.text, source.text) : ""
-      return { ...q, name: source.name, path: source.path, source: source.source, ...(note ? { kontext: note } : {}) }
+      return { ...q, name: source.name, path: source.path, source: source.source, ...(source.origin ? { origin: source.origin } : {}), ...(note ? { kontext: note } : {}) }
     }
     const out = claims.map((c) => {
       const judged = c.passages.map((p, j) => {
@@ -7109,8 +7179,20 @@ function createBelege(deps) {
             }
           } catch {}
         }
-        for (const c of claims) for (const q of [c.quote, c.auch]) if (q && q.path && deps.original) {
-          try { const o = deps.original(q.path); if (o) q.path = o } catch {}
+        for (const c of claims) for (const q of [c.quote, c.auch]) if (q && q.path) {
+          const before = q.path
+          // a helper file of the chat: its document (relative to the chat's folder, the part before
+          // .opencode); a document's text version (.opencode/files/<name>.<8 hex>.md): its original
+          if (q.origin) {
+            const o = String(q.origin)
+            const home = String(q.path).replace(/[\\/]\.opencode[\\/].*$/, "")
+            q.path = /^([a-z]:)?[\\/]/i.test(o) || home === q.path ? o : home + (home.includes("\\") ? "\\" : "/") + o.replace(/^\.[\\/]/, "")
+            delete q.origin
+          } else if (deps.original) {
+            try { const o = deps.original(q.path); if (o) q.path = o } catch {}
+          }
+          // the name shown is the file's own (Beta 257: »quartalsbericht.45e331fd.md, S. 2« for the PDF)
+          if (q.path !== before) q.name = String(q.path).split(/[\\/]/).pop()
         }
         entry = failed
           ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
@@ -7353,11 +7435,12 @@ function belPrueferCommandOk(command, prefix) {
   const clean = (rest) => !/[;&|<>`$\n\r]|\.\.[\\/]/.test(rest)
   // `prefix`: [interpreter, script] (paths may hold spaces), or the two in one line as before
   const want = Array.isArray(prefix) ? prefix.map(String) : words(prefix).map((m) => m[1] ?? m[2] ?? m[3])
-  if (!Array.isArray(prefix) && prefix && c.startsWith(prefix + " ")) return clean(c.slice(prefix.length))
+  if (!Array.isArray(prefix) && prefix && c.startsWith(prefix + " ")) return clean(c.slice(prefix.length).replace(/\s+2>&1\s*$/, ""))
   if (!prefix || want.length !== 2 || !want[0] || !want[1]) return false
   const got = words(c).slice(0, 2)
   if (got.length < 2 || !same(got[0][1] ?? got[0][2] ?? got[0][3], want[0]) || !same(got[1][1] ?? got[1][2] ?? got[1][3], want[1])) return false
-  const rest = c.slice(got[1].index + got[1][0].length)
+  // a trailing »2>&1« only joins the error output (Beta 257 win: locked though harmless)
+  const rest = c.slice(got[1].index + got[1][0].length).replace(/\s+2>&1\s*$/, "")
   if (rest && !/^\s/.test(rest)) return false
   return clean(rest)
 }
@@ -7391,6 +7474,7 @@ permissions:
   - { action: grep, resource: "*", effect: allow }
   - { action: list, resource: "*", effect: allow }
   - { action: shell, resource: ${yamlQ(prefix + " *")}, effect: allow }
+  - { action: shell, resource: ${yamlQ(`"${python}" "${script}" *`)}, effect: allow }
   - { action: write, resource: "*.opencode/work/belege/*", effect: allow }
   - { action: edit, resource: "*.opencode/work/belege/*", effect: allow }
 ---
@@ -7401,7 +7485,7 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
 1. Dein Auftrag ist eine Zeile »Prüfauftrag <Kennung>«, darunter vielleicht Dateien. Lies zuerst
    \`.opencode/work/belege/pruefauftrag-<Kennung>.md\` im Ordner des Chats: Frage, Antwort, Ergebnis
    der Standard-Prüfung (mit Zitaten und zweiter Meinung) und die Dateien.
-2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv)
+2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv; ein PDF nicht – das liest du mit \`read\`)
    \`${prefix} pruefen "<Datei>" --json ".opencode/work/belege/<Name>.json"\`.
    Lies Quellen mit \`read\`, \`grep\`, \`glob\`, wo eine Aussage ohne Beleg ist.
 3. Prüfe selbst: Ist eine Aussage ohne Quelle plausibel (z. B. »Zinssatz 45 %«)? Fehlt etwas, wonach
@@ -7420,8 +7504,9 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
    - **Einschätzung** – deine Bewertung in wenigen Sätzen
 6. Antworte mit demselben Bericht, gefolgt von den Namen der angelegten Dateien.
 
-Nur diese Befehle sind erlaubt; jeder andere Befehl, jede Umleitung und jedes Schreiben außerhalb
-von \`.opencode/work/belege\` wird abgelehnt. Kein Internet.
+Nur diese Befehle sind erlaubt, jeder für sich: kein \`find\`, \`ls\` oder \`dir\` (Dateien suchst du mit
+\`glob\`), kein \`;\`, \`&&\`, \`|\`, \`echo\` oder \`$?\` dahinter. Jeder andere Befehl, jede Umleitung und jedes
+Schreiben außerhalb von \`.opencode/work/belege\` wird abgelehnt. Kein Internet.
 `
   const command = `---
 description: Gründlich prüfen (ohne Kostenfrage – im Terminal /pruefen, in Brain Agent »Gründlich prüfen«)

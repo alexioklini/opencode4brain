@@ -148,7 +148,11 @@ class Files(unittest.TestCase):
         self.assertTrue(run.stdout.startswith("x.md: 1 Befund"))
         self.assertEqual(json.loads(out.read_text())["befunde"][0]["art"], "summe")
         self.assertEqual(subprocess.run([sys.executable, str(SCRIPT), "pruefen", str(self.dir / "fehlt.md")]).returncode, 2)
-        self.assertEqual(subprocess.run([sys.executable, str(SCRIPT), "pruefen", str(self.write("a.txt", "x"))]).returncode, 4)
+        done = subprocess.run([sys.executable, str(SCRIPT), "pruefen", str(self.write("a.txt", "x"))], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 4)
+        # said in words (Beta 257 win: a silent 4 made the Prüfer try ls, echo, 2>&1)
+        self.assertIn("a.txt: wird nicht nachgerechnet", done.stdout)
+        self.assertIn("mit read", done.stdout)
 
 
 
