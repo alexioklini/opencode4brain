@@ -42,6 +42,12 @@ sind also vorhanden. Für Brain Agent bitte nur prüfen:
    nach `%USERPROFILE%\.brain-setup\` kopieren und dort `brain-setup.exe install` starten.
    Beim ersten Start von Brain Agent den Einrichtungsschlüssel aus dem LLM-Router eingeben.
    Alle späteren Updates laufen in den freigegebenen Ordnern und brauchen nichts weiter.
+6. **Regeln für App-Pakete (Packaged apps) müssen vorhanden sein.** Sobald EXE-Regeln
+   erzwungen werden und es keine Regel für App-Pakete gibt, sperrt Windows **alle**
+   App-Pakete (Ereignis 8027 im Protokoll »Packaged app-Execution«). Unter Windows 11 ist z. B.
+   der Editor ein App-Paket – »Öffnen« einer Textdatei aus Brain Agent tut dann nichts. Die
+   Standardregel »Jeder: alle signierten App-Pakete« genügt; sie ist bei euch vermutlich
+   ohnehin vorhanden.
 
 ## 2. Regeln für ausführbare Dateien (EXE) – Pflicht
 
@@ -52,8 +58,8 @@ Brain-Agent-Nutzer):
 |---|---|---|
 | 1 | `%OSDRIVE%\Users\*\.brain-setup\*` | Brain Agent (`brain-setup.exe`, `brain-setup-app.exe`), Besprechung mitschreiben (`hex\hex.exe`), Git-Bash (`git\…`, darin `bash.exe`, `git.exe` und die Werkzeuge in `git\usr\bin\`), Probestart jedes Updates (`downloads\brain-setup-probe-<Zahl>.exe`) |
 | 2 | `%OSDRIVE%\Users\*\.opencode\bin\*` | `opencode.exe` – der Chat-Dienst |
-| 3 | `%OSDRIVE%\Users\*\.config\opencode\*` | Python für Office-Dateien, Wissen und Belegprüfung (`python-env\…\python.exe`, `pythonw.exe`), Mail und Kalender (`mail-kalender\bin\brain-mail.exe`), ffmpeg für Erklärvideos |
-| 4 | `%OSDRIVE%\Users\*\AppData\Roaming\opencode\python-env\*` | Python der Übersetzungen |
+| 3 | `%OSDRIVE%\Users\*\.config\opencode\*` | Mail und Kalender (`mail-kalender\bin\brain-mail.exe`), Erweiterungen von Brain Agent |
+| 4 | `%OSDRIVE%\Users\*\AppData\Roaming\opencode\python-env\*` | Python für Office-Dateien, Wissen, Belegprüfung und Übersetzungen (`python.exe`, `pythonw.exe` in `python\` und den `venv\Scripts\`-Ordnern), ffmpeg für Erklärvideos |
 | 5 | `%OSDRIVE%\Users\*\.cache\opencode\*` | Hilfsprogramme von opencode: Terminal (`opencode-pty.exe`) und Dateisuche (`rg.exe`) |
 
 Hinweise:
@@ -129,7 +135,7 @@ Wer DLL-Regeln nicht verwendet, löscht vor dem Zusammenführen den Block
 - Brain Agent startet, Chat antwortet
 - Datei anhängen (»+«) und eine Frage dazu stellen
 - Den Assistenten eine Datei im Arbeitsordner suchen lassen (Dateisuche, Regel 5)
-- Word-/Excel-/PDF-Datei auswerten lassen (Python, Regel 3)
+- Word-/Excel-/PDF-Datei auswerten lassen (Python, Regel 4)
 - Datei- und Ordnerlinks im Chat öffnen
 - »Besprechung mitschreiben« starten (Hex, Regel 1)
 - »Übersetzungen«: ein kurzes Dokument übersetzen (Regel 4)
