@@ -43,7 +43,7 @@ function vaultStub(script = {}) {
   return { calls, fetchStub }
 }
 
-async function load(options, { sessions = {}, script, context, entry } = {}) {
+async function load(options, { sessions = {}, script, context, entry, event, config } = {}) {
   // No folders are made in the user's Documents while the hooks are tested; the tests of the
   // folders name their own.
   if (options && options.folders === undefined) options = { ...options, folders: false }
@@ -57,6 +57,9 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
   globalThis.fetch = stub.fetchStub
   const register = async (name, callback) => { hooks[name] = callback }
   const events = []
+  // the folder of the chat's files (sicherheit/, belege/): a test that reads them names its own
+  const xdg = process.env.XDG_CONFIG_HOME
+  if (config) process.env.XDG_CONFIG_HOME = config
   await plugin.setup({
     options,
     rpc: { register: async (definition) => ({ events: { emit: async (name, data) => { events.push({ type: "rpc." + definition.id + "." + name, data }) } } }) },
@@ -65,7 +68,9 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
       ...(entry ? { instructions: { entry } } : {}) },
     tool: { hook: register },
     shell: { hook: register },
+    ...(event ? { event } : {}),
   })
+  process.env.XDG_CONFIG_HOME = xdg
   // The model notice (PII_MODEL_EVENT) comes with every first request of a chat; tests of reviews
   // and masking look at the rest, `models` at it.
   // The chat's »Sicherheit« (busy, security) has its own tests: `busy`, `security`.
@@ -1062,6 +1067,87 @@ test("a change of the chat's folders is told once with the next message, beside 
   try {
     assert.equal(off.hooks.prompt, undefined)
   } finally {
+    off.restore()
+  }
+})
+
+// opencode's event stream as the plugin subscribes to it: push() hands an event to every subscriber.
+function eventStub() {
+  const queues = []
+  return {
+    push(e) { for (const q of queues) { q.items.push(e); if (q.wake) { q.wake(); q.wake = null } } },
+    subscribe: async ({ types } = {}) => {
+      const q = { items: [], wake: null, types }
+      queues.push(q)
+      return { async *[Symbol.asyncIterator]() {
+        for (;;) {
+          while (q.items.length) { const e = q.items.shift(); if (!q.types || q.types.includes(e.type)) yield e }
+          await new Promise((resolve) => { q.wake = resolve })
+        }
+      } }
+    },
+  }
+}
+
+const BEL_SOURCE = "Quartalsbericht\n\nIm Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro.\n\nVerantwortlich ist Lukas Maier."
+const belRequest = () => ({
+  sessionID: "ses_bel", model: { providerID: "llmrouter", modelID: "epos-5.3" },
+  system: [{ type: "text", text: "System" }],
+  messages: [
+    { role: "user", content: [{ type: "text", text: "Fasse bericht.md zusammen" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/work/bericht.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: BEL_SOURCE } }] },
+  ],
+})
+const BEL_ANSWER = "Der Umsatz stieg 2026 auf 4,53 Mio. Euro. Verantwortlich ist Lukas Maier."
+
+test("Belege: after the turn the router judges masked text only, the chat's file gets the entry, the request stays as it was", async () => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-cfg-"))
+  const stream = eventStub()
+  const routerCalls = []
+  const script = {
+    "POST /v1/belege-check": (body) => {
+      routerCalls.push(body)
+      const results = {}
+      for (const it of body.items) {
+        if (body.kind === "aussagen") results[it.id] = { p: 0.9 }
+        else results[it.id] = /4,53/.test(it.claim)
+          ? { choice: "widersprochen", p: { gestuetzt: 0.05, widersprochen: 0.9, nicht_erwaehnt: 0.05 } }
+          : { choice: "gestuetzt", p: { gestuetzt: 0.95, widersprochen: 0.02, nicht_erwaehnt: 0.03 } }
+      }
+      return { decision: "ok", model: "clef", cached: false, results }
+    },
+  }
+  const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_answer", content: [{ type: "text", text: BEL_ANSWER }] }]
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const host = await load(options, { script, config, event: stream, context: () => stored })
+  const off = await load({ ...options, belege: false }, { script, config: fs.mkdtempSync(path.join(os.tmpdir(), "belege-off-")) })
+  try {
+    const input = belRequest()
+    await host.hooks.context(input)
+    // the same request with the check switched off: not one byte differs (cache)
+    const without = belRequest()
+    await off.hooks.context(without)
+    assert.equal(JSON.stringify(input), JSON.stringify(without))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    stream.push({ type: "session.idle", data: { sessionID: "ses_bel" } })
+    const file = path.join(config, "opencode", "opencode4brain", "belege", "ses_bel.jsonl")
+    for (let i = 0; i < 100 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    const entry = JSON.parse(fs.readFileSync(file, "utf8").trim())
+    assert.equal(entry.messageID, "msg_answer")
+    assert.equal(entry.status, "fertig")
+    assert.deepEqual(entry.counts, { belegt: 1, ohne: 0, widerspruch: 1 })
+    assert.equal(entry.summary, "1 belegt · 1 Widerspruch")
+    assert.equal(entry.aussagen[0].quote.text, "Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro.")
+    assert.equal(entry.aussagen[0].quote.path, "/work/bericht.md")
+    // on this device the name again; to the router only its placeholder
+    assert.equal(entry.aussagen[1].quote.text, "Verantwortlich ist Lukas Maier.")
+    const sent = JSON.stringify(routerCalls)
+    assert.ok(routerCalls.length >= 1 && !sent.includes("Lukas") && sent.includes("[[PERSON_1]]"))
+    assert.ok(host.events.some((e) => e.type === "rpc.opencode4brain.belege" && e.data.entry.kind === "pruefung"))
+    assert.ok(host.events.some((e) => e.type === "rpc.opencode4brain.belege" && e.data.entry.kind === "laeuft"))
+  } finally {
+    host.restore()
     off.restore()
   }
 })

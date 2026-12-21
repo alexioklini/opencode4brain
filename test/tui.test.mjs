@@ -676,3 +676,14 @@ test("a waiting draft: shown with recipients and text, changed, then sent with t
     else process.env.XDG_CONFIG_HOME = before
   }
 })
+
+test("Belege: one short line after the answer, only in its chat and only when the check is done", async () => {
+  const app = start()
+  const on = app.listeners["rpc.opencode4brain.belege"]
+  on({ data: { sessionID: "ses_other", entry: { kind: "pruefung", summary: "1 belegt", counts: { belegt: 1 } } } })
+  on({ data: { sessionID: "ses_1", entry: { kind: "laeuft", messageID: "m1" } } })
+  assert.equal(app.toasts.filter((t) => t.title === "Belege").length, 0)
+  on({ data: { sessionID: "ses_1", entry: { kind: "pruefung", summary: "3 belegt · 1 ohne Beleg · 1 Widerspruch", counts: { belegt: 3, ohne: 1, widerspruch: 1 } } } })
+  const shown = app.toasts.filter((t) => t.title === "Belege")
+  assert.deepEqual(shown.map((t) => [t.message, t.variant]), [["3 belegt · 1 ohne Beleg · 1 Widerspruch", "warning"]])
+})

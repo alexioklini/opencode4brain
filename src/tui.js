@@ -994,6 +994,14 @@ const plugin = {
       if (!data.frageID || data.sessionID !== currentSession()) return
       void takeFragen(data.sessionID, data.directory)
     }))
+    // Belege of an answer (src/belege.js): one short line after it, in the chat it belongs to;
+    // nothing for an answer without sources or a check that is still running.
+    listeners.push(ctx.data.on(BEL_EVENT, (event) => {
+      const data = (event && event.data) || {}
+      const entry = data.entry || {}
+      if (entry.kind !== "pruefung" || data.sessionID !== currentSession() || typeof entry.summary !== "string") return
+      ctx.ui.toast.show({ variant: entry.counts && entry.counts.widerspruch ? "warning" : "info", title: "Belege", message: entry.summary })
+    }))
     // A draft of brain-mail waits for the user's approval: shown in the chat it belongs to.
     listeners.push(ctx.data.on(MAIL_EVENT, (event) => {
       const data = (event && event.data) || {}

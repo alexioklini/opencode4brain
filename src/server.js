@@ -19,6 +19,7 @@ import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 function vaultTransport(options) {
   const base = String(options.vaultURL || "").replace(/\/+$/, "")
@@ -84,6 +85,7 @@ const plugin = {
     let announceSecurity = async () => {}
     let announceBusy = async () => {}
     let announceQuestion = async () => {}
+    let announceBelege = async () => {}
     // The questions of the content check (inhalte.js) wait here until a screen of the chat answers
     // through the methods »fragen« and »antworten«; shared by every plugin instance of the process
     // (one per folder): the screen's call may reach any of them.
@@ -118,6 +120,8 @@ const plugin = {
       // the check of task and read content).
       announceSecurity = (data) => registration.events.emit("security", data)
       announceBusy = (data) => registration.events.emit("busy", data)
+      // Belege (belege.js): a finished check of an answer, or one that runs ({sessionID, entry})
+      announceBelege = (data) => registration.events.emit("belege", data)
       // with the chat's folder: the screen calls the methods there (opencode's `location`)
       announceQuestion = async (data) => registration.events.emit("frage", { ...data, directory: await chatFolder(data.sessionID) })
       watchUpdates((notice) => registration.events.emit("update", notice))
@@ -540,6 +544,119 @@ const plugin = {
         return { status: answer.status, body: json }
       },
     })
+    // Belege (belege.js, docs/plan-belege-pruefen.md phase 1): after an answer that used sources, the
+    // router judges beside the chat which sentences are claims and whether the sources back them;
+    // nothing waits for it and nothing goes into the model's request. Option `belege: false` switches
+    // it off; without the router nothing happens. Only masked text leaves the device: the request as
+    // the PII protection masked it, or (a local model, no protection) masked by the vault first.
+    const belegeOn = options.belege !== false && Boolean(webRouter && options.apiKey)
+    let belVault = null        // set below once the vault is there
+    const belLog = createBelegelog({
+      fs, root: path.join(secConfig, "opencode4brain", "belege").replace(/\\/g, "/"),
+      emit: (sessionID, entry) => announceBelege({ sessionID, entry }),
+    })
+    const belScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "belege", "scripts", "belege.py")
+    // every plugin instance (one per folder) hears the end of a turn: one entry per answer
+    const belDone = globalThis.__brainBelegeDone || (globalThis.__brainBelegeDone = new Map())
+    const belege = createBelege({
+      active: async () => belegeOn,
+      request: async (body, signal) => {
+        const answer = await fetch(webRouter + "/v1/belege-check", {
+          method: "POST",
+          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+          body: JSON.stringify(body),
+          signal,
+        })
+        let json = null
+        try { json = await answer.json() } catch {}
+        return { status: answer.status, body: json }
+      },
+      kinds: (sessionID) => messageKinds(sessionID),
+      mailCall: (command) => postProgramIn(command),
+      clear: (input) => options.protect === false || !belVault || piiLocalModel(input.model, options),
+      messages: (sessionID) => ctx.session.context({ sessionID }),
+      mask: async (sessionID, texts, clear) => {
+        if (!belVault) throw new Error("no vault")
+        if (!clear) return befTexts(sessionID, texts)
+        const result = await belVault.anonymize(await vaultSession(sessionID),
+          texts.map((text) => ({ text, mode: "full", source: "Belege" })), false, false, [], { auto: true })
+        if (!result || !Array.isArray(result.texts)) throw new Error("vault")
+        return result.texts
+      },
+      restore: async (sessionID, texts) => {
+        if (!belVault || !texts.some((t) => String(t).includes("[["))) return texts
+        const map = await belVault.tokens(await vaultSession(sessionID))
+        return texts.map((t) => piiRestoreText(t, map, false))
+      },
+      // what the turn wrote: its write tools' files and files changed since the turn began in the chat's folders
+      files: async (sessionID, since, written) => {
+        let place = null
+        try { place = await folders(sessionID) } catch {}
+        const dir = (place && place.directory) || (await chatDirectory(sessionID)) || ""
+        const list = written.map((f) => path.resolve(dir || process.cwd(), String(f).replace(/^~(?=[\\/]|$)/, os.homedir())))
+        for (const d of [place && place.out, place && place.work, dir].filter(Boolean)) {
+          try { for (const name of fs.readdirSync(d)) list.push(path.join(d, name)) } catch {}
+        }
+        return [...new Set(list)].filter((f) => {
+          try { const st = fs.statSync(f); return st.isFile() && st.size <= 2 * 1024 * 1024 && st.mtimeMs >= since - 1000 } catch { return false }
+        })
+      },
+      // belege.py pruefen in the office Python, as a child process (no tool of the model)
+      script: (file, signal) => new Promise((resolve) => {
+        const out = path.join(os.tmpdir(), "belege-" + process.pid + "-" + crypto.randomBytes(6).toString("hex") + ".json")
+        execFile(officeInterpreter(officeEnvDir()), [belScript, "pruefen", file, "--json", out], { timeout: 30000, signal, windowsHide: true }, (error) => {
+          let result = null
+          try { if (!error) result = JSON.parse(fs.readFileSync(out, "utf8")) } catch {}
+          try { fs.rmSync(out, { force: true }) } catch {}
+          resolve(result)
+        })
+      }),
+      // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
+      original: (file) => {
+        const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
+        if (!m) return file
+        try {
+          const hit = fs.readdirSync(m[1]).find((name) => name !== m[2] && path.parse(name).name === m[2])
+          return hit ? path.join(m[1], hit) : file
+        } catch { return file }
+      },
+      log: (sessionID, entry) => {
+        const key = sessionID + ":" + entry.messageID
+        if (belDone.has(key)) return
+        belDone.set(key, Date.now())
+        if (belDone.size > 500) for (const [k] of belDone) { belDone.delete(k); if (belDone.size <= 400) break }
+        belLog.append(sessionID, entry)
+      },
+      emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+    })
+    if (belegeOn && ctx.event && typeof ctx.event.subscribe === "function") {
+      // the end of a turn: opencode 2.6 says it as »session.execution.succeeded« and »session.idle«
+      const seen = new Map()
+      const listen = async (round) => {
+        try {
+          const stream = await ctx.event.subscribe({ types: ["session.idle", "session.execution.succeeded"] })
+          for await (const e of stream) {
+            const sessionID = e && e.data && e.data.sessionID
+            if (!sessionID || !belege.turn(sessionID)) continue
+            if (Date.now() - (seen.get(sessionID) || 0) < 2000) continue
+            seen.set(sessionID, Date.now())
+            if (seen.size > 300) seen.clear()
+            void (async () => {
+              // only a chat of its own: a subagent's turn is part of its parent's answer
+              try { const session = await ctx.session.get({ sessionID }); if (session && (session.parentID || session.parent)) return } catch {}
+              // a moment for opencode to store the closing message
+              await new Promise((resolve) => setTimeout(resolve, 300))
+              await belege.finished(sessionID)
+            })().catch(() => {})
+          }
+        } catch {}
+        if (round < 20) {
+          const again = setTimeout(() => void listen(round + 1), 30000)
+          if (again.unref) again.unref()
+        }
+      }
+      setTimeout(() => void listen(0), 0)
+    }
     // »Mehr zeigen« (only on the user's click, never during the check): the router finds the pieces
     // in the masked text (8 s at most); the placeholders are turned back here, on the device, with
     // the chat's values – nothing in clear text leaves it. Without an answer: the whole text alone.
@@ -689,10 +806,12 @@ const plugin = {
       }
     }
     if (options.protect === false) {
-      if (confidentialNote || shellNote || contentOn) {
+      if (confidentialNote || shellNote || contentOn || belegeOn) {
         await ctx.session.hook("context", async (input) => {
           hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
+          // Belege: the turn's sources are noted (nothing in the request changes)
+          if (belegeOn) void belege.remember(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
@@ -709,6 +828,7 @@ const plugin = {
     }
     const configured = Boolean(options.vaultURL && options.vaultKey)
     const vault = configured ? createVaultClient(vaultTransport(options)) : null
+    belVault = vault
     // The check of risky commands (befehle.js) sends the placeholders of the chat's vault, never the
     // values; a vault that does not answer means no check (the user is asked).
     if (vault) befTexts = async (sessionID, texts) => {
@@ -1110,6 +1230,8 @@ const plugin = {
       await check(input)
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)
+      // Belege: the turn's sources as masked above are noted (nothing in the request changes)
+      if (belegeOn) void belege.remember(input)
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {

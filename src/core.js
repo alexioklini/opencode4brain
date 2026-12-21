@@ -86,7 +86,11 @@ const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "
   fundstellen: { input: { type: "object" }, output: { type: "object" } } }
 const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
-  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
+  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } },
+  belege: { schema: { type: "object" } } } }
+// Belege of an answer (src/belege.js): {sessionID, entry} – a finished check (entry.kind "pruefung",
+// messageID, status, counts, summary, aussagen, dateien) or one running (entry.kind "laeuft").
+const BEL_EVENT = "rpc.opencode4brain.belege"
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
 const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"

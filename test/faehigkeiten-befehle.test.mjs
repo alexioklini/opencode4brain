@@ -44,6 +44,8 @@ function commands({ cfg, env, bs }, q = (p) => p) {
     "brain-ansichten": [py + " " + s("brain-ansichten", "ansichten.py") + " schema", py + " " + s("brain-ansichten", "ansichten.py") + " check -"],
     "make-it-click": [q((env || cfg) + "/python-env/video/venv/bin/python") + " " + s("make-it-click", "ste_check.py") + " text.md"],
     "tambas": [py + " " + s("tambas", "tambas.py") + ' query "SELECT 1 FROM SYSIBM.SYSDUMMY1"'],
+    // phase 1 runs it from the plugin itself (src/belege.js); installed for the model in phase 2
+    "belege": [py + " " + s("belege", "belege.py") + " pruefen planung.xlsx --json befunde.json"],
   }
 }
 

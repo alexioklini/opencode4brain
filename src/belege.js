@@ -493,7 +493,7 @@ function belWritten(request) {
  *   request(body, signal) → {status, body}      POST /v1/belege-check
  *   messages(sessionID) → stored chat            (session context)
  *   kinds(sessionID) → {id: kind} (optional), mailCall(command) (optional)   as for inhItems
- *   clear(sessionID) → bool                      the turn's sources went to the model in clear text
+ *   clear(input) → bool                          this request went to the model in clear text (local model, no protection)
  *   mask(sessionID, texts, clear) → texts        clear: full search by the vault; else known placeholders (throws: not checked)
  *   restore(sessionID, texts) → texts            placeholders turned back for the display
  *   files(sessionID, since, written) → [paths]   files the turn produced (optional)
@@ -526,7 +526,9 @@ function createBelege(deps) {
       const sources = items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim())
         .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text }))
       turns.delete(sessionID)
-      turns.set(sessionID, { user: userKey, since, sources, written: belWritten(input), clear: null })
+      let clear = true
+      try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
+      turns.set(sessionID, { user: userKey, since, sources, written: belWritten(input), clear })
       limit(turns)
     } catch {}
   }
@@ -540,7 +542,7 @@ function createBelege(deps) {
   }
 
   async function checkClaims(sessionID, turn, answer, signal) {
-    const clear = Boolean(await deps.clear(sessionID))
+    const clear = turn.clear !== false
     // masked: the sources as they went to the model (cloud with protection) or by the vault (clear)
     const sourceTexts = turn.sources.map((s) => s.text)
     let masked

@@ -96,7 +96,11 @@ const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "
   fundstellen: { input: { type: "object" }, output: { type: "object" } } }
 const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
-  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
+  security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } },
+  belege: { schema: { type: "object" } } } }
+// Belege of an answer (src/belege.js): {sessionID, entry} – a finished check (entry.kind "pruefung",
+// messageID, status, counts, summary, aussagen, dateien) or one running (entry.kind "laeuft").
+const BEL_EVENT = "rpc.opencode4brain.belege"
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
 const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"
@@ -5989,6 +5993,742 @@ function createInhaltspruefung(deps) {
   return { context, get mode() { return mode || "warnen" }, get asks() { return asks } }
 }
 
+// Belege (standard check, docs/plan-belege-pruefen.md phase 1): after an answer that used sources in
+// its turn, the plugin checks beside the chat – never blocking, never changing the answer or the
+// model's request – which sentences are factual claims and whether the sources read in this turn
+// back them up. The chat shows a strip »Belege: 3 belegt · 1 ohne Beleg · 1 Widerspruch« under the
+// answer; the terminal one line.
+//   1. remember (`context` hook, after the PII protection): the turn's tool results (inhItems of
+//      inhalte.js, art »inhalt« after the user's last message) with tool, path and text – in memory
+//      only – and the files the turn's write tools named.
+//   2. at the end of the turn (session idle): the answer as opencode stored it (session context).
+//      No source and no file of the turn: nothing happens, nothing is sent.
+//   3. masked: in a cloud chat with PII protection the sources are already masked; the answer is
+//      masked with the placeholders the vault knows for the chat. In a chat whose sources went in
+//      clear text (a local model, no protection) everything is masked by the vault first (full
+//      search, nobody asked). The vault fails: nothing is sent, »nicht geprüft«.
+//   4. sentences (no code, headings, questions, courtesies); a sentence with a figure, a date or a
+//      placeholder is a claim without asking, the rest goes to the router (POST /v1/belege-check,
+//      kind »aussagen«, one question per sentence, batched).
+//   5. per claim at most BEL_PASSAGES passages: same figures and dates first, then BM25 over the
+//      sources' paragraphs; at most BEL_MAX_CLAIMS claims per answer.
+//   6. the router (kind »stuetzt«): gestuetzt / widersprochen / nicht_erwaehnt with p.
+//   7. deterministic rules (belGuard): every figure, date and unit of the claim stands in the passage
+//      (rounded by one unit of the claim's last digit, Tsd./Mio./Mrd. never mixed), else never
+//      »belegt«. The quote is the source's own sentence with its place: file, line, page (form feed
+//      of a text version), sheet (heading of a spreadsheet's text version).
+//   8. one JSON line per check in <config>/opencode4brain/belege/<chat>.jsonl (like »Sicherheit«),
+//      placeholders turned back on this device for the display.
+// Files the turn wrote (.xlsx .docx .md .csv, at most BEL_FILES, each ≤ BEL_FILE_MAX): the script
+// belege.py checks sums, shares, dates and repeated figures (deps.script, office Python, 30 s).
+// Time limit BEL_TIMEOUT_MS for the claims; any failure → »nicht geprüft«, never »belegt«. One check
+// per chat at a time; a new answer stops the old one.
+// Plain script without imports or exports, like inhalte.js: build.mjs inlines it into the server half.
+
+const BEL_TIMEOUT_MS = 15000
+const BEL_FILE_TIMEOUT_MS = 30000
+const BEL_MAX_CLAIMS = 8
+const BEL_MAX_SENTENCES = 120
+const BEL_PASSAGES = 2
+const BEL_PASSAGE_MAX = 1500
+const BEL_SENTENCE_MAX = 1800
+const BEL_FILES = 5
+const BEL_FILE_MAX = 2 * 1024 * 1024
+const BEL_FILE_EXT = /\.(xlsx|xlsm|docx|md|csv)$/i
+const BEL_CLAIM_P = 0.5           // »aussagen«: from here a sentence is a claim
+const BEL_SUPPORT_P = 0.8         // »gestuetzt« from here (and the guard) → belegt
+const BEL_CONTRA_P = 0.7          // »widersprochen« from here → Widerspruch
+const BEL_NEAR = 0.92             // near-literal quote (operator default 2026-12-21: all figures equal)
+const BEL_MAX = 200               // lines per chat file
+const BEL_WRITE_TOOLS = new Set(["write", "edit", "patch", "multiedit", "apply_patch"])
+
+// ---------- sentences ----------
+
+const BEL_ABBREV = new Set(["z", "b", "d", "h", "u", "a", "s", "ca", "bzw", "ggf", "inkl", "exkl", "vgl", "nr", "dr", "prof", "abs",
+  "mio", "mrd", "tsd", "bzgl", "usw", "etc", "evtl", "jan", "feb", "mär", "apr", "jun", "jul", "aug", "sep", "sept", "okt", "nov", "dez",
+  "mo", "di", "mi", "do", "fr", "sa", "so", "st", "str", "ff", "f", "i", "e", "v", "o", "zzgl", "max", "min", "rd", "bspw", "lt", "gem"])
+const BEL_COURTESY = /^(gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
+
+/** Markdown answer → plain lines: no code blocks, headings, separators; table rows as »cell – cell«. */
+function belPlain(markdown) {
+  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n")
+  const out = []
+  let fence = false
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue }
+    if (fence) continue
+    if (/^\s*#{1,6}\s/.test(line)) { out.push(""); continue }
+    if (/^\s*\|?\s*:?-{3,}/.test(line) && line.includes("-") && /^[\s|:-]+$/.test(line)) continue
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      // a header row (followed by the separator) is no statement
+      if (i + 1 < lines.length && /^[\s|:-]+$/.test(lines[i + 1]) && lines[i + 1].includes("-")) continue
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()).filter(Boolean)
+      out.push(cells.join(" – ") + ".")
+      out.push("")
+      continue
+    }
+    out.push(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s*>\s?/, ""))
+  }
+  return out.join("\n")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/`([^`]+)`/g, "$1")
+}
+
+/** Sentences of a text, with their start in it; German abbreviations and ordinals do not end one. */
+function belSplit(text) {
+  const s = String(text || "")
+  const out = []
+  let start = 0
+  const push = (end) => {
+    const raw = s.slice(start, end)
+    const lead = raw.length - raw.trimStart().length
+    const t = raw.trim()
+    if (t) out.push({ text: t, start: start + lead })
+    start = end
+  }
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (c === "\n" && s[i + 1] === "\n") { push(i); continue }
+    if (c !== "." && c !== "!" && c !== "?" && c !== ";" && c !== ":") continue
+    if (c === ":" || c === ";") {
+      if (s[i + 1] === "\n") push(i + 1)
+      continue
+    }
+    const next = s.slice(i + 1).match(/^["»“”)\]]*(\s+)(\S)/)
+    if (!next) { if (i === s.length - 1 || /^\s*$/.test(s.slice(i + 1))) push(i + 1); continue }
+    const after = next[2]
+    if (c === ".") {
+      const word = (s.slice(Math.max(0, i - 12), i).match(/([\p{L}\d]+)$/u) || ["", ""])[1]
+      if (BEL_ABBREV.has(word.toLowerCase())) continue
+      if (/^\d+$/.test(word)) continue          // »15. März«, »1. Quartal«
+      if (!/[\p{Lu}\d"»“[(]/u.test(after)) continue
+    }
+    push(i + 1 + next[0].length - next[1].length - 1)
+  }
+  push(s.length)
+  return out
+}
+
+/** The answer's sentences that could be statements: not too short, no question, no courtesy. */
+function belSentences(markdown) {
+  return belSplit(belPlain(markdown))
+    .map((one) => one.text.replace(/\s+/g, " ").trim())
+    .filter((t) => t.length >= 12 && t.length <= BEL_SENTENCE_MAX && !/\?\s*["»“)]*$/.test(t) && !BEL_COURTESY.test(t))
+    .filter((t) => /[\p{L}]{3}/u.test(t))
+    .slice(0, BEL_MAX_SENTENCES)
+}
+
+// ---------- figures, dates, units ----------
+
+const BEL_MONTHS = { januar: 1, jan: 1, jänner: 1, februar: 2, feb: 2, märz: 3, maerz: 3, mär: 3, april: 4, apr: 4, mai: 5, juni: 6, jun: 6,
+  juli: 7, jul: 7, august: 8, aug: 8, september: 9, sep: 9, sept: 9, oktober: 10, okt: 10, november: 11, nov: 11, dezember: 12, dez: 12 }
+const BEL_SCALE = [
+  [/^(mrd\.?|milliarden?|bn)$/i, 1e9, "mrd"],
+  [/^(mio\.?|millionen?|mn)$/i, 1e6, "mio"],
+  [/^(tsd\.?|tausend|k)$/i, 1e3, "tsd"],
+]
+const BEL_UNIT = [
+  [/^(%|prozent)$/i, "%"],
+  [/^(pp\.?|prozentpunkte?n?)$/i, "pp"],
+  [/^(bp|basispunkte?n?)$/i, "bp"],
+  [/^(€|eur|euro)$/i, "eur"],
+  [/^(\$|usd|dollar)$/i, "usd"],
+  [/^(chf|franken)$/i, "chf"],
+]
+
+/** A German or English number as written → {value, decimals} or null. */
+function belNumber(raw) {
+  let t = String(raw).replace(/[\s  ']/g, "")
+  if (!/\d/.test(t)) return null
+  let decimals = 0
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) { decimals = (t.split(",")[1] || "").length; t = t.replace(/\./g, "").replace(",", ".") }
+  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) { decimals = (t.split(".")[1] || "").length; t = t.replace(/,/g, "") }
+  else if (/^\d+,\d+$/.test(t)) { decimals = t.split(",")[1].length; t = t.replace(",", ".") }
+  else if (/^\d+\.\d+$/.test(t)) { decimals = t.split(".")[1].length }
+  else if (!/^\d+$/.test(t)) return null
+  const value = Number(t)
+  return Number.isFinite(value) ? { value, decimals } : null
+}
+
+/**
+ * Figures and dates of a text: [{kind: "zahl", value (scaled), decimals, scale, unit, year?} |
+ * {kind: "datum", day?, month?, year?}]. Placeholders ([[X_1]]) are no figures.
+ */
+function belFacts(text) {
+  const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ")
+  const facts = []
+  const used = []
+  const mark = (a, b) => used.push([a, b])
+  const free = (a, b) => !used.some(([x, y]) => a < y && b > x)
+  let m
+  // dates: 15.03.2026, 2026-03-15, 15. März 2026, März 2026, 15. März
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/g
+  while ((m = iso.exec(s))) { facts.push({ kind: "datum", year: +m[1], month: +m[2], day: +m[3] }); mark(m.index, m.index + m[0].length) }
+  const dmy = /\b(\d{1,2})\.(\d{1,2})\.(\d{2,4})?(?!\d)/g
+  while ((m = dmy.exec(s))) {
+    if (!free(m.index, m.index + m[0].length)) continue
+    const day = +m[1], month = +m[2]
+    if (day < 1 || day > 31 || month < 1 || month > 12) continue
+    const year = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : undefined
+    facts.push({ kind: "datum", day, month, ...(year ? { year } : {}) }); mark(m.index, m.index + m[0].length)
+  }
+  const words = /(?:\b(\d{1,2})\.\s*)?\b(januar|jänner|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mär|apr|jun|jul|aug|sept?|okt|nov|dez)\b\.?(?:\s+(\d{4}))?/giu
+  while ((m = words.exec(s))) {
+    if (!free(m.index, m.index + m[0].length)) continue
+    facts.push({ kind: "datum", month: BEL_MONTHS[m[2].toLowerCase()], ...(m[1] ? { day: +m[1] } : {}), ...(m[3] ? { year: +m[3] } : {}) })
+    mark(m.index, m.index + m[0].length)
+  }
+  // figures with scale and unit: 4,35 Mio. €, 12 %, 1.250, -2 %, 100 Tsd.
+  const num = /([+−-])?(\d{1,3}(?:[.,  ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?:\s*(%|[\p{L}€$]+\.?))?(?:\s*([\p{L}€$]+\.?))?/gu
+  while ((m = num.exec(s))) {
+    const at = m.index + (m[1] ? 1 : 0)
+    if (!free(at, at + m[2].length)) continue
+    // a number glued to letters (»Q1«, »S2«, »A4«) is a name, not a figure
+    if (/[\p{L}_]/u.test(s[m.index - 1] || "")) continue
+    const n = belNumber(m[2])
+    if (!n) continue
+    let scale = 1, scaleName = "", unit = ""
+    for (const word of [m[3], m[4]]) {
+      if (!word) continue
+      const w = word.replace(/\.$/, "")
+      const sc = BEL_SCALE.find(([re]) => re.test(w) || re.test(word))
+      if (sc && !scaleName) { scale = sc[1]; scaleName = sc[2]; continue }
+      const un = BEL_UNIT.find(([re]) => re.test(w))
+      if (un && !unit) { unit = un[1]; continue }
+      break
+    }
+    const sign = m[1] === "-" || m[1] === "−" ? -1 : 1
+    const isYear = !scaleName && !unit && n.decimals === 0 && /^(19|20)\d{2}$/.test(m[2])
+    facts.push({ kind: "zahl", value: sign * n.value * scale, decimals: n.decimals, scale: scaleName, unit, ...(isYear ? { year: true } : {}) })
+  }
+  return facts
+}
+
+/** Whether `b` (from the passage) carries the figure `a` (of the claim): same scale, rounding by one unit of a's last digit. */
+function belSameNumber(a, b) {
+  if (a.year || b.year) return a.value === b.value
+  if (a.scale !== b.scale && (a.scale || b.scale)) {
+    // 4,35 Mio. = 4.350 Tsd.: the same amount written otherwise counts; the same digits with another scale do not
+    const tol = Math.pow(10, -a.decimals) * (a.scale === "mrd" ? 1e9 : a.scale === "mio" ? 1e6 : a.scale === "tsd" ? 1e3 : 1)
+    if (Math.abs(Math.abs(a.value) - Math.abs(b.value)) > tol / 2 + 1e-9) return false
+  }
+  if (a.unit && b.unit && a.unit !== b.unit && !(["%", "pp"].includes(a.unit) && ["%", "pp"].includes(b.unit))) return false
+  const unitScale = a.scale === "mrd" ? 1e9 : a.scale === "mio" ? 1e6 : a.scale === "tsd" ? 1e3 : 1
+  const tol = Math.pow(10, -a.decimals) * unitScale
+  return Math.abs(Math.abs(a.value) - Math.abs(b.value)) <= tol + 1e-9 * unitScale
+}
+
+function belSameDate(a, b) {
+  return (a.day === undefined || a.day === b.day) && (a.month === undefined || a.month === b.month)
+    && (a.year === undefined || a.year === b.year)
+}
+
+/** The guard: every figure, date and unit of the claim stands in the passage. */
+function belGuard(claim, passage) {
+  const want = belFacts(claim)
+  if (!want.length) return true
+  const have = belFacts(passage)
+  return want.every((a) => a.kind === "datum"
+    ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) || (a.year && a.month === undefined && a.day === undefined && have.some((b) => b.kind === "zahl" && b.value === a.year))
+    : have.some((b) => b.kind === "zahl" && belSameNumber(a, b)) || (a.year && have.some((b) => b.kind === "datum" && b.year === a.value)))
+}
+
+/** A sentence that is a claim without asking: a figure, a date or a masked value. */
+function belObviousClaim(sentence) {
+  return /\[\[[A-Z_]+_\d+\]\]/.test(sentence) || belFacts(sentence).length > 0
+}
+
+// ---------- passages and BM25 ----------
+
+const BEL_STOP = new Set(("der die das den dem des ein eine einer eines einem einen und oder aber auch als am an auf aus bei bis für "
+  + "im in ist sind war waren wird werden wurde wurden mit nach nicht noch nur ob so über um von vor wie zu zum zur dass es sich sie er wir "
+  + "ich du man hat haben hatte diese dieser dieses durch gegen sehr mehr mehrere sowie bzw the and of to in is are was for on with").split(" "))
+
+function belWords(text) {
+  return (String(text || "").toLowerCase().normalize("NFC").match(/[\p{L}\d]+/gu) || [])
+    .filter((w) => w.length > 2 && !BEL_STOP.has(w))
+    .map((w) => (w.length > 5 ? w.replace(/(en|er|es|e|n|s)$/u, "") : w))
+}
+
+/** A source's paragraphs (long ones in pieces), each with its start in the source text. */
+function belParagraphs(text) {
+  const s = String(text || "")
+  const out = []
+  const re = /\n\s*\n|\f/g
+  let start = 0, m
+  const add = (a, b) => {
+    const piece = s.slice(a, b)
+    if (!piece.trim()) return
+    if (piece.length <= BEL_PASSAGE_MAX) { out.push({ text: piece, start: a }); return }
+    // long: in windows of whole sentences (lines for tables)
+    let from = 0
+    const parts = piece.includes("\n|") || /\n.*\|.*\n/.test(piece) ? piece.split(/(?<=\n)/) : belSplit(piece).map((x, i, all) => piece.slice(x.start, i + 1 < all.length ? all[i + 1].start : piece.length))
+    let buf = "", bufStart = 0
+    for (const part of parts) {
+      if (buf && buf.length + part.length > BEL_PASSAGE_MAX) { out.push({ text: buf, start: a + bufStart }); buf = ""; bufStart = from }
+      if (!buf) bufStart = from
+      buf += part
+      from += part.length
+    }
+    if (buf.trim()) out.push({ text: buf.slice(0, BEL_PASSAGE_MAX * 2), start: a + bufStart })
+  }
+  while ((m = re.exec(s))) { add(start, m.index); start = m.index + m[0].length }
+  add(start, s.length)
+  return out
+}
+
+/** BM25 scores of the query over the paragraphs (k1 1.2, b 0.75). */
+function belBm25(paragraphs, query) {
+  const docs = paragraphs.map((p) => belWords(p.text))
+  const avg = docs.reduce((n, d) => n + d.length, 0) / Math.max(1, docs.length) || 1
+  const q = [...new Set(belWords(query))]
+  const df = new Map(q.map((w) => [w, docs.filter((d) => d.includes(w)).length]))
+  return docs.map((d) => {
+    const tf = new Map()
+    for (const w of d) tf.set(w, (tf.get(w) || 0) + 1)
+    let score = 0
+    for (const w of q) {
+      const f = tf.get(w) || 0
+      if (!f) continue
+      const idf = Math.log(1 + (docs.length - df.get(w) + 0.5) / (df.get(w) + 0.5))
+      score += idf * (f * 2.2) / (f + 1.2 * (1 - 0.75 + 0.75 * d.length / avg))
+    }
+    return score
+  })
+}
+
+/**
+ * The best passages for a claim over all sources: same figures and dates first, then BM25.
+ * sources: [{id, text}] → [{source, text, start, score}] (≤ BEL_PASSAGES, score > 0).
+ */
+function belCandidates(claim, sources, max = BEL_PASSAGES) {
+  const all = []
+  for (const source of sources) for (const p of belParagraphs(source.text)) all.push({ source: source.id, text: p.text, start: p.start })
+  if (!all.length) return []
+  const bm = belBm25(all, claim)
+  const want = belFacts(claim)
+  const scored = all.map((p, i) => {
+    let facts = 0
+    if (want.length) {
+      const have = belFacts(p.text)
+      facts = want.filter((a) => a.kind === "datum" ? have.some((b) => b.kind === "datum" && belSameDate(a, b))
+        : have.some((b) => b.kind === "zahl" && belSameNumber(a, b))).length
+    }
+    return { ...p, score: facts * 10 + bm[i] }
+  })
+  return scored.filter((p) => p.score > 0.5).sort((a, b) => b.score - a.score).slice(0, max)
+    .map((p) => ({ ...p, text: p.text.length > BEL_PASSAGE_MAX ? belWindow(p.text, claim) : p.text }))
+}
+
+/** A long passage cut to the part around the claim's best sentence. */
+function belWindow(text, claim) {
+  const best = belBestSentence(text, claim)
+  const at = best ? best.start : 0
+  const from = Math.max(0, at - Math.floor(BEL_PASSAGE_MAX / 3))
+  return text.slice(from, from + BEL_PASSAGE_MAX)
+}
+
+// ---------- the quote ----------
+
+function belNorm(text) {
+  return String(text || "").toLowerCase().normalize("NFC").replace(/[­]/g, "").replace(/-\n(?=\p{Ll})/gu, "")
+    .replace(/[„“”"»«‚‘’']/g, "").replace(/\s+/g, " ").trim()
+}
+
+/** Dice similarity of character bigrams (0–1). */
+function belSimilar(a, b) {
+  const grams = (s) => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1) } return m }
+  const x = belNorm(a), y = belNorm(b)
+  if (!x || !y) return 0
+  if (x === y) return 1
+  const gx = grams(x), gy = grams(y)
+  let both = 0
+  for (const [g, n] of gx) both += Math.min(n, gy.get(g) || 0)
+  return (2 * both) / Math.max(1, x.length - 1 + y.length - 1)
+}
+
+/** The sentence of `text` closest to the claim (figures first, then words, then letters): {text, start}. */
+function belBestSentence(text, claim) {
+  // sentences, and lines on their own (tables, lists, numbered lines of the read tool)
+  const lines = []
+  let at = 0
+  for (const line of String(text || "").split("\n")) {
+    if (line.trim()) lines.push({ text: line.trim(), start: at + (line.length - line.trimStart().length) })
+    at += line.length + 1
+  }
+  const sentences = [...belSplit(text), ...lines].filter((s) => s.text.length >= 3)
+  if (!sentences.length) return null
+  const want = new Set(belWords(claim))
+  let best = null, bestScore = -1
+  for (const s of sentences) {
+    const words = belWords(s.text)
+    const overlap = words.filter((w) => want.has(w)).length / Math.max(1, want.size)
+    const score = (belGuard(claim, s.text) && belFacts(claim).length ? 2 : 0) + overlap + belSimilar(claim, s.text) * 0.5
+    if (score > bestScore) { best = s; bestScore = score }
+  }
+  return best
+}
+
+/**
+ * Where the quote stands in a source: {text, start, line, page?, sheet?, wortlaut: "woertlich" |
+ * "fast" | ""}. `text` is the source's own wording. A line number the tool wrote in front of each
+ * line (»12: …«, »00012| …«, »12→…«) is taken as the line.
+ */
+function belQuote(claim, sourceText, passage) {
+  const src = String(sourceText || "")
+  const base = passage && typeof passage.start === "number" ? passage.start : 0
+  const scope = passage ? passage.text : src
+  // literal first: the claim's words as they are in the source
+  const plainClaim = claim.replace(/[.!]+$/, "").trim()
+  let at = src.indexOf(plainClaim)
+  let found = null, wortlaut = ""
+  if (at >= 0 && plainClaim.length >= 12) {
+    found = { text: plainClaim + (/[.!]/.test(src[at + plainClaim.length] || "") ? src[at + plainClaim.length] : ""), start: at }
+    wortlaut = "woertlich"
+  }
+  if (!found) {
+    const best = belBestSentence(scope, claim)
+    if (!best) return null
+    found = { text: best.text.replace(/\s+/g, " ").trim(), start: base + best.start }
+    const sim = belSimilar(claim, best.text)
+    if (belNorm(best.text).includes(belNorm(plainClaim)) && plainClaim.length >= 12) wortlaut = "woertlich"
+    else if (sim >= BEL_NEAR && belGuard(claim, best.text) && belGuard(best.text, claim)) wortlaut = "fast"
+  }
+  const before = src.slice(0, found.start)
+  const lineStart = before.lastIndexOf("\n") + 1
+  const prefix = src.slice(lineStart, lineStart + 12).match(/^\s*(\d{1,7})\s*(?:[:|→\t])/)
+  const line = prefix ? Number(prefix[1]) : before.split("\n").length
+  const out = { text: found.text.replace(/^\s*\d{1,7}\s*[:|→\t]\s?/, ""), start: found.start, line, wortlaut }
+  if (src.includes("\f")) out.page = before.split("\f").length
+  else {
+    const pageMark = [...before.matchAll(/(?:^|\n)\s*(?:<!--\s*)?(?:Seite|Page)\s+(\d+)\b/gi)].pop()
+    if (pageMark) out.page = Number(pageMark[1])
+  }
+  const heading = [...before.matchAll(/(?:^|\n)\s*(?:\d{1,7}\s*[:|→\t]\s?)?##\s+([^\n]+)/g)].pop()
+  if (heading) out.sheet = heading[1].trim().slice(0, 80)
+  return out
+}
+
+// ---------- verdict ----------
+
+/** Router result + guard → "belegt" | "ohne" | "widerspruch" (unsure counts as »ohne Beleg«). */
+function belVerdict(result, guard) {
+  if (!result || typeof result !== "object") return "ohne"
+  const p = result.p || {}
+  if (result.choice === "gestuetzt" && (Number(p.gestuetzt) || 0) >= BEL_SUPPORT_P && guard) return "belegt"
+  if (result.choice === "widersprochen" && (Number(p.widersprochen) || 0) >= BEL_CONTRA_P) return "widerspruch"
+  return "ohne"
+}
+
+function belCounts(claims) {
+  const c = { belegt: 0, ohne: 0, widerspruch: 0 }
+  for (const one of claims || []) if (c[one.status] !== undefined) c[one.status]++
+  return c
+}
+
+/** The strip's words: »3 belegt · 1 ohne Beleg · 1 Widerspruch« (parts that are 0 left out). */
+function belSummary(entry) {
+  if (!entry) return ""
+  if (entry.status === "nicht-geprueft") return "nicht geprüft"
+  const c = entry.counts || {}
+  const parts = []
+  if (c.belegt) parts.push(c.belegt + " belegt")
+  if (c.ohne) parts.push(c.ohne + " ohne Beleg")
+  if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? " Widerspruch" : " Widersprüche"))
+  const findings = (entry.dateien || []).reduce((n, f) => n + ((f && f.befunde && f.befunde.length) || 0), 0)
+  if (findings) parts.push(findings + (findings === 1 ? " Befund in Dateien" : " Befunde in Dateien"))
+  return parts.join(" · ") || "keine prüfbaren Aussagen"
+}
+
+// ---------- the turn ----------
+
+/** The answer of the last turn in opencode's stored chat: {messageID, text} or null (v2 and v1 shapes). */
+function belAnswer(messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const role = (m) => (m && (m.type || m.role || (m.info && m.info.role))) || ""
+  let last = -1
+  list.forEach((m, i) => { if (role(m) === "user") last = i })
+  const texts = []
+  let messageID = ""
+  for (let i = last + 1; i < list.length; i++) {
+    const m = list[i]
+    if (role(m) !== "assistant") continue
+    const parts = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : []
+    const own = parts.filter((p) => p && p.type === "text" && typeof p.text === "string" && !p.synthetic && !p.ignored).map((p) => p.text)
+    if (own.join("").trim()) { texts.push(own.join("\n")); messageID = String(m.id || (m.info && m.info.id) || messageID) }
+  }
+  // only the words after the last tool call count as the answer: the closing text of the turn
+  const text = texts.length ? texts[texts.length - 1] : ""
+  return text.trim() ? { messageID, text } : null
+}
+
+/** The files the turn's write tools named (after the user's last message), from a model request. */
+function belWritten(request) {
+  const messages = Array.isArray(request && request.messages) ? request.messages : []
+  let last = -1
+  messages.forEach((m, i) => { if (m && m.role === "user") last = i })
+  const out = []
+  messages.forEach((m, i) => {
+    if (i <= last || !Array.isArray(m && m.content)) return
+    for (const part of m.content) {
+      if (!part || part.type !== "tool-call" || !BEL_WRITE_TOOLS.has(String(part.name || "").toLowerCase())) continue
+      const a = part.input && typeof part.input === "object" ? part.input : {}
+      const file = ["filePath", "file_path", "path"].map((k) => a[k]).find((v) => typeof v === "string" && v.trim())
+      if (file && !out.includes(file)) out.push(file)
+    }
+  })
+  return out
+}
+
+/**
+ * deps:
+ *   request(body, signal) → {status, body}      POST /v1/belege-check
+ *   messages(sessionID) → stored chat            (session context)
+ *   kinds(sessionID) → {id: kind} (optional), mailCall(command) (optional)   as for inhItems
+ *   clear(input) → bool                          this request went to the model in clear text (local model, no protection)
+ *   mask(sessionID, texts, clear) → texts        clear: full search by the vault; else known placeholders (throws: not checked)
+ *   restore(sessionID, texts) → texts            placeholders turned back for the display
+ *   files(sessionID, since, written) → [paths]   files the turn produced (optional)
+ *   script(file, signal) → {befunde: [...]}      belege.py pruefen (optional)
+ *   original(path) → path                        the original of a text version (optional)
+ *   log(sessionID, entry), emit(sessionID, data) (optional), active() → bool, now(), timeoutMs, fileTimeoutMs
+ */
+function createBelege(deps) {
+  const now = typeof deps.now === "function" ? deps.now : () => Date.now()
+  const timeoutMs = Number(deps.timeoutMs) > 0 ? Number(deps.timeoutMs) : BEL_TIMEOUT_MS
+  const fileTimeoutMs = Number(deps.fileTimeoutMs) > 0 ? Number(deps.fileTimeoutMs) : BEL_FILE_TIMEOUT_MS
+  const turns = new Map()     // sessionID → {user, since, sources, written}
+  const running = new Map()   // sessionID → AbortController
+  const limit = (map) => { if (map.size > 300) map.delete(map.keys().next().value) }
+
+  async function remember(input) {
+    try {
+      if (!input || !input.sessionID || !Array.isArray(input.messages)) return
+      if (deps.active && !(await deps.active(input))) return
+      const sessionID = String(input.sessionID)
+      let kinds = {}
+      try { kinds = (deps.kinds && (await deps.kinds(sessionID))) || {} } catch {}
+      const items = inhItems(input, kinds, deps.mailCall)
+      // the turn: the user's last message; a new one starts a new turn
+      let user = -1
+      input.messages.forEach((m, i) => { if (m && m.role === "user") user = i })
+      const userKey = user >= 0 ? String(input.messages[user].id || user) + ":" + inhHash(JSON.stringify(input.messages[user].content || "")) : ""
+      const old = turns.get(sessionID)
+      const since = old && old.user === userKey ? old.since : now()
+      const sources = items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim())
+        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text }))
+      turns.delete(sessionID)
+      let clear = true
+      try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
+      turns.set(sessionID, { user: userKey, since, sources, written: belWritten(input), clear })
+      limit(turns)
+    } catch {}
+  }
+
+  async function ask(kind, items, signal) {
+    const answer = await deps.request({ kind, items }, signal)
+    if (!answer || answer.status !== 200 || !answer.body || typeof answer.body !== "object") throw new Error("router " + (answer && answer.status))
+    if (answer.body.decision === "off") return null
+    if (!answer.body.results || typeof answer.body.results !== "object") throw new Error("results")
+    return answer.body.results
+  }
+
+  async function checkClaims(sessionID, turn, answer, signal) {
+    const clear = turn.clear !== false
+    // masked: the sources as they went to the model (cloud with protection) or by the vault (clear)
+    const sourceTexts = turn.sources.map((s) => s.text)
+    let masked
+    masked = await deps.mask(sessionID, [answer.text, ...(clear ? sourceTexts : [])], clear)
+    if (!Array.isArray(masked) || masked.length !== 1 + (clear ? sourceTexts.length : 0)) throw new Error("mask")
+    const maskedAnswer = String(masked[0])
+    const sources = turn.sources.map((s, n) => ({ ...s, text: clear ? String(masked[1 + n]) : s.text }))
+    if (signal.aborted) throw new Error("abort")
+    const sentences = belSentences(maskedAnswer)
+    if (!sentences.length) return { claims: [], off: false }
+    const obvious = sentences.map(belObviousClaim)
+    const rest = sentences.map((s, i) => ({ id: "s" + i, text: s })).filter((_, i) => !obvious[i])
+    let ps = {}
+    if (rest.length) {
+      const got = await ask("aussagen", rest, signal)
+      if (got === null) return { claims: [], off: true }
+      ps = got
+    }
+    const picked = sentences.map((text, i) => ({ text, i, p: obvious[i] ? 1 : Number(ps["s" + i] && ps["s" + i].p) || 0 }))
+      .filter((s) => s.p >= BEL_CLAIM_P)
+      .sort((a, b) => b.p - a.p || a.i - b.i).slice(0, BEL_MAX_CLAIMS).sort((a, b) => a.i - b.i)
+    const claims = picked.map((s, n) => ({ id: "a" + n, text: s.text, passages: belCandidates(s.text, sources) }))
+    const asked = claims.filter((c) => c.passages.length)
+    let support = {}
+    if (asked.length) {
+      const got = await ask("stuetzt", asked.map((c) => ({ id: c.id, claim: c.text, passages: c.passages.map((p) => p.text) })), signal)
+      if (got === null) return { claims: [], off: true }
+      support = got
+    }
+    const out = claims.map((c) => {
+      const result = support[c.id]
+      let status = "ohne", where = null, passage = null
+      if (result) {
+        // the passage that carries it: the first that passes the guard, else the first
+        passage = c.passages.find((p) => belGuard(c.text, p.text)) || c.passages[0]
+        status = belVerdict(result, belGuard(c.text, passage.text))
+        const source = sources.find((s) => s.id === passage.source)
+        if (status !== "ohne" && source) {
+          where = belQuote(c.text, source.text, passage)
+          if (where) where = { ...where, name: source.name, path: source.path, source: source.source }
+        }
+      }
+      return { text: c.text, status, ...(where ? { quote: where } : {}) }
+    })
+    return { claims: out, off: false }
+  }
+
+  async function checkFiles(sessionID, turn, signal) {
+    if (!deps.files || !deps.script) return []
+    let files = []
+    try { files = (await deps.files(sessionID, turn.since, turn.written)) || [] } catch { files = [] }
+    files = files.filter((f) => BEL_FILE_EXT.test(String(f))).slice(0, BEL_FILES)
+    const out = []
+    for (const file of files) {
+      if (signal.aborted) break
+      try {
+        const result = await deps.script(file, signal)
+        if (!result || !Array.isArray(result.befunde)) { out.push({ file, status: "nicht-geprueft", befunde: [] }); continue }
+        out.push({ file, status: "fertig", befunde: result.befunde.slice(0, 20).map((b) => ({ text: String(b.text || ""), where: String(b.where || ""), art: String(b.art || "") })) })
+      } catch {
+        out.push({ file, status: "nicht-geprueft", befunde: [] })
+      }
+    }
+    return out
+  }
+
+  /** The turn ended: check it, write the result. Resolves to the entry (null: nothing to check). */
+  async function finished(sessionID) {
+    const id = String(sessionID || "")
+    const turn = turns.get(id)
+    if (!turn) return null
+    turns.delete(id)
+    if (!turn.sources.length && !turn.written.length && !deps.files) return null
+    const before = running.get(id)
+    if (before) before.abort()
+    const controller = new AbortController()
+    running.set(id, controller)
+    limit(running)
+    let entry = null
+    try {
+      let stored = null
+      try { stored = await deps.messages(id) } catch { stored = null }
+      const answer = belAnswer(stored)
+      if (!answer) return null
+      // files first known: without sources and files nothing at all (no log, no router)
+      const fileController = new AbortController()
+      const fileTimer = setTimeout(() => fileController.abort(), fileTimeoutMs)
+      const onAbort = () => fileController.abort()
+      controller.signal.addEventListener("abort", onAbort)
+      const filesDone = checkFiles(id, turn, fileController.signal).finally(() => { clearTimeout(fileTimer); controller.signal.removeEventListener("abort", onAbort) })
+      if (!turn.sources.length) {
+        const dateien = await filesDone
+        if (!dateien.length) return null
+        entry = { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts([]), aussagen: [], dateien }
+      } else {
+        try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "laeuft" }) } catch {}
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        let claims = [], failed = false, off = false
+        try {
+          const run = checkClaims(id, turn, answer, controller.signal)
+          const stop = new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true }))
+          const done = await Promise.race([run, stop])
+          claims = done.claims
+          off = done.off
+        } catch {
+          failed = true
+        } finally {
+          clearTimeout(timer)
+        }
+        const dateien = await filesDone
+        if (off && !dateien.length) {
+          // switched off in the router (no check model): nothing to show
+          try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "aus" }) } catch {}
+          return null
+        }
+        if (!failed && deps.restore) {
+          // placeholders back for the display, on this device only
+          try {
+            const texts = []
+            for (const c of claims) { texts.push(c.text); if (c.quote) texts.push(c.quote.text) }
+            const back = texts.length ? await deps.restore(id, texts) : []
+            if (Array.isArray(back) && back.length === texts.length) {
+              let k = 0
+              for (const c of claims) { c.text = String(back[k++]); if (c.quote) c.quote.text = String(back[k++]) }
+            }
+          } catch {}
+        }
+        for (const c of claims) if (c.quote && c.quote.path && deps.original) {
+          try { const o = deps.original(c.quote.path); if (o) c.quote.path = o } catch {}
+        }
+        entry = failed
+          ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
+          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien }
+      }
+      entry.summary = belSummary(entry)
+      try { deps.log(id, entry) } catch {}
+      return entry
+    } finally {
+      if (running.get(id) === controller) running.delete(id)
+    }
+  }
+
+  return {
+    remember,
+    finished,
+    /** a new turn began: an older check of the chat stops */
+    cancel(sessionID) { const c = running.get(String(sessionID)); if (c) c.abort() },
+    turn: (sessionID) => turns.get(String(sessionID)) || null,
+  }
+}
+
+/** The chat's file of checks: one JSON line each, at most BEL_MAX; writing never throws. */
+function createBelegelog(deps) {
+  const { fs, root } = deps
+  const now = typeof deps.now === "function" ? deps.now : () => Date.now()
+  const safe = (id) => String(id || "").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120)
+  const file = (id) => `${root}/${safe(id)}.jsonl`
+  return {
+    file,
+    append(sessionID, entry) {
+      try {
+        if (!sessionID || !entry) return null
+        const line = { at: new Date(now()).toISOString(), ...entry }
+        fs.mkdirSync(root, { recursive: true })
+        const target = file(sessionID)
+        fs.appendFileSync(target, JSON.stringify(line) + "\n")
+        try {
+          const lines = fs.readFileSync(target, "utf8").split("\n").filter((l) => l.trim())
+          if (lines.length > BEL_MAX) {
+            const tmp = `${target}.${typeof process === "undefined" ? 0 : process.pid}.tmp`
+            fs.writeFileSync(tmp, lines.slice(-BEL_MAX).join("\n") + "\n")
+            fs.renameSync(tmp, target)
+          }
+        } catch {}
+        try { if (deps.emit) void Promise.resolve(deps.emit(String(sessionID), line)).catch(() => {}) } catch {}
+        return line
+      } catch {
+        return null
+      }
+    },
+    read(sessionID) {
+      try {
+        return fs.readFileSync(file(sessionID), "utf8").split("\n").filter((l) => l.trim())
+          .map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+      } catch {
+        return []
+      }
+    },
+  }
+}
+
 // The folders of a chat (operator's decision 2026-12-17): the model's own tools work in the chat's
 // folder, its helper and results folders and the folders the user added for this chat – nowhere
 // else. Outside them nothing is read, searched or written; programs, skills and the system's own
@@ -6830,6 +7570,7 @@ const plugin = {
     let announceSecurity = async () => {}
     let announceBusy = async () => {}
     let announceQuestion = async () => {}
+    let announceBelege = async () => {}
     // The questions of the content check (inhalte.js) wait here until a screen of the chat answers
     // through the methods »fragen« and »antworten«; shared by every plugin instance of the process
     // (one per folder): the screen's call may reach any of them.
@@ -6864,6 +7605,8 @@ const plugin = {
       // the check of task and read content).
       announceSecurity = (data) => registration.events.emit("security", data)
       announceBusy = (data) => registration.events.emit("busy", data)
+      // Belege (belege.js): a finished check of an answer, or one that runs ({sessionID, entry})
+      announceBelege = (data) => registration.events.emit("belege", data)
       // with the chat's folder: the screen calls the methods there (opencode's `location`)
       announceQuestion = async (data) => registration.events.emit("frage", { ...data, directory: await chatFolder(data.sessionID) })
       watchUpdates((notice) => registration.events.emit("update", notice))
@@ -7286,6 +8029,119 @@ const plugin = {
         return { status: answer.status, body: json }
       },
     })
+    // Belege (belege.js, docs/plan-belege-pruefen.md phase 1): after an answer that used sources, the
+    // router judges beside the chat which sentences are claims and whether the sources back them;
+    // nothing waits for it and nothing goes into the model's request. Option `belege: false` switches
+    // it off; without the router nothing happens. Only masked text leaves the device: the request as
+    // the PII protection masked it, or (a local model, no protection) masked by the vault first.
+    const belegeOn = options.belege !== false && Boolean(webRouter && options.apiKey)
+    let belVault = null        // set below once the vault is there
+    const belLog = createBelegelog({
+      fs, root: path.join(secConfig, "opencode4brain", "belege").replace(/\\/g, "/"),
+      emit: (sessionID, entry) => announceBelege({ sessionID, entry }),
+    })
+    const belScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "belege", "scripts", "belege.py")
+    // every plugin instance (one per folder) hears the end of a turn: one entry per answer
+    const belDone = globalThis.__brainBelegeDone || (globalThis.__brainBelegeDone = new Map())
+    const belege = createBelege({
+      active: async () => belegeOn,
+      request: async (body, signal) => {
+        const answer = await fetch(webRouter + "/v1/belege-check", {
+          method: "POST",
+          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+          body: JSON.stringify(body),
+          signal,
+        })
+        let json = null
+        try { json = await answer.json() } catch {}
+        return { status: answer.status, body: json }
+      },
+      kinds: (sessionID) => messageKinds(sessionID),
+      mailCall: (command) => postProgramIn(command),
+      clear: (input) => options.protect === false || !belVault || piiLocalModel(input.model, options),
+      messages: (sessionID) => ctx.session.context({ sessionID }),
+      mask: async (sessionID, texts, clear) => {
+        if (!belVault) throw new Error("no vault")
+        if (!clear) return befTexts(sessionID, texts)
+        const result = await belVault.anonymize(await vaultSession(sessionID),
+          texts.map((text) => ({ text, mode: "full", source: "Belege" })), false, false, [], { auto: true })
+        if (!result || !Array.isArray(result.texts)) throw new Error("vault")
+        return result.texts
+      },
+      restore: async (sessionID, texts) => {
+        if (!belVault || !texts.some((t) => String(t).includes("[["))) return texts
+        const map = await belVault.tokens(await vaultSession(sessionID))
+        return texts.map((t) => piiRestoreText(t, map, false))
+      },
+      // what the turn wrote: its write tools' files and files changed since the turn began in the chat's folders
+      files: async (sessionID, since, written) => {
+        let place = null
+        try { place = await folders(sessionID) } catch {}
+        const dir = (place && place.directory) || (await chatDirectory(sessionID)) || ""
+        const list = written.map((f) => path.resolve(dir || process.cwd(), String(f).replace(/^~(?=[\\/]|$)/, os.homedir())))
+        for (const d of [place && place.out, place && place.work, dir].filter(Boolean)) {
+          try { for (const name of fs.readdirSync(d)) list.push(path.join(d, name)) } catch {}
+        }
+        return [...new Set(list)].filter((f) => {
+          try { const st = fs.statSync(f); return st.isFile() && st.size <= 2 * 1024 * 1024 && st.mtimeMs >= since - 1000 } catch { return false }
+        })
+      },
+      // belege.py pruefen in the office Python, as a child process (no tool of the model)
+      script: (file, signal) => new Promise((resolve) => {
+        const out = path.join(os.tmpdir(), "belege-" + process.pid + "-" + crypto.randomBytes(6).toString("hex") + ".json")
+        execFile(officeInterpreter(officeEnvDir()), [belScript, "pruefen", file, "--json", out], { timeout: 30000, signal, windowsHide: true }, (error) => {
+          let result = null
+          try { if (!error) result = JSON.parse(fs.readFileSync(out, "utf8")) } catch {}
+          try { fs.rmSync(out, { force: true }) } catch {}
+          resolve(result)
+        })
+      }),
+      // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
+      original: (file) => {
+        const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
+        if (!m) return file
+        try {
+          const hit = fs.readdirSync(m[1]).find((name) => name !== m[2] && path.parse(name).name === m[2])
+          return hit ? path.join(m[1], hit) : file
+        } catch { return file }
+      },
+      log: (sessionID, entry) => {
+        const key = sessionID + ":" + entry.messageID
+        if (belDone.has(key)) return
+        belDone.set(key, Date.now())
+        if (belDone.size > 500) for (const [k] of belDone) { belDone.delete(k); if (belDone.size <= 400) break }
+        belLog.append(sessionID, entry)
+      },
+      emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+    })
+    if (belegeOn && ctx.event && typeof ctx.event.subscribe === "function") {
+      // the end of a turn: opencode 2.6 says it as »session.execution.succeeded« and »session.idle«
+      const seen = new Map()
+      const listen = async (round) => {
+        try {
+          const stream = await ctx.event.subscribe({ types: ["session.idle", "session.execution.succeeded"] })
+          for await (const e of stream) {
+            const sessionID = e && e.data && e.data.sessionID
+            if (!sessionID || !belege.turn(sessionID)) continue
+            if (Date.now() - (seen.get(sessionID) || 0) < 2000) continue
+            seen.set(sessionID, Date.now())
+            if (seen.size > 300) seen.clear()
+            void (async () => {
+              // only a chat of its own: a subagent's turn is part of its parent's answer
+              try { const session = await ctx.session.get({ sessionID }); if (session && (session.parentID || session.parent)) return } catch {}
+              // a moment for opencode to store the closing message
+              await new Promise((resolve) => setTimeout(resolve, 300))
+              await belege.finished(sessionID)
+            })().catch(() => {})
+          }
+        } catch {}
+        if (round < 20) {
+          const again = setTimeout(() => void listen(round + 1), 30000)
+          if (again.unref) again.unref()
+        }
+      }
+      setTimeout(() => void listen(0), 0)
+    }
     // »Mehr zeigen« (only on the user's click, never during the check): the router finds the pieces
     // in the masked text (8 s at most); the placeholders are turned back here, on the device, with
     // the chat's values – nothing in clear text leaves it. Without an answer: the whole text alone.
@@ -7435,10 +8291,12 @@ const plugin = {
       }
     }
     if (options.protect === false) {
-      if (confidentialNote || shellNote || contentOn) {
+      if (confidentialNote || shellNote || contentOn || belegeOn) {
         await ctx.session.hook("context", async (input) => {
           hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
+          // Belege: the turn's sources are noted (nothing in the request changes)
+          if (belegeOn) void belege.remember(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
@@ -7455,6 +8313,7 @@ const plugin = {
     }
     const configured = Boolean(options.vaultURL && options.vaultKey)
     const vault = configured ? createVaultClient(vaultTransport(options)) : null
+    belVault = vault
     // The check of risky commands (befehle.js) sends the placeholders of the chat's vault, never the
     // values; a vault that does not answer means no check (the user is asked).
     if (vault) befTexts = async (sessionID, texts) => {
@@ -7856,6 +8715,8 @@ const plugin = {
       await check(input)
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)
+      // Belege: the turn's sources as masked above are noted (nothing in the request changes)
+      if (belegeOn) void belege.remember(input)
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
