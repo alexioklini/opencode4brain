@@ -13,6 +13,10 @@
         {
           "titel": "Belege-Liste",
           "text": "Dateinamen mit Klammern werden richtig angezeigt; reine Dateilisten zählen nicht als Aussage."
+        },
+        {
+          "titel": "Korrigieren lassen",
+          "text": "Ausgerechnete Angaben wie Wochentage oder Prozente rechnet Brain Agent beim Korrigieren nach, statt sie zu streichen."
         }
       ]
     },
