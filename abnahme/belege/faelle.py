@@ -451,10 +451,20 @@ def p_viele(app, rep, fall, job):
     total, checked = (first or {}).get("gesamt") or 0, (first or {}).get("geprueft") or 0
     rep.check("Prüfung nach der Antwort", "30 von mindestens 31 (oder gleich alle)", "%d von %d" % (checked, total),
               total > 30 and checked >= 30, component="app")
-    same = bool(last) and bool(first) and last.get("messageID") == first.get("messageID")
-    clicked = any(e.get("alle") for e in log or [])
-    rep.check("Rest geprüft", "von selbst, dieselbe Antwort", "mit »Alle prüfen«" if clicked else ("von selbst" if same else "nein"),
-              same and not clicked, component="app")
+    same = bool(last) and bool(first) and last is not first and last.get("messageID") == first.get("messageID")
+    # beta 263 writes the automatic rest as »alle« too, like the button: the guest cannot tell them
+    # apart; the window clicks »Alle prüfen« only if it is still shown (its log: »nicht nötig«), and the
+    # rest must follow the first entry within 60 s
+    def at(e):
+        try:
+            return time.mktime(time.strptime((e.get("at") or "")[:19], "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            return None
+    t0, t1 = at(first or {}), at(last or {})
+    gap = (t1 - t0) if same and t0 is not None and t1 is not None else None
+    rep.check("Rest geprüft", "von selbst, dieselbe Antwort, binnen 60 s",
+              ("nach %d s" % gap) if gap is not None else ("gleich alle" if whole(first, None) else "nein"),
+              (gap is not None and gap <= 60) or whole(first, None), component="app")
     rest = ((last or {}).get("counts") or {}).get("offen") or 0
     rep.check("danach geprüft", "alle (oder der Rest »nicht geprüft«)", "%s von %s" % ((last or {}).get("geprueft"), (last or {}).get("gesamt")),
               whole(last, first), component="app")

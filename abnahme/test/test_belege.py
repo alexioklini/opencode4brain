@@ -261,9 +261,9 @@ class Checks(Base):
         self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40})
         open(os.path.join(F.M.work(), "Belege Jahresbericht 2026-12-21.xlsx"), "wb").close()
         self.assertEqual(self.judge("bericht-viele").reasons, [])
-        # only with »Alle prüfen«: the rest did not come by itself
+        # beta 263 marks the automatic rest »alle« as well: still fine
         self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40}, alle=True)
-        self.assertIn("Rest geprüft", " ".join(self.judge("bericht-viele").reasons))
+        self.assertEqual(self.judge("bericht-viele").reasons, [])
 
 
 if __name__ == "__main__":
