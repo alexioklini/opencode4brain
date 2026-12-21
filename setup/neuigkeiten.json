@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 265,
+      "datum": "2026-12-21",
+      "titel": "Immer erlauben",
+      "punkte": [
+        {
+          "titel": "Immer erlauben",
+          "text": "Ein Programm, das du immer erlaubt hast, fragt nicht mehr nach, wenn der Befehl seine Ausgabe umleitet (etwa »2>&1«)."
+        },
+        {
+          "titel": "Belege-Liste",
+          "text": "Dateinamen mit Klammern werden richtig angezeigt; reine Dateilisten zählen nicht als Aussage."
+        }
+      ]
+    },
+    {
       "beta": 264,
       "datum": "2026-12-21",
       "titel": "Korrigieren lassen",
