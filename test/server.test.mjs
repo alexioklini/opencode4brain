@@ -1233,6 +1233,9 @@ test("Gründlich prüfen: agent and command written (hidden), the Prüfer's chil
   const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
   const host = await load(options, { script, config, sessions, context: () => stored })
   try {
+    // installed while the plugin loads, before its first hook: opencode loads an instance's plugins
+    // before it reads that instance's agents and commands, so the Prüfer is there from the first
+    // request (Beta 255: »1–2 s after opencode serve« was the instance starting at its first request)
     // installed: hidden (never in the chat's list of subagents), Lyric, deny first
     const agent = fs.readFileSync(path.join(config, "opencode", "agents", "pruefer.md"), "utf8")
     assert.match(agent, /^hidden: true$/m)
