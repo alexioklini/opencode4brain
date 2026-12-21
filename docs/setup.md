@@ -1036,6 +1036,25 @@ PII-Prüfdialog bleiben im Fenster und sind unverändert. Offen vor einer Beta: 
 Fenster (WKWebView, WebView2; bisher Chrome headless), Unter-Agenten, Rückfragen mit mehreren Fragen,
 Ansichten live, Vorschau angehängter Bilder, Eintrag in `neuigkeiten.json`, VM-Abnahme.
 
+**Belege unter der Antwort (Plan `docs/plan-belege-pruefen.md` Phase 1; Branch `feat/belege-standard`,
+noch nicht veröffentlicht).** Das Plugin prüft nach einer Antwort mit Quellen nebenher, ob ihre
+Aussagen in den gelesenen Quellen stehen (README, »Belege«), und schreibt je Prüfung eine Zeile nach
+`<opencode-Konfiguration>/opencode4brain/belege/<chat>.jsonl`. Die App liest die Datei wie
+»Sicherheit« (`belege.go`, `GET /api/belege?id=<chat>`, älteste zuerst, höchstens 200) und reicht das
+Ereignis `rpc.opencode4brain.belege` als App-Ereignis `belege` weiter; `ui/belege.js` lädt die
+Einträge, sobald die Chat-Leiste gezeichnet wird, und schickt sie der Chat-Ansicht
+(`postMessage {brain: 'belege', session, entries}`, erneut bei `ready`). `chatview.js` zeichnet unter
+der Antwort mit derselben Nachrichten-ID einen schmalen Streifen, zugeklappt »Belege: 3 belegt · 1 ohne
+Beleg · 1 Widerspruch« (rot bei einem Widerspruch), während der Prüfung »Belege werden geprüft …«,
+bei Ausfall »Belege: nicht geprüft«; ein Klick klappt auf: je Aussage »belegt« / »ohne Beleg« /
+»Widerspruch«, das Zitat der Quelle in Anführungszeichen mit Link auf die Datei (wie andere Dateilinks
+im Chat) und Seite, Blatt oder Zeile, bei einem Widerspruch »Die Quelle sagt: …« in Rot, darunter die
+Befunde erzeugter Dateien (»planung.xlsx – Blatt Q1, B11: Summe 1.250, gerechnet 1.200«). Keine
+Modellnamen, keine Wahrscheinlichkeiten. Rechts im Streifen ist Platz für Aktionen derselben Antwort
+(`.cv-bel-actions`, für »Gründlich prüfen« in Phase 2). Die Datei geht mit dem Chat wie »Sicherheit«
+(Papierkorb, Löschen, Datenschutz-Suche und -Löschung, `nutzer-loeschen`, tägliches Aufräumen). Tests:
+`belege_test.go`, `test/chatview-browser.test.mjs` (Streifen im echten Browser, mit playwright-core).
+
 **Themes (Plan `docs/plan-themes.md`, Schritte 1–2; noch nicht veröffentlicht).** Das Aussehen von
 Fenster und Chat-Ansicht hängt nur noch an Variablen (»Tokens«): Farben, Schriften, Rundungen,
 Schatten und die Gestalt des Chats. Sie stehen alle in `ui/themes.css`; `app.css`, `chatview.css`,

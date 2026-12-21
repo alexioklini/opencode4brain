@@ -1,6 +1,6 @@
 # Vorschlag: Aussagen belegen und Berichte prüfen
 
-Stand: 21.12.2026 (3. Fassung, Betreiber-Entscheidung) · nur Entwurf, nichts gebaut.
+Stand: 21.12.2026 (3. Fassung, Betreiber-Entscheidung) · Phase 1 gebaut auf Branch `feat/belege-standard` (opencode4brain, llm-router), nicht veröffentlicht.
 Auftrag: Aussagen gegen Referenzen prüfen und als Zitate ausgeben; Berichte auf Inkonsistenzen und
 falsche Werte prüfen. Entscheidung des Betreibers: »diesen weg als default prüfung die immer läuft
 und die erweiterte mit llm wenn der user dies verlangt (on demand) – … nur bei ganz heiklen
@@ -256,3 +256,25 @@ immer FEHLER. Aufräumen: Chats, PII-Sitzungen, `belege.jsonl`.
    selbst (»Diese Antwort prüfen«)? Kosten vorher bestätigen lassen oder nur anzeigen?
 6. Prüfmodell der Standard-Prüfung: wie Befehls-/Inhaltsprüfung je Key, oder Microsoft Decision 1.1
    (im Test schärfer) als Vorgabe für ar-sitzung?
+
+## 11. Stand Phase 1 (Branch `feat/belege-standard`, 21.12.2026)
+
+Gebaut: Router `router/belege_check.py` (`kind` `aussagen`/`stuetzt`, auch `claims`/`support`),
+Plugin `src/belege.js`, `skills/belege/scripts/belege.py`, Streifen in Brain Agent, Zeile im Terminal.
+Vorgaben für die offenen Fragen (Betreiber noch nicht gefragt): fast wörtlich ab 0,92 mit gleichen
+Zahlen, Zitat im Wortlaut der Quelle (1); Rundung eine Einheit der letzten Stelle (2); Web-Quellen nur
+im Zug, keine Kopie (4); Prüfmodell = `shell_check_model` des Keys mit Ersatzmodellen (6).
+
+Abweichungen vom Plan:
+- Antworttext nicht als Kopie des Stroms im `http.response`-Hook (den gibt es nur mit Vault, und das
+  Format hängt am Anbieter), sondern nach dem Zug aus opencodes Sitzung, gedeckt mit den Platzhaltern
+  des Chats.
+- Router-Fragen `gleich` und `text-tabelle` nicht gebaut; Dateien prüft nur das Skript.
+- Fundstelle in Quellen: Zeile, Seite (`\f`), Blatt (Überschrift der Textfassung), keine Zelle.
+- `/belege` im Terminal nicht gebaut, nur die Zeile nach der Antwort.
+- Unbeaufsichtigte Läufe werden wie andere geprüft und angezeigt (nicht nur protokolliert).
+- `belege.py` liegt im Skill-Ordner `skills/belege`, wird aber noch nicht als Skill installiert (sonst
+  ändert sich die Skill-Liste in der Modellanfrage); das Plugin ruft es aus seinem eigenen Ordner.
+
+Offen für Phase 1: Messung 60–80 Paare, Abnahme-Bereich `belege` mit Testdaten, Eintrag in
+`setup/neuigkeiten.json`, Prüfung im echten Fenster und auf den VMs.

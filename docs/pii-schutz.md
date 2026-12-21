@@ -1682,6 +1682,37 @@ ohne ihren Chat ist ein eigener, löschbarer Fund (Art `sicherheit`, »Verlauf �
 gelöschten Chats«). Gesucht wird in den Texten der Einträge ohne Zeit und Kennungen – gedeckte Werte
 stehen dort nur als Platzhalter und werden über den Namen nicht gefunden.
 
+### 8.5 Belege prüfen (Plugin, `src/belege.js`; Branch `feat/belege-standard`, nicht veröffentlicht)
+
+Nach einer Antwort, die im selben Zug Quellen gelesen hat, prüft das Plugin nebenher, ob ihre
+Aussagen in diesen Quellen stehen (Plan [plan-belege-pruefen.md](plan-belege-pruefen.md), Phase 1).
+Was dabei das Gerät verlässt, geht an den LLM-Router (`POST /v1/belege-check`) und von dort an das
+Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
+
+- **Gedeckt wie die Modellanfrage:** Die Quellen nimmt das Plugin im `context`-Hook **nach** dem
+  Decken – genau die Fassung, die ans Modell ging (nur im Speicher, nicht auf der Platte). Die Antwort
+  liest es nach dem Zug aus opencode (Klarwerte) und deckt sie mit den Platzhaltern, die der Dienst
+  für den Chat kennt (wie bei der Befehlsprüfung); ein Wert, den das Modell selbst neu schrieb, bleibt
+  dabei stehen wie in der gespeicherten Antwort – dieselbe Lücke wie bei der Befehlsprüfung.
+- **Lokales Modell (Canto) oder PII-Schutz aus (`protect: false`):** Ans Modell ging Klartext. Vor dem
+  Senden deckt der Dienst Antwort und Quellen: `POST /v1/anonymize` mit der Sitzung des Chats,
+  `mode: "full"`, `interactive: false`, `auto: true` (neue Werte ohne Rückfrage gedeckt, sie erscheinen
+  im Chat als »automatisch geschützt«). Ist der Dienst nicht erreichbar oder gar nicht eingerichtet,
+  geht **nichts** hinaus: die Antwort bekommt »nicht geprüft«.
+- **Was hinausgeht:** einzelne Sätze der Antwort (Aussage ja/nein) und je Aussage höchstens zwei
+  Stellen der Quellen (je ≤ 1500 Zeichen), alles gedeckt; die Kennungen des Geräts gehen nicht ans
+  Modell. Der Router hält nur Hashes und Wahrscheinlichkeiten (24 h) und protokolliert ohne Inhalt
+  (`request_log.endpoint = 'belege-check'`, Kosten unter »Meine Kosten«).
+- **Was bleibt:** `<opencode-Konfiguration>/opencode4brain/belege/<chat>.jsonl` – je Prüfung eine Zeile
+  mit Aussagen, Zitaten und Fundstellen, für die Anzeige **mit den Klarwerten** (Platzhalter auf dem
+  Gerät zurückübersetzt, wie die Antwort selbst). Die Datei lebt wie »Sicherheit« (8.4) so lange wie
+  ihr Chat: Papierkorb und zurück, Löschen von Hand, Löschplan, Datenschutz-Löschung und
+  `nutzer-loeschen`, tägliches Aufräumen verwaister Dateien; die Datenschutz-Suche liest sie mit dem
+  Chat, eine Datei ohne Chat ist ein eigener löschbarer Fund (»Belege eines gelöschten Chats«).
+- **Dateien des Zuges** (`belege.py pruefen`) prüft das Skript auf dem Gerät, ohne Modell und ohne Netz.
+- Abschalten: Plugin-Option `belege: false`; je Key im Router kein Prüfmodell (dann »off«, nichts
+  wird gezeigt). Die Modellanfrage des Chats bleibt unverändert (kein Text, kein Eingriff in den Anfang).
+
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt

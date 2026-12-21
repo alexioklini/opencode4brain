@@ -663,6 +663,39 @@ Where the model puts files, told to it with every request, also to a local model
   searches the entries with their chat and reports a file without its chat as a deletable find
   (`art: sicherheit`).
   Option `shellCheck: false` switches it off. Brain Agent's chat shows the sentence on the card.
+- **Belege** (standard check, branch `feat/belege-standard`, not released; `src/belege.js`,
+  `skills/belege/scripts/belege.py`, router `POST /v1/belege-check`, plan
+  [docs/plan-belege-pruefen.md](docs/plan-belege-pruefen.md) phase 1): after an answer that used
+  sources in its turn (read, grep, webfetch, websearch, mail, connectors), the plugin checks beside
+  the chat whether its claims stand in those sources – never blocking, never changing the answer or
+  the model's request (cache). It notes the turn's masked tool results in the `context` hook (in
+  memory only), takes the closing answer from opencode's session context when the turn ends
+  (`session.idle` / `session.execution.succeeded`), splits it into sentences (no code, headings,
+  questions, courtesies), takes a sentence with a figure, a date or a placeholder as a claim and asks
+  the router about the rest (`kind: aussagen`, one `noul` question each, batched), picks per claim up
+  to two passages (same figures and dates first, then BM25 over paragraphs; at most 8 claims) and asks
+  `kind: stuetzt` (`gestuetzt`/`widersprochen`/`nicht_erwaehnt` with p). Deterministic rules decide:
+  »belegt« only from p ≥ 0.8 **and** when every figure, date and unit of the claim stands in the
+  passage (rounded by one unit of the claim's last digit, Tsd./Mio./Mrd. never mixed); »Widerspruch«
+  from 0.7; anything else »ohne Beleg«. The quote is the source's own sentence with its place: file,
+  line (also the read tool's line numbers), page (form feed of a text version), sheet (heading of a
+  spreadsheet's text version); a text version under `.opencode/files` links to its original; a quote
+  ≥ 0.92 similar with all figures equal counts as near-literal. Files the turn wrote or changed
+  (`.xlsx .docx .md .csv`, ≤ 5, ≤ 2 MB) go to `belege.py pruefen` in the office Python (child
+  process, 30 s): totals, Excel SUM against the stored value, ranges that stop short, shares that do
+  not make 100 %, percent changes (»von 100 auf 110 (+12 %)«), weekdays of dates, impossible dates,
+  the same figure with two values. Only masked text leaves the device: in a cloud chat with PII
+  protection the sources as they went to the model and the answer with the chat's placeholders; in a
+  chat whose requests went in clear text (local model, `protect: false`) the vault masks everything
+  first (full search, nobody asked); no vault → nothing is sent. 15 s for the claims; any failure →
+  »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
+  per check in `<opencode config>/opencode4brain/belege/<chat>.jsonl` (≤ 200, placeholders turned back
+  on the device for the display), event `rpc.opencode4brain.belege` (also `laeuft` while it runs).
+  Brain Agent draws a strip under the answer (»Belege: 3 belegt · 1 ohne Beleg · 1 Widerspruch«,
+  open: claims, quotes as file links with page/sheet/line, contradictions in red, findings of the
+  files; `setup/belege.go`, `GET /api/belege?id=`, `setup/ui/belege.js`); the terminal a toast with
+  the same line. The file goes with its chat like »Sicherheit«. Option `belege: false` switches it
+  off; per key it is off when the router has no check model (`shell_check_model`).
 - **No question for the chat's own work folder** (since 0.26.2): the agent Chat asks before deleting
   or moving (manifest, beta 166); the plugin's opencode hook `permission` `evaluate` lets such a
   command through when every path it names lies in `<chat>/.opencode/work` (`progWorkAllowed`) – a
