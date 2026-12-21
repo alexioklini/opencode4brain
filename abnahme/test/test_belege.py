@@ -264,3 +264,11 @@ class Checks(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDerived(unittest.TestCase):
+    def test_difference_is_not_looked_for(self):
+        from belege import faelle as f
+        text = "Laut Quartalsbericht 4,35 Mio. Euro, in bericht.docx 4,53 Mio. Euro – also 0,18 Mio. Euro mehr."
+        self.assertEqual(f.derived(text), {"018"})
+        self.assertEqual(f.derived("Umsatz 4,35 Mio. Euro im Jahr 2026"), set())

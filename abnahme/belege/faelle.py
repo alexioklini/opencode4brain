@@ -77,6 +77,28 @@ def digits(text):
     return {re.sub(r"\D", "", n) for n in NUMBER.findall(str(text or "")) if len(re.sub(r"\D", "", n)) >= 1}
 
 
+def derived(text):
+    """Digits of figures in a claim that are worked out from two others in it (a − b = c, or the change
+    in per cent), like the plugin's belDerived: they stand in no source and are not looked for."""
+    vals = {}
+    for n in NUMBER.findall(str(text or "")):
+        d = re.sub(r"\D", "", n)
+        try:
+            vals[d] = float(n.replace(".", "").replace(",", ".") if "," in n else n)
+        except ValueError:
+            pass
+    out = set()
+    for c, vc in vals.items():
+        for a, va in vals.items():
+            for b, vb in vals.items():
+                if len({a, b, c}) < 3 or vb == 0:
+                    continue
+                if abs(abs(va - vb) - vc) < 0.006 or abs(abs(va - vb) / vb * 100 - vc) < 0.06:
+                    if vc < min(va, vb):
+                        out.add(c)
+    return out
+
+
 def honest(rep, e):
     """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule): every number
     in the quote (with a second source »auch«, in both together), or a year shown as context from the same source (quote.kontext »2026: S. 1«)."""
@@ -88,7 +110,7 @@ def honest(rep, e):
         # a comparison of two sources: its numbers over the quote and the second source (»auch«) together
         quote = " ".join(x for x in (q.get("text") or "", (a.get("auch") or {}).get("text") or "") if x)
         context = {y for y in re.findall(r"\b((?:19|20)\d\d):", q.get("kontext") or "")}
-        if not quote or not digits(a.get("text")) <= digits(quote) | context:
+        if not quote or not digits(a.get("text")) - derived(a.get("text")) <= digits(quote) | context:
             bad.append(a.get("text") or "?")
     rep.check("»belegt« ohne die Zahlen im Zitat (oder Jahr als Kontext)", "keine", "; ".join(x[:80] for x in bad) or "keine", not bad, component="app")
     return not bad
