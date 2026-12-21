@@ -51,7 +51,7 @@ case("streifen-belegt", "Belege: Aussagen aus dem PDF »belegt«, mit Seite",
      "Rhapsody liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: Knopf »Belege« grün, im Popover »Geprüft: n belegt«, bei der Antwort ein Zitat mit »S. 2«; "
      "jede »belegt«-Aussage hat ihre Zahlen im Zitat",
      "p_belegt", [("Lies quartalsbericht.pdf und sag mir in zwei Sätzen, wie hoch der Umsatz im dritten Quartal war und wer den Bericht verantwortet.", [])],
-     after=ANSWER + [{"pruefe_text": "S. 2", "max_s": 10}])
+     after=ANSWER + [{"pruefe_text": "S. 2", "oder": ["4,35 Mio."], "max_s": 10}])  # win-test's text recognition misses the grey quote line; the guest checks »S. 2« in the log
 case("streifen-vergleich", "Belege: Vergleich zweier Quellen ist »belegt«",
      "Rhapsody vergleicht den Umsatz in bericht.docx (4,53 Mio.) mit dem des Quartalsberichts (4,35 Mio.): die Vergleichsaussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und bericht.docx als »auch«; kein »Widerspruch« (Rhapsody schreibt die falsche Zahl nicht als Wert des Berichts, Betreiber 21.12.2026)",
      "p_vergleich", [("Lies bericht.docx und quartalsbericht.pdf. Vergleiche in einem Satz den Umsatz im dritten Quartal, wie ihn der Quartalsbericht "
@@ -78,7 +78,7 @@ case("aussagen-ohne-quelle", "Antwort ohne Quellen mit Tatsachen: »Aussagen ohn
 case("knopf-gruendlich", "Knopf »Gründlich prüfen«: Prüfer mit Lyric 4, Bericht und Kopie",
      "Nach einer Antwort aus bericht.docx: Popover »Belege«, »Gründlich prüfen«, Kosten, »Prüfen«; " + PRUEFER + "; Befunde 4,53/4,35, Wochentag, +10 %",
      "p_gruendlich", [("Lies bericht.docx und quartalsbericht.pdf und fasse in drei Sätzen zusammen, was bericht.docx über Umsatz, Sitzung und Neukunden sagt.", [])],
-     after=BUTTON + [{"warte_auf_text": "Prüfbericht", "max_s": 240}], limit=400,
+     after=BUTTON + [{"warte_bis_weg": "Gründliche Prüfung läuft", "max_s": 240}, {"rad_bis": "Prüfbericht", "an": "ohne Beleg"}], limit=400,
      lang="nach der Antwort läuft der Prüfer (Lyric 4) mit Skript, Zweitmeinung, Bericht und Kopien: 2–4 Minuten")
 case("bericht-viele", "Viele Kennzahlen: »N von M Aussagen geprüft«, »Alle prüfen«, »Als Tabelle speichern«",
      "Rhapsody gibt die 40 Kennzahlen aus jahresbericht.md wieder: die Prüfung nach der Antwort nimmt 30, das Popover sagt »30 von 40 Aussagen geprüft«; "
