@@ -404,8 +404,11 @@ function belPopDraw(again) {
   Array.prototype.forEach.call(pop.querySelectorAll('.bel-alle'), function (x) {
     x.onclick = function () {
       var id = x.getAttribute('data-msg');
-      belState.alle[chatID + ' ' + id] = 'laeuft';
+      var k = chatID + ' ' + id;
+      belState.alle[k] = 'laeuft';
       belFrameSay({ brain: 'belege-alle', session: chatID, message: id });
+      // the plugin's own limit is 60 s: no result after that, the rest stays as it is
+      setTimeout(function () { if (belState.alle[k] === 'laeuft') { belState.alle[k] = 'failed'; belPaint(chatID); } }, 75000);
       belPopDraw(true);
     };
   });
