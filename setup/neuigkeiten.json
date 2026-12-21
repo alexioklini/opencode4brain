@@ -2,6 +2,33 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 262,
+      "datum": "2026-12-21",
+      "titel": "Belege für große Berichte",
+      "punkte": [
+        {
+          "titel": "Mehr Aussagen geprüft",
+          "text": "Bis zu 30 Aussagen je Antwort; der Knopf »Belege« zeigt, wie viele davon geprüft sind, und »Alle prüfen« prüft den Rest."
+        },
+        {
+          "titel": "Markierungen im Text",
+          "text": "Sätze mit Widerspruch oder ohne Beleg sind im Chat unterstrichen; beim Zeigen erscheinen Quelle und Zitat."
+        },
+        {
+          "titel": "Geschriebene Dateien",
+          "text": "Aussagen in erstellten Word-, PowerPoint-, PDF-, Excel- und Textdateien werden mit Fundstelle mitgeprüft."
+        },
+        {
+          "titel": "Als Tabelle speichern",
+          "text": "Alle Belege eines Chats lassen sich als Excel-Tabelle in den Chat-Ordner speichern."
+        },
+        {
+          "titel": "Kalenderlinks",
+          "text": "Termine mit eckigen Klammern im Betreff, etwa »[EXTERN]«, erscheinen wieder als Link."
+        }
+      ]
+    },
+    {
       "beta": 261,
       "datum": "2026-12-21",
       "titel": "Belege bei Vergleichen",
