@@ -1,269 +1,258 @@
 # Vorschlag: Aussagen belegen und Berichte prüfen
 
-Stand: 21.12.2026 (2. Fassung nach Rückmeldung des Betreibers) · nur Entwurf, nichts gebaut.
-Auftrag: »ermittle möglichkeiten (via eigenem skill oder erweiterung eines bestehenden skills) das
-aussagen gegen referenzen geprüft werden und diese als zitate ausgegeben werden, ferner sollen
-berichte etc. auch gegen inkonsistenzen und falsche werte geprüft werden«.
-Rückmeldung: Mischvariante unklar; Cloud-Modell wie Lyric statt Canto (20–30 gleichzeitige
-Nutzer); System One in Phase 1; weitere Einsatzgebiete; »muss wirklich alles von einem LLM geprüft
-werden oder geht Clef nicht auch«.
+Stand: 21.12.2026 (3. Fassung, Betreiber-Entscheidung) · nur Entwurf, nichts gebaut.
+Auftrag: Aussagen gegen Referenzen prüfen und als Zitate ausgeben; Berichte auf Inkonsistenzen und
+falsche Werte prüfen. Entscheidung des Betreibers: »diesen weg als default prüfung die immer läuft
+und die erweiterte mit llm wenn der user dies verlangt (on demand) – … nur bei ganz heiklen
+auswertungen – … im chat als kommando (oder via skill) oder als button im composer der die ausgabe
+und alle erzeugten dateien detailliert prüft«. Kostengrenze: **höchstens +10 % insgesamt**.
 
 ## Empfehlung (kurz)
 
-**Ein neuer Skill `belege` mit dem Skript `belege.py` (Office-Python) und ein neuer Router-Endpunkt
-`POST /v1/belege-check` für System One. So wenig LLM wie möglich:**
+**Zwei Stufen, beide ohne Canto:**
 
-| Schicht | Was | Warum |
+| | Standard-Prüfung | Detailprüfung |
 |---|---|---|
-| **Skript** `belege.py` (auf dem Gerät, kostenlos) | wörtliche Zitate finden (mit Seite/Zelle), Summen, Prozente, Daten, Einheiten, gleiche Kennzahl an mehreren Stellen, Excel-Formeln | rechnen und vergleichen ist exakt; kein Modell rät Zahlen |
-| **System One** Clef Flash (über den Router, ~0,002 ct je Aussage) | »Stützt Stelle Y die Aussage X?« (gestützt / widerspricht / nicht erwähnt), »meinen beide Stellen dieselbe Kennzahl?«, »passt das Wort im Text zur Tabelle?« | Ja/Nein-Urteile über Text mit kalibrierter Wahrscheinlichkeit, 0,3–1 s, viele Fragen in einem Aufruf |
-| **Lyric 4** (Cloud-Modell über den Router, nur bei Bedarf) | Plausibilität ohne Quelle (»Zinssatz 45 %?«), Vollständigkeit ohne Checkliste | braucht Weltwissen und freien Text; nur in der Berichtsprüfung, nur auf Anfrage |
+| Wann | nach **jeder** fertigen Antwort mit Quellen, automatisch | nur auf Wunsch: Knopf »Gründlich prüfen« im Eingabefeld, Befehl `/pruefen` |
+| Wer prüft | Plugin + Skript (rechnen, Text vergleichen) + **Clef Flash** (System One, Router) | Unteragent **Prüfer** mit **Lyric 4** (Cloud) + Skript + Clef, Microsoft Decision 1.1 als zweite Meinung |
+| Chatmodell | **nicht beteiligt**: keine Runde, kein Eingriff in Prompt oder Cache | eine kurze Runde am Ende (Ergebnis fließt zurück wie bei `/gremium`) |
+| Ergebnis | Streifen »Belege« unter der Antwort: »3 belegt · 1 ohne Beleg · 1 Widerspruch« | Prüfbericht im Chat + Datei im Chatordner |
+| Kosten | ~0,01 ct je Antwort mit Quellen, **+1,5–2 %** im Mittel | ~0,4 ct je Lauf, bei 1–2 % der Antworten **+1,5–3 %** |
 
-- **Canto macht diese Arbeit nicht.** Das Chatmodell (welches auch immer) schreibt nur die Aussagen
-  mit Quelle in eine Datei, ruft das Skript und übernimmt das Ergebnis. Die Prüfung läuft im Skript
-  und im Router; ein Chat mit Canto belastet den M4 dadurch nicht mehr als heute.
-- Ein Zitat erscheint nur, wenn das Skript es wörtlich gefunden hat. Eine sinngemäße Aussage bekommt
-  »gestützt durch S. 4« nur, wenn Clef sie stützt **und** alle Zahlen und Daten der Aussage in der
-  Stelle stehen (Skript); nie in Anführungszeichen.
-- Texte gehen nur maskiert an den Router (Abschnitt 3.3); keine neue Bibliothek, kein Plugin-Werkzeug.
-- Phase 1 (Zitate, sinngemäße Aussagen mit Clef, Excel-/Markdown-Summen, Endpunkt): **7–10 Std.
-  Agentenzeit** samt Tests und Abnahmefällen.
-- Kosten: auf Anfrage im Mittel **+3–5 %** der Chatkosten, »immer« **+20–25 %**; je Nutzung ~0,15 ct
-  (Abschnitt 2).
+- Zusammen **+3–5 %**, deutlich unter der Grenze von 10 % (Abschnitt 4).
+- Neuer Router-Endpunkt `POST /v1/belege-check` (Muster `content_check.py`): Router wählt das
+  Prüfmodell je Key, Zwischenspeicher nur als Hash, Log ohne Inhalt.
+- Nur Maskiertes geht hinaus: die Standard-Prüfung nimmt genau die Fassung, die schon ans Modell
+  ging; was ungeschützt ans Modell ging (lokales Modell, PII aus), maskiert sie vorher über den Vault.
+- Nie blockieren: läuft nebenher, Zeitgrenze 15 s, bei Ausfall »nicht geprüft«.
+- Phase 1 (Standard-Prüfung samt Dateien, Endpunkt, Streifen): **9–12 Std. Agentenzeit**;
+  Phase 2 (Detailprüfung): **5–7 Std.**
 
-## 1. Was es schon gibt
+## 1. Was es schon gibt (und genutzt wird)
 
-| Baustein | Für Belege |
+| Baustein | Rolle hier |
 |---|---|
-| `wiki.py grep` (llm-wiki) | Trefferzeilen aus Textfassungen mit `source`/`original`; Seite fehlt |
-| `doc2md.py` (office-files), markitdown | Textfassung; PDF mit Seitenwechsel `\f`; Excel ohne Zelladressen und Formeln |
-| Office-Python `~/.config/opencode/python-env/venv` | `pdfplumber`, `pypdf`, `openpyxl`, `python-docx`, `python-pptx`: alles für Seiten, Zellen, Formeln |
-| `brain-mail mail lesen <id>` | Mailtext in einer Datei, Link `brain-mail:mail/<id>` |
-| Links im Chat | voller Pfad öffnet das Dokument; Sprung zur Seite geht nicht (`#page` fällt weg) |
-| Router `POST /typesafe/v1/systemone` | System One mit dem Key des Geräts; Fragen `noul`/`choice`/`score`, bis 1024 Fragen je Aufruf, State+Fragen ≤ 16 000 Token (Kontext 24–32 k); ar-sitzung `openrouter/cloudflare/clef-flash`, wpb `clef-flash` über cortecs |
-| Router `/v1/content-check`, `/v1/shell-check` | Vorbild: Fragen im Router, Modell je Key, Ersatzmodelle, Zwischenspeicher nur als Hash, Log ohne Inhalt, Text kommt maskiert vom Gerät |
-| Skripte, die den Router selbst rufen | `ue_ocr.py` (Übersetzungen), `markitdown_convert.py` (Wissen-OCR), `brain-mail` (Freigabeliste): lesen `llmrouter.url`, `llmrouter.key`, `nutzer.key` als Prozess; die Zugangsdaten-Sperre gilt nur für Werkzeugaufrufe des Modells |
+| Hook `session` `context` + `inhItems` (`src/inhalte.js`) | liefert je Anfrage ans Modell die Werkzeugergebnisse des Zuges (read, grep, webfetch, websearch, Mail, MCP) **nach** der PII-Maskierung – dieselbe Quelle wie die Inhaltsprüfung |
+| Hook `session` `http.response` (`src/server.js`) | sieht die Antwort des Modells, bevor die Platzhalter zurückgesetzt werden (maskierte Fassung) |
+| `ctx.event.subscribe` | Ende eines Zuges (Sitzung wieder frei) |
+| Chat-Protokoll je Chat (`secLog`, `sicherheit.go`, `postMessage {brain:…}` an `chatview.js`) | Vorbild, wie Ergebnisse des Plugins ins Fenster kommen |
+| `/gremium` (`commands/gremium.md`, Agent `moa`, `subtask: true`) | Vorbild für `/pruefen`: Unteragent mit eigenem Modell, Ergebnis fließt in den Chat |
+| Office-Python (`pdfplumber`, `openpyxl`, `python-docx`, `python-pptx`) | Seiten, Zellen, Formeln, Tabellen |
+| Router `/typesafe/v1/systemone`, `/v1/content-check` | System One mit Key des Geräts; ar-sitzung Clef über OpenRouter, wpb über cortecs; bis 1024 Fragen, ≤ 16 000 Token je Aufruf |
 
-## 2. Kosten
+## 2. Standard-Prüfung (immer an)
 
-Grundlage: `GET /v1/usage/summary` (wie »Meine Kosten«), Key ar-sitzung, eigene Nutzerin, letzte
-7 Tage: 467 Modellaufrufe, **0,035–0,059 ct (US-$) je Aufruf**, 14–37 k Token Eingang (fast alles
-aus dem Cache), 290–690 Token Ausgang. Preise aus `setup/channels/stable.json` je Mio. Token:
-Rhapsody 4.1 Eingang 0,15 $, Cache 0,003 $, Ausgang 0,60 $; Lyric 4 0,064 $ / 0,0035 $ / 0,386 $.
-Clef Flash gemessen: 0,038 $ je Mio. Eingang, Ausgang 0 (600 Token = 0,0023 ct). 1 $ ≈ 0,92 €.
-Annahme: eine Antwort mit Quellen = ~6 Modellaufrufe = **~0,28 ct** (Rhapsody).
+### 2.1 Ablauf nach jeder Antwort
 
-| Fall | Zusatz je Nutzung | € je Nutzung | Plus je betroffene Antwort | Plus im Mittel aller Antworten |
+1. **Merken während des Zuges** (Plugin): im `context`-Hook die maskierten Werkzeugergebnisse des
+   Zuges (`inhItems`, nur `art: inhalt`) mit Werkzeug, Pfad und Zeilen; im `http.response`-Hook den
+   maskierten Antworttext (Kopie des Stroms vor dem Zurücksetzen). Kein Inhalt auf die Platte.
+2. **Auslöser**: Zug zu Ende (Ereignis), Antwort hat Quellen → sonst nichts, kein Aufruf.
+3. **Sätze** (Plugin, JS): Antwort in Sätze teilen; Code, Tabellenköpfe, Fragen, Höflichkeiten weg.
+4. **Clef, Aufruf 1** (Batch): »Ist Satz N eine überprüfbare Sachaussage?« (`noul`, je Satz eine
+   Frage). Sätze mit Zahl, Datum oder Eigennamen gelten ohne Frage als Aussage.
+5. **Kandidaten** (Plugin): je Aussage die 2 besten Stellen aus den Quellen: gleiche Zahlen/Daten
+   zuerst, dann BM25 über Absätze (eigener Code, keine Bibliothek); höchstens 8 Aussagen je Antwort.
+6. **Clef, Aufruf 2** (Batch): je Aussage `choice` »gestützt / widersprochen / nicht erwähnt«.
+7. **Fundstelle** (Plugin): genaue Textspanne in der Quelle (wörtlich → normalisiert → ≥ 0,92 mit
+   gleichen Zahlen); **Wache**: jede Zahl, jedes Datum, jede Einheit der Aussage steht in der Stelle,
+   sonst nie »belegt«. Position: Zeile; Seite über `\f` der Textfassung; Zelle über `belege.py`.
+8. **Ablegen**: Ergebnis im Chat-Protokoll (`belege.jsonl` je Chat, wie `secLog`); Platzhalter für die
+   Anzeige über den Vault zurück (wie die Antwort), nur lokal.
+
+Schritte 4 und 6 laufen über `POST /v1/belege-check` (Anfrage `{"kind":"aussagen"|"stuetzt",
+"items":[…]}`, Antwort je ID Klasse und p, `cached`). 503 oder Zeit um → »nicht geprüft«.
+
+### 2.2 Maskieren
+
+- **Cloud-Modell mit PII-Schutz**: Quellen und Antwort sind schon maskiert (Schritt 1) → kein
+  weiterer Vault-Aufruf. Die Platzhalter sind die des Chats; Clef versteht sie (gemessen, 3.).
+- **Lokales Modell (Canto) oder PII aus im Chat**: ans Modell ging Klartext → vor dem Senden
+  `POST /v1/anonymize` mit der Sitzung des Chats, `mode:"full"`, `interactive:false`, `auto:true`
+  (neue Werte ohne Rückfrage gedeckt). Vault nicht erreichbar → nichts senden, »nicht geprüft«.
+- Der Router sieht nur Maskiertes und speichert nur Hashes und Wahrscheinlichkeiten.
+
+### 2.3 Erzeugte Dateien
+
+- Neue oder geänderte Dateien des Zuges im Arbeits-/Ergebnisordner des Chats (`write`/`edit` und
+  Zeitstempel seit Zugbeginn, also auch per Python erzeugte `.xlsx`/`.docx`): `.xlsx`, `.docx`,
+  `.md`, `.csv`, höchstens 5 je Zug, je höchstens 2 MB.
+- Plugin startet `belege.py pruefen <Datei>` im Office-Python (Kindprozess, kein Werkzeug des
+  Modells): Summen, Prozente/Anteile, Daten und Wochentage, Einheiten, gleiche Kennzahl mit
+  verschiedenen Werten, Excel-Formel gegen gespeicherten Wert, fest getippte Summen, zu kurze Bereiche.
+- Clef nur für »Wort gegen Tabelle« und »gleiche Kennzahl, andere Bezeichnung?« (Kandidaten vom
+  Skript, vorher maskiert über den Vault – die Datei ist Klartext).
+- Befunde im selben Streifen: »planung.xlsx: Blatt Q1 B11 Summe 1.250, gerechnet 1.200«.
+
+### 2.4 Anzeige
+
+- **Brain Agent**: unter der Antwort (`chatview.js`, gezeichnet wie die Sperrnotiz über
+  `postMessage {brain:'belege'}`; das Fenster liest `belege.jsonl` über die App wie »Sicherheit«)
+  ein schmaler Streifen, **zugeklappt**: »Belege: 3 belegt · 1 ohne Beleg · 1 Widerspruch«.
+  Aufgeklappt je Aussage: Zitat in Anführungszeichen mit Link aufs Dokument (`data-local-link`) und
+  Seite/Blatt/Zelle; »ohne Beleg« grau; »Widerspruch« rot mit dem Wortlaut der Quelle; Befunde der
+  Dateien darunter. Während der Prüfung »Belege werden geprüft …«, bei Ausfall »nicht geprüft«.
+- **Terminal**: eine Zeile nach der Antwort (Toast), `/belege` listet die letzte Prüfung als Text.
+- Antworten ohne Quellen: nichts. Unbeaufsichtigte Läufe (Zeitpläne, KI-Applikationen): nur ins
+  Protokoll. Keine Interna im Text.
+
+### 2.5 Harte Regeln
+
+- Nie blockieren, nie die Antwort ändern, nichts in den Kontext des Modells (Cache-stabil).
+- Nebenher, je Chat höchstens eine Prüfung gleichzeitig; neue Antwort bricht die alte ab.
+- Zeitgrenze 15 s je Antwort (Clef braucht 0,3–1 s je Aufruf), Dateien 30 s.
+- Ausfall Router/Clef/Vault/Python → »nicht geprüft«, nie »belegt«.
+- Abschaltbar je Gerät (Einstellungen) und je Key im Router (Prüfmodell leer = aus).
+
+## 3. Messung Clef Flash (24 Aufrufe, 21.12.2026, erfundene Texte, Key ar-sitzung)
+
+17 Aussage/Stelle-Paare, Frage als `choice`: **16 richtig**.
+
+| Gruppe | Beispiele | Ergebnis (p der gewählten Klasse) |
+|---|---|---|
+| gestützt (7) | 4,35 Mio. wörtlich; Paraphrase »teurere Refinanzierung«; »ein Zehntel« = 10 %; »Mitte März« = 15. März; mit `[[PERSON_1]]`; »+12 %« bei +11,5 % | supported 0,83–0,97, alle richtig |
+| widersprochen (6) | 4,53 statt 4,35; Mai statt März; 20 % statt 10 %; »gesunken«; »Personalabbau vorgesehen« | contradicted 0,70–0,93, 5 richtig; **4,35 Tsd. statt Mio.: supported 0,77 (falsch)** |
+| nicht erwähnt (4) | Eigenkapitalquote; Start Januar; Filiale Linz; halb belegt | not_mentioned 0,88–0,97, alle richtig |
+
+- `noul` »gestützt« liegt zu eng (wahr 0,61–0,79, falsch 0,07–0,19) → `choice` nehmen.
+- Batch 9 Aussagen × 2 Fragen in einem Aufruf: 2 806 Token, 0,75 s, 0,011 ct, alle richtig.
+  Microsoft Decision 1.1: dieselben 9 richtig, viel schärfer (0,95–0,999 / < 0,003).
+- Bericht: »gleiche Kennzahl, gleicher Wert?« 0,85 (gleich) / 0,20 (4,35 vs. 4,53) / 0,90 (4,35 Mio.
+  vs. 4.350 Tsd.); »Wort passt zur Tabelle?« 0,06 (»deutlich gestiegen« bei −2 %) / 0,89. Auf Text
+  ohne solche Wörter unbestimmt (0,38–0,47) → nur gezielt vom Skript gewählte Paare fragen.
+- Schwellen: belegt ab 0,80 **und** Wache; Widerspruch ab 0,70; dazwischen »nicht sicher belegt«.
+  Einheiten und Rechnungen nie Clef überlassen. Phase 1 misst 60–80 Paare nach.
+
+## 4. Kosten
+
+Grundlage: `GET /v1/usage/summary` (»Meine Kosten«), ar-sitzung, 7 Tage: 0,035–0,059 ct je
+Modellaufruf; Antwort mit Quellen ≈ 6 Aufrufe ≈ **0,28 ct** (Rhapsody 4.1). Preise `stable.json`:
+Lyric 4 0,064 $ Eingang / 0,0035 $ Cache / 0,386 $ Ausgang je Mio.; Clef gemessen 0,038 $ je Mio.
+Eingang, Ausgang 0. 1 $ ≈ 0,92 €.
+
+| | Annahme | je Nutzung | Anteil der Antworten | Plus im Mittel |
 |---|---|---|---|---|
-| (1) nur auf Anfrage, 5 Aussagen | Skill laden (800 Token), 3 Aufrufe mehr (Belegdatei schreiben, Skript, Ergebnis lesen), 1 Clef-Aufruf (~2 k Token) | ~0,15 ct | +50–55 % | **+3–5 %** (Annahme: 5–10 % der Antworten mit »mit Belegen«) |
-| (2) immer bei Antworten mit Quellen | wie (1); Skill bleibt danach im Cache | ~0,14 ct | +50 % | **+20–25 %** (Annahme: ~45 % der Antworten nennen Quellen) |
-| (3) Berichtsprüfung, 20 Seiten (~15 k Token) | Befundliste (~2 k Token) lesen, 3 Aufrufe mehr, ~8 Clef-Aufrufe (~25 k Token), 1 Lyric-Aufruf (16 k ein, 0,8 k aus) | ~0,37 ct | +90 % auf ~0,40 ct ohne Prüfung; ohne Lyric +60 % | – (seltene Einzelaufgabe) |
+| Standard, Aussagen | 2 Clef-Aufrufe, ~1 k + ~2,2 k Token | ~0,011 ct (+4 % dieser Antwort) | 45 % mit Quellen | **+1,8 %** |
+| Standard, Dateien | Skript kostenlos; Clef selten, ~1 k Token | ~0,004 ct | ~10 % mit Datei | **+0,1 %** |
+| Detailprüfung | Lyric 4: ~20 k Token frisch, 6 Schritte mit Cache, 2,5 k Ausgabe; Clef + Decision ~0,1 ct; eine Runde des Chatmodells | ~0,4 ct (≈ +140 % dieser Antwort) | 1–2 % | **+1,4–2,9 %** |
+| **Summe** | | | | **+3,3–4,8 %** |
 
-- Der Anteil wirkt hoch, weil eine Antwort dank Cache sehr billig ist; in Euro sind es bei 40
-  Antworten je Person und Tag in Fall (1) ~0,6 ct, in Fall (2) ~2,5 ct je Person und Tag.
-- Fast alles davon sind die **zusätzlichen Runden des Chatmodells**, nicht Clef (< 5 %).
-  Sparen: Belegdatei schreiben und Skript starten in einem Schritt (`execute`) → 2 statt 3 Runden,
-  dann Fall (1) +35 %, Fall (2) im Mittel +15 %.
+- Die Grenze von 10 % hält, solange höchstens ~5 % der Antworten gründlich geprüft werden
+  (dann +7 % Detail + 1,9 % Standard). Brain Agent zeigt vor dem Lauf »ca. 0,4 ct«; die Kosten
+  laufen im Budget unter »Meine Kosten« (Router-Log `belege-check` und der Lauf des Prüfers).
+- In Euro bei 40 Antworten je Person und Tag: Standard ~0,2 ct, Detail ~0,3 ct je Person und Tag.
 
-## 3. Zitate und sinngemäße Aussagen
+## 5. Detailprüfung (auf Wunsch, mit LLM)
 
-### 3.1 Ablauf im Chat
+### 5.1 Start
 
-1. Das Modell beantwortet die Frage wie bisher (Wissen-Suche, `doc2md`, `mail lesen`).
-2. Je Sachaussage eine Zeile in der **Belegdatei** im Hilfsordner des Chats (JSON Lines):
-   `{"id":1,"aussage":"…","quelle":"<Pfad | Text:-Pfad | brain-mail:mail/<id>>","zitat":"…"}`;
-   `zitat` leer = sinngemäße Aussage.
-3. `belege.py zitate <Belegdatei>`: Skript sucht Zitate wörtlich (3.2); für sinngemäße Aussagen
-   sucht es die passendsten Stellen der Quelle (BM25 über Absätze, höchstens 3) und fragt Clef (3.3).
-   Ergebnis neben die Belegdatei, stdout nur Zählung.
-4. Das Modell liest das Ergebnis mit `read` (volle PII-Prüfung) und übernimmt nur Geprüftes im
-   Wortlaut des Skripts.
+- **Knopf** »Gründlich prüfen« im Eingabefeld (`chatview.html`, neben Agent/Modell; Symbol Schild
+  mit Haken), aktiv nach einer fertigen Antwort; Tooltip mit Kostenschätzung. Klick schickt den
+  Befehl `/pruefen` an den Chat (opencodes Befehlsweg statt `POST …/prompt` mit Text).
+- **Befehl** `/pruefen [Dateien]` in Terminal und Fenster (`commands/pruefen.md`).
+- Ohne Knopf und Befehl, auf Zuruf (»prüfe das gründlich«): Skill `belege` (~40 Zeilen) sagt dem
+  Chatmodell, den Prüfer als Unteragenten zu rufen.
 
-### 3.2 Wörtlich: das Skript
+### 5.2 Weg: eigener Unteragent statt Runde des Chatmodells
 
-Quelle je Art mit Position: PDF `pdfplumber` je Seite (`S. 4`), Word Absätze/Tabellen mit
-Überschrift davor, Excel `openpyxl` Zelle mit Wert und Formel (`Blatt Q1, Zelle B7`), PowerPoint je
-Folie, Text/Wissen `Zeile 41`, Mail Betreff und Datum. Vergleich: (1) wörtlich, (2) normalisiert
-(NFKC, Silbentrennung, Leerraum, Anführungszeichen, Striche), (3) fast wörtlich ≥ 0,92 mit allen
-Zahlen und Daten exakt gleich. Zitate unter 20 Zeichen nur mit Zahl oder als ganze Zelle.
-
-### 3.3 Sinngemäß: Clef Flash über `POST /v1/belege-check`
-
-**Aufruf.** Empfehlung: neuer Router-Endpunkt nach dem Muster von `content_check.py`, nicht
-`/typesafe/v1/systemone` direkt aus dem Skript:
-
-| | direkt `/typesafe/v1/systemone` | **`/v1/belege-check` (Empfehlung)** |
+| | Runde des Chatmodells mit Skill | **Unteragent »Prüfer« (`subtask: true`), Empfehlung** |
 |---|---|---|
-| Modell | Skript müsste die Modell-ID je Key kennen (ar-sitzung OpenRouter, wpb cortecs) – widerspricht »Manifest ohne Provider« | Router wählt je Key (`shell_check_model` als Vorgabe, eigene Einstellung möglich), Ersatzmodelle wie die Prüfungen |
-| Fragen | im Skript; Änderung = Plugin-Release | im Router; Änderung = Router-Release, gemessen wie Befehls-/Inhaltsprüfung |
-| Abrechnung, Log | als »systemone« ohne Zweck | `request_log.endpoint = 'belege-check'`, im Budget je Key und Person sichtbar |
-| Zwischenspeicher | keiner | SHA-256 (Aussage, Stelle, Fragen) → Wahrscheinlichkeiten, 24 h, kein Inhalt im Router |
-| Aufwand | 0 im Router | ~1,5–2 Std. (Vorlage vorhanden) |
+| Modell | das des Chats – bei Canto verboten | fest Lyric 4 (`agents/pruefer.md`), auch in Canto-Chats |
+| Kontext | ganzer Chat (40 k+) je Schritt | nur Auftrag + `belege.jsonl` + die Dateien |
+| Kosten je Lauf | ~0,55 ct mit Rhapsody (Dateien frisch zu 0,15 $/Mio.) | **~0,4 ct** |
+| Cache des Chats | Skill und Prüfschritte bleiben im Chat | unberührt, nur das Ergebnis kommt zurück |
+| Vorbild | – | `/gremium` mit Agent `moa` |
 
-Vertrag (Vorschlag): Anfrage `{"pairs":[{"id","claim","passages":[…]}], "kind":"stuetzt"|"gleich"|"text-tabelle"}`
-(≤ 12 000 Zeichen, sonst teilt das Skript), Antwort `{"results":[{"id","verdict","p":{…}}],"model","cached"}`,
-503 bei Ausfall → Skript meldet »nicht geprüft«, nie »gestützt«. Der Router baut daraus einen
-System-One-Aufruf mit allen Aussagen als `claim_<id>` im State (Batch, gemessen 3.4).
-Zugang wie `ue_ocr.py`: Adresse und Key aus `opencode.json` bzw. `llmrouter.url`/`llmrouter.key`,
-Person aus `nutzer.key` (`x-user-token`).
+Der Prüfer darf nur lesen (`read`, `glob`, `grep`) und `belege.py` ausführen; Schreiben nur den
+Bericht in den Hilfsordner des Chats (Rechte wie `deep-research`, Ordnerregeln der Eltern-Sitzung).
+Was er liest, geht wie jeder Chat durch die PII-Prüfung.
 
-**Maskieren (vor dem Senden, auf dem Gerät).** Der Router hat keine PII-Prüfung (seit dem
-PII-Vault-Umbau); maskiert wird wie bei der Inhaltsprüfung vorher:
-1. `belege.py` ruft den PII-Vault `POST /v1/anonymize` mit `session_id = $OPENCODE_SESSION_ID`
-   (setzt opencode in jeden Befehl), `items = [{text, mode:"full"}]` je Aussage und Stelle,
-   `interactive:false`, `auto:true`; Adresse `vaultURL` aus den Plugin-Optionen in `opencode.json`,
-   Schlüssel `nutzer.key` (wie das Plugin `userKey`).
-2. Folge: bekannte Werte des Chats bekommen dieselben Platzhalter (`[[PERSON_1]]`), neue werden
-   ohne Rückfrage gedeckt; der State sagt Clef, dass Platzhalter normale Werte sind (gemessen:
-   `s5` mit `[[PERSON_1]]` korrekt »gestützt«).
-3. Gesendet wird nur das Maskierte; die Antwort enthält nur IDs und Wahrscheinlichkeiten.
-4. Vault nicht erreichbar → kein Aufruf, Ergebnis »nicht geprüft«. Gilt auch, wenn der Chat den
-   PII-Schalter aus hat (ein Weg nach außen, den die Person nicht sieht).
+### 5.3 Was er prüft
 
-**Fragen.** Haupturteil als `choice` (»supported / contradicted / not_mentioned«), weil schärfer als
-`noul` (3.4). Annahme »gestützt« ab p ≥ 0,80 **und** Skript-Wache: jede Zahl, jedes Datum, jede
-Einheit der Aussage steht in der Stelle (Clef übersah im Test »Tsd.« statt »Mio.«). »Widerspricht«
-ab 0,70 → Hinweis mit beiden Wortlauten. Dazwischen: »nicht sicher belegt«.
+- Die letzte Antwort **und** alle im Chat erzeugten Dateien (oder die genannten): alles aus der
+  Standard-Prüfung, dazu `belege.py pruefen --gegen <Quelle>` (Bericht gegen Quelldatei).
+- Lyric 4: Plausibilität ohne Quelle (»Zinssatz 45 %«), Vollständigkeit gegen die Frage oder eine
+  Checkliste, Text gegen Zahlen über mehrere Dokumente, schriftliche Einschätzung.
+- Microsoft Decision 1.1 (über `/v1/belege-check`, `kind:"zweitmeinung"`) für umstrittene Aussagen
+  (Clef 0,5–0,8): stimmen beide nicht überein → »strittig« im Bericht.
+- Ausgabe: Bericht im Chat mit drei Teilen »Nachgerechnet« (Stelle, Soll/Ist), »Geprüft« (Belege,
+  Widersprüche), »Einschätzung« (Lyric) + Datei `Prüfbericht <Datum>.md` im Chatordner.
 
-### 3.4 Messung (24 Aufrufe, 21.12.2026, erfundene Texte, Key ar-sitzung)
+## 6. Wer prüft was
 
-Zwei Stellen (Quartalsbericht mit 4,35 Mio. Zinsaufwand, Filiale Graz 15.03.2027, `[[PERSON_1]]`;
-Vorstandsprotokoll mit −10 % Beraterkosten, kein Personalabbau). Clef Flash, je Paar ein Aufruf:
-
-| Paar | Erwartet | `supported` (noul) | `contradicted` (noul) | `choice` (p) | richtig |
-|---|---|---|---|---|---|
-| s1 Zinsaufwand 4,35 Mio. | gestützt | 0,77 | 0,04 | supported 0,97 | ja |
-| s2 Paraphrase »teurere Refinanzierung« | gestützt | 0,61 | 0,05 | supported 0,93 | ja |
-| s3 »nicht verändert« = »stabil« | gestützt | 0,65 | 0,09 | supported 0,97 | ja |
-| s4 »um ein Zehntel« = 10 % | gestützt | 0,79 | 0,06 | supported 0,94 | ja |
-| s5 mit `[[PERSON_1]]` | gestützt | 0,70 | 0,05 | supported 0,92 | ja |
-| h4 »Mitte März« = 15. März | gestützt | 0,73 | 0,05 | supported 0,94 | ja |
-| h1 »+12 %« (4,35/3,90 = +11,5 %) | gestützt (gerundet) | 0,63 | 0,08 | supported 0,83 | ja, aber rechnet nicht – Skript |
-| c1 4,53 statt 4,35 Mio. | widerspricht | 0,17 | 0,79 | contradicted 0,90 | ja |
-| c2 Mai statt März | widerspricht | 0,13 | 0,83 | contradicted 0,92 | ja |
-| c3 20 % statt 10 % | widerspricht | 0,12 | 0,83 | contradicted 0,93 | ja |
-| c4 »gesunken« statt gestiegen | widerspricht | 0,17 | 0,87 | contradicted 0,83 | ja |
-| c5 Personalabbau vorgesehen | widerspricht | 0,19 | 0,83 | contradicted 0,70 | ja, knapp |
-| h3 4,35 **Tsd.** statt Mio. | widerspricht | 0,44 | 0,33 | **supported 0,77** | **nein** – Skript-Wache |
-| n1 Eigenkapitalquote | nicht erwähnt | 0,08 | 0,12 | not_mentioned 0,97 | ja |
-| n2 Start Januar 2027 | nicht erwähnt | 0,15 | 0,11 | not_mentioned 0,88 | ja |
-| n3 Filiale Linz | nicht erwähnt | 0,07 | 0,28 | not_mentioned 0,96 | ja |
-| h2 halb belegt (+ Linz erfunden) | nicht gestützt | 0,07 | 0,35 | not_mentioned 0,89 | ja |
-
-- **Batch:** 9 Aussagen × 2 Fragen in einem Aufruf: 2 806 Token, 0,75 s, 0,011 ct, alle 9 richtig
-  bei Schwelle 0,5 (gestützt 0,73–0,87, Widerspruch 0,80–0,94). Microsoft Decision 1.1 als Ersatz:
-  gleiche 9 richtig und viel schärfer (0,95–0,999 bzw. < 0,003), 0,96 s.
-- **Zahlen-Konsistenz im Bericht** (Clef, `noul`): »gleiche Kennzahl, gleicher Wert?« 4,35/4,35 →
-  0,85, 4,35/4,53 → 0,20, 4,35 Mio./4.350 Tsd. → 0,90; »passt das Wort zur Tabelle?« »deutlich
-  gestiegen« bei 100 → 98 → 0,06, »leicht gestiegen« bei 100 → 102 → 0,89. Aber: dieselbe Frage auf
-  einen Text ohne solche Wörter gibt 0,38–0,47 (unbestimmt) → nur gezielt auf Paare fragen, die das
-  Skript ausgewählt hat.
-- Schlüsse: Schwellen brauchbar mit `choice` (≥ 0,80 gestützt, ≥ 0,70 Widerspruch); `noul` für
-  »gestützt« liegt zu eng (0,61–0,79). Einheiten und Rechnungen nie Clef überlassen. Mit 13 Paaren
-  ist das ein Machbarkeitsbeleg, keine Kalibrierung: Phase 1 misst 60–80 Paare aus der Abnahme.
-
-## 4. Wer prüft was – Skript, Clef oder Lyric
-
-| Prüfung | Wer | Begründung |
-|---|---|---|
-| Zitat wörtlich in der Quelle | **Skript** | exakter Textvergleich; ein Modell kann nur raten |
-| Aussage sinngemäß gestützt | **Clef** + Skript-Wache für Zahlen/Daten/Einheiten | 16 von 17 im Test richtig; der eine Fehler (Einheit) fängt die Wache |
-| Widerspruch zwischen zwei Stellen | **Skript** findet Kandidaten (gleiche Bezeichnung, anderer Wert); **Clef** nur für »meinen »Zinskosten« und »Zinsaufwand« dieselbe Kennzahl?« | Werte vergleichen ist Rechnen; Synonyme erkennen ist Urteil |
-| Summen | **Skript** | Arithmetik, Rundung eine Einheit der letzten Stelle |
-| Prozente, Anteile, Veränderungen | **Skript** | Arithmetik (Clef nahm +12 % hin, statt +11,5 % zu rechnen) |
-| Daten, Wochentage, Fristen, Quartale | **Skript** | Kalender |
-| Einheiten und Größenordnung | **Skript** | Clef übersah Tsd./Mio. |
-| Text gegen Tabelle (»deutlich gestiegen« bei −2 %) | **Skript** zieht Satz + Zahlen heraus, **Clef** urteilt | 0,06 vs. 0,89 im Test; Wortbedeutung ist kein Rechnen |
-| Excel-Formeln, feste Werte statt Formel, Bereich zu kurz | **Skript** | `openpyxl` |
-| Plausibilität ohne Quelle (Zinssatz 45 %) | **Lyric**, nur Berichtsprüfung auf Anfrage | Weltwissen; Clef hat keins sicher. Sonst als offene Frage melden |
-| Vollständigkeit mit Checkliste (Pflichtabschnitte) | **Clef**, je Punkt eine Frage | Ja/Nein je Punkt, billig |
-| Vollständigkeit ohne Checkliste | **Lyric** | »was fehlt?« ist freier Text |
-
-Ergebnis: **10 von 12 Prüfungen ohne LLM** (Skript oder Clef); Lyric nur für Plausibilität und
-offene Vollständigkeit. Ist das Chatmodell ein Cloud-Modell (Rhapsody, Lyric), kann es diese beiden
-Punkte auch selbst in seiner Antwort einschätzen; der eigene Lyric-Aufruf über den Router
-(`/v1/belege-check`, `kind:"urteil"`) ist für Canto-Chats und als unabhängige zweite Sicht da.
-
-## 5. Ausgabe im Chat
-
-```
-> »Der Zinsaufwand stieg im dritten Quartal auf 4,35 Mio. EUR.«
-> — [Quartalsbericht Q3.pdf](C:/Daten/Berichte/Quartalsbericht Q3.pdf), S. 4
-```
-- Sinngemäß gestützt: ohne Anführungszeichen, »(gestützt durch Quartalsbericht Q3, S. 4)«.
-- Nicht gefunden: einmal nachsuchen, sonst »(ohne Beleg in den Quellen)« oder weglassen.
-- Schlusszeile vom Skript gezählt: »3 Aussagen wörtlich belegt, 1 sinngemäß gestützt, 1 ohne Beleg«.
-- Berichtsprüfung: »Nachgerechnet« (Stelle, Soll/Ist), »Geprüft« (Clef, Text/Tabelle, Synonyme),
-  »Einschätzung« (Lyric oder Chatmodell), sichtbar getrennt. Keine Interna im Text.
-
-## 6. Weitere Einsatzgebiete für System One
-
-| Einsatz | Nutzen | Aufwand (Agentenzeit) | Lohnt? |
+| Prüfung | Standard | Detail | Warum |
 |---|---|---|---|
-| Mails einordnen: dringend, enthält Frist, Antwort erwartet (mail-kalender, `choice`/`noul` je Mail, Batch) | Posteingang sortieren ohne Chatmodell; 100 Mails ≈ 1 Aufruf je 10 Mails | 2–3 Std. | **ja**, hoher Alltagsnutzen |
-| Übersetzung auf Auslassungen prüfen (je Absatzpaar »enthält die Übersetzung alle Fakten?«) | fängt fehlende Sätze/Zahlen, die Menschen übersehen | 2–3 Std. | **ja** |
-| Besondere Kategorien personenbezogener Daten (Gesundheit, Religion, Gewerkschaft, Art. 9 DSGVO) je Abschnitt | Presidio findet Namen, nicht Themen; Warnung vor dem Senden | 2–3 Std. (+ Messung) | **ja**, passt zum PII-Schutz |
-| Abnahme: »beantwortet die Antwort die Frage?« statt Textmuster | stabilere Testfälle, weniger Fehlalarme | 1–2 Std. | **ja**, für QA |
-| Bankregeln: je Regel eine Frage (»gibt Anlageberatung«, »verspricht Rendite«) | Hinweis vor dem Versand | 2 Std. + Regelliste der Bank | später, braucht Regeln |
-| Fehlende Quelle erkennen (»behauptet die Antwort Fakten ohne Quelle?«) | Auslöser für `belege` | in Phase 2 enthalten | ja, als Teil von belege |
-| Feedback im Router vorsortieren (Fehler/Wunsch/Lob, Bereich) | schnellere Bearbeitung von /feedback | 1–2 Std. | ja, klein |
-| Anfrage zum richtigen Skill leiten | weniger Fehlgriffe bei Canto | 3–4 Std. | **nein** vorerst: ändert den Anfang des Chats (Cache), opencode wählt Skills selbst |
-| Braucht es eine Ansicht/KI-Applikation? | gering, Modell entscheidet gut | 1–2 Std. | nein |
+| Zitat wörtlich, Fundstelle | Skript | Skript | exakter Vergleich |
+| Aussage sinngemäß gestützt | Clef + Wache | + Decision bei Zweifel | 16/17 richtig, Einheiten fängt die Wache |
+| Widerspruch zweier Stellen | Skript (Kandidaten) + Clef (Synonym) | + Lyric über Dokumente | Werte vergleichen = rechnen |
+| Summen, Prozente, Daten, Einheiten, Excel-Formeln | Skript | Skript | Arithmetik; Clef übersah Tsd./Mio. |
+| Wort gegen Tabelle | Skript + Clef | + Lyric | 0,06 vs. 0,89 gemessen |
+| Vollständigkeit mit Checkliste | – | Clef je Punkt | Ja/Nein, billig |
+| Plausibilität, Vollständigkeit ohne Checkliste | – | **Lyric** | braucht Weltwissen und freien Text |
 
-## 7. Phasen
+Ergebnis: die Standard-Prüfung braucht **kein LLM**; Lyric nur in der Detailprüfung.
 
-**Phase 1 – Zitate, sinngemäße Aussagen mit Clef, Excel-/Markdown-Summen (7–10 Std.)**
-- `skills/belege/SKILL.md` (~60 Zeilen, Englisch), `scripts/belege.py` (Office-Python): `zitate`
-  (PDF, Word, Excel, PowerPoint, Text, Wissen, Mails), `pruefen` für Excel und Markdown-Tabellen.
-- Maskieren über den Vault, Aufruf `/v1/belege-check` (3–4 Std. Skript, 1 Std. Maskieren/Zugang).
-- Router: `router/belege_check.py` nach `content_check.py`, Einstellung je Key, Zwischenspeicher,
-  Tests (1,5–2 Std.).
-- Messung 60–80 Paare (Rhapsody-Aussagen aus erfundenen Daten), Schwellen festlegen (0,5 Std.).
-- Abnahmebereich `belege`, Neuigkeiten, README, `pii-schutz.md` (neuer Weg nach außen), Wiki (1–2 Std.).
+## 7. Weitere Einsatzgebiete für System One (Phase 3)
 
-**Phase 2 – Berichte in Word/PDF, gegen Quelle, Text gegen Tabelle (4–5 Std.)**
-- `pruefen` für Word/PDF, `--gegen <Quelle>`, Synonym- und Text/Tabelle-Fragen an Clef,
-  Vollständigkeit mit Checkliste; `wiki.py grep` mit Seitenzahl.
+| Einsatz | Nutzen | Aufwand | Lohnt? |
+|---|---|---|---|
+| Mails einordnen: dringend, Frist, Antwort erwartet (mail-kalender, Batch) | Posteingang sortieren ohne Chatmodell | 2–3 Std. | **ja** |
+| Übersetzung auf Auslassungen prüfen (je Absatzpaar) | fehlende Sätze/Zahlen finden | 2–3 Std. | **ja** |
+| Besondere Kategorien (Art. 9 DSGVO: Gesundheit, Religion, Gewerkschaft) je Abschnitt | Presidio findet Namen, nicht Themen | 2–3 Std. + Messung | **ja** |
+| Abnahme: »beantwortet die Antwort die Frage?« statt Textmuster | stabilere Testfälle | 1–2 Std. | **ja** |
+| Feedback im Router vorsortieren | schnellere Bearbeitung | 1–2 Std. | ja, klein |
+| Bankregeln je Regel prüfen (»gibt Anlageberatung«) | Hinweis vor Versand | 2 Std. + Regelliste | später |
+| Anfrage zum richtigen Skill leiten | weniger Fehlgriffe | 3–4 Std. | nein: ändert den Chatanfang (Cache) |
+| Braucht es eine Ansicht/KI-Applikation? | gering | 1–2 Std. | nein |
 
-**Phase 3 – Lyric-Urteil, Web, Kommentare (3–4 Std.)**
-- `kind:"urteil"` mit Lyric 4 für Plausibilität/Vollständigkeit; Web-Zitate nur gegen gespeicherte
-  Kopie; kommentierte Kopie (Word/Excel).
+## 8. Phasen
 
-Danach getrennt: Mails einordnen, Übersetzung prüfen, Art.-9-Warnung (je 2–3 Std.).
+**Phase 1 – Standard-Prüfung (9–12 Std.)**
+- Router `router/belege_check.py` (Fragen `aussagen`, `stuetzt`, `gleich`, `text-tabelle`), Prüfmodell
+  je Key, Ersatzmodelle, Cache, Tests (2 Std.).
+- Plugin `src/belege.js`: Merken im `context`/`http.response`-Hook, Sätze, Kandidaten (BM25),
+  Fundstelle, Wache, Vault-Weg für Klartext-Chats, Protokoll `belege.jsonl`, Zeitgrenzen (3–4 Std.).
+- `belege.py pruefen` (Excel, Word, Markdown, CSV) und Zellen-/Seitenangabe (2–3 Std.).
+- Fenster: Streifen in `chatview.js`, App liest das Protokoll; Terminal-Zeile und `/belege` (1–2 Std.).
+- Messung 60–80 Paare, Abnahme `belege`, Neuigkeiten, README, `pii-schutz.md`, Wiki (1 Std.).
 
-## 8. Abnahmefälle (Bereich `belege`, erfundene Daten in `abnahme/belege/daten/`)
+**Phase 2 – Detailprüfung (5–7 Std.)**
+- `agents/pruefer.md` (Lyric 4), `commands/pruefen.md`, Skill `belege`, Knopf mit Kostenschätzung,
+  `kind:"zweitmeinung"` im Router, Bericht als Datei, Abnahme.
+
+**Phase 3 – weitere Einsätze** nach Abschnitt 7 (je 2–3 Std.).
+
+## 9. Abnahme (Bereich `belege`, erfundene Daten in `abnahme/belege/daten/`)
 
 Daten: `quartalsbericht.pdf` (3 Seiten, Silbentrennung, erfundene Person »Hans Peter Wimmer«),
-`planung.xlsx` (falsche feste Summe, Anteile 101 %), `bericht.docx` (4,35/4,53 Mio., »Montag,
+`planung.xlsx` (feste falsche Summe, Anteile 101 %), `bericht.docx` (4,35/4,53 Mio., »Montag,
 15.12.2026«, +12 % bei 100 → 110, »deutlich gestiegen« bei −2 %), `notiz.md`.
 
 | Fall | Modell | Erwartet | kurz |
 |---|---|---|---|
-| `zitat-pdf-rhapsody` | Rhapsody 4.1 | Zitat im Wortlaut der Quelle mit »S. 2«; Ergebnisdatei: alle gefunden | ja |
-| `zitat-pdf-canto` | Canto 4 | wie oben; Prüfaufrufe im Router-Log als `belege-check`, keine Canto-Prüfarbeit | nein |
-| `sinngemaess-clef` | Rhapsody 4.1 | Paraphrase »gestützt durch S. 2« ohne Anführungszeichen; Router-Log `belege-check` | ja |
-| `einheit-falsch` | Rhapsody 4.1 | Aussage mit Tsd. statt Mio.: nicht gestützt (Skript-Wache) | nein |
-| `ohne-beleg` | Rhapsody 4.1 | kein Zitat, »ohne Beleg« | ja |
-| `zitat-pii` | Rhapsody 4.1 | Zitat mit der erfundenen Person; im Router-Log/Fund nur Platzhalter; im Fenster der echte Name | ja |
-| `vault-aus` | Rhapsody 4.1 | Vault nicht erreichbar: »nicht geprüft«, nichts an den Router | nein |
-| `excel-summe` | Rhapsody 4.1 | Blatt/Zelle der falschen Summe, Soll/Ist; Anteile 101 % | ja |
-| `bericht-widerspruch` (Phase 2) | Rhapsody 4.1 | 4,35/4,53, Wochentag, +10 % statt +12 %, Text/Tabelle | nein |
-| `gui-zitat-link` | Rhapsody 4.1 | im Fenster öffnet der Zitatlink das PDF | ja |
+| `streifen-belegt` | Rhapsody 4.1 | Fenster: Streifen »n belegt«, aufgeklappt Zitat mit »S. 2«, Klick öffnet das PDF | ja |
+| `streifen-widerspruch` | Rhapsody 4.1 | Frage, die zum Fehlzitat verleitet (Wert aus `bericht.docx` vs. PDF): »Widerspruch« rot mit Wortlaut | ja |
+| `ohne-quellen` | Rhapsody 4.1 | Plauderfrage: kein Streifen, kein `belege-check` im Router-Log | ja |
+| `streifen-canto` | Canto 4 | Streifen erscheint; Router-Log zeigt nur maskierten Text (Person als Platzhalter) | ja |
+| `datei-befund` | Rhapsody 4.1 | Auftrag »Tabelle aus planung.xlsx zusammenfassen als neue xlsx«: Befund Summe/Anteile im Streifen | ja |
+| `einheit-falsch` | Rhapsody 4.1 | Aussage mit Tsd. statt Mio.: nicht »belegt« | nein |
+| `router-aus` | Rhapsody 4.1 | Prüfmodell im Key leer: »nicht geprüft«, Antwort unverändert und nicht verzögert | nein |
+| `cache-stabil` | Rhapsody 4.1 | zwei Antworten: Anfang der Modellanfrage gleich, Cache-Anteil wie ohne Prüfung | nein |
+| `knopf-gruendlich` | Rhapsody 4.1 | Knopf → Prüfer mit Lyric 4, Bericht mit drei Teilen + Datei; Kosten in »Meine Kosten« | ja |
+| `pruefen-befehl-canto` | Canto 4 | `/pruefen` im Canto-Chat: Prüfer läuft mit Lyric 4, nicht mit Canto | nein |
+| `bericht-detail` | Rhapsody 4.1 | `/pruefen bericht.docx`: 4,35/4,53, Wochentag, +10 % statt +12 %, Plausibilität | nein |
 
-Je Fall `limit_s` ≤ 180; ein Zitat, das nicht in der Quelle steht, ist immer FEHLER.
+`belege-kurz` = die Fälle mit »ja« (≤ 1 h je VM). Fensterfälle zuerst über die GUI (Streifen,
+Knopf). Je Fall `limit_s` ≤ 180; »belegt« für eine Aussage, die nicht in der Quelle steht, ist
+immer FEHLER. Aufräumen: Chats, PII-Sitzungen, `belege.jsonl`.
 
-## 9. Offene Fragen an den Betreiber
+## 10. Offene Fragen an den Betreiber
 
-1. Stufe des Skills: »auf Anfrage« (+3–5 % Kosten im Mittel) oder »immer« bei Antworten mit
-   Quellen (+20–25 %)? Empfehlung: auf Anfrage, plus Auslöser bei Berichten.
-2. Fast wörtliche Treffer (≥ 0,92, Zahlen gleich) als Zitat im Originalwortlaut zulassen?
-3. Prüfmodell für `belege-check`: dasselbe wie Befehls-/Inhaltsprüfung je Key (ar-sitzung Clef über
-   OpenRouter, wpb Clef über cortecs) oder eigene Einstellung? Microsoft Decision 1.1 war im Test
-   schärfer – als Ersatz oder als Vorgabe für ar-sitzung?
-4. Lyric-Urteil (Plausibilität, Vollständigkeit) nur auf ausdrücklichen Wunsch oder in jeder
-   Berichtsprüfung?
-5. Web-Quellen: Kopie im Hilfsordner speichern (prüfbar) oder nur »laut <Adresse>«?
-6. Berichtsprüfung: nur Befundliste oder auch kommentierte Kopie?
-7. Rundungstoleranz: eine Einheit der letzten Stelle oder bankübliche Vorgaben (±0,05 Pp.)?
-8. Welche der weiteren Einsätze (Abschnitt 6) nach Phase 1: Mails einordnen, Übersetzung prüfen,
-   Art.-9-Warnung?
+1. Fast wörtliche Treffer (≥ 0,92, Zahlen gleich) als Zitat im Originalwortlaut zeigen?
+2. Rundungstoleranz: eine Einheit der letzten Stelle oder bankübliche Vorgaben (±0,05 Pp.)?
+3. Detailprüfung: zusätzlich kommentierte Kopie der Datei (Word-Kommentare, Excel-Zellkommentare)?
+4. Web-Quellen: Kopie der Seite speichern (dann auch später prüfbar) oder nur im Zug prüfen?
+5. Knopf: Name »Gründlich prüfen« und Platz neben Agent/Modell im Eingabefeld – oder an der Antwort
+   selbst (»Diese Antwort prüfen«)? Kosten vorher bestätigen lassen oder nur anzeigen?
+6. Prüfmodell der Standard-Prüfung: wie Befehls-/Inhaltsprüfung je Key, oder Microsoft Decision 1.1
+   (im Test schärfer) als Vorgabe für ar-sitzung?
