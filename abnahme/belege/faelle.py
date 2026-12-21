@@ -31,7 +31,9 @@ DOCS = os.path.join(HERE, "daten")
 FILES = ("quartalsbericht.pdf", "planung.xlsx", "bericht.docx", "notiz.md")
 REPORT = re.compile(r"^Prüfbericht \d{2}\.\d{2}\.\d{4}( \(\d+\))?\.md$")
 PARTS = ("## Nachgerechnet", "## Geprüft", "## Einschätzung")
-NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# a number glued to a letter (»Q3«, »S2«, »A4«) is a name, not a figure – as in the plugin's belFacts
+# (Beta 260 win streifen-canto: »4,35 Mio. Euro (Q3 2026)« was failed for the »3« of »Q3«)
+NUMBER = re.compile(r"(?<!\w)\d+(?:[.,]\d+)*")
 # the plugin's ID of the Prüfer and the model it must use (src/belege.js BEL_AGENT, pruefer.md)
 AGENT, LYRIC = "pruefer", "lyric-4"
 

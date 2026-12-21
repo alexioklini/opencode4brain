@@ -154,6 +154,12 @@ class Checks(Base):
         year["quote"]["kontext"] = "2026: S. 1"
         self.log("c1", aussagen=[year])
         self.assertEqual(self.judge("streifen-belegt").reasons, [])
+        # »Q3« is a name, not the figure 3 (Beta 260 win streifen-canto)
+        os.remove(F.log_file("c1"))
+        q3 = claim("Verantwortlich: Hans Peter Wimmer, Leiter Finanzen Umsatz: 4,35 Mio. Euro (Q3 2026)", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)
+        q3["quote"]["kontext"] = "2026: S. 1"
+        self.log("c1", aussagen=[q3])
+        self.assertEqual(self.judge("streifen-belegt").reasons, [])
         # no page: the quote was not placed
         os.remove(F.log_file("c1"))
         self.log("c1", aussagen=[claim("Der Umsatz stieg auf 4,35 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro")])
