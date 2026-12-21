@@ -326,7 +326,7 @@ func (e *env) openFile(path string) error {
 }
 
 func (e *env) openURL(address string) error {
-	return startInFront(exec.Command("rundll32", "url.dll,FileProtocolHandler", address))
+	return startInFront(exec.Command("rundll32", "url.dll,FileProtocolHandler", openTarget(address, true)))
 }
 
 // startInFront starts a program whose window the user asked for (Explorer, the browser, Notepad …)

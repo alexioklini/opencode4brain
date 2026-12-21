@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 254,
+      "datum": "2026-12-21",
+      "titel": "Dateilinks unter Windows",
+      "punkte": [
+        {
+          "titel": "Dateien aus dem Chat öffnen",
+          "text": "Unter Windows öffnet ein Klick auf einen Dateilink im Chat die Datei wieder – auch wenn der Pfad Leerzeichen oder Umlaute wie in »Anhänge« enthält."
+        }
+      ]
+    },
+    {
       "beta": 253,
       "datum": "2026-12-21",
       "titel": "Anhänge mit gleichem Namen",
