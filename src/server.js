@@ -95,6 +95,8 @@ const plugin = {
     })
     // »Mehr zeigen« in a question: set below, where the router and the vault are known
     let inhEvidence = async () => ({ ok: false })
+    // »Alle prüfen« (Belege): set below, where the router is known
+    let belAll = async () => ({ ok: false })
     const inhMethods = {
       fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
       fundstellen: async (input) => {
@@ -102,6 +104,7 @@ const plugin = {
         return one ? inhEvidence(one) : { ok: false }
       },
       antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
+      belege: async (input) => belAll(input || {}),
     }
     try {
       let registration
@@ -577,6 +580,27 @@ const plugin = {
       try { json = await answer.json() } catch {}
       return { status: answer.status, body: json }
     }
+    // a document's text on the device: doc2md.py of the office skill (the text version the skill
+    // makes, PDF pages split by form feeds); remembered per file and change time
+    async function belDocumentText(full, signal) {
+      if (!/\.(pdf|docx|pptx)$/i.test(full)) return null
+      let stat = null
+      try { stat = fs.statSync(full) } catch { return null }
+      const key = full + "|" + stat.mtimeMs + "|" + stat.size
+      if (belDocuments.has(key)) return belDocuments.get(key)
+      const text = await new Promise((resolve) => {
+        execFile(officeInterpreter(officeEnvDir()), [belDoc2md, "--json", full], { timeout: 15000, signal, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+          if (error) return resolve(null)
+          try {
+            const line = String(stdout).trim().split(/\r?\n/).pop()
+            const version = JSON.parse(line).markdown
+            resolve(version ? fs.readFileSync(version, "utf8") : null)
+          } catch { resolve(null) }
+        })
+      })
+      if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
+      return text
+    }
     const belege = createBelege({
       active: async () => belegeOn,
       request: belRequest,
@@ -628,22 +652,7 @@ const plugin = {
         const dir = (await chatDirectory(sessionID)) || process.cwd()
         const full = path.resolve(dir, String(file).replace(/^~(?=[\\/]|$)/, os.homedir()))
         if (!/\.pdf$/i.test(full)) return null
-        let stat = null
-        try { stat = fs.statSync(full) } catch { return null }
-        const key = full + "|" + stat.mtimeMs + "|" + stat.size
-        if (belDocuments.has(key)) return belDocuments.get(key)
-        const text = await new Promise((resolve) => {
-          execFile(officeInterpreter(officeEnvDir()), [belDoc2md, "--json", full], { timeout: 15000, signal, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
-            if (error) return resolve(null)
-            try {
-              const line = String(stdout).trim().split(/\r?\n/).pop()
-              const version = JSON.parse(line).markdown
-              resolve(version ? fs.readFileSync(version, "utf8") : null)
-            } catch { resolve(null) }
-          })
-        })
-        if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
-        return text
+        return belDocumentText(full, signal)
       },
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
@@ -654,15 +663,27 @@ const plugin = {
           return hit ? path.join(m[1], hit) : file
         } catch { return file }
       },
-      log: (sessionID, entry) => {
+      log: (sessionID, entry, how) => {
         const key = sessionID + ":" + entry.messageID
+        // »Alle prüfen« writes the answer's entry again (the newest counts)
+        if (how && how.update) return void belLog.append(sessionID, entry)
         if (belDone.has(key)) return
         belDone.set(key, Date.now())
         if (belDone.size > 500) for (const [k] of belDone) { belDone.delete(k); if (belDone.size <= 400) break }
         belLog.append(sessionID, entry)
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+      // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
+      kept: globalThis.__brainBelegeKept || (globalThis.__brainBelegeKept = new Map()),
+      // a report the turn wrote: Markdown and text as they are, .docx/.pptx/.pdf as doc2md's text version
+      fileText: async (sessionID, file, signal) => {
+        if (/\.(md|txt)$/i.test(file)) {
+          try { const st = fs.statSync(file); return st.size <= 2 * 1024 * 1024 ? fs.readFileSync(file, "utf8") : null } catch { return null }
+        }
+        return belDocumentText(file, signal)
+      },
     })
+    belAll = (input) => belege.all(String(input.sessionID || ""), String(input.messageID || ""))
     // »Gründlich prüfen« (phase 2): the agent »Prüfer«, its command and the skill route are written into
     // opencode's configuration (gone again with `belege: false`); the child session of the Prüfer
     // gets its task file before its first request (createBelegeDetail). Python and script as the

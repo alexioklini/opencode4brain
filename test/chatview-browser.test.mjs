@@ -286,7 +286,10 @@ test("window: the button »Belege« in the title bar runs like »Sicherheit« �
     assert.equal(await page.$eval("#popup .mp-head", (e) => e.textContent), "Belege dieser Antwort")
     assert.equal(await page.$$eval("#popup .bel-answer", (x) => x.length), 1)
     assert.equal(await page.$eval("#popup .bel-detail", (e) => e.textContent), "Gründlich prüfendiese Antwort und die Dateien des Chats")
-    // one answer: also what is belegt, with its quote and page
+    // one answer: what is belegt stays a number until it is asked for, then with its quote and page
+    assert.equal(await page.$$eval("#popup .bel-belegt", (x) => x.length), 0)
+    await page.click('#popup .bel-folded [data-f="belegt"]')
+    await page.waitForSelector("#popup .bel-belegt", { timeout: 4000 })
     assert.match(await page.$eval("#popup .bel-belegt", (e) => e.textContent), /^belegt Verantwortlich ist Lukas Maier\.„Verantwortlich ist Lukas Maier\.“ – bericht\.pdf, S\. 3 \(2026: S\. 1\)$/)
     // a click on the answer's line brings it into view in the chat
     await page.click("#popup .bel-go-answer")

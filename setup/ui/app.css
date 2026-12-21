@@ -1128,3 +1128,25 @@ tr.w-r:hover td { background: var(--hover); }
 .bel-pop .bel-item ul { margin: 2px 0 0; padding: 0 0 0 16px; color: var(--muted); font-size: 12px; }
 .bel-pop .bel-detail { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 0; border-top: 1px solid var(--line); margin-top: 4px; }
 .bel-pop .bel-reports { padding: 10px 0 0; margin-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 3px; }
+/* Belege with many findings: the dot beside »Antwort n« stays a dot (.popup button span stretches),
+   chips to filter, groups by source, a finding marked when it was opened from the chat */
+.popup .bel-go-answer span.bel-dot { flex: none; width: 8px; height: 8px; }
+.popup .bel-go-answer span.bel-a-name { flex: none; }
+.bel-pop .bel-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.bel-pop .bel-chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 99px; padding: 1px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.bel-pop .bel-chip[data-f="widerspruch"] { color: var(--err); }
+.bel-pop .bel-chip[data-f="ohne"] { color: var(--warn); }
+.bel-pop .bel-chip[data-f="belegt"] { color: var(--ok); }
+.bel-pop .bel-chip[aria-pressed="true"] { border-color: currentColor; background: var(--soft); font-weight: 600; }
+.bel-pop .bel-cover { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 0 16px; font-size: 12.5px; }
+.bel-pop .bel-group { margin: 6px 0 0 16px; }
+.bel-pop .bel-group-head { font-size: 12px; margin: 6px 0 0; }
+.bel-pop .bel-group .bel-item { margin-left: 8px; }
+.bel-pop .bel-where { font-size: 12px; }
+.bel-pop .bel-folded { margin: 8px 0 0; font-size: 12.5px; }
+.bel-pop .bel-more { margin: 8px 0 0 16px; }
+.bel-pop .bel-export { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 0; margin-top: 8px; border-top: 1px solid var(--line); }
+.bel-pop .bel-item.bel-flash { background: var(--soft); border-radius: 6px; transition: background .4s; }
+.bel-pop .bel-offen .bel-tag { border-style: dashed; }
+/* the button »Belege« shows its state as plainly as »DSGVO« and »Sicherheit«: orange with its frame */
+.chat-belege.sec-asked { border-color: var(--warn); background: var(--warn-soft); }

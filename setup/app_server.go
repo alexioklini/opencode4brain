@@ -619,6 +619,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	}
 	// Looking and opening need no key.
 	switch path {
+	case "belege/export":
+		// »Als Tabelle speichern« in the popover »Belege« (belege.go): into the chat's folder.
+		out, code, msg := a.belegeExport(req.ID)
+		if code != 200 {
+			fail(w, code, msg)
+			return
+		}
+		answer(w, 200, out)
+		return
 	case "show":
 		if a.onShow != nil {
 			a.onShow()
