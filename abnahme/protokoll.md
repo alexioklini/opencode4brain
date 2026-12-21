@@ -1185,3 +1185,29 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-21 | 262 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 262 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 262 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | api (alle Bereiche kurz) | 15/15 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst; ohne Wiederholungen (264 ersetzt sie, Betreiber-Anweisung) |
+| 2026-12-21 | 263 | win-test | belege-kurz | 5/8 | 028334ba-ae2b-41c2-8334-164d6757b99f | streifen-vergleich: Produkt – richtige Vergleichsaussage »Widerspruch« (Clef »widersprochen«, Fix in 264); streifen-canto: Canto schrieb den Skill-Aufruf als Text, kein Eintrag (Modell); bericht-viele: Rest von selbst 30→37/37 nach 0,05 s, Fall-Prüfung las »alle« als Klick (Fix db164bd) |
+| 2026-12-21 | 263 | win-test | pii-dateien-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | pii-modus-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | Einstellungen liest die Vorgabe neu |
+| 2026-12-21 | 263 | win-test | sperren-kurz | 10/10 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | mail-kalender-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | Termin-Zeilen jetzt »belegt« (2 belegt · 3 ohne Beleg) |
+| 2026-12-21 | 263 | win-test | uebersetzungen-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | wissen-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | skills-wissen-kurz | 2/4 | 028334ba-ae2b-41c2-8334-164d6757b99f | wissen-aus: »Abnahme Handbuch« (Bereich wissen) blieb »immer« und war im Chat an – Lesen dort richtig, Fall zählte Umwege (Fix 60ac38e); infografik: AttributeError im Gast beim Warten (Fix 3f9b0b0) |
+| 2026-12-21 | 263 | win-test | tambas-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | ansichten-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | besprechung-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | win-test | loeschen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | api (alle Bereiche kurz) | 15/15 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst; ohne Wiederholungen |
+| 2026-12-21 | 263 | mac-test | belege-kurz | 5/8 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | streifen-belegt: Ordnerdialog (bekannt); knopf-gruendlich: Mausrad über dem Chip statt der Liste; bericht-viele: Link der Tabelle erst nach 20 s – beide Fall-Seite (5c93f01) |
+| 2026-12-21 | 263 | mac-test | pii-dateien-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | pii-modus-kurz | 1/2 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | gui-einstellungen-vorgabe: Karte da, aber ~46 Rasten tiefer; Tasten blättern die Seite nicht – Fall-Seite (5c93f01, 863b6c5) |
+| 2026-12-21 | 263 | mac-test | sperren-kurz | 10/10 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | mail-kalender-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | uebersetzungen-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | wissen-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | skills-wissen-kurz | 1/4 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | wissen-aus wie win (Handbuch »immer«); skill-aus: Rückfrage »Bevor das Bild gesendet wird« (docx als PNG) unbeantwortet (Fix a6b3af6); infografik: »Persönlicher Ordner« nicht gefunden |
+| 2026-12-21 | 263 | mac-test | tambas-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 263 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
