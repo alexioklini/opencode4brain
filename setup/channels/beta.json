@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 253,
+  "serial": 254,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.39.13",
+    "version": "0.39.14",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.13-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.13/brain-setup-darwin-arm64",
-        "sha256": "5ff30734193fef4dc7e2efc204c2e38efd891ade7548606477a753184f412464",
+        "file": "brain-setup-0.39.14-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.14/brain-setup-darwin-arm64",
+        "sha256": "35cb69f82cc079787eedc34b88b93f3c92c3d81ff1d0e47cdb32abce9a41a199",
         "size": 14060064
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.13-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.13/brain-setup-darwin-x64",
-        "sha256": "75676a5206ecd73f7c2016b5e640fb830833285c9cf4d6a9830635016aa9a6c8",
+        "file": "brain-setup-0.39.14-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.14/brain-setup-darwin-x64",
+        "sha256": "2470e49a646b3a2774a719cde4eaf952d3713967fb0503f879b240dc4de83458",
         "size": 15135680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.13-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.13/brain-setup-cli-windows-x64.zip",
-        "sha256": "f45d70a5b2794b35d98f3c321a6a86c13e12c9e29e016810524009e69d2ed8ed",
-        "size": 7028060
+        "file": "brain-setup-cli-0.39.14-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.14/brain-setup-cli-windows-x64.zip",
+        "sha256": "1cf4244a6dc61f472a71fab4357795da15c8eecb0d4346705742526fc670426d",
+        "size": 7028218
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.13-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.13/brain-setup-cli-windows-arm64.zip",
-        "sha256": "e1952ec8d725e45e8fee42e1454e403e6cb7c2d44883a0ed89bcf8ef7cdba7bb",
-        "size": 6488978
+        "file": "brain-setup-cli-0.39.14-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.14/brain-setup-cli-windows-arm64.zip",
+        "sha256": "99c62d3d028cbfe9e4c6cbd1e92f333702c08f9f2a94dabad4cc0ee0a444afe9",
+        "size": 6488681
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.13-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.13/brain-setup-app-windows-x64.zip",
-        "sha256": "405cd0d5106f2787d75d865357736f298bd750606b046ec6268c94fd22883e16",
-        "size": 7028174
+        "file": "brain-setup-app-0.39.14-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.14/brain-setup-app-windows-x64.zip",
+        "sha256": "5953e9cd6bc9921af12dec0564564b027b8c0eeff3062fb659845cb03bad49f0",
+        "size": 7028167
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.13-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.13/brain-setup-app-windows-arm64.zip",
-        "sha256": "d05e8391d77649468a04acd0ee432f39c56b9ba8f529e5a94497e5fee6a80568",
-        "size": 6488990
+        "file": "brain-setup-app-0.39.14-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.14/brain-setup-app-windows-arm64.zip",
+        "sha256": "9959a58cb19db59daf7ef1f096b8b0f1d6bed3b547d19c567728c2af6f669284",
+        "size": 6488707
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 254,
+      "datum": "2026-12-21",
+      "titel": "Dateilinks unter Windows",
+      "punkte": [
+        {
+          "titel": "Dateien aus dem Chat öffnen",
+          "text": "Unter Windows öffnet ein Klick auf einen Dateilink im Chat die Datei wieder – auch wenn der Pfad Leerzeichen oder Umlaute wie in »Anhänge« enthält."
+        }
+      ]
+    },
     {
       "beta": 253,
       "datum": "2026-12-21",
@@ -1091,17 +1102,6 @@
         {
           "titel": "Sicherheit",
           "text": "Das Symbol pulsiert während der Prüfung eines Befehls und solange eine Rückfrage auf Ihre Antwort wartet."
-        }
-      ]
-    },
-    {
-      "beta": 210,
-      "datum": "2026-12-18",
-      "titel": "Kleine Verbesserung",
-      "punkte": [
-        {
-          "titel": "Abgelaufene Rückfragen",
-          "text": "Eine Rückfrage, die nicht mehr offen ist, verschwindet mit einem kurzen Hinweis statt einer Fehlermeldung."
         }
       ]
     }
