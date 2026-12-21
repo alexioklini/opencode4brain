@@ -66,8 +66,34 @@ def entry(rep, chat, seconds=120):
     while True:
         found = bel_log(chat)
         if found or time.time() >= end:
+            evidence(rep, chat)
             return found[-1] if found else None
         time.sleep(2)
+
+
+def evidence(rep, chat):
+    """Raw evidence before the case's cleanup deletes the chat: the Belege and Sicherheit logs and the
+    chat's messages (with the Prüfer's sessions), masked, in ~/abnahme-beweise/<chat>/ – never under
+    the abn folder, which the cleanup empties. Never changes a result."""
+    try:
+        out = os.path.join(os.path.expanduser("~"), "abnahme-beweise", re.sub(r"[^A-Za-z0-9_-]", "_", str(chat)))
+        os.makedirs(out, exist_ok=True)
+        base = os.path.join(runner.config_dir(), "opencode4brain")
+        for kind in ("belege", "sicherheit"):
+            src = os.path.join(base, kind, os.path.basename(log_file(chat)))
+            if os.path.exists(src):
+                with open(src, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                with open(os.path.join(out, kind + ".jsonl"), "w", encoding="utf-8") as f:
+                    f.write(runner.mask(text))
+        sessions = [chat] + [s.get("id") for s in children(chat) if s.get("id")]
+        for sid in sessions:
+            msgs = M.oc("GET", "/api/session/" + urllib.parse.quote(sid, safe="") + "/message")
+            with open(os.path.join(out, "messages-%s.json" % sid), "w", encoding="utf-8") as f:
+                f.write(runner.mask(json.dumps(msgs, ensure_ascii=False, indent=1)))
+        rep.step("Beweise: %s" % out)
+    except Exception as error:  # evidence only
+        rep.step("Beweise nicht gesichert: %s" % error)
 
 
 def digits(text):
@@ -152,6 +178,7 @@ def judge_pruefer(rep, chat, originals):
     """What every »Gründlich prüfen« leaves: the Prüfer as a child with Lyric 4 only, the report in
     three parts, the copies, the originals unchanged. → the report's text."""
     path = wait_report(rep, 240)
+    evidence(rep, chat)
     rep.check("Prüfbericht", "im Ordner des Chats", os.path.basename(path) if path else "keiner", bool(path), component="app")
     kids = [s for s in children(chat) if (s.get("agent") or "") == AGENT] or children(chat)
     used = sorted({m for s in kids for m in models(s["id"])})
