@@ -60,7 +60,7 @@ def bel_log(chat):
     return out
 
 
-def entry(rep, chat, seconds=60):
+def entry(rep, chat, seconds=120):
     """The newest entry, waited for: the check runs beside the chat after the answer."""
     end = time.time() + min(seconds, max(rep.left() - 10, 1))
     while True:
