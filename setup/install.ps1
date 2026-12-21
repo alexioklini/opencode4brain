@@ -22,12 +22,20 @@ if ($env:BRAIN_SETUP_FROM) {
   $url = "https://github.com/alexioklini/opencode4brain/releases/download/setup-v$Version/brain-setup-cli-$platform.zip"
 }
 
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ("brain-setup-" + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $tmp | Out-Null
+# Unpacked and started below the user's own .brain-setup, not in %TEMP%: under AppLocker the
+# Temp folder may not start programs, .brain-setup is the folder the bank's rules allow
+# (docs/applocker-anleitung.md). Only cmdlets, no .NET calls: with AppLocker script rules
+# PowerShell runs in Constrained Language Mode, where [IO.Path] and the like are refused.
+$base = Join-Path $env:USERPROFILE '.brain-setup'
+$tmp = Join-Path (Join-Path $base 'downloads') ('install-' + $PID + '-' + (Get-Random))
+New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 try {
   $zip = Join-Path $tmp 'brain-setup.zip'
   Write-Host "lade brain-setup $Version ($platform) ..."
-  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') {
+    # older Windows PowerShell may not offer TLS 1.2 by itself; not allowed (nor needed) in CLM
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  }
   $ProgressPreference = 'SilentlyContinue'
   Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
   if ((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower() -ne $sum) {
