@@ -180,15 +180,27 @@ function belNumber(raw) {
  * {kind: "datum", day?, month?, year?}]. Placeholders ([[X_1]]) are no figures.
  */
 function belFacts(text) {
-  const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ")
+  // a link's target is no figure (Beta 262: »[Termin](brain-mail:termin/<140 hex>)« in a calendar answer)
+  const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").replace(/\]\(\s*<?[^()\s>]*>?\s*\)/g, "]")
   const facts = []
   const used = []
   const mark = (a, b) => used.push([a, b])
   const free = (a, b) => !used.some(([x, y]) => a < y && b > x)
   let m
   // dates: 15.03.2026, 2026-03-15, 15. März 2026, März 2026, 15. März
-  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/g
-  while ((m = iso.exec(s))) { facts.push({ kind: "datum", year: +m[1], month: +m[2], day: +m[3] }); mark(m.index, m.index + m[0].length) }
+  // ISO, also with a time (»2031-03-11T09:00:00+01:00«, the JSON of a tool or connector – Beta 262)
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\d])/g
+  while ((m = iso.exec(s))) {
+    facts.push({ kind: "datum", year: +m[1], month: +m[2], day: +m[3] })
+    if (m[4] !== undefined) facts.push({ kind: "zeit", hour: +m[4], minute: +m[5] })
+    mark(m.index, m.index + m[0].length)
+  }
+  // times of day: 09:00, 9:30 Uhr, 14:00:00 (not a ratio inside a longer number)
+  const clock = /(?<![\d:.,+-])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?!\d|:\d)/g
+  while ((m = clock.exec(s))) {
+    if (!free(m.index, m.index + m[0].length)) continue
+    facts.push({ kind: "zeit", hour: +m[1], minute: +m[2] }); mark(m.index, m.index + m[0].length)
+  }
   const dmy = /\b(\d{1,2})\.(\d{1,2})\.(\d{2,4})?(?!\d)/g
   while ((m = dmy.exec(s))) {
     if (!free(m.index, m.index + m[0].length)) continue
@@ -272,7 +284,8 @@ function belGuard(claim, passage, context) {
     if (!around) around = belFacts(context)
     return around.some((b) => (b.kind === "zahl" && b.value === year) || (b.kind === "datum" && b.year === year))
   }
-  return want.every((a) => a.kind === "datum"
+  return want.every((a) => a.kind === "zeit" ? have.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
+    : a.kind === "datum"
     ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) || (a.year && a.month === undefined && a.day === undefined && (have.some((b) => b.kind === "zahl" && b.value === a.year) || inSource(a.year)))
     : have.some((b) => b.kind === "zahl" && belSameNumber(a, b)) || (a.year && (have.some((b) => b.kind === "datum" && b.year === a.value) || inSource(a.value))))
 }
@@ -403,7 +416,8 @@ function belCandidates(claim, sources, max = BEL_PASSAGES) {
     let facts = 0
     if (want.length) {
       const have = belFacts(p.text)
-      facts = want.filter((a) => a.kind === "datum" ? have.some((b) => b.kind === "datum" && belSameDate(a, b))
+      facts = want.filter((a) => a.kind === "zeit" ? have.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
+        : a.kind === "datum" ? have.some((b) => b.kind === "datum" && belSameDate(a, b))
         : have.some((b) => b.kind === "zahl" && belSameNumber(a, b))).length
     }
     return { ...p, score: facts * 10 + bm[i] }
@@ -1069,7 +1083,12 @@ function createBelege(deps) {
         const result = support[c.id + "p" + j]
         const guard = belGuard(c.text, p.text, whole(p))
         // word for word in the source: backed unless the router sees a contradiction
-        const status = result && guard && result.choice !== "widersprochen" && belVerbatim(c.text, p.text) ? "belegt"
+        // or every one of at least three figures, dates and times stands in the passage and the router
+        // leans to »gestuetzt« (Beta 262: a calendar line against the tool's JSON – date, start and end
+        // all there, Clef 0.5–0.8 on the JSON form)
+        const facts = guard && result && result.choice === "gestuetzt" && (Number((result.p || {}).gestuetzt) || 0) >= BEL_DOUBT[0]
+          && belFacts(c.text).length >= 3 && belFacts(c.text).some((f) => f.kind === "zeit" || f.kind === "datum")
+        const status = result && guard && result.choice !== "widersprochen" && (belVerbatim(c.text, p.text) || facts) ? "belegt"
           : result ? belVerdict(result, guard) : "ohne"
         return { p, result, status }
       }).filter((x) => x.result)

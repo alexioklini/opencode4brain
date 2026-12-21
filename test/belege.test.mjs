@@ -979,3 +979,18 @@ test("written workbook: its numbers as claims with row and column title, the pla
   assert.deepEqual(cells.map((c) => [c.text, c.stelle]), [["Zins Satz: 20 %", "Q3!B6"], ["Umsatz 2026: 4,35 Mio. Euro", "Q3!B2"]])
   assert.ok(cells.every((c) => c.status !== "offen"))
 })
+
+test("a calendar line is backed by the tool's ISO JSON (Beta 262: date, times, link target)", () => {
+  const source = '{"termine":[{"beginn":"2031-03-11T09:00:00+01:00","ende":"2031-03-11T10:30:00+01:00","betreff":"Kreditausschuss [ABN-MK]"},{"beginn":"2031-03-11T14:00:00+01:00","ende":"2031-03-11T15:00:00+01:00"}]}'
+  const id = "0123456789ABCDEF".repeat(9).slice(0, 140)
+  const claim = "Dienstag, 11. März 2031 09:00–10:30: [Kreditausschuss [ABN-MK]](brain-mail:termin/" + id + "), Raum Kranich"
+  assert.equal(lib.belGuard(claim, source), true)
+  assert.equal(lib.belGuard("Am 11. März 2031 um 14:00 Uhr beginnt die Sitzung.", source), true)
+  assert.equal(lib.belGuard("Am 11. März 2031 um 16:00 Uhr beginnt die Sitzung.", source), false)   // a wrong time
+  assert.equal(lib.belGuard("Am 12. März 2031 um 09:00 Uhr.", source), false)                         // a wrong day
+  // the link's hex target gives no figures; the time zone is no time
+  const f = plain(lib.belFacts(claim))
+  assert.deepEqual(f.filter((x) => x.kind === "zeit").map((x) => x.hour + ":" + x.minute), ["9:0", "10:30"])
+  assert.equal(f.filter((x) => x.kind === "zahl").length, 0)
+  assert.equal(plain(lib.belFacts("2031-03-11T09:00:00+01:00")).filter((x) => x.kind === "zeit").length, 1)
+})
