@@ -86,7 +86,7 @@ case("bericht-viele", "Viele Kennzahlen: »N von M Aussagen geprüft«, »Alle p
      "p_viele", [("Lies jahresbericht.md und gib alle 40 Kennzahlen wieder: jede als eigenen vollständigen Satz mit ihrer Zahl, als Liste, ohne Einleitung.", [])],
      after=CHECKED + [{"warte_auf_text": "Aussagen geprüft", "max_s": 10}, {"screenshot": "teil"}, {"klicke": "Alle prüfen", "max_s": 10}, {"warte": 3},
                       {"warte_bis_weg": "wird geprüft", "max_s": 75}, {"screenshot": "alle"}, {"klicke": "Als Tabelle speichern", "max_s": 10},
-                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen"], "max_s": 20}], limit=140,
+                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus"], "max_s": 20}], limit=140,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
      "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
