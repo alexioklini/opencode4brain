@@ -1211,3 +1211,29 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-21 | 263 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 263 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 263 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | api (alle Bereiche kurz) | 15/15 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | Gast mitten im Lauf auf 264 (21:07Z): vor-fenster fiel im Neustart, Wiederholung mit allen 9 API-Fällen bis 21:07Z grün |
+| 2026-12-21 | 264 | win-test | belege-kurz | 8/8 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | streifen-vergleich und streifen-canto ok; ohne-quellen: Texterkennung übersah »Noch nichts geprüft« (Bild zeigt es), Wiederholung ok; »Korrigieren lassen« im Popover; vorpruefung 93 geprüft · 68 wäre belegt · 0 Abweichung |
+| 2026-12-21 | 264 | win-test | pii-dateien-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | pii-modus-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | sperren-kurz | 10/10 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | immer-erlauben: curl über zwei Zeilen (… 2>&1⏎echo) fragte trotz »Immer erlauben« neu (Fix 60fa673 für 265), Wiederholung ok |
+| 2026-12-21 | 264 | win-test | mail-kalender-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | uebersetzungen-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | wissen-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | skills-wissen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | wissen-aus mit Beobachter: alle Sammlungen aus, 0 Zugriffe auf das Wissen; im Lauf 2 eigene Hilfsskripte des Modells mit exit 1 (Modell), Wiederholung ok |
+| 2026-12-21 | 264 | win-test | tambas-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | ansichten-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | besprechung-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | win-test | loeschen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | api (alle Bereiche kurz) | 15/15 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst; Wiederholung der 9 API-Fälle bis 21:07Z (Gast-Update) grün |
+| 2026-12-21 | 264 | mac-test | belege-kurz | 6/8 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | streifen-belegt: erster Klick ins Fenster nach dem API-Block verschluckt (»Neuer Chat« ohne Wirkung, kein Dateidialog-Fehler; Treiber klickt seit cbe4ccf den Fenstertitel, Probe grün); bericht-viele: Gast-Prüfungen alle ok (30→37/37 nach 0 s, xlsx im Ordner), Treiber wartete nur auf »xlsx« (Fixes b275e02, cbe4ccf); vorpruefung 90 geprüft · 66 wäre belegt · 0 Abweichung |
+| 2026-12-21 | 264 | mac-test | pii-dateien-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | pii-modus-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | gui-einstellungen-vorgabe mit Mausrad ok |
+| 2026-12-21 | 264 | mac-test | sperren-kurz | 10/10 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | mail-kalender-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | uebersetzungen-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | wissen-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | skills-wissen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | wissen-aus ok; infografik: Ordnerknopf des neuen Chats kam spät (Fix 499a9cc), Wiederholung ok |
+| 2026-12-21 | 264 | mac-test | tambas-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 264 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
