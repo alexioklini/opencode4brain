@@ -1119,7 +1119,7 @@ tr.w-r:hover td { background: var(--hover); }
 .bel-dot[data-level="bad"] { background: var(--err); }
 .bel-pop .bel-item { margin: 6px 0 0 16px; }
 .bel-pop .bel-tag { font-size: 11.5px; border-radius: 6px; padding: 0 6px; border: 1px solid var(--line); color: var(--muted); }
-.bel-pop .bel-widerspruch .bel-tag, .bel-pop .bel-widerspruch .bel-quote { color: var(--err); border-color: var(--err); }
+.bel-pop .bel-widerspruch .bel-tag, .bel-pop .bel-widerspruch .bel-quote:first-of-type, .bel-pop .bel-quote.bel-against { color: var(--err); border-color: var(--err); }
 .bel-pop .bel-ohne .bel-tag { color: var(--warn); border-color: var(--warn); }
 .bel-pop .bel-datei .bel-tag { color: var(--err); border-color: var(--err); }
 .bel-pop .bel-claim { border: 0; background: none; padding: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; }

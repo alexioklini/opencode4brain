@@ -838,7 +838,7 @@ const plugin = {
         ["pruefer", async () => {
           if (!belegeOn || (await belAgentOf(sessionID)) !== BEL_AGENT) return null
           const lower = name.toLowerCase()
-          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, belPrefix)) return SEC_LOCK_REASON.pruefer
+          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, [belPython, belSkillScript])) return SEC_LOCK_REASON.pruefer
           if (["write", "edit", "patch", "apply_patch", "multiedit"].includes(lower)) {
             const target = String((args && (args.path || args.filePath || args.file_path)) || "").replace(/\\/g, "/")
             if (!/(^|\/)\.opencode\/work\/belege\/[^/]+$/.test(target) || /\.\.\//.test(target)) return SEC_LOCK_REASON.pruefer

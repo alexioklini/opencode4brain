@@ -145,6 +145,15 @@ class Checks(Base):
         os.remove(F.log_file("c1"))
         self.log("c1", aussagen=[claim("Der Umsatz stieg auf 4,53 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
         self.assertIn("ohne die Zahlen im Zitat", " ".join(self.judge("streifen-belegt").reasons))
+        # a year missing in the quote counts only when shown as context from the same source (Beta 257)
+        os.remove(F.log_file("c1"))
+        year = claim("Im dritten Quartal 2026 stieg der Umsatz auf 4,35 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)
+        self.log("c1", aussagen=[year])
+        self.assertIn("ohne die Zahlen im Zitat", " ".join(self.judge("streifen-belegt").reasons))
+        os.remove(F.log_file("c1"))
+        year["quote"]["kontext"] = "2026: S. 1"
+        self.log("c1", aussagen=[year])
+        self.assertEqual(self.judge("streifen-belegt").reasons, [])
         # no page: the quote was not placed
         os.remove(F.log_file("c1"))
         self.log("c1", aussagen=[claim("Der Umsatz stieg auf 4,35 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro")])

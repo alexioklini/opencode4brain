@@ -217,11 +217,18 @@ function belAnswerHtml(e, n, all) {
   var rows = (e.aussagen || []).filter(function (a) { return a && (a.status === 'widerspruch' || a.status === 'ohne' || (all && a.status === 'belegt')); });
   rows.sort(function (a, b) { return rank[a.status] - rank[b.status]; });
   rows.forEach(function (a) {
-    var q = a.quote, where = q ? belPlace(q) : '';
+    var q = a.quote;
     html += '<div class="bel-item bel-' + esc(a.status) + '"><span class="bel-tag">' + esc(e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : BEL_TAG[a.status]) + '</span> ' +
       '<button type="button" class="bel-claim" data-msg="' + esc(e.messageID) + '">' + esc(a.text) + '</button>';
-    if (q && q.text) html += '<div class="bel-quote">' + (a.status === 'widerspruch' ? 'Die Quelle sagt: ' : a.status === 'ohne' ? 'Nächste Stelle: ' : '') + '„' + esc(q.text) + '“ – ' +
-      (q.path ? belLink(q.path, q.name) : esc(q.name || 'Quelle')) + (where ? ', ' + esc(where) : '') + '</div>';
+    var cite = function (x, lead) {
+      var at = belPlace(x);
+      // a year of the claim that stands elsewhere in the same source (title, page 1): named beside the quote
+      return '<div class="bel-quote' + (lead === 'Anders in: ' ? ' bel-against' : '') + '">' + lead + '„' + esc(x.text) + '“ – ' +
+        (x.path ? belLink(x.path, x.name) : esc(x.name || 'Quelle')) + (at ? ', ' + esc(at) : '') + (x.kontext ? ' (' + esc(x.kontext) + ')' : '') + '</div>';
+    };
+    if (q && q.text) html += cite(q, a.status === 'widerspruch' ? 'Die Quelle sagt: ' : a.status === 'ohne' ? 'Nächste Stelle: ' : '');
+    // another source says the opposite: both are shown
+    if (a.auch && a.auch.text) html += cite(a.auch, a.auch.status === 'belegt' ? 'So steht es in: ' : 'Anders in: ');
     html += '</div>';
   });
   (e.dateien || []).forEach(function (f) {

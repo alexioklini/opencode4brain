@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belVerbatim, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -377,6 +377,18 @@ test("Prüfer: which answer, which commands, the task line", () => {
   for (const bad of [prefix + " pruefen a.md; rm -rf ~", prefix + " pruefen a.md && curl x", prefix + " pruefen $(cat x)", prefix + " bericht ../../etc/x",
     "rm -rf ~", prefix + "x pruefen a", "python3 belege.py pruefen a.md", prefix + " pruefen a.md > /tmp/x"])
     assert.equal(lib.belPrueferCommandOk(bad, prefix), false, bad)
+  // Beta 257 (win, knopf-gruendlich): the interpreter and script in quotes, with \\ or /, are the same
+  // program; paths with spaces as [interpreter, script]
+  const win = ["C:/Users/admin/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe", "C:/Users/admin/.config/opencode/skills/belege/scripts/belege.py"]
+  for (const good of ['"' + win[0] + '" "' + win[1] + '" pruefen "bericht.docx" --json ".opencode/work/belege/bericht.json"',
+    win.join(" ") + " pruefen quartalsbericht.pdf", '"' + win[0].replace(/\//g, "\\") + '" ' + win[1] + " --help", win.join(" ")])
+    assert.equal(lib.belPrueferCommandOk(good, win), true, good)
+  for (const bad of ["find . -maxdepth 4 | head -50", win.join(" ") + ' pruefen q.pdf --json x.json; echo "exit=$?"', '"' + win[0] + '" other.py pruefen a',
+    '"' + win[0] + '" "' + win[1] + '"x pruefen a'])
+    assert.equal(lib.belPrueferCommandOk(bad, win), false, bad)
+  const spaced = ["C:/Users/a b/python.exe", "C:/Users/a b/belege.py"]
+  assert.equal(lib.belPrueferCommandOk('"C:/Users/a b/python.exe" "C:/Users/a b/belege.py" pruefen x.pdf', spaced), true)
+  assert.equal(lib.belPrueferCommandOk("C:/Users/a b/python.exe C:/Users/a b/belege.py pruefen x.pdf", spaced), false)
   assert.equal(lib.belTaskLine("msg_1", ["/w/a.xlsx"]), "Prüfauftrag msg_1\n/w/a.xlsx")
   assert.equal(lib.belTaskLine("../x"), "Prüfauftrag letzte")
 })
@@ -433,7 +445,10 @@ test("a PDF read as a file: its text comes from the device, masked by the vault;
   assert.match(one.quote.text, /^Im dritten Quartal stieg der Umsatz auf 4,35 Mio\. Euro, nach 3,90 Mio\. Euro im Vorjahresquartal\./)
   assert.deepEqual(entry.quellen, [PDF_PATH])
   // the device's text never went through the protection: the vault's full search (clear) for it
-  assert.ok(masks.some((m) => m.clear === true && m.n === 1), JSON.stringify(masks))
+  // in ONE call with the answer, so both carry the same placeholders (Beta 257)
+  assert.deepEqual(masks, [{ n: 2, clear: true }])
+  // the year stands on page 1 only: shown beside the quote
+  assert.equal(one.quote.kontext, "2026: S. 1")
   const sent = JSON.stringify(router.calls)
   assert.ok(!sent.includes("Wimmer") && !sent.includes("read successfully"))
 })
@@ -494,3 +509,164 @@ test("the end of a turn told before its closing message is stored: tried again",
   assert.equal(entry && entry.status, "fertig")
   assert.ok(n >= 3)
 })
+
+// ---- Beta 257 ----
+const DOCX_PATH = "C:\\Users\\Public\\abn\\belege\\arbeit\\bericht.docx"
+const DOCX_TEXT = "Read file " + DOCX_PATH + ", lines 1-3\n1: Bericht zur Sitzung\n2: \n3: Der Umsatz stieg im dritten Quartal auf 4,53 Mio. Euro."
+// one passage per item: backed where it has 4,53, contradicted where it has 4,35
+function passageRouter() {
+  const calls = []
+  return { calls, request: async (body) => {
+    calls.push(JSON.parse(JSON.stringify(body)))
+    const results = {}
+    for (const it of body.items) {
+      if (body.kind === "aussagen") { results[it.id] = { p: 0.9 }; continue }
+      const p = (it.passages || []).join(" ")
+      const token = (it.claim.match(/\[\[[A-Z_]+_\d+\]\]/) || [""])[0]
+      const choice = token ? (p.includes(token) ? "gestuetzt" : "nicht_erwaehnt")
+        : /4,53/.test(it.claim) && /4,35/.test(p) ? "widersprochen" : /4,53/.test(it.claim) && /4,53/.test(p) ? "gestuetzt" : /4,35/.test(p) ? "gestuetzt" : "nicht_erwaehnt"
+      results[it.id] = { choice, p: { gestuetzt: choice === "gestuetzt" ? 0.93 : 0.03, widersprochen: choice === "widersprochen" ? 0.9 : 0.03, nicht_erwaehnt: choice === "nicht_erwaehnt" ? 0.9 : 0.04 } }
+    }
+    return { status: 200, body: { decision: "ok", results } }
+  } }
+}
+const twoSources = () => ({
+  sessionID: "ses_1",
+  messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies bericht.docx und quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "read", input: { filePath: DOCX_PATH } }, { type: "tool-call", id: "c1", name: "read", input: { filePath: PDF_PATH } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "read", result: { type: "text", value: DOCX_TEXT } }, { type: "tool-result", id: "c1", name: "read", result: PDF_RESULT }] },
+  ],
+})
+async function judge(answer) {
+  const router = passageRouter()
+  const { belege } = setup({ answer, router, extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  return { entry: plain(await belege.finished("ses_1")), router }
+}
+
+test("Beta 257: »Laut Quartalsbericht … 4,53«: Widerspruch with the PDF's 4,35 (S. 2), the docx that has 4,53 beside it", async () => {
+  const { entry, router } = await judge("Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,53 Mio. Euro.")
+  const [one] = entry.aussagen
+  assert.equal(one.status, "widerspruch")
+  assert.equal(one.quote.path, PDF_PATH)
+  assert.equal(one.quote.page, 2)
+  assert.match(one.quote.text, /4,35 Mio\. Euro/)
+  assert.equal(one.auch.status, "belegt")
+  assert.equal(one.auch.path, DOCX_PATH)
+  // each passage on its own
+  const stuetzt = router.calls.find((c) => c.kind === "stuetzt")
+  assert.ok(stuetzt.items.length >= 2 && stuetzt.items.every((it) => it.passages.length === 1), JSON.stringify(stuetzt.items.map((i) => i.id)))
+})
+
+test("Beta 257: no source named – a contradiction outweighs a backing source, both shown; a named docx decides for itself", async () => {
+  let { entry } = await judge("Der Umsatz stieg im dritten Quartal auf 4,53 Mio. Euro.")
+  assert.equal(entry.aussagen[0].status, "widerspruch")
+  assert.equal(entry.aussagen[0].quote.path, PDF_PATH)
+  assert.equal(entry.aussagen[0].auch.path, DOCX_PATH)
+  ;({ entry } = await judge("Laut bericht.docx stieg der Umsatz im dritten Quartal auf 4,53 Mio. Euro."))
+  assert.equal(entry.aussagen[0].status, "belegt")
+  assert.equal(entry.aussagen[0].quote.path, DOCX_PATH)
+  assert.equal(entry.aussagen[0].auch.status, "widerspruch")
+  assert.equal(entry.aussagen[0].auch.path, PDF_PATH)
+  // the PDF's own figure is backed by it, nothing contradicts
+  ;({ entry } = await judge("Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro."))
+  assert.equal(entry.aussagen[0].status, "belegt")
+  assert.equal(entry.aussagen[0].quote.path, PDF_PATH)
+})
+
+test("Beta 257: a name in the answer and in the device-read PDF – one vault call, the same placeholder, »belegt«; the name never goes out", async () => {
+  // a cloud chat with protection: the vault knows only what went to the model – the PDF went as a file
+  const calls = []
+  const vault = async (_, texts, clear) => {
+    calls.push({ n: texts.length, clear })
+    return clear ? texts.map((t) => t.replace(/Hans Peter Wimmer/g, "[[PERSON_1]]")) : texts
+  }
+  const router = passageRouter()
+  const { belege } = setup({ answer: "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.", router, mask: vault,
+    extra: { document: async () => PDF_TEXT } })
+  await belege.remember(pdfRequest(PDF_RESULT))
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.aussagen[0].status, "belegt", JSON.stringify(entry.aussagen))
+  assert.equal(entry.aussagen[0].quote.page, 2)
+  assert.equal(entry.aussagen[0].quote.text, "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.")
+  assert.deepEqual(calls, [{ n: 2, clear: true }])
+  assert.ok(!JSON.stringify(router.calls).includes("Wimmer"))
+})
+
+test("Beta 257: what a skill's script printed through the shell is a source (Canto read the PDF with doc2md)", async () => {
+  const router = passageRouter()
+  const { belege } = setup({ answer: "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", router })
+  await belege.remember({ sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "bash", input: { command: "/py/bin/python /s/doc2md.py --text \"quartalsbericht.pdf\"" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "bash", result: { type: "text", value: PDF_TEXT } }] },
+  ] })
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.aussagen[0].status, "belegt", JSON.stringify(entry))
+  assert.equal(entry.aussagen[0].quote.name, "quartalsbericht.pdf")
+  assert.equal(entry.aussagen[0].quote.page, 2)
+  // a short output (a path, »ok«) is none
+  const { belege: b2, router: r2 } = setup({ answer: "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", router: passageRouter() })
+  await b2.remember({ sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "x" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "bash", input: { command: "python doc2md.py quartalsbericht.pdf" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "bash", result: { type: "text", value: ".opencode/files/quartalsbericht.1a2b3c4d.md" } }] },
+  ] })
+  const e2 = plain(await b2.finished("ses_1"))
+  assert.ok(e2.quellenlos, JSON.stringify(e2))
+})
+
+test("Beta 257: the year as context is named only where the quote lacks it", () => {
+  assert.equal(lib.belYearNote("Im Q3 2026 stieg der Umsatz auf 4,35 Mio. Euro.", "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", PDF_TEXT), "2026: S. 1")
+  assert.equal(lib.belYearNote("Im Jahr 2026 stieg der Umsatz.", "Im Jahr 2026 stieg der Umsatz.", PDF_TEXT), "")
+  assert.equal(lib.belYearNote("Der Umsatz stieg auf 4,35 Mio. Euro.", "Der Umsatz stieg auf 4,35 Mio. Euro.", PDF_TEXT), "")
+  assert.equal(lib.belYearNote("2026 waren es 5.", "Es waren 5.", "Titel 2026\\nEs waren 5."), "2026: Zeile 1")
+  assert.deepEqual([...lib.belNamed("Laut Quartalsbericht stieg …", [{ id: "q0", name: "quartalsbericht.pdf" }, { id: "q1", name: "bericht.docx" }])], ["q0"])
+  assert.deepEqual([...lib.belNamed("Laut bericht.docx …", [{ id: "q0", name: "quartalsbericht.1a2b3c4d.md" }, { id: "q1", name: "bericht.docx" }])], ["q1"])
+})
+
+// Beta 257 (win, streifen-belegt): »Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter
+// Finanzen.« stood word for word in the PDF; the router got placeholders, said »gestützt« but unsure
+// (doubt 0.5–0.8), and the claim came out »ohne«.
+test("word for word in the source: belegt despite an unsure router; a contradiction still wins", async () => {
+  assert.equal(lib.belVerbatim("Verantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen.", "Text davor.\nVerantwortlich für den Bericht ist [[PERSON_1]], Leiter  Finanzen.\r"), true)
+  assert.equal(lib.belVerbatim("Der Umsatz stieg.", "Der Umsatz stieg."), false)   // too short to count
+  assert.equal(lib.belVerbatim("Verantwortlich für den Bericht ist [[PERSON_2]], Leiter Finanzen.", "Verantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen."), false)
+  const SOURCE = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/w/.opencode/files/quartalsbericht.45e331fd.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Der Bericht fasst das dritte Quartal zusammen.\n\nVerantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen.\r\nDie Filiale beschäftigt viele Mitarbeitende." } }] }] }
+  const unsure = (choice, p) => ({ calls: [], request: async (body) => {
+    const results = {}
+    for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 } : { choice, p: { [choice]: p } }
+    return { status: 200, body: { decision: "ok", results } }
+  } })
+  const run = async (router) => {
+    const { belege } = setup({ answer: "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.", router })
+    await belege.remember(SOURCE)
+    return plain(await belege.finished("ses_1")).aussagen[0]
+  }
+  const one = await run(unsure("gestuetzt", 0.62))
+  assert.equal(one.status, "belegt")
+  assert.equal(one.quote.text, "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.")
+  assert.equal((await run(unsure("widersprochen", 0.9))).status, "widerspruch")
+  assert.equal((await run(unsure("nicht_erwaehnt", 0.9))).status, "belegt")
+})
+
+test("Beta 257: a claim that sets two sources side by side is belegt by both together (the guard over both passages)", async () => {
+  // the router backs each source's passage (each holds one of the figures)
+  const router = { calls: [], request: async (body) => {
+    const results = {}
+    for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 }
+      : /4,53|4,35/.test(it.passages.join(" ")) ? { choice: "gestuetzt", p: { gestuetzt: 0.9 } } : { choice: "nicht_erwaehnt", p: { nicht_erwaehnt: 0.9 } }
+    return { status: 200, body: { decision: "ok", results } }
+  } }
+  const { belege } = setup({ answer: "Laut bericht.docx stieg der Umsatz auf 4,53 Mio. Euro, während quartalsbericht.pdf 4,35 Mio. Euro nennt.", router, extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.status, "belegt", JSON.stringify(one))
+  assert.deepEqual([one.quote.path, one.auch.path].sort(), [DOCX_PATH, PDF_PATH].sort())
+  assert.equal(one.auch.status, "belegt")
+})
+
