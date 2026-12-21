@@ -1237,3 +1237,29 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-21 | 264 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 264 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 264 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | api (alle Bereiche kurz) | 15/15 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | Gast vor dem Start auf 265 (beide Dateien, »Stand 265«), im Lauf selbst |
+| 2026-12-22 | 265 | win-test | belege-kurz | 8/8 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | pii-dateien-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | pii-modus-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | gui-einstellungen-vorgabe: Mauszeiger lag auf »Kosten«, Texterkennung fand es nicht (Fall); Wiederholung ok |
+| 2026-12-22 | 265 | win-test | sperren-kurz | 10/10 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | immer-erlauben ok |
+| 2026-12-22 | 265 | win-test | mail-kalender-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | uebersetzungen-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | wissen-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | skills-wissen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | wissen-aus mit Beobachter: alle Sammlungen aus, 0 Zugriffe |
+| 2026-12-22 | 265 | win-test | tambas-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | ansichten-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | besprechung-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | win-test | loeschen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | api (alle Bereiche kurz) | 15/15 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | Gast vor dem Start auf 265, im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | belege-kurz | 8/8 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | streifen-belegt: Klick auf »Neuer Chat« nach dem API-Block verloren (Seitenleiste neu gezeichnet, Fix auf main nach stable; Treiber klickt seit f9a1f3f nochmal), Wiederholung ok; bericht-viele ok |
+| 2026-12-22 | 265 | mac-test | pii-dateien-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | pii-modus-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | sperren-kurz | 10/10 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | immer-erlauben ok |
+| 2026-12-22 | 265 | mac-test | mail-kalender-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | uebersetzungen-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | wissen-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | skills-wissen-kurz | 3/4 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | wissen-aus ok (0 Zugriffe); skill-aus: Antwort 1 s nach dem Zeitlimit 300 s (48 Aufrufe), Wiederholung ok; infografik: Lauf – neue Rückfrage mit zwei Bildern + »Übernehmen« (Treiber-Fix 871ca28), Wiederholung – Produkt-Rückfrage »Darf der Agent das?« für mkdir/mv/rmdir im eigenen .opencode/work (kein Verlust möglich, blockiert nicht; nach stable, Betreiber), Bild und SVG fertig |
+| 2026-12-22 | 265 | mac-test | tambas-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | gui-konnektor-zugang: Gast-Prüfung traf das Neuladen von opencode nach dem Speichern der Zugangsdaten (503 bei /api/session, Fall), Wiederholung ok |
+| 2026-12-22 | 265 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-22 | 265 | mac-test | loeschen-kurz | 3/4 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | vor-aufbewahrung zweimal: Einstellungen blättern mit Tasten nicht (Fall); Mausrad-Fix 1722bab, Probe damit ok (nicht gezählt) |
