@@ -131,11 +131,22 @@ function ordWords(segment, base, vars) {
     if (word === "." || word === ".." || word.includes("/") || word.includes(".")) out.push(zugResolve(word, base))
   }
   const cut = (text) => { for (const raw of String(text).split(/[\s"'`;|&()<>=,]+/)) take(raw) }
+  // a whole path in quotes: it may hold » (2)« or » (final)« – a bracket after a space, as Brain
+  // Agent names a second attachment (win Beta 252) – but no code like open('…') (a bracket right
+  // after a name)
+  const whole = (q) => /^(~|\/|[a-zA-Z]:[\\/]|\.{1,2}[\\/]|\$home\b|\$\{home\}|%userprofile%|\$env:)/i.test(q) &&
+    !/['"`;|&<>]/.test(q) && !/[^\s(]\(|\)[^\s.)]/.test(q)
+  // quoted code (`python -c "p = r'C:/…/Anhänge/x (2).csv'"`): its own quoted paths stay whole
+  const inner = (code) => String(code).replace(/\br?'([^']*)'|\br?"([^"]*)"|(?<![\w])'([^']*)'/g, (all, a, b, c) => {
+    const q = a !== undefined ? a : b !== undefined ? b : c
+    if (q !== undefined && whole(q)) { take(q); return " " }
+    return all
+  })
   for (const match of String(segment || "").matchAll(/"([^"]*)"|'([^']*)'|([^\s"']+)/g)) {
     const quoted = match[1] !== undefined ? match[1] : match[2]
     if (quoted === undefined) cut(match[3])
-    else if (/^(~|\/|[a-zA-Z]:[\\/]|\.{1,2}[\\/]|\$home\b|\$\{home\}|%userprofile%|\$env:)/i.test(quoted) && !/[()'"`;|&<>]/.test(quoted)) take(quoted)
-    else cut(quoted)
+    else if (whole(quoted)) take(quoted)
+    else cut(inner(quoted))
   }
   return out
 }

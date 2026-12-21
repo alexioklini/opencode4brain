@@ -35,6 +35,12 @@ test("links: addresses and paths go into data-href", () => {
   assert.ok(html.includes('data-href="https://example.com/a"'))
   assert.ok(html.includes('data-href="/Users/a/B.docx"'))
   assert.ok(html.includes('data-href="mailto:x@y.de"'))
+  // spaces and brackets in pairs (a second attachment, Beta 252), angle brackets, a title
+  const files = md.render("[kunden-test (2).csv](C:/Users/admin/Brain Agent/Chats/2026-12-21 13.02.13/Anhänge/kunden-test (2).csv) und " +
+    "[B](</Users/a/Mein Ordner/B.docx>) und [C](/x/c.pdf \"Titel\").")
+  assert.ok(files.includes('data-href="C:/Users/admin/Brain Agent/Chats/2026-12-21 13.02.13/Anhänge/kunden-test (2).csv" title=') && files.includes('>kunden-test (2).csv</a> und'), files)
+  assert.ok(files.includes('data-href="/Users/a/Mein Ordner/B.docx"') && files.includes('data-href="/x/c.pdf"'), files)
+  assert.ok(!files.includes(".csv.csv"), files)
 })
 
 test("safeBoundary: after a finished block, never inside code or between list items", () => {

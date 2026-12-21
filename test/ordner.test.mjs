@@ -57,6 +57,15 @@ test("quoted paths with spaces are one path (the chat's own folder has one)", as
     `python3 "${cfg}/skills/office/scripts/mkdoc.py" "${out}/hallo.docx"`,
     `cd "${chat}" && ls`, `cat '${chat}/a.txt' > "${out}/b.txt"`,
   ]) assert.equal(await sh(command), null, command)
+  // a second attachment is »Name (2).ext« in the chat's folder (win Beta 252)
+  fs.mkdirSync(path.join(chat, "Anhänge"), { recursive: true })
+  for (const command of [
+    `cat "${chat}/Anhänge/kunden-test (2).csv"`,
+    `python -c "import csv; p = r'${chat}/Anhänge/kunden-test (2).csv'; print(sum(float(r[1]) for r in csv.reader(open(p), delimiter=';')))"`,
+    `python3 -c "print(open('${chat}/Anhänge/Bericht (final).txt').read())"`,
+  ]) assert.equal(await sh(command), null, command)
+  for (const command of [`cat "${spaced}/x (2).txt"`, `python -c "p = r'${spaced}/x (2).csv'; open(p)"`, `python3 -c "open('${foreign}/x (2).txt','w')"`])
+    assert.match(String(await sh(command)), /outside the folders/, command)
   for (const command of [`cat "${spaced}/x.txt"`, `echo x > "${spaced}/y.txt"`, `cd "${spaced}" && ls`])
     assert.match(String(await sh(command)), /outside the folders/, command)
 })

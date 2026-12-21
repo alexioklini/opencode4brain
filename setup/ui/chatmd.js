@@ -38,14 +38,16 @@
     return out;
   }
 
-  var LINK = /\[([^\]\n]{0,500})\]\(\s*<?([^)\s>]{1,2000})>?(?:\s+"[^"]*")?\s*\)|<((?:https?|mailto):[^>\s]{1,2000})>|\b(https?:\/\/[^\s<>()"'`]{1,2000}[^\s<>()"'`.,;:!?])/g;
+  // a link's target may be <in angle brackets> or hold spaces and brackets in pairs – a file the
+  // model names as »…/Anhänge/kunden-test (2).csv« (Beta 252: the link broke at the bracket)
+  var LINK = /\[([^\]\n]{0,500})\]\(\s*(?:<([^>\n]{1,2000})>|((?:[^()\s"]|\([^()\n]*\))(?:[^()\n"]|\([^()\n]*\)){0,1999}?))(?:\s+"[^"]*")?\s*\)|<((?:https?|mailto):[^>\s]{1,2000})>|\b(https?:\/\/[^\s<>()"'`]{1,2000}[^\s<>()"'`.,;:!?])/g;
   function spans(text) {
     var out = '', last = 0, m;
     LINK.lastIndex = 0;
     while ((m = LINK.exec(text))) {
       out += emphasis(esc(text.slice(last, m.index)));
-      if (m[1] !== undefined) out += link(m[2], emphasis(esc(m[1])));
-      else { var href = m[3] || m[4]; out += link(href, esc(href)); }
+      if (m[1] !== undefined) out += link((m[2] || m[3]).trim(), emphasis(esc(m[1])));
+      else { var href = m[4] || m[5]; out += link(href, esc(href)); }
       last = LINK.lastIndex;
     }
     return out + emphasis(esc(text.slice(last)));

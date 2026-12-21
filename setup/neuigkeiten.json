@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 253,
+      "datum": "2026-12-21",
+      "titel": "Anhänge mit gleichem Namen",
+      "punkte": [
+        {
+          "titel": "Zweiter Anhang mit gleichem Namen",
+          "text": "Hängst du dieselbe Datei noch einmal an, heißt sie »Name (2)«. Der Assistent kann auch diese Datei bearbeiten, ohne dass die Ordnersperre greift."
+        },
+        {
+          "titel": "Links auf Dateien mit Klammern",
+          "text": "Links auf Dateien wie »Bericht (2).xlsx« sind im Chat wieder vollständig anklickbar."
+        }
+      ]
+    },
+    {
       "beta": 252,
       "datum": "2026-12-21",
       "titel": "Anhänge im Arbeitsordner",
