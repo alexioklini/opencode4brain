@@ -40,7 +40,11 @@ sind also vorhanden. Für Brain Agent bitte nur prüfen:
    Kontext des angemeldeten Benutzers (nicht als SYSTEM – Brain Agent installiert sich ins
    Benutzerprofil): `brain-setup.exe` aus `brain-setup-cli-windows-x64.zip` (bzw. `-arm64`)
    nach `%USERPROFILE%\.brain-setup\` kopieren und dort `brain-setup.exe install` starten.
-   Beim ersten Start von Brain Agent den Einrichtungsschlüssel aus dem LLM-Router eingeben.
+   Die Installation fragt nach dem Admin-Schlüssel (hat der Betreiber von Brain Agent; für die
+   Softwareverteilung über die Umgebungsvariable `BRAIN_SETUP_ADMIN_KEY` übergeben), beim
+   ersten Start von Brain Agent dann nach dem Einrichtungsschlüssel aus dem LLM-Router.
+   Unter erzwungener Sperre geprüft: Download, Prüfsumme, Entpacken und Start bis zur Frage
+   nach dem Schlüssel laufen ohne Sperrereignis, auch im eingeschränkten Sprachmodus.
    Alle späteren Updates laufen in den freigegebenen Ordnern und brauchen nichts weiter.
 6. **Regeln für App-Pakete (Packaged apps) müssen vorhanden sein.** Sobald EXE-Regeln
    erzwungen werden und es keine Regel für App-Pakete gibt, sperrt Windows **alle**
