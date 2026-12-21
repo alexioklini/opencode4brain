@@ -6379,6 +6379,8 @@ function belNumber(raw) {
 function belFacts(text) {
   // a link's target is no figure (Beta 262: »[Termin](brain-mail:termin/<140 hex>)« in a calendar answer)
   const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").replace(/\]\(\s*<?[^()\s>]*>?\s*\)/g, "]")
+    // digits spoken of as digits are no figures (»die Ziffern 3 und 5 sind vertauscht«, Beta 263 win)
+    .replace(/\b(ziffern?|stellen?)\s+\d(?:\s*(?:,|und|&|\/)\s*\d)*(?!\d)/giu, "$1")
   const facts = []
   const used = []
   const mark = (a, b) => used.push([a, b])
@@ -7321,7 +7323,14 @@ function createBelege(deps) {
         // claim about one source
         const facts = belFacts(c.text)
         const derived = facts.filter((f) => belDerived(f, facts))
-        const own = (text) => { let t = String(text); for (const f of derived) if (f.text) t = t.split(f.text).join(" "); return t }
+        // and a bare small whole number (»3 und 5«, »2 Quellen«) is no figure of a source either
+        const bare = facts.filter((f) => f.kind === "zahl" && !f.unit && !f.scale && !f.decimals && !f.year && Math.abs(f.value) < 10)
+        const own = (text) => {
+          let t = String(text)
+          for (const f of derived) if (f.text) t = t.split(f.text).join(" ")
+          for (const f of bare) if (f.text) t = t.replace(new RegExp("(?<![\\d.,])" + f.text.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\d.,]\\d)", "g"), " ")
+          return t
+        }
         const checked = parts.map((part) => {
           // of the sources named here, the one that holds the part's figures
           const ids = (part.ids || [part.id]).filter((id) => src(id))
