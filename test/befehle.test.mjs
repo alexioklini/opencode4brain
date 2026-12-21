@@ -530,3 +530,13 @@ test("»Immer erlauben« for curl covers harmless helpers in the same line (Beta
   await third.check.evaluate(other)
   assert.equal(third.sent.length, 1, "wget was never allowed always")
 })
+
+test("»Immer erlauben«: redirections with & are no new command (win-test, Beta 264)", () => {
+  const keys = (c) => JSON.stringify(lib.befAlwaysKeys(c))
+  assert.equal(keys('curl -sS -o /dev/null -X POST -H "X-Abnahme: zwei" -d "abnahme=2" -w "http=%{http_code}\\n" https://example.com/ 2>&1\necho "exit=$?"'), '["curl","echo"]')
+  assert.equal(keys("curl x >&2"), '["curl"]')
+  assert.equal(keys("curl x &> out.txt && ls"), '["curl","ls"]')
+  assert.equal(keys("curl x &>> out.txt; echo ok"), '["curl","echo"]')
+  assert.equal(keys("curl x & rm y"), '["curl","rm"]')          // a real & still starts a command
+  assert.equal(keys("cat <&0 | wc -l"), '["cat","wc"]')
+})

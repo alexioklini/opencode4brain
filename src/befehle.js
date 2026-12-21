@@ -221,6 +221,19 @@ function befAlwaysKeys(command) {
   }
   while (i < s.length) {
     const c = s[i]
+    // `2>&1`, `>&2`, `<&0`, `&>file`, `&>>file`: a redirection, not a new command (win-test, Beta 264:
+    // »curl … 2>&1« made »1« a program and »Immer erlauben« for curl asked again)
+    if (c === "&" && (s[i - 1] === ">" || s[i - 1] === "<")) {
+      i++
+      while (i < s.length && /[0-9-]/.test(s[i])) i++
+      continue
+    }
+    if (c === "&" && s[i + 1] === ">") {
+      i += s[i + 2] === ">" ? 3 : 2
+      while (i < s.length && /[ \t]/.test(s[i])) i++
+      word()
+      continue
+    }
     if (c === "\n" || c === "\r" || c === ";" || c === "&" || c === "|" || c === "(" || c === ")" || c === "`") {
       if (c !== ")") start = true
       if (c === "\n" || c === ";") skipToEnd = false
