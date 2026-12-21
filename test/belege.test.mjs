@@ -1016,3 +1016,19 @@ test("the rest of a long answer is checked on its own right after the first 30 (
   assert.ok(emitted.some((d) => d.state === "laeuft"))
   assert.deepEqual(plain(await belege.all("ses_1", "msg_9")), { ok: false })   // nothing left for the button
 })
+
+test("Beta 263 win: a comparison that names the digits it swapped is belegt, also when Clef leans »widersprochen«", async () => {
+  const claim = "Der Quartalsbericht nennt für das dritte Quartal einen Umsatz von 4,35 Mio. Euro, während in bericht.docx 4,53 Mio. Euro stehen – die Ziffern 3 und 5 sind also vertauscht, eine Differenz von 0,18 Mio. Euro."
+  const contra = { request: async (b) => ({ status: 200, body: { decision: "ok", results: Object.fromEntries(b.items.map((it) => [it.id, b.kind === "aussagen" ? { p: 0.9 }
+    : { choice: "widersprochen", p: { gestuetzt: 0.2, widersprochen: 0.7, nicht_erwaehnt: 0.1 } }])) } }) }
+  for (const router of [halfRouter(), contra]) {
+    const { belege } = setup({ answer: claim, router })
+    await belege.remember(liveTurn())
+    const [one] = plain(await belege.finished("ses_1")).aussagen
+    assert.equal(one.status, "belegt", JSON.stringify(one))
+    assert.match(one.quote.text, /4,35/)
+  }
+  // »Ziffern 3 und 5« gives no figures; »4,35« stays whole
+  const f = plain(lib.belFacts("die Ziffern 3 und 5 bei 4,35 Mio."))
+  assert.deepEqual(f.filter((x) => x.kind === "zahl").map((x) => x.value), [4350000])
+})
