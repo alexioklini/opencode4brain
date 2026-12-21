@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 258,
+      "datum": "2026-12-21",
+      "titel": "Dokumente und Bilder geschützt",
+      "punkte": [
+        {
+          "titel": "Dokumente nur geschwärzt",
+          "text": "PDF-, Word- und Excel-Dateien gehen an Cloud-Modelle nur noch als Text, in dem persönliche Daten geschwärzt sind, auch wenn du sie anhängst."
+        },
+        {
+          "titel": "Bilder nur mit deiner Zustimmung",
+          "text": "Bevor ein Bild an ein Cloud-Modell geht, fragt Brain Agent nach. Ohne »Senden« bleibt es auf deinem Rechner."
+        },
+        {
+          "titel": "Belege genauer",
+          "text": "Widersprüche zeigen die Quelle, die in der Aussage genannt wird. Steht das Jahr nur im Titel, zeigt das Zitat es dazu. Wörtliche Zitate gelten als belegt."
+        }
+      ]
+    },
+    {
       "beta": 257,
       "datum": "2026-12-21",
       "titel": "Belege in der Titelleiste",
