@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 
@@ -25,6 +26,17 @@ PLATFORM = "mac" if sys.platform == "darwin" else "windows" if os.name == "nt" e
 SECRET = re.compile(r"(Bearer\s+)\S+|\b(?:sk|key|tok)[-_][A-Za-z0-9_-]{8,}|\b(?=\w*\d)(?=\w*[A-Za-z])[A-Za-z0-9_+=]{32,}")
 _secrets = []
 
+
+
+
+def where(error):
+    """» (datei.py:zeile)« of the innermost frame in the acceptance's own code: an unexpected error
+    names its place in the report (beta 263: an AttributeError without it)."""
+    frames = [f for f in traceback.extract_tb(error.__traceback__) if "abnahme" in f.filename.replace("\\", "/")]
+    if not frames:
+        return ""
+    f = frames[-1]
+    return " (%s:%d)" % (os.path.basename(f.filename), f.lineno)
 
 def mask(text):
     text = str(text)
@@ -559,7 +571,7 @@ def run_case(area, case, module, out, without=()):
         rep.phase("Fall")
         found = fn(app, rep, case)
     except Exception as error:  # the report has to be written in any case
-        rep.fail("%s: %s" % (type(error).__name__, error), "app")
+        rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     finally:
         rep.phase("Aufräumen")
         try:
@@ -643,7 +655,7 @@ def prepare_gui(area, case, module, out):
         with open(_state_file(out, area, case["id"]), "w", encoding="utf-8") as f:
             json.dump({"settings": before, "jobs": known, "t0": time.time()}, f)
     except Exception as error:
-        rep.fail("%s: %s" % (type(error).__name__, error), "app")
+        rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     return rep.finish()
 
 
@@ -673,7 +685,7 @@ def check_gui(area, case, module, out):
         else:
             check(app, rep, case, job)
     except Exception as error:
-        rep.fail("%s: %s" % (type(error).__name__, error), "app")
+        rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     finally:
         rep.phase("Aufräumen")
         try:
@@ -709,7 +721,7 @@ def wait_gui(area, case, module, out, n):
     try:
         getattr(module, "gui_warte")(app, rep, case, prev, n)
     except Exception as error:
-        rep.fail("%s: %s" % (type(error).__name__, error), "app")
+        rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     return rep.finish()
 
 

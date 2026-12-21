@@ -241,7 +241,10 @@ def turns(chat):
     """The chat's turns: [{"assistant": [...], "idle": bool}], one per user message, in order."""
     out = []
     for m in messages(chat):
-        kind = m.get("type") or (m.get("info") or {}).get("role")
+        if not isinstance(m, dict):
+            continue  # beta 263: not every entry of the list is a message
+        info = m.get("info") if isinstance(m.get("info"), dict) else {}
+        kind = m.get("type") or info.get("role")
         if kind == "user":
             out.append({"assistant": [], "idle": False})
         elif out and kind == "assistant":
@@ -252,14 +255,16 @@ def turns(chat):
 
 
 def parts(m):
-    return [p for p in (m.get("content") or m.get("parts") or []) if isinstance(p, dict)]
+    got = m.get("content") or m.get("parts") or []
+    return [p for p in got if isinstance(p, dict)] if isinstance(got, list) else []
 
 
 def turn_done(t):
     if t["idle"]:
         return True
     last = t["assistant"][-1] if t["assistant"] else None
-    return bool(last and (last.get("time") or {}).get("completed") and last.get("finish") not in (None, "tool-calls"))
+    times = last.get("time") if last and isinstance(last.get("time"), dict) else {}
+    return bool(last and times.get("completed") and last.get("finish") not in (None, "tool-calls"))
 
 
 def answer_text(t):
@@ -269,6 +274,8 @@ def answer_text(t):
 
 def model_of(m):
     model = m.get("model") or {}
+    if isinstance(model, str):
+        return model
     return model.get("id") or model.get("modelID") or m.get("modelID") or ""
 
 
@@ -306,11 +313,13 @@ def tool_calls(t):
     calls = []
     for m in t["assistant"]:
         for p in parts(m):
-            if p.get("type") != "tool":
+            if not isinstance(p, dict) or p.get("type") != "tool":
                 continue
-            st = p.get("state") or {}
-            meta = st.get("metadata") or {}
-            inp = st.get("input") or {}
+            # beta 263 (win-test, infografik): a part held a plain string where a dict was read –
+            # every field is taken only when it has the expected shape
+            st = p.get("state") if isinstance(p.get("state"), dict) else {}
+            meta = st.get("metadata") if isinstance(st.get("metadata"), dict) else {}
+            inp = st.get("input") if isinstance(st.get("input"), dict) else {}
             name = p.get("name") or p.get("tool") or ""
             failed, why = False, ""
             out = " ".join(c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict))
@@ -894,7 +903,8 @@ def gui_warte(app, rep, fall, prev, n):
 
 
 def msg_time(m, key):
-    v = (m.get("time") or {}).get(key)
+    times = m.get("time") if isinstance(m.get("time"), dict) else {}
+    v = times.get(key)
     return v / 1000.0 if isinstance(v, (int, float)) and v > 1e11 else v
 
 
