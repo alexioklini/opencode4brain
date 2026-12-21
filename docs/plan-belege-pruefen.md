@@ -473,3 +473,20 @@ Der aufklappbare Streifen unter der Antwort ist ersetzt:
   `read` gelesen wird. Der Prüfer-Auftrag nennt das und verbietet `find`, `ls`, `;`, `&&`, `|`,
   `echo` ausdrücklich; die opencode-Freigabe erlaubt belege.py auch mit Anführungszeichen.
 
+## 18. Beta 258: Vergleich zweier Quellen (streifen-widerspruch, win und mac)
+
+Das Modell schrieb den falschen Satz nicht und verglich stattdessen richtig: »Laut Quartalsbericht …
+4,35 Mio. Euro; in bericht.docx stehen abweichend 4,53 Mio. Euro.« Clef sah jede Stelle der jeweils
+anderen Hälfte widersprechen; die Aussage wurde ein Widerspruch mit der Stelle aus bericht.docx
+(dieselbe Quelle, die die Aussage nennt). Jetzt wird eine Aussage, die zwei oder mehr Quellen nennt,
+an den Namen in Teile geschnitten (`belNamedParts`, vom einen Namen bis zum nächsten), und jeder Teil
+an seiner eigenen Quelle gemessen: stehen alle Zahlen jedes Teils in seiner Quelle → belegt, Zitat
+und `auch` je aus ihrer Quelle; stehen die Zahlen eines Teils nicht in seiner Quelle und sieht Clef
+dort einen Widerspruch → Widerspruch mit der Stelle dieser Quelle (»Laut Quartalsbericht … 4,53;
+in bericht.docx 4,35« zeigt die 4,35 aus dem PDF, S. 2).
+
+Für die Abnahme: Rhapsody weigert sich, den falschen Satz zu schreiben (beide VMs, 257 und 258). Ein
+Widerspruch mit 4,35 im Zitat entsteht nur, wenn die Antwort dem Quartalsbericht 4,53 zuschreibt; der
+Fall braucht eine Antwort, die das tut, oder er prüft stattdessen, dass der richtige Vergleich
+»belegt« ist.
+

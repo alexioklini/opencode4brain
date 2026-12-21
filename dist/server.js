@@ -6609,6 +6609,36 @@ function belNamed(claim, sources) {
   return out
 }
 
+/** Where the claim names each source (its first mention): [{id, at}] in the claim's order. */
+function belNamedSpans(claim, sources) {
+  const text = String(claim || "").toLowerCase()
+  const out = []
+  for (const s of sources) {
+    const file = String(s.name || s.path || "").replace(/\\/g, "/").split("/").pop().toLowerCase()
+    if (!file) continue
+    const stem = file.replace(/(\.[0-9a-f]{8})?\.[a-z0-9]{1,5}$/, "")
+    let first = -1
+    for (const name of new Set([file, stem])) {
+      if (name.length < 4) continue
+      const m = new RegExp("(^|[^\\p{L}\\p{N}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[^\\p{L}\\p{N}])", "u").exec(text)
+      if (m && (first < 0 || m.index + m[1].length < first)) first = m.index + m[1].length
+    }
+    if (first >= 0 && !out.some((x) => x.id === s.id)) out.push({ id: s.id, at: first })
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+/** A claim that names two or more sources, cut into what it says of each (from one name to the
+ *  next; the first part from the claim's start): [{id, text}]; [] for fewer than two names.
+ *  Several mentions of one source keep its first. */
+function belNamedParts(claim, sources) {
+  const spans = belNamedSpans(claim, sources)
+  // one part per source: a source named twice (»bericht.docx … bericht.docx«) keeps the first
+  if (spans.length < 2) return []
+  const text = String(claim || "")
+  return spans.map((x, i) => ({ id: x.id, text: text.slice(i === 0 ? 0 : x.at, i + 1 < spans.length ? spans[i + 1].at : text.length) }))
+}
+
 /** Where a page or line of `text` begins at `at`: »S. 1« (pages by form feed or »Seite n«), else »Zeile n«. */
 function belPlaceAt(text, at) {
   const before = String(text || "").slice(0, at)
@@ -7076,16 +7106,45 @@ function createBelege(deps) {
           pair = { ...bySource[1], status: "belegt" }
         }
       }
+      // a claim that sets named sources side by side (Beta 258 streifen-widerspruch: »Laut
+      // Quartalsbericht … 4,35 Mio. Euro; in bericht.docx stehen abweichend 4,53 Mio. Euro.« was a
+      // Widerspruch with the docx's own passage – each passage contradicts the other half). Each part
+      // is held against its own source: every figure there → belegt, with both sources; a part whose
+      // figures are not in its source while the router sees a contradiction there → Widerspruch with
+      // that source's passage (»Laut Quartalsbericht … 4,53« shows the PDF's 4,35).
+      const parts = belNamedParts(c.text, sources).filter((part) => belFacts(part.text).length)
+      if (parts.length >= 2) {
+        const src = (id) => sources.find((x) => x.id === id)
+        const checked = parts.map((part) => {
+          const source = src(part.id)
+          const all = source ? belPassageText(source.text) : ""
+          const ok = Boolean(source) && belGuard(part.text, all, all)
+          const at = judged.filter((x) => x.p.source === part.id)
+          const passage = (ok ? at.find((x) => belGuard(part.text, x.p.text, all)) : at.find((x) => x.status === "widerspruch" || x.result.choice === "widersprochen"))
+            || (source ? { p: belCandidates(part.text, [source], 1)[0] } : null)
+          return { part, ok, passage, against: at.some((x) => x.result.choice === "widersprochen" && (Number((x.result.p || {}).widersprochen) || 0) >= BEL_CONTRA_P) }
+        })
+        const wrong = checked.find((x) => !x.ok && x.against && x.passage && x.passage.p)
+        if (wrong) {
+          pick = { ...wrong.passage, status: "widerspruch", result: wrong.passage.result || pick.result }
+          const right = checked.find((x) => x.ok && x.passage && x.passage.p)
+          pair = right ? { ...right.passage, status: "belegt", segment: right.part.text } : null
+          pick.segment = wrong.part.text
+        } else if (checked.every((x) => x.ok && x.passage && x.passage.p)) {
+          pick = { ...checked[0].passage, status: "belegt", result: checked[0].passage.result || pick.result, segment: checked[0].part.text }
+          pair = { ...checked[1].passage, status: "belegt", segment: checked[1].part.text }
+        }
+      }
       const status = pick.status
       // unsure (the chosen class between 0.5 and 0.8): kept masked for the second opinion of the
       // detailed check; never shown
       let doubt = null
-      const chosen = Number((pick.result.p || {})[pick.result.choice]) || 0
+      const chosen = pick.result ? Number((pick.result.p || {})[pick.result.choice]) || 0 : 0
       if (chosen >= BEL_DOUBT[0] && chosen < BEL_DOUBT[1]) doubt = { claim: c.text, passages: c.passages.map((p) => p.text), choice: String(pick.result.choice || "") }
-      const quote = status !== "ohne" ? quoteOf(c, pick.p, status) : null
+      const quote = status !== "ohne" ? quoteOf(pick.segment ? { ...c, text: pick.segment } : c, pick.p, status) : null
       // the other side: what another source says (backs it where one contradicts, or the reverse)
       const other = pair || (status === "ohne" ? null : judged.find((x) => x !== pick && x.status !== "ohne" && x.status !== status && x.p.source !== pick.p.source))
-      const also = other ? quoteOf(c, other.p, other.status) : null
+      const also = other ? quoteOf(other.segment ? { ...c, text: other.segment } : c, other.p, other.status) : null
       return { text: c.text, status, ...(quote ? { quote } : {}), ...(also ? { auch: { ...also, status: other.status } } : {}), ...(doubt ? { zweifel: doubt } : {}) }
     })
     return { claims: out, off: false, sourceless }
