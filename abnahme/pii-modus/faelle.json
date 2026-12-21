@@ -22,7 +22,7 @@
     {"klicke": "Einstellungen", "linkes": true},
     {"warte_auf_text": "Kosten", "max_s": 15},
     {"klicke": "Kosten"},
-    {"scrolle_zu": "Automatisch schützen"},
+    {"rad_bis": "Automatisch schützen", "an": "Kosten"},
     {"pruefe_text": "Ich entscheide", "max_s": 15},
     {"klicke": "Automatisch schützen", "rolle": "Knopf"},
     {"warte": 2},
