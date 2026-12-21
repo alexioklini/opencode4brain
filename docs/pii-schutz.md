@@ -1717,7 +1717,8 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   einer Kind-Sitzung des Chats mit Lyric (Cloud, auch in Canto-Chats). Er teilt den Tresor des Chats:
   was er liest – auch die Auftragsdatei mit Frage, Antwort und Zitaten im Klartext, die das Plugin in
   `.opencode/work/belege/` des Chats legt –, geht wie jede Modellanfrage gedeckt hinaus (mit Prüfdialog
-  für neue Werte). Die zweite Meinung (`/v1/belege-check` mit anderem Prüfmodell) bekommt nur die bei
+  für neue Werte). Die Auftragsdatei gilt als eigene Datei des Chats: die Inhaltsprüfung lässt sie beim
+  Zurücklesen aus (sie spricht den Prüfer an und sähe sonst wie »Anweisungen an den Assistenten« aus). Die zweite Meinung (`/v1/belege-check` mit anderem Prüfmodell) bekommt nur die bei
   der Standard-Prüfung gespeicherte gedeckte Aussage und ihre Stellen. Bericht und kommentierte Kopien
   entstehen auf dem Gerät im Ordner des Chats; das Original bleibt unverändert.
 - Abschalten: Plugin-Option `belege: false`; je Key im Router kein Prüfmodell (dann »off«, nichts
