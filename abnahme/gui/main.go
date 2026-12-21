@@ -1203,7 +1203,9 @@ func (d *driver) do(s map[string]any) error {
 		}
 		return nil
 	case "warte_auf_text":
-		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 30))
+		// »oder« counts here too (it was dropped: bericht-viele on mac-test waited for »xlsx« while the
+		// link »Belege 40 Kennzahlen …« stood on screen, beta 263/264)
+		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 30), others(s)...)
 	case "warte_bis_weg":
 		return d.waitText(d.fill(str(s, k)), false, num(s, "max_s", 30))
 	case "pruefe_text":
