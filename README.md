@@ -696,8 +696,13 @@ Where the model puts files, told to it with every request, also to a local model
   chat whose requests went in clear text (local model, `protect: false`) the vault masks everything
   first (full search, nobody asked); no vault → nothing is sent. A PDF the model got as a file
   (opencode's `read` gives the tool result only »PDF read successfully«) is read on the device with the
-  office skill's `doc2md.py` (pages by form feed → »S. n«) and masked by the vault's full search like a
-  clear-text chat. Read results lose their line numbers and a PDF's line breaks before the router sees
+  office skill's `doc2md.py` (pages by form feed → »S. n«) and masked by the vault's full search in one
+  call together with the answer (the same placeholders for a name both carry). What a shell command
+  printed (a skill's script printing a document, ≥ 80 characters) is a source too, for this check only.
+  Each passage is judged on its own; a claim that names its source (»Laut Quartalsbericht«, »laut
+  bericht.docx«) is decided by that source, else a contradiction outweighs a backing source, and the
+  other side is kept as `auch` (»So steht es in: …« / »Anders in: …«). A bare year of the claim found
+  only elsewhere in the source is named beside the quote (`kontext`, »2026: S. 1«). Read results lose their line numbers and a PDF's line breaks before the router sees
   them. 15 s for the claims, 20 s for the whole check after the answer (stored chat, PDF text, vault,
   router, files); after that, or on any failure, »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
   per check in `<opencode config>/opencode4brain/belege/<chat>.jsonl` (≤ 200, placeholders turned back

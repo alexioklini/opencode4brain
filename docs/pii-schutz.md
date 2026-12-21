@@ -1715,7 +1715,9 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
 - **PDF als Datei gelesen:** opencodes `read` gibt dem Modell bei einem PDF die Datei selbst, im
   Werkzeug-Ergebnis steht nur »PDF read successfully«. Den Text liest das Plugin dafür auf dem Gerät
   (`doc2md.py` des Office-Skills); er war nie in einer gedeckten Anfrage und geht deshalb immer erst
-  durch die volle Suche des Tresors, bevor ein Satz daraus zum Router geht.
+  durch die volle Suche des Tresors, bevor ein Satz daraus zum Router geht – in einem Aufruf zusammen mit
+  der Antwort, damit ein Name aus dem PDF in beiden denselben Platzhalter hat und nie im Klartext geht
+  (Beta 257: die Antwort war nur mit den bekannten Werten gedeckt, der Name aus dem PDF ging im Klartext).
 - **Dateien des Zuges** (`belege.py pruefen`) prüft das Skript auf dem Gerät, ohne Modell und ohne Netz.
 - **Gründlich prüfen (Phase 2, nur auf Wunsch nach Kostenfrage):** Der Unteragent »Prüfer« läuft in
   einer Kind-Sitzung des Chats mit Lyric (Cloud, auch in Canto-Chats). Er teilt den Tresor des Chats:

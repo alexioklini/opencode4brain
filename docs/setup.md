@@ -1056,7 +1056,8 @@ Symbol (`leiste.js`, zwischen »Wissen« und »Sicherheit«). Sein Popover (an d
 geprüft …«, dann je Antwort eine Zeile (rot zuerst) mit ihren Befunden – Widerspruch mit »Die Quelle
 sagt: …«, ohne Beleg, Befunde erzeugter Dateien mit Dateilink und Stelle; ein Klick auf eine Antwort
 holt sie im Chat ins Bild und zeigt nur sie (dann auch das Belegte mit Zitat, Seite, Blatt oder
-Zeile). Darunter »Gründlich prüfen« für die letzte bzw. die gewählte Antwort: zuerst »Gründlich prüfen
+Zeile). Hinter einem Zitat steht eine Jahreszahl, die nur woanders in der Quelle steht (»(2026: S. 1)«);
+sagt eine andere Quelle das Gegenteil, steht sie darunter (»So steht es in: …« / »Anders in: …«, rot). Darunter »Gründlich prüfen« für die letzte bzw. die gewählte Antwort: zuerst »Gründlich prüfen
 kostet etwa X ct. Starten?« mit »Prüfen« / »Abbrechen« (Preise des Prüfers Lyric aus `opencode.json`,
 die die App mit `GET /api/belege` als `preise` mitschickt; Umfang aus dem Eintrag); »Prüfen« lässt die
 Chat-Ansicht `POST /api/session/<chat>/command {name: "belege-pruefer", text: "Prüfauftrag <id>"}`

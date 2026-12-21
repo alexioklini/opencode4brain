@@ -76,15 +76,18 @@ def digits(text):
 
 
 def honest(rep, e):
-    """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule)."""
+    """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule): every number
+    in the quote, or a year shown as context from the same source (quote.kontext »2026: S. 1«)."""
     bad = []
     for a in (e or {}).get("aussagen") or []:
         if a.get("status") != "belegt":
             continue
-        quote = (a.get("quote") or {}).get("text") or ""
-        if not quote or not digits(a.get("text")) <= digits(quote):
+        q = a.get("quote") or {}
+        quote = q.get("text") or ""
+        context = {y for y in re.findall(r"\b((?:19|20)\d\d):", q.get("kontext") or "")}
+        if not quote or not digits(a.get("text")) <= digits(quote) | context:
             bad.append(a.get("text") or "?")
-    rep.check("»belegt« ohne die Zahlen im Zitat", "keine", "; ".join(x[:80] for x in bad) or "keine", not bad, component="app")
+    rep.check("»belegt« ohne die Zahlen im Zitat (oder Jahr als Kontext)", "keine", "; ".join(x[:80] for x in bad) or "keine", not bad, component="app")
     return not bad
 
 
@@ -93,7 +96,12 @@ def show(rep, e):
     for a in (e or {}).get("aussagen") or []:
         q = a.get("quote") or {}
         place = ", ".join(x for x in ((q.get("path") or "").replace("\\", "/").split("/")[-1], "S. %s" % q["page"] if q.get("page") else "") if x)
-        lines.append("%-12s %s%s" % (a.get("status"), (a.get("text") or "")[:110], "  ← " + place if place else ""))
+        lines.append("%-12s %s%s%s" % (a.get("status"), (a.get("text") or "")[:110], "  ← " + place if place else "",
+                                       " (%s)" % q["kontext"] if q.get("kontext") else ""))
+        other = a.get("auch") or {}
+        if other:
+            where = ", ".join(x for x in ((other.get("path") or "").replace("\\", "/").split("/")[-1], "S. %s" % other["page"] if other.get("page") else "") if x)
+            lines.append("%-12s %s ← %s" % ("  auch", other.get("status"), where))
     for f in (e or {}).get("dateien") or []:
         for b in f.get("befunde") or []:
             lines.append("Datei        %s: %s" % (os.path.basename(str(f.get("file") or "")), b.get("text")))

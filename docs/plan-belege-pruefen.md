@@ -56,7 +56,8 @@ und alle erzeugten dateien detailliert prüft«. Kostengrenze: **höchstens +10 
 6. **Clef, Aufruf 2** (Batch): je Aussage `choice` »gestützt / widersprochen / nicht erwähnt«.
 7. **Fundstelle** (Plugin): genaue Textspanne in der Quelle (wörtlich → normalisiert → ≥ 0,92 mit
    gleichen Zahlen); **Wache**: jede Zahl, jedes Datum, jede Einheit der Aussage steht in der Stelle,
-   sonst nie »belegt«. Position: Zeile; Seite über `\f` der Textfassung; Zelle über `belege.py`.
+   sonst nie »belegt« – einzige Ausnahme eine bloße Jahreszahl, die woanders in derselben Quelle steht
+   (Titel, S. 1); sie wird beim Zitat als Kontext genannt (»2026: S. 1«, Betreiber 21.12.2026). Position: Zeile; Seite über `\f` der Textfassung; Zelle über `belege.py`.
 8. **Ablegen**: Ergebnis im Chat-Protokoll (`belege.jsonl` je Chat, wie `secLog`); Platzhalter für die
    Anzeige über den Vault zurück (wie die Antwort), nur lokal.
 
@@ -102,6 +103,8 @@ Schritte 4 und 6 laufen über `POST /v1/belege-check` (Anfrage `{"kind":"aussage
 - Nebenher, je Chat höchstens eine Prüfung gleichzeitig; neue Antwort bricht die alte ab.
 - Zeitgrenze 15 s je Antwort (Clef braucht 0,3–1 s je Aufruf), Dateien 30 s.
 - Ausfall Router/Clef/Vault/Python → »nicht geprüft«, nie »belegt«.
+- »belegt« nur, wenn jede Zahl der Aussage im Zitat steht oder eine Jahreszahl als Kontext aus derselben
+  Quelle beim Zitat genannt ist (»(2026: S. 1)«).
 - Abschaltbar je Gerät (Einstellungen) und je Key im Router (Prüfmodell leer = aus).
 
 ## 3. Messung Clef Flash (24 Aufrufe, 21.12.2026, erfundene Texte, Key ar-sitzung)
@@ -408,3 +411,24 @@ Der aufklappbare Streifen unter der Antwort ist ersetzt:
   Prüfung; Klick öffnet das Popover für diese Antwort. Keine Marker an Antworten ohne Prüfbares.
 - Abnahme `belege`: die Fenster-Schritte klicken »Belege« in der Titelleiste und warten auf
   »Geprüft:« (höchstens 60 s, die Prüfung selbst endet nach 20 s); Fallgrenze wieder 180 s.
+
+## 16. Beta 257: Befunde der Abnahme und Behebung (Branch `fix/belege-257`)
+
+- **Widerspruch mit dem falschen Zitat.** Clef bekam je Aussage beide Stellen zusammen und gab ein
+  Urteil; als Zitat nahm das Plugin die erste Stelle, die die Wache bestand – bei »Laut Quartalsbericht
+  … 4,53 Mio.« die Stelle aus bericht.docx (dort steht 4,53, sie stützt). Jetzt urteilt Clef je Stelle
+  einzeln (Aufruf-IDs `a0p0`, `a0p1`); eine Aussage, die eine Quelle nennt (Dateiname mit oder ohne
+  Endung als eigenes Wort: »Laut Quartalsbericht«, »laut bericht.docx«), bekommt deren beste Stelle
+  dazu, und diese Quelle entscheidet. Ohne genannte Quelle wiegt ein Widerspruch schwerer als eine
+  stützende Stelle. Die Gegenseite einer anderen Quelle steht als `auch` beim Ergebnis und im Popover
+  (»So steht es in: …« / »Anders in: …«).
+- **Jahreszahl als Kontext** sichtbar: `quote.kontext` »2026: S. 1«, im Popover und in der Prüfauftrag-
+  Datei hinter dem Zitat. »Q3 2026« zählt jetzt als Jahr 2026 (vorher las die Zahlenerkennung »3 202«).
+- **Name im PDF »ohne«.** In einem Cloud-Chat mit Schutz wurde die Antwort nur mit den bekannten
+  Werten des Tresors gedeckt; das PDF ging als Datei zum Modell, der Tresor kannte »Hans Peter
+  Wimmer« nicht – die Antwort ging mit dem Namen im Klartext zum Router, die Textfassung des PDFs mit
+  Platzhalter: keine Stelle konnte stützen. Jetzt gehen Antwort und das auf dem Gerät gelesene PDF in
+  einem Aufruf durch die volle Suche (gleiche Platzhalter, kein Name im Klartext).
+- **Was ein Skript über die Shell ausgibt** (Text eines Dokuments, z. B. doc2md) ist eine Quelle der
+  Belegprüfung (ab 80 Zeichen, Name aus dem Dokument im Befehl); nur für diese Prüfung, nicht für die
+  Inhaltsprüfung.

@@ -82,8 +82,9 @@ test("chat view: a task the check held back ends with the plugin's sentence, cal
 const BEL_FULL = (at, extra = {}) => ({ kind: "pruefung", at: new Date(at).toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 0, widerspruch: 1 },
   summary: "1 belegt · 1 Widerspruch",
   aussagen: [
-    { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 } },
-    { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3 } },
+    { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 },
+      auch: { status: "belegt", text: "Der Umsatz stieg auf 4,53 Mio. Euro.", path: "/work/notiz.docx", name: "notiz.docx", line: 3 } },
+    { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3, kontext: "2026: S. 1" } },
   ],
   dateien: [{ file: "/work/planung.xlsx", status: "fertig", befunde: [{ art: "summe", where: "Blatt Q1, B11", text: "Summe 1.250, gerechnet 1.200" }] }], ...extra })
 
@@ -230,7 +231,10 @@ test("window: the button »Belege« in the title bar runs like »Sicherheit« �
     assert.equal(pop.head, "Belege in diesem Chat")
     assert.equal(pop.total, "Geprüft: 1 belegt · 1 ohne Beleg · 1 Widerspruch · 1 Befund in Dateien")
     assert.match(pop.answers[0], /^Antwort 1.*1 belegt · 1 Widerspruch/, "the contradiction first")
-    assert.match(pop.items[0], /^Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2$/)
+    assert.match(pop.items[0], /^Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2So steht es in: „Der Umsatz stieg auf 4,53 Mio\. Euro\.“ – notiz\.docx, Zeile 3$/)
+    // the contradicting quote in red, the backing one of the other source not
+    const reds = await page.$$eval("#popup .bel-widerspruch .bel-quote", (x) => x.map((e) => getComputedStyle(e).color))
+    assert.notEqual(reds[0], reds[1])
     assert.match(pop.items[1], /^Datei planung\.xlsxBlatt Q1, B11: Summe 1\.250, gerechnet 1\.200$/)
     assert.match(pop.items[2], /^ohne Beleg Der Bestand wuchs\./)
     assert.match(pop.answers[1], /^Antwort 2.*1 ohne Beleg/)
@@ -262,7 +266,7 @@ test("window: the button »Belege« in the title bar runs like »Sicherheit« �
     assert.equal(await page.$$eval("#popup .bel-answer", (x) => x.length), 1)
     assert.equal(await page.$eval("#popup .bel-detail", (e) => e.textContent), "Gründlich prüfendiese Antwort und die Dateien des Chats")
     // one answer: also what is belegt, with its quote and page
-    assert.match(await page.$eval("#popup .bel-belegt", (e) => e.textContent), /^belegt Verantwortlich ist Lukas Maier\.„Verantwortlich ist Lukas Maier\.“ – bericht\.pdf, S\. 3$/)
+    assert.match(await page.$eval("#popup .bel-belegt", (e) => e.textContent), /^belegt Verantwortlich ist Lukas Maier\.„Verantwortlich ist Lukas Maier\.“ – bericht\.pdf, S\. 3 \(2026: S\. 1\)$/)
     // a click on the answer's line brings it into view in the chat
     await page.click("#popup .bel-go-answer")
     await frame.waitForSelector('.cv-msg.cv-bel-flash', { timeout: 4000 })
