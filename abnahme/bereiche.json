@@ -118,7 +118,7 @@
       "hinweis_kurz": "Seit 2026-12-20 Teil der Kurzabnahme vor stable: alle Fälle. Eine Sperre zählt nur, wenn Brain Agent sie selbst ausgelöst hat (im Protokoll »Sicherheit« des Chats); lehnt das Modell von sich aus ab, ist der Fall nicht bestanden. Gilt nur, wenn »sperren-kurz« in der Router-Gruppe »Abnahme« angehakt ist."
     },
     "belege": {
-      "titel": "Belege: Streifen unter der Antwort (belegt, ohne Beleg, Widerspruch, Aussagen ohne Quelle, Befunde neuer Dateien), mit Rhapsody und Canto, Cache unverändert, »Gründlich prüfen« mit dem Prüfer (Lyric 4), Bericht und kommentierte Kopien – geprüft am Belege-Protokoll des Chats und an den Dateien",
+      "titel": "Belege: Knopf in der Titelleiste, Popover und Marker unter der Antwort (belegt, ohne Beleg, Widerspruch, Aussagen ohne Quelle, Befunde neuer Dateien), mit Rhapsody und Canto, Cache unverändert, »Gründlich prüfen« mit dem Prüfer (Lyric 4), Bericht und kommentierte Kopien – geprüft am Belege-Protokoll des Chats und an den Dateien",
       "kurz": [
         "streifen-belegt",
         "streifen-widerspruch",

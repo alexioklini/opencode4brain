@@ -1,5 +1,5 @@
 """Acceptance cases of »Belege« (docs/plan-belege-pruefen.md): the Standard-Prüfung after every
-answer (the strip »Belege: …« under it, src/belege.js) and »Gründlich prüfen« (the hidden agent
+answer (the title bar's button »Belege«, its popover and the marker under the answer, src/belege.js) and »Gründlich prüfen« (the hidden agent
 »Prüfer« with Lyric 4, the skill belege).
 
 Every case: the window opens a new chat in <abn>/belege/arbeit (the invented files of daten/ copied

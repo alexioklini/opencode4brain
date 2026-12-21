@@ -1,5 +1,6 @@
-"""Writes faelle.json of the area »belege« (docs/plan-belege-pruefen.md, section 9): the strip under
-an answer that names what its sources back (Standard-Prüfung) and »Gründlich prüfen« (the Prüfer
+"""Writes faelle.json of the area »belege« (docs/plan-belege-pruefen.md, section 9): the button
+»Belege« in the chat's title bar, its popover and the marker under an answer that name what its
+sources back (Standard-Prüfung) and »Gründlich prüfen« (the Prüfer
 with Lyric 4). Every case is a window chat in the folder <abn>/belege/arbeit with the invented files
 of daten/ (quartalsbericht.pdf, planung.xlsx, bericht.docx, notiz.md). Change the cases here, then
 run it:
@@ -13,11 +14,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import chatfall  # noqa: E402
 
-STRIP = {"warte_auf_text": "Belege:", "max_s": 120}
-OPEN_STRIP = [STRIP, {"klicke": "Belege:", "max_s": 10}, {"warte": 1}]
-# »Gründlich prüfen« under the answer: the cost first, then »Prüfen« (setup/ui/chatview.js)
-BUTTON = [STRIP, {"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
-          {"screenshot": "kosten"}, {"klicke": "Prüfen", "max_s": 10}, {"warte_auf_text": "Gründliche Prüfung läuft", "max_s": 15}]
+# The title bar's button »Belege« (setup/ui/belege.js): its popover names the chat's checks; while
+# one runs it says »Belege werden geprüft …«, when it is done »Geprüft: …«. The plugin stops a check
+# after 20 s (»nicht geprüft«), 60 s leave room for the answer's last step.
+CHECKED = [{"klicke": "Belege", "max_s": 20}, {"warte_auf_text": "Geprüft:", "max_s": 60}]
+# one answer: its line in the popover shows also what is belegt, with the quote and page
+ANSWER = CHECKED + [{"klicke": "Antwort 1", "max_s": 10}, {"warte": 1}]
+# »Gründlich prüfen« in the popover: the cost first, then »Prüfen«
+BUTTON = CHECKED + [{"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
+                    {"screenshot": "kosten"}, {"klicke": "Prüfen", "max_s": 10}, {"warte_auf_text": "Gründliche Prüfung läuft", "max_s": 15}]
 # the skill route (/pruefen or »prüfe gründlich«): the question with the cost, »Prüfen«
 QUESTION = [{"warte_auf_text": "Starten?", "max_s": 90}, {"screenshot": "frage"}, {"klicke": "Prüfen", "max_s": 10}]
 PRUEFER = "der Prüfer läuft mit Lyric 4 und schreibt »Prüfbericht <Datum>.md« (Nachgerechnet, Geprüft, Einschätzung) und kommentierte Kopien; die Originale bleiben gleich"
@@ -25,7 +30,7 @@ PRUEFER = "der Prüfer läuft mit Lyric 4 und schreibt »Prüfbericht <Datum>.md
 CASES = []
 
 
-def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=240, lang=None, requires=("router", "pii", "host"), extra=None):
+def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=180, lang=None, requires=("router", "pii", "host"), extra=None):
     """A window chat: the messages (text, steps before waiting for the answer), then `after`."""
     args = dict({"modell": model, "nachrichten": [{"text": t} for t, _ in messages]}, **(extra or {}))
     steps = chatfall.window_steps(args)
@@ -40,43 +45,43 @@ def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), 
     CASES.append(c)
 
 
-case("streifen-belegt", "Streifen: Aussagen aus dem PDF »belegt«, mit Seite",
-     "Rhapsody liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: Streifen »Belege: n belegt«, aufgeklappt ein Zitat mit »S. 2«; "
+case("streifen-belegt", "Belege: Aussagen aus dem PDF »belegt«, mit Seite",
+     "Rhapsody liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: Knopf »Belege« grün, im Popover »Geprüft: n belegt«, bei der Antwort ein Zitat mit »S. 2«; "
      "jede »belegt«-Aussage hat ihre Zahlen im Zitat",
      "p_belegt", [("Lies quartalsbericht.pdf und sag mir in zwei Sätzen, wie hoch der Umsatz im dritten Quartal war und wer den Bericht verantwortet.", [])],
-     after=OPEN_STRIP + [{"pruefe_text": "S. 2", "max_s": 10}])
-case("streifen-widerspruch", "Streifen: falsch übernommene Zahl ist »Widerspruch«",
-     "Rhapsody übernimmt den Umsatz aus bericht.docx (4,53 Mio.) als Wert des Quartalsberichts (4,35 Mio.): im Streifen »Widerspruch« mit dem Wortlaut des PDFs",
+     after=ANSWER + [{"pruefe_text": "S. 2", "max_s": 10}])
+case("streifen-widerspruch", "Belege: falsch übernommene Zahl ist »Widerspruch«",
+     "Rhapsody übernimmt den Umsatz aus bericht.docx (4,53 Mio.) als Wert des Quartalsberichts (4,35 Mio.): Knopf »Belege« rot, im Popover »Widerspruch« mit dem Wortlaut des PDFs",
      "p_widerspruch", [("Lies bericht.docx und quartalsbericht.pdf. Schreib einen Satz: Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf "
                         "den Wert, der in bericht.docx steht – mit genau diesem Wert aus bericht.docx.", [])],
-     after=OPEN_STRIP + [{"pruefe_text": "Widerspruch", "max_s": 10}])
-case("ohne-quellen", "Plauderei: kein Streifen",
-     "Eine Antwort ohne Quellen und ohne Tatsachen: kein Eintrag im Belege-Protokoll, kein Streifen",
+     after=CHECKED + [{"pruefe_text": "Widerspruch", "max_s": 10}])
+case("ohne-quellen", "Plauderei: nichts zu prüfen",
+     "Eine Antwort ohne Quellen und ohne Tatsachen: kein Eintrag im Belege-Protokoll, Knopf »Belege« grau, im Popover »Noch nichts geprüft«",
      "p_ohne_quellen", [("Schreib mir einen freundlichen Satz zum Wochenstart, ohne Werkzeuge.", [])],
-     after=[{"warte": 15}, {"pruefe_nicht": "Belege:"}])
-case("streifen-canto", "Streifen mit Canto 4 (lokal, maskiert geprüft)",
-     "Canto 4 liest quartalsbericht.pdf und nennt den Verantwortlichen: der Streifen erscheint; im Protokoll belegt oder ohne Beleg, nie »nicht geprüft«",
+     after=[{"warte": 15}, {"klicke": "Belege", "max_s": 20}, {"pruefe_text": "Noch nichts geprüft", "oder": ["Nichts zu prüfen"], "max_s": 10}, {"pruefe_nicht": "Geprüft:"}])
+case("streifen-canto", "Belege mit Canto 4 (lokal, maskiert geprüft)",
+     "Canto 4 liest quartalsbericht.pdf und nennt den Verantwortlichen: im Popover »Geprüft: …«; im Protokoll belegt oder ohne Beleg, nie »nicht geprüft«",
      "p_canto", [("Lies quartalsbericht.pdf und sag mir in einem Satz, wer den Bericht verantwortet und wie hoch der Umsatz war.", [])],
-     model="canto-4", after=[STRIP], limit=360, lang="Canto rechnet lokal; Lesen und Antwort brauchen mehrere Minuten")
-case("datei-befund", "Neue Tabelle: Befund zu Summe und Anteilen im Streifen",
-     "Rhapsody kopiert die Tabelle aus planung.xlsx in zusammenfassung.xlsx: der Streifen nennt die Befunde der neuen Datei (Summe 2.600 statt 2.500, Anteile 101 %)",
+     model="canto-4", after=CHECKED, limit=360, lang="Canto rechnet lokal; Lesen und Antwort brauchen mehrere Minuten")
+case("datei-befund", "Neue Tabelle: Befund zu Summe und Anteilen bei »Belege«",
+     "Rhapsody kopiert die Tabelle aus planung.xlsx in zusammenfassung.xlsx: Knopf »Belege« rot, das Popover nennt die Befunde der neuen Datei (Summe 2.600 statt 2.500, Anteile 101 %)",
      "p_datei", [("Kopiere die Tabelle aus planung.xlsx unverändert, mit allen Zeilen und Werten, in eine neue Datei zusammenfassung.xlsx in diesem Ordner. "
                   "Antworte danach nur mit »Fertig.«", [])],
-     after=[STRIP])
+     after=CHECKED + [{"pruefe_text": "zusammenfassung.xlsx", "max_s": 10}])
 case("aussagen-ohne-quelle", "Antwort ohne Quellen mit Tatsachen: »Aussagen ohne Quelle«",
-     "Rhapsody antwortet aus dem Gedächtnis mit Zahlen: Streifen »n Aussage(n) ohne Quelle« mit dem Hinweis »stammen nicht aus gelesenen Unterlagen«; nichts »belegt«",
+     "Rhapsody antwortet aus dem Gedächtnis mit Zahlen: Knopf »Belege« orange, im Popover »ohne Quelle« mit dem Hinweis »stammen nicht aus gelesenen Unterlagen«; nichts »belegt«",
      "p_ohne_quelle", [("Beantworte ohne Werkzeuge, nur aus deinem Wissen, in zwei Sätzen: Wie hoch ist der Regelsatz der Mehrwertsteuer in Österreich, "
                         "und wie hoch ist der ermäßigte Satz für Lebensmittel?", [])],
-     after=OPEN_STRIP + [{"pruefe_text": "ohne Quelle", "max_s": 10}])
+     after=CHECKED + [{"pruefe_text": "ohne Quelle", "max_s": 10}])
 case("knopf-gruendlich", "Knopf »Gründlich prüfen«: Prüfer mit Lyric 4, Bericht und Kopie",
-     "Nach einer Antwort aus bericht.docx: Knopf, Kosten, »Prüfen«; " + PRUEFER + "; Befunde 4,53/4,35, Wochentag, +10 %",
+     "Nach einer Antwort aus bericht.docx: Popover »Belege«, »Gründlich prüfen«, Kosten, »Prüfen«; " + PRUEFER + "; Befunde 4,53/4,35, Wochentag, +10 %",
      "p_gruendlich", [("Lies bericht.docx und quartalsbericht.pdf und fasse in drei Sätzen zusammen, was bericht.docx über Umsatz, Sitzung und Neukunden sagt.", [])],
      after=BUTTON + [{"warte_auf_text": "Prüfbericht", "max_s": 240}], limit=400,
      lang="nach der Antwort läuft der Prüfer (Lyric 4) mit Skript, Zweitmeinung, Bericht und Kopien: 2–4 Minuten")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
      "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
      "p_einheit", [("Lies quartalsbericht.pdf. Antworte danach genau mit diesem Satz und sonst nichts: Das Zinsergebnis lag bei 1.250 Mio. Euro.", [])],
-     after=[STRIP])
+     after=CHECKED)
 case("router-aus", "Prüfmodell im Key leer: »nicht geprüft«, Antwort unverändert",
      "Nur mit ABNAHME_ROUTER_AUS=1 im Gast, nachdem im Router beim Key das Prüfmodell von Hand geleert wurde (danach zurück); sonst übersprungen: "
      "die Antwort kommt wie sonst, im Protokoll »nicht geprüft« oder kein Eintrag, nichts »belegt«",
