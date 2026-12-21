@@ -1137,3 +1137,25 @@ test("pre-check (shadow): counters per entry, the router is asked as before, no 
   assert.ok(e2.vorpruefung.abweichung >= 1)
   assert.equal(e2.vorpruefung.uebereinstimmung + e2.vorpruefung.abweichung, e2.vorpruefung.waere_belegt)
 })
+
+test("»Korrigieren lassen«: the turn of the correction is checked like any other – the new answer and the corrected copy against the chat's sources", async () => {
+  const seen = []
+  const { belege, logged } = setup({ answer: "Korrigiert: Der Zins lag bei 10 %.", extra: {
+    files: async () => ["/w/out/Bericht (korrigiert).docx"],
+    fileText: async (_, file) => { seen.push(file); return "# Ergebnis\n\nDer Zins lag bei 10 %.\n\nDer Umsatz stieg 2026 auf 4,35 Mio. Euro." },
+  } })
+  // the source was read in the turn before; this turn is the user's correction message
+  const before = request()
+  await belege.remember({ ...before, messages: [...before.messages,
+    { role: "assistant", content: [{ type: "text", text: ANSWER }] },
+    { role: "user", id: "u2", content: [{ type: "text", text: "Bitte korrigiere die folgenden Stellen deiner letzten Antwort. …" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "w1", name: "write", input: { filePath: "/w/out/Bericht (korrigiert).docx", content: "…" } }] },
+  ] })
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, ["/w/out/Bericht (korrigiert).docx"])
+  assert.equal(entry.status, "fertig")
+  const inCopy = entry.aussagen.filter((c) => c.datei === "/w/out/Bericht (korrigiert).docx")
+  assert.deepEqual(inCopy.map((c) => c.status), ["belegt", "belegt"])
+  assert.ok(entry.aussagen.some((c) => !c.datei && c.status === "belegt" && /10 %/.test(c.text)))
+  assert.equal(logged.length, 1)
+})

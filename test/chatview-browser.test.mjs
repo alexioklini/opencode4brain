@@ -487,3 +487,75 @@ test("window: popover with many findings – chips, problems open, belegt folded
     await b.close()
   }
 })
+
+// ---------- »Korrigieren lassen« (2026-12-21) ----------
+
+test("window: »Korrigieren lassen« shows only with a Widerspruch or ohne Beleg in the last answer; a click sends one message into the chat", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    srv.set({ belege: { entries: [], berichte: [] } })
+    const page = await b.newPage({ viewport: { width: 1400, height: 900 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.evaluate(() => go({ kind: "chat", id: "ses_a1" }))
+    await page.waitForFunction(() => state.frame && state.frame.ready && document.querySelector("#chat-belege"), null, { timeout: 8000 })
+    const ev = (entry) => srv.windowEvent("belege", { sessionID: "ses_a1", entry })
+    let at = Date.now()
+    // the last answer all belegt (an earlier one had a finding): no button
+    ev({ ...BEL_FULL(at += 1000), messageID: "msg_1" })
+    ev({ ...BEL_FULL(at += 1000), messageID: "msg_2", counts: { belegt: 1, ohne: 0, widerspruch: 0 }, summary: "1 belegt",
+      aussagen: [BEL_FULL(0).aussagen[1]], dateien: [] })
+    await page.waitForFunction(() => belLatest("ses_a1").length === 2, null, { timeout: 4000 })
+    await page.click("#chat-belege")
+    await page.waitForSelector("#popup.bel-pop", { timeout: 4000 })
+    assert.equal(await page.$$eval("#popup #bel-fix", (x) => x.length), 0, "no findings in the last answer: no button")
+    await page.evaluate(() => closePopup())
+    // a newer check of the last answer with a contradiction and a sentence without proof in a written file
+    ev({ ...BEL_FULL(at += 1000), messageID: "msg_2", counts: { belegt: 1, ohne: 1, widerspruch: 1 }, summary: "1 belegt · 1 ohne Beleg · 1 Widerspruch",
+      aussagen: [...BEL_FULL(0).aussagen, { text: "Der Bestand wuchs um 12 %.", status: "ohne", datei: "/work/Bericht.docx", stelle: "Absatz 3" }] })
+    await page.waitForFunction(() => belLatest("ses_a1")[1].counts.ohne === 1, null, { timeout: 4000 })
+    await page.click("#chat-belege")
+    await page.waitForSelector("#popup #bel-fix", { timeout: 4000 })
+    assert.equal(await page.$eval("#popup .bel-fix", (e) => e.textContent), "Korrigieren lassenWidersprüche und Aussagen ohne Beleg")
+    const sent = []
+    await page.context().route("**/api/session/*/prompt", async (route) => { const body = JSON.parse(route.request().postData()); sent.push({ url: route.request().url(), body }); await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "msg_" + (3 + sent.length), payload: { text: body.text } }) }) })
+    await page.click("#bel-fix")
+    await page.waitForSelector("#bel-fix-go", { timeout: 4000 })
+    const ask = await page.$eval("#popup .bel-fix-ask", (e) => ({ text: e.textContent, checked: e.querySelector("input:checked").value }))
+    assert.match(ask.text, /Letzte Antwort und ihre Dateien.*Alle Dateien des Chats/)
+    assert.equal(ask.checked, "antwort", "the last answer by default")
+    assert.doesNotMatch(ask.text, /Clef|Router|RPC/)
+    await page.click("#bel-fix-go")
+    await page.waitForFunction(() => /Korrektur angefordert/.test(document.querySelector("#popup .bel-fix").textContent), null, { timeout: 4000 })
+    for (let i = 0; i < 50 && !sent.length; i++) await page.waitForTimeout(50)
+    await page.waitForTimeout(300)
+    assert.equal(sent.length, 1, "one message")
+    assert.match(sent[0].url, /\/api\/session\/ses_a1\/prompt$/)
+    assert.deepEqual(Object.keys(sent[0].body), ["text"])
+    const text = sent[0].body.text
+    assert.match(text, /Widerspruch: »Der Umsatz stieg auf 4,53 Mio\. Euro\.«/)
+    assert.match(text, /Die Quelle sagt: »Der Umsatz stieg auf 4,35 Mio\. Euro\.« \(\/work\/bericht\.pdf, S\. 2\)/)
+    assert.match(text, /Ohne Beleg: »Der Bestand wuchs um 12 %\.« – in der Datei \/work\/Bericht\.docx, Stelle: Absatz 3/)
+    assert.match(text, /Lässt sie sich nicht belegen, entferne sie\./)
+    assert.match(text, /»<Name> \(korrigiert\)\.<Endung>«/)
+    assert.match(text, /Umfang: nur die letzte Antwort und ihre Dateien\./)
+    assert.doesNotMatch(text, /Lukas Maier/, "belegt is no finding")
+    // the message stands in the chat as the user's own
+    const frame = page.frames().find((f) => /__brain\/chat/.test(f.url()))
+    await frame.waitForFunction(() => Array.from(document.querySelectorAll(".cv-msg")).some((m) => /korrigiere/.test(m.textContent)), null, { timeout: 4000 })
+    // the other choice: all files of the chat
+    await page.evaluate(() => { delete belState.fix["ses_a1 msg_2"]; belPopDraw(true) })
+    await page.click("#bel-fix")
+    await page.check('input[name="bel-fix-scope"][value="chat"]')
+    await page.click("#bel-fix-go")
+    for (let i = 0; i < 50 && sent.length < 2; i++) await page.waitForTimeout(50)
+    assert.equal(sent.length, 2)
+    assert.match(sent[1].body.text, /Umfang: alle Dateien dieses Chats/)
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})

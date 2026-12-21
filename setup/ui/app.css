@@ -1145,6 +1145,10 @@ tr.w-r:hover td { background: var(--hover); }
 .bel-pop .bel-where { font-size: 12px; }
 .bel-pop .bel-folded { margin: 8px 0 0; font-size: 12.5px; }
 .bel-pop .bel-more { margin: 8px 0 0 16px; }
+.bel-pop .bel-fix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 0; margin-top: 8px; border-top: 1px solid var(--line); }
+.bel-pop .bel-fix-ask { display: flex; flex-direction: column; gap: 6px; }
+.bel-pop .bel-fix-ask label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.bel-pop .bel-fix-ask div { display: flex; gap: 8px; }
 .bel-pop .bel-export { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 0; margin-top: 8px; border-top: 1px solid var(--line); }
 .bel-pop .bel-item.bel-flash { background: var(--soft); border-radius: 6px; transition: background .4s; }
 .bel-pop .bel-offen .bel-tag { border-style: dashed; }

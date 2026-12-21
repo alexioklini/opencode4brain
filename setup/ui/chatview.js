@@ -1462,8 +1462,17 @@
     if (files.length) body.files = files.map(function (f) { return { uri: f.uri, name: f.name }; });
     var keep = { text: input.value, files: files };
     input.value = ''; files = []; drawChips(); grow();
+    sendPrompt(body).catch(function (e) {
+      input.value = keep.text; files = keep.files; drawChips(); grow();
+      failed(e);
+    });
+  }
+  // a message of the user into the chat: what the input box sends, and »Korrigieren lassen« of the
+  // window's Belege popover (the same way, so the same protection applies). → Promise
+  function sendPrompt(body) {
+    var text = body.text;
     S.stick = true;
-    call('POST', sp('/prompt'), body).then(function (r) {
+    return call('POST', sp('/prompt'), body).then(function (r) {
       var m = r.data || r;
       if (m && m.id && !S.msgs[m.id]) {
         S.msgs[m.id] = { id: m.id, type: 'user', text: (m.payload && m.payload.text) || text, files: body.files, time: { created: Date.now() } };
@@ -1471,17 +1480,18 @@
         place(S.msgs[m.id]);
       }
       toBottom();
-    }).catch(function (e) {
-      input.value = keep.text; files = keep.files; drawChips(); grow();
-      // the chat was deleted meanwhile (cleanup after the retention period, another window): no
-      // English »Session not found«, the window goes to the start page (Beta 249, both VMs)
-      if (/session not found/i.test(String(e && e.message))) {
-        banner('Dieser Chat ist nicht mehr da – er wurde gelöscht.');
-        post({ brain: 'gone', session: S && S.id });
-        return;
-      }
-      banner(e.message);
+      return m;
     });
+  }
+  function failed(e) {
+    // the chat was deleted meanwhile (cleanup after the retention period, another window): no
+    // English »Session not found«, the window goes to the start page (Beta 249, both VMs)
+    if (/session not found/i.test(String(e && e.message))) {
+      banner('Dieser Chat ist nicht mehr da – er wurde gelöscht.');
+      post({ brain: 'gone', session: S && S.id });
+      return;
+    }
+    banner(e.message);
   }
   function stop() { if (S) call('POST', sp('/interrupt'), {}).catch(function (e) { banner(e.message); }); }
 
@@ -1702,6 +1712,13 @@
       call('POST', sp('/command'), { name: 'belege-pruefer', text: 'Prüfauftrag ' + mid }).catch(function (e) {
         post({ brain: 'belege-detail-failed', session: d.session, message: mid });
         banner('Die gründliche Prüfung konnte nicht starten: ' + e.message);
+      });
+    } else if (d.brain === 'belege-korrigieren' && S && d.session === S.id && typeof d.text === 'string' && d.text.trim()) {
+      // »Korrigieren lassen« from the window's popover: a message of the user into this chat
+      var fixFor = String(d.message || ''), fixSess = d.session;
+      sendPrompt({ text: d.text }).catch(function (e) {
+        post({ brain: 'belege-korrigieren-failed', session: fixSess, message: fixFor });
+        failed(e);
       });
     } else if (d.brain === 'belege-alle' && S && d.session === S.id && typeof d.message === 'string') {
       // »Alle prüfen« from the window's popover: the plugin checks the rest of the answer (method »belege«)
