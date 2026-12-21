@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 259,
+      "datum": "2026-12-21",
+      "titel": "Anhänge geschützt",
+      "punkte": [
+        {
+          "titel": "Bilder nur nach Rückfrage",
+          "text": "Auch ein angehängtes Bild geht erst an ein Cloud-Modell, wenn du »Senden« wählst."
+        },
+        {
+          "titel": "Angehängte Dokumente geschwärzt",
+          "text": "Angehängte PDF-, Word-, Excel- und PowerPoint-Dateien gehen gleich als geschwärzter Text an das Modell."
+        },
+        {
+          "titel": "Belege mit dem richtigen Namen",
+          "text": "Belege nennen die Originaldatei mit Seite, auch wenn das Modell sie über eine Hilfsdatei gelesen hat."
+        }
+      ]
+    },
+    {
       "beta": 258,
       "datum": "2026-12-21",
       "titel": "Dokumente und Bilder geschützt",
