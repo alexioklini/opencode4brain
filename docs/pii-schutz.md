@@ -1782,7 +1782,9 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   des Tresors, im selben Aufruf mit der Antwort. Zum Router gehen nur einzelne gedeckte Sätze daraus.
 - **»Alle prüfen«** (gleicher Branch) schickt die übrigen Aussagen einer Antwort, die das Plugin
   **gedeckt** im Speicher hält (letzte 20 Antworten, nichts auf der Platte), mit ihren gedeckten
-  Stellen an den Router – wie die Prüfung nach der Antwort.
+  Stellen an den Router – wie die Prüfung nach der Antwort. Seit Beta 263 läuft das für bis zu 90
+  übrige Sätze **von selbst** gleich nach den ersten 30 (»wird geprüft …«); der Knopf bleibt für das,
+  was dann noch offen ist (Zeitgrenze, Router beschäftigt) und sehr lange Antworten.
 - **»Als Tabelle speichern«** schreibt die Prüfungen des Chats mit Klarwerten (wie im Popover, aus
   dem Belege-Protokoll) als `.xlsx` in den Ordner des Chats; nichts verlässt dabei das Gerät.
 - **Gründlich prüfen (Phase 2, nur auf Wunsch nach Kostenfrage):** Der Unteragent »Prüfer« läuft in

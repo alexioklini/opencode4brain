@@ -43,6 +43,7 @@ const BEL_BATCH = 8               // items per router call
 const BEL_PARALLEL = 4            // router calls at a time
 const BEL_ALL_MS = 60000          // »Alle prüfen«: the rest of an answer, then »nicht geprüft«
 const BEL_GRACE_MS = 1500        // after the time limit: the router calls running get this long to stop
+const BEL_AUTO_REST = 90          // up to this many sentences left after the first BEL_MAX_CLAIMS: checked on their own right after (operator 2026-12-21: »30 von 37« and a button for 7 looked odd)
 const BEL_KEEP = 20               // answers whose rest »Alle prüfen« can still check (this process)
 const BEL_FILE_CLAIM_FILES = 3    // written files whose claims are checked
 const BEL_FILE_CLAIM_CHARS = 60000
@@ -1347,6 +1348,12 @@ function createBelege(deps) {
       const read = [...new Set([...turn.sources, ...(turn.earlier || [])].map((s) => s.path).filter(Boolean))]
       if (read.length) entry.quellen = read.slice(0, 20).map((file) => { try { return (deps.original && deps.original(file)) || file } catch { return file } })
       try { deps.log(id, entry) } catch {}
+      // the rest of a long answer: on its own, right away (the popover shows »wird geprüft …«);
+      // »Alle prüfen« stays for what this leaves (time limit, router busy) and very long answers
+      const rest = kept.get(id + " " + answer.messageID)
+      if (rest && deps.autoAll !== false && rest.open && rest.open.length && rest.open.length <= BEL_AUTO_REST) {
+        Promise.resolve().then(() => all(id, answer.messageID)).catch(() => {})
+      }
       return entry
     } finally {
       clearTimeout(overall)

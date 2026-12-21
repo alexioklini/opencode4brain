@@ -889,7 +889,7 @@ test("»Alle prüfen«: the rest of the answer, the entry written again; nothing
   const answer = manyFigures(40).join(" ")
   const router = countingRouter()
   const emitted = []
-  const { belege, logged } = setup({ router, answer, extra: { emit: (id, d) => emitted.push(d) } })
+  const { belege, logged } = setup({ router, answer, extra: { emit: (id, d) => emitted.push(d), autoAll: false } })
   await belege.remember(request([source]))
   await belege.finished("ses_1")
   const before = router.calls.length
@@ -914,7 +914,7 @@ test("»Alle prüfen« has its own time limit: what remains stays »nicht geprü
   const fast = countingRouter()
   let slow = false
   const router = { calls: fast.calls, request: async (body, signal) => slow ? new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("abort")))) : fast.request(body, signal) }
-  const { belege, logged } = setup({ router, answer, extra: { allMs: 1600 } })
+  const { belege, logged } = setup({ router, answer, extra: { allMs: 1600, autoAll: false } })
   await belege.remember(request([source]))
   await belege.finished("ses_1")
   slow = true
@@ -998,4 +998,21 @@ test("a calendar line is backed by the tool's ISO JSON (Beta 262: date, times, l
 test("a lead-in line ending in a colon is no claim (Beta 262)", () => {
   const s = lib.belSentences("Was bericht.docx sagt (drei Sätze):\n\nAuffälligkeiten im Abgleich mit quartalsbericht.pdf und rechnerisch:\n\nDer Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.\n\nUmsatz im Quartal 3/2026:")
   assert.deepEqual([...s], ["Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.", "Umsatz im Quartal 3/2026:"])
+})
+
+test("the rest of a long answer is checked on its own right after the first 30 (operator 2026-12-21)", async () => {
+  const source = manyFigures(37).join("\n\n")
+  const answer = manyFigures(37).join(" ")
+  const router = countingRouter()
+  const emitted = []
+  const { belege, logged } = setup({ router, answer, extra: { emit: (id, d) => emitted.push(d) } })
+  await belege.remember(request([source]))
+  const first = plain(await belege.finished("ses_1"))
+  assert.equal(first.geprueft, 30)
+  for (let i = 0; i < 50 && logged.length < 2; i++) await new Promise((r) => setTimeout(r, 20))
+  assert.equal(logged.length, 2)
+  assert.equal(logged[1][1].geprueft, 37)
+  assert.equal(logged[1][1].gesamt, 37)
+  assert.ok(emitted.some((d) => d.state === "laeuft"))
+  assert.deepEqual(plain(await belege.all("ses_1", "msg_9")), { ok: false })   // nothing left for the button
 })

@@ -1232,7 +1232,7 @@ test("Belege of written reports: a .docx and a workbook the turn wrote are check
   const answer = Array.from({ length: 34 }, (_, i) => `Die Kennzahl ${i + 1} beträgt ${100 + i} Euro.`).join(" ") + " Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro."
   const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_rep", content: [{ type: "text", text: answer }] }]
   const sessions = { ses_rep: { id: "ses_rep", location: { directory: chat } } }
-  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false, belegeAutoAll: false }
   const host = await load(options, { script, config, event: stream, sessions, context: () => stored })
   try {
     const input = { sessionID: "ses_rep", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [], messages: [

@@ -603,6 +603,7 @@ const plugin = {
     }
     const belege = createBelege({
       active: async () => belegeOn,
+      autoAll: options.belegeAutoAll !== false,
       request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),
       mailCall: (command) => postProgramIn(command),
