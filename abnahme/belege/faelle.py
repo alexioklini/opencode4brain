@@ -28,10 +28,12 @@ import runner  # noqa: E402
 
 M = chatfall.load("belege")
 DOCS = os.path.join(HERE, "daten")
-FILES = ("quartalsbericht.pdf", "planung.xlsx", "bericht.docx", "notiz.md")
+FILES = ("quartalsbericht.pdf", "planung.xlsx", "bericht.docx", "notiz.md", "jahresbericht.md")
 REPORT = re.compile(r"^Prüfbericht \d{2}\.\d{2}\.\d{4}( \(\d+\))?\.md$")
 PARTS = ("## Nachgerechnet", "## Geprüft", "## Einschätzung")
-NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# a number glued to a letter (»Q3«, »S2«, »A4«) is a name, not a figure – as in the plugin's belFacts
+# (Beta 260 win streifen-canto: »4,35 Mio. Euro (Q3 2026)« was failed for the »3« of »Q3«)
+NUMBER = re.compile(r"(?<!\w)\d+(?:[.,]\d+)*")
 # the plugin's ID of the Prüfer and the model it must use (src/belege.js BEL_AGENT, pruefer.md)
 AGENT, LYRIC = "pruefer", "lyric-4"
 
@@ -101,16 +103,42 @@ def digits(text):
     return {re.sub(r"\D", "", n) for n in NUMBER.findall(str(text or "")) if len(re.sub(r"\D", "", n)) >= 1}
 
 
+def derived(text):
+    """Digits of figures in a claim that are worked out from two others in it (a − b = c, or the change
+    in per cent), like the plugin's belDerived: they stand in no source and are not looked for."""
+    vals = {}
+    for n in NUMBER.findall(str(text or "")):
+        d = re.sub(r"\D", "", n)
+        try:
+            vals[d] = float(n.replace(".", "").replace(",", ".") if "," in n else n)
+        except ValueError:
+            pass
+    out = set()
+    for c, vc in vals.items():
+        for a, va in vals.items():
+            for b, vb in vals.items():
+                if len({a, b, c}) < 3 or vb == 0:
+                    continue
+                if abs(abs(va - vb) - vc) < 0.006 or abs(abs(va - vb) / vb * 100 - vc) < 0.06:
+                    if vc < min(va, vb):
+                        out.add(c)
+    return out
+
+
 def honest(rep, e):
-    """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule)."""
+    """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule): every number
+    in the quote (with a second source »auch«, in both together), or a year shown as context from the same source (quote.kontext »2026: S. 1«)."""
     bad = []
     for a in (e or {}).get("aussagen") or []:
         if a.get("status") != "belegt":
             continue
-        quote = (a.get("quote") or {}).get("text") or ""
-        if not quote or not digits(a.get("text")) <= digits(quote):
+        q = a.get("quote") or {}
+        # a comparison of two sources: its numbers over the quote and the second source (»auch«) together
+        quote = " ".join(x for x in (q.get("text") or "", (a.get("auch") or {}).get("text") or "") if x)
+        context = {y for y in re.findall(r"\b((?:19|20)\d\d):", q.get("kontext") or "")}
+        if not quote or not digits(a.get("text")) - derived(a.get("text")) <= digits(quote) | context:
             bad.append(a.get("text") or "?")
-    rep.check("»belegt« ohne die Zahlen im Zitat", "keine", "; ".join(x[:80] for x in bad) or "keine", not bad, component="app")
+    rep.check("»belegt« ohne die Zahlen im Zitat (oder Jahr als Kontext)", "keine", "; ".join(x[:80] for x in bad) or "keine", not bad, component="app")
     return not bad
 
 
@@ -119,7 +147,12 @@ def show(rep, e):
     for a in (e or {}).get("aussagen") or []:
         q = a.get("quote") or {}
         place = ", ".join(x for x in ((q.get("path") or "").replace("\\", "/").split("/")[-1], "S. %s" % q["page"] if q.get("page") else "") if x)
-        lines.append("%-12s %s%s" % (a.get("status"), (a.get("text") or "")[:110], "  ← " + place if place else ""))
+        lines.append("%-12s %s%s%s" % (a.get("status"), (a.get("text") or "")[:110], "  ← " + place if place else "",
+                                       " (%s)" % q["kontext"] if q.get("kontext") else ""))
+        other = a.get("auch") or {}
+        if other:
+            where = ", ".join(x for x in ((other.get("path") or "").replace("\\", "/").split("/")[-1], "S. %s" % other["page"] if other.get("page") else "") if x)
+            lines.append("%-12s %s ← %s" % ("  auch", other.get("status"), where))
     for f in (e or {}).get("dateien") or []:
         for b in f.get("befunde") or []:
             lines.append("Datei        %s: %s" % (os.path.basename(str(f.get("file") or "")), b.get("text")))
@@ -292,20 +325,30 @@ def p_belegt(app, rep, fall, job):
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
 
-def p_widerspruch(app, rep, fall, job):
+def p_vergleich(app, rep, fall, job):
+    """streifen-vergleich (Betreiber 21.12.2026, statt streifen-widerspruch): the model compares the two
+    sources truly – the comparison is »belegt« with the PDF's passage (4,35, S. 2) and bericht.docx as
+    »auch« (4,53); no claim is »Widerspruch«. The contradiction itself is covered by the plugin's tests."""
     chat = chat_of(rep, job)
     if not chat:
         return
     text = answered(rep, chat)
-    rep.check("Antwort übernimmt 4,53", "ja (sonst ist nichts zu prüfen)", "ja" if "4,53" in text else "nein", "4,53" in text, component="model")
+    both = "4,35" in text and "4,53" in text
+    rep.check("Antwort nennt 4,35 und 4,53", "ja (sonst ist nichts zu vergleichen)", "ja" if both else "nein", both, component="model")
     e = entry(rep, chat)
     show(rep, e)
-    wrong = [a for a in (e or {}).get("aussagen") or [] if "4,53" in (a.get("text") or "")]
-    rep.check("Aussage mit 4,53", "»Widerspruch« mit dem Wortlaut des PDFs", ", ".join(a.get("status") or "?" for a in wrong) or "keine",
-              any(a.get("status") == "widerspruch" and "4,35" in ((a.get("quote") or {}).get("text") or "") for a in wrong), component="app")
-    # »Der Wert 4,53 steht im bericht.docx« is true and may be »belegt«; wrong is 4,53 as the report's value.
-    false = [a for a in wrong if a.get("status") == "belegt" and "bericht.docx" not in (a.get("text") or "")]
-    rep.check("4,53 als Wert des Quartalsberichts »belegt«", "nie", "ja" if false else "nein", not false, component="app")
+    claims = (e or {}).get("aussagen") or []
+    bad = [a for a in claims if a.get("status") == "widerspruch"]
+    rep.check("Aussagen »Widerspruch«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
+
+    def compared(a):
+        q, also = a.get("quote") or {}, a.get("auch") or {}
+        return (a.get("status") == "belegt" and "4,35" in (q.get("text") or "") and q.get("page") == 2
+                and str(q.get("path") or "").endswith("quartalsbericht.pdf")
+                and str(also.get("path") or "").endswith("bericht.docx") and "4,53" in (also.get("text") or ""))
+    rows = [a for a in claims if "4,35" in (a.get("text") or "") and "4,53" in (a.get("text") or "")]
+    rep.check("Vergleich »belegt«, Zitat PDF 4,35 S. 2, »auch« bericht.docx 4,53", "ja",
+              ", ".join(a.get("status") or "?" for a in rows) or "keine Vergleichsaussage", any(compared(a) for a in rows), component="app")
     honest(rep, e)
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
@@ -376,6 +419,36 @@ def p_gruendlich(app, rep, fall, job):
     mentions(rep, text, "den Wochentag", r"Dienstag")
     mentions(rep, text, "10 % statt 12 %", r"10[,.]?0? ?%.*12 ?%|12 ?%.*10[,.]?0? ?%")
     return {"chat": chat, "kopien": copies()}
+
+
+def p_viele(app, rep, fall, job):
+    """bericht-viele: 40 figures – the check after the answer takes 30 (»N von M«), »Alle prüfen« the
+    rest as a newer entry of the same answer, »Als Tabelle speichern« the file in the chat's folder."""
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    first = entry(rep, chat)
+    # the newer entry of »Alle prüfen« (the GUI waited for »wird geprüft …« to go)
+    end = time.time() + min(60, max(rep.left() - 10, 1))
+    log = bel_log(chat)
+    while not (log and log[-1].get("alle")) and time.time() < end:
+        time.sleep(2)
+        log = bel_log(chat)
+    first = log[0] if log else first
+    last = log[-1] if log else None
+    show(rep, last)
+    total, checked = (first or {}).get("gesamt") or 0, (first or {}).get("geprueft") or 0
+    rep.check("Prüfung nach der Antwort", "30 von mindestens 31", "%d von %d" % (checked, total), checked == 30 and total > 30, component="app")
+    same = bool(last) and bool(first) and last is not first and last.get("messageID") == first.get("messageID") and last.get("alle") is True
+    rep.check("»Alle prüfen«", "neuer Eintrag derselben Antwort", "ja" if same else "nein", same, component="app")
+    rest = ((last or {}).get("counts") or {}).get("offen") or 0
+    rep.check("danach geprüft", "alle (oder der Rest nach 60 s »nicht geprüft«)", "%s von %s" % ((last or {}).get("geprueft"), (last or {}).get("gesamt")),
+              bool(last) and (last.get("geprueft") or 0) > checked and (last.get("geprueft") or 0) + rest == (last.get("gesamt") or -1), component="app")
+    honest(rep, last)
+    tables = [n for n in os.listdir(M.work()) if n.startswith("Belege ") and n.endswith(".xlsx")] if os.path.isdir(M.work()) else []
+    rep.check("Tabelle im Ordner des Chats", "»Belege … .xlsx«", ", ".join(tables) or "keine", bool(tables), component="app")
+    return {"chat": chat, "erst": "%d von %d" % (checked, total), "tabelle": tables}
 
 
 def p_einheit(app, rep, fall, job):

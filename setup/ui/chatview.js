@@ -295,6 +295,121 @@
     el.classList.add('cv-bel-flash');
     setTimeout(function () { el.classList.remove('cv-bel-flash'); }, 1600);
   }
+  // The checked sentences in the answer's text: red wavy a contradiction, orange dotted no proof,
+  // faint what is belegt. Found by their letters and digits (spaces, Markdown and case left out); a
+  // sentence that is not found has none. Inline spans only: selecting and copying stay as they were.
+  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt' };
+  function belKey(t) { return String(t || '').toLowerCase().replace(/[\s*_`#>|\u00ad\u200b]+/g, ''); }
+  function belUnderline(el, id) {
+    var e = S && belege[S.id] && belege[S.id][id];
+    if (!e || e.running || !Array.isArray(e.aussagen)) return;
+    var boxes = el.querySelectorAll('.cv-text');
+    if (!boxes.length) return;
+    // the text nodes of the answer and, letter by letter, where each kept character stands
+    var nodes = [], flat = '', at = [];
+    Array.prototype.forEach.call(boxes, function (box) {
+      var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, null);
+      for (var n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n.parentNode.closest('.cv-copy')) continue;
+        var t = n.nodeValue;
+        for (var i = 0; i < t.length; i++) {
+          var k = belKey(t.charAt(i));
+          if (!k) continue;
+          for (var j = 0; j < k.length; j++) { flat += k.charAt(j); at.push([n, i]); }
+        }
+        nodes.push(n);
+      }
+    });
+    var from = 0;
+    e.aussagen.forEach(function (a, n) {
+      if (!a || a.datei || !BEL_U_WORDS[a.status]) return;
+      var key = belKey(a.text);
+      if (key.length < 8) return;
+      var hit = flat.indexOf(key, from);
+      if (hit < 0) hit = flat.indexOf(key);
+      if (hit < 0) return;
+      from = hit + key.length;
+      a._u = [at[hit], at[hit + key.length - 1], n];
+    });
+    // wrapped from the end, so the positions found stay valid
+    var marks = e.aussagen.map(function (a) { return a && a._u; }).filter(Boolean);
+    e.aussagen.forEach(function (a) { if (a) delete a._u; });
+    var pieces = [];
+    marks.forEach(function (u) {
+      var first = u[0], last = u[1], a = e.aussagen[u[2]];
+      var i0 = nodes.indexOf(first[0]), i1 = nodes.indexOf(last[0]);
+      for (var i = i0; i <= i1 && i >= 0; i++) {
+        var node = nodes[i], len = node.nodeValue.length;
+        var s0 = i === i0 ? first[1] : 0, s1 = i === i1 ? last[1] + 1 : len;
+        if (s1 > s0 && node.nodeValue.slice(s0, s1).trim()) pieces.push({ node: node, s0: s0, s1: s1, a: a, n: u[2], lead: i === i0 });
+      }
+    });
+    pieces.sort(function (x, y) { return x.node === y.node ? y.s0 - x.s0 : 0; });
+    pieces.forEach(function (x) {
+      var node = x.node;
+      if (x.s1 < node.nodeValue.length) node.splitText(x.s1);
+      var mid = x.s0 > 0 ? node.splitText(x.s0) : node;
+      var span = document.createElement('span');
+      span.className = 'cv-bel-u';
+      span.setAttribute('data-status', x.a.status);
+      span.setAttribute('data-msg', id);
+      span.setAttribute('data-n', String(x.n));
+      if (x.lead && x.a.status !== 'belegt') { span.tabIndex = 0; span.setAttribute('aria-label', BEL_U_WORDS[x.a.status] + ': ' + x.a.text); }
+      mid.parentNode.insertBefore(span, mid);
+      span.appendChild(mid);
+    });
+  }
+  // the tooltip of an underlined sentence: what the check found, the source's words and a link
+  var belTip = null;
+  function belTipShow(span) {
+    var e = S && belege[S.id] && belege[S.id][span.getAttribute('data-msg')];
+    var a = e && e.aussagen && e.aussagen[Number(span.getAttribute('data-n'))];
+    if (!a) return;
+    if (!belTip) { belTip = document.createElement('div'); belTip.className = 'cv-bel-tip'; belTip.setAttribute('role', 'tooltip'); belTip.id = 'cv-bel-tip'; document.body.appendChild(belTip); }
+    var q = a.quote, html = '<div class="cv-bel-tip-head" data-status="' + esc(a.status) + '">' + esc(BEL_U_WORDS[a.status] || '') + '</div>';
+    if (q && q.text) {
+      var where = [q.page ? 'S. ' + q.page : '', q.sheet ? 'Blatt ' + q.sheet : '', q.line && !q.page ? 'Zeile ' + q.line : ''].filter(Boolean).join(', ');
+      html += '<div class="cv-bel-tip-quote">' + (a.status === 'widerspruch' ? 'Die Quelle sagt: ' : a.status === 'ohne' ? 'Nächste Stelle: ' : '') + '„' + esc(q.text) + '“</div>' +
+        '<div class="cv-bel-tip-src">' + (q.path ? '<a href="' + esc(q.path) + '">' + esc(q.name || base(q.path)) + '</a>' : esc(q.name || 'Quelle')) + (where ? ', ' + esc(where) : '') + '</div>';
+    } else if (a.status === 'ohne') html += '<div class="cv-bel-tip-quote">In den gelesenen Unterlagen steht dazu nichts.</div>';
+    html += '<div class="cv-bel-tip-more">Klicken für alle Belege</div>';
+    belTip.innerHTML = html;
+    belTip.hidden = false;
+    var r = span.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 16);
+    belTip.style.maxWidth = w + 'px';
+    belTip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    var below = r.bottom + 6, h = belTip.offsetHeight;
+    belTip.style.top = (below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : below) + 'px';
+    belTip._for = span;
+    span.setAttribute('aria-describedby', 'cv-bel-tip');
+  }
+  function belTipHide(soon) {
+    if (!belTip) return;
+    clearTimeout(belTip._t);
+    var go = function () { if (belTip.matches(':hover')) return; belTip.hidden = true; belTip._for = null; };
+    if (soon) belTip._t = setTimeout(go, 250); else go();
+  }
+  document.addEventListener('mouseover', function (ev) {
+    var u = ev.target.closest && ev.target.closest('.cv-bel-u');
+    if (u) { clearTimeout(belTip && belTip._t); if (!belTip || belTip._for !== u || belTip.hidden) belTipShow(u); return; }
+    if (belTip && !belTip.hidden && !(ev.target.closest && ev.target.closest('.cv-bel-tip'))) belTipHide(true);
+  });
+  document.addEventListener('focusin', function (ev) { var u = ev.target.closest && ev.target.closest('.cv-bel-u'); if (u) belTipShow(u); else belTipHide(false); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') belTipHide(false);
+    var u = (ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && ev.target.closest('.cv-bel-u');
+    if (u && S) { ev.preventDefault(); post({ brain: 'belege-open', session: S.id, message: u.getAttribute('data-msg'), claim: Number(u.getAttribute('data-n')) }); }
+  });
+  // from the popover: one sentence into view, marked for a moment
+  function belShowClaim(id, n) {
+    var el = S && S.els[id];
+    var u = el && el.querySelector('.cv-bel-u[data-n="' + Number(n) + '"]');
+    if (!u) { belShow(id); return; }
+    u.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    var all = el.querySelectorAll('.cv-bel-u[data-n="' + Number(n) + '"]');
+    Array.prototype.forEach.call(all, function (x) { x.classList.add('cv-bel-u-flash'); });
+    setTimeout(function () { Array.prototype.forEach.call(all, function (x) { x.classList.remove('cv-bel-u-flash'); }); }, 1800);
+  }
   function belRedraw(sid, id) {
     if (!S || S.id !== sid) return;
     var m = S.msgs[id];
@@ -626,6 +741,7 @@
     });
     views(el);
     placeAsks();
+    if (m.type === 'assistant' && !m._streaming) belUnderline(el, m.id);
   }
 
   // ---- streaming: only the unfinished end is drawn again ----------------------------------------
@@ -1057,7 +1173,7 @@
       (Array.isArray(out.fragen) ? out.fragen : []).forEach(function (f) { frageCard(f, dir || S.dir); });
     }).catch(function () { if (done) done(); /* an older plugin, or the chat's folder still loading: asked again */ });
   }
-  var FRAGE_LABELS = { auftrag: ['Ausführen', 'Nicht ausführen'], inhalt: ['Verwenden', 'Nicht verwenden'] };
+  var FRAGE_LABELS = { auftrag: ['Ausführen', 'Nicht ausführen'], inhalt: ['Verwenden', 'Nicht verwenden'], bild: ['Senden', 'Nicht senden'] };
   function frageCard(f, dir) {
     if (!f || !f.id || frageDone[f.id] || document.querySelector('.cv-card[data-frage="' + cssq(f.id) + '"]')) return;
     var items = Array.isArray(f.items) ? f.items : [];
@@ -1068,15 +1184,17 @@
     card.setAttribute('data-frage', f.id);
     card.setAttribute('role', 'group');
     card.setAttribute('aria-label', 'Rückfrage zur Sicherheit');
-    var html = '<h4>' + (one ? (items[0].art === 'auftrag' ? 'Vor dem Ausführen' : 'Bevor der Assistent das verwendet') : 'Bevor es weitergeht') + '</h4>';
+    var html = '<h4>' + (one ? (items[0].art === 'auftrag' ? 'Vor dem Ausführen' : items[0].art === 'bild' ? 'Bevor das Bild gesendet wird' : 'Bevor der Assistent das verwendet') : 'Bevor es weitergeht') + '</h4>';
     items.forEach(function (it) {
       var labels = FRAGE_LABELS[it.art] || FRAGE_LABELS.inhalt;
       var explain = Array.isArray(it.erklaerung) ? it.erklaerung.slice(0, 3) : [];
       html += '<div class="cv-frage-item" data-i="' + esc(it.id) + '"><div class="cv-why">' + esc(it.frage || '') + '</div>' +
         explain.map(function (t) { return '<div class="cv-explain">' + esc(String(t)) + '</div>'; }).join('') +
         (it.quelle ? '<div class="cv-what">Quelle: ' + esc(it.quelle) + '</div>' : '') +
+        // a picture: its small preview instead of »Mehr zeigen« (nothing was found in it)
+        (it.art === 'bild' ? (/^data:image\/(png|jpeg|gif|webp);base64,/.test(it.vorschau || '') ? '<img class="cv-frage-bild" alt="Vorschau" src="' + esc(it.vorschau) + '">' : '') :
         '<button type="button" class="cv-link" data-more="' + esc(it.id) + '" aria-expanded="false">Mehr zeigen</button>' +
-        '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>' +
+        '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>') +
         '<div class="cv-row"><button type="button" class="cv-btn' + (one ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
         '<button type="button" class="cv-btn" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
     });
@@ -1228,6 +1346,13 @@
     var mark = ev.target.closest && ev.target.closest('.cv-bel-mark');
     if (mark && S) {
       post({ brain: 'belege-open', session: S.id, message: mark.getAttribute('data-msg') });
+      return;
+    }
+    // an underlined sentence: the popover at that claim (a selection being made is left alone)
+    var under = ev.target.closest && ev.target.closest('.cv-bel-u');
+    if (under && S && !(window.getSelection && String(window.getSelection()).length)) {
+      belTipHide(false);
+      post({ brain: 'belege-open', session: S.id, message: under.getAttribute('data-msg'), claim: Number(under.getAttribute('data-n')) });
       return;
     }
     var a = ev.target.closest && ev.target.closest('a');
@@ -1578,8 +1703,14 @@
         post({ brain: 'belege-detail-failed', session: d.session, message: mid });
         banner('Die gründliche Prüfung konnte nicht starten: ' + e.message);
       });
+    } else if (d.brain === 'belege-alle' && S && d.session === S.id && typeof d.message === 'string') {
+      // »Alle prüfen« from the window's popover: the plugin checks the rest of the answer (method »belege«)
+      var said = d.message, sess = d.session;
+      rpc('belege', { sessionID: sess, messageID: said }, S.dir).then(function (out) {
+        if (!out || out.ok !== true) post({ brain: 'belege-alle-failed', session: sess, message: said });
+      }).catch(function () { post({ brain: 'belege-alle-failed', session: sess, message: said }); });
     } else if (d.brain === 'belege-show' && S && d.session === S.id && typeof d.message === 'string') {
-      belShow(d.message);
+      if (typeof d.claim === 'number') belShowClaim(d.message, d.claim); else belShow(d.message);
     } else if (d.brain === 'board-unlock') {
       Array.prototype.forEach.call(document.querySelectorAll('.cv-bv[data-sig="' + cssq(d.message + '#' + d.index) + '"]'), function (b) { bvLock(b, false); });
     }

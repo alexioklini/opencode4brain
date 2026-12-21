@@ -27,6 +27,17 @@
         "gui-chat-menue"
       ]
     },
+    "pii-dateien": {
+      "titel": "Dateien im geschützten Chat: PDF lesen und anhängen, Word/Excel/PowerPoint anhängen (gedeckte Textfassung, nie die Datei), Bild nur nach »Senden«",
+      "kurz": [
+        "lesen",
+        "anhang",
+        "anhang-office",
+        "bild-nein",
+        "bild-ja"
+      ],
+      "hinweis_kurz": "Neu seit Beta 258 (21.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »pii-dateien-kurz« dort angehakt ist. Was beim Anbieter ankam, sieht der Gast nicht (request_log hat keine Inhalte); der Bericht nennt Beginn und Ende (UTC) für einen späteren Abgleich auf der Router-Seite."
+    },
     "wissen": {
       "titel": "Wissen: Beschreibung, automatisch abgleichen und zusammenfassen (Modell, unbeaufsichtigt), zentrale Sammlungen nur für ihre Verantwortlichen, Fenster",
       "kurz": [
@@ -121,12 +132,13 @@
       "titel": "Belege: Knopf in der Titelleiste, Popover und Marker unter der Antwort (belegt, ohne Beleg, Widerspruch, Aussagen ohne Quelle, Befunde neuer Dateien), mit Rhapsody und Canto, Cache unverändert, »Gründlich prüfen« mit dem Prüfer (Lyric 4), Bericht und kommentierte Kopien – geprüft am Belege-Protokoll des Chats und an den Dateien",
       "kurz": [
         "streifen-belegt",
-        "streifen-widerspruch",
+        "streifen-vergleich",
         "ohne-quellen",
         "streifen-canto",
         "datei-befund",
         "aussagen-ohne-quelle",
-        "knopf-gruendlich"
+        "knopf-gruendlich",
+        "bericht-viele"
       ],
       "hinweis_kurz": "Neu seit Beta 255 (21.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »belege-kurz« dort angehakt ist. »router-aus« läuft nur mit ABNAHME_ROUTER_AUS=1 im Gast, nachdem das Prüfmodell des Keys von Hand geleert wurde; sonst übersprungen."
     }

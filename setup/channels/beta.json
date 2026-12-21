@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 257,
+  "serial": 262,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.40.1",
+    "version": "0.40.6",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-darwin-arm64",
-        "sha256": "075c6300764f99b4ad0d886c471b03feb9fb8e994edeba690fb0ede5b7865e09",
-        "size": 14109344
+        "file": "brain-setup-0.40.6-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-darwin-arm64",
+        "sha256": "b4a50c8ca2a8f1164104f8a91dcb10e4e765e1e460bf69b09e2e8405d2daba11",
+        "size": 14158608
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-darwin-x64",
-        "sha256": "beee73ddfa43c550a6b719314083eb78dc7b4c5bc4ad617f40ac7c630582dbf4",
-        "size": 15176976
+        "file": "brain-setup-0.40.6-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-darwin-x64",
+        "sha256": "ac2e09eff6cc65d57ce8a994facc582833aaa04888432585c7be931e18bbe34b",
+        "size": 15226544
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "c4502f3eaca4550cf79047f6f08e7c5de30f18b09f77880890857cfa9d9478d6",
-        "size": 7044747
+        "file": "brain-setup-cli-0.40.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-cli-windows-x64.zip",
+        "sha256": "68d4fc52fb10b6e684ddd721012c1978a6f2f29bfd8e2c9b8e743c27ca74b60b",
+        "size": 7062981
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "5b3fb8932f8c11dcb61cd9c145e93f302f26cd4bf8d213fa75c06b260ff72379",
-        "size": 6503017
+        "file": "brain-setup-cli-0.40.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-cli-windows-arm64.zip",
+        "sha256": "9f3e523b44113f06e9289a653d1ac193ba8f4d534b61b8150b66cb2f6203e4a9",
+        "size": 6520974
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-app-windows-x64.zip",
-        "sha256": "f4ea851d3edfc8421fc75262318bdfe2a3422afca97276c6747b7bcb9c6501b3",
-        "size": 7044672
+        "file": "brain-setup-app-0.40.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-app-windows-x64.zip",
+        "sha256": "8a8f9a83c2e094c82a8eb2b22b666ae7e12cc9db3d8e909c01d9b77c65b4a604",
+        "size": 7063097
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "8011be3bba145a16593d6e25fd1a397c60b5e19ea0a4417081ce31cd8535412a",
-        "size": 6503180
+        "file": "brain-setup-app-0.40.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-app-windows-arm64.zip",
+        "sha256": "acf9a249dd3b9e1a79e9f8c4f6b566c090460378ed18af9cf2bb0b83debdeed0",
+        "size": 6520426
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.1",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.6",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.1": {
-        "file": "opencode4brain-0.36.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.1/opencode4brain-0.36.1.zip",
-        "sha256": "2be141671c81e86dfaed6a22703c460879a0bff8af43aa4f90e7abf45cf8edcd",
-        "size": 1211905
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.6": {
+        "file": "opencode4brain-0.36.6.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.6/opencode4brain-0.36.6.zip",
+        "sha256": "8e65419830a54f351d1d9557c98e47c1617d9eb2e1161fc6a7ef0ad823fedf84",
+        "size": 1232423
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -517,6 +517,105 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 262,
+      "datum": "2026-12-21",
+      "titel": "Belege für große Berichte",
+      "punkte": [
+        {
+          "titel": "Mehr Aussagen geprüft",
+          "text": "Bis zu 30 Aussagen je Antwort; der Knopf »Belege« zeigt, wie viele davon geprüft sind, und »Alle prüfen« prüft den Rest."
+        },
+        {
+          "titel": "Markierungen im Text",
+          "text": "Sätze mit Widerspruch oder ohne Beleg sind im Chat unterstrichen; beim Zeigen erscheinen Quelle und Zitat."
+        },
+        {
+          "titel": "Geschriebene Dateien",
+          "text": "Aussagen in erstellten Word-, PowerPoint-, PDF-, Excel- und Textdateien werden mit Fundstelle mitgeprüft."
+        },
+        {
+          "titel": "Als Tabelle speichern",
+          "text": "Alle Belege eines Chats lassen sich als Excel-Tabelle in den Chat-Ordner speichern."
+        },
+        {
+          "titel": "Kalenderlinks",
+          "text": "Termine mit eckigen Klammern im Betreff, etwa »[EXTERN]«, erscheinen wieder als Link."
+        }
+      ]
+    },
+    {
+      "beta": 261,
+      "datum": "2026-12-21",
+      "titel": "Belege bei Vergleichen",
+      "punkte": [
+        {
+          "titel": "Vergleiche richtig belegt",
+          "text": "Vergleicht eine Antwort zwei Dokumente und rechnet die Differenz aus, gilt der Satz als belegt, wenn beide Werte in ihren Quellen stehen."
+        },
+        {
+          "titel": "Installation unter AppLocker",
+          "text": "Die Erstinstallation unter Windows funktioniert jetzt auch auf Rechnern mit AppLocker."
+        }
+      ]
+    },
+    {
+      "beta": 260,
+      "datum": "2026-12-21",
+      "titel": "Vergleiche richtig belegt",
+      "punkte": [
+        {
+          "titel": "Vergleiche zweier Quellen",
+          "text": "Nennt eine Antwort zwei Quellen mit unterschiedlichen Werten, gilt sie als belegt, wenn jede Zahl in ihrer Quelle steht – kein falscher Widerspruch mehr."
+        },
+        {
+          "titel": "Ton und Video nur mit Zustimmung",
+          "text": "Angehängte Ton- und Videodateien gehen wie Bilder erst nach »Senden« an ein Cloud-Modell."
+        },
+        {
+          "titel": "Seitenangaben",
+          "text": "Auch einseitige PDFs werden mit »S. 1« belegt."
+        }
+      ]
+    },
+    {
+      "beta": 259,
+      "datum": "2026-12-21",
+      "titel": "Anhänge geschützt",
+      "punkte": [
+        {
+          "titel": "Bilder nur nach Rückfrage",
+          "text": "Auch ein angehängtes Bild geht erst an ein Cloud-Modell, wenn du »Senden« wählst."
+        },
+        {
+          "titel": "Angehängte Dokumente geschwärzt",
+          "text": "Angehängte PDF-, Word-, Excel- und PowerPoint-Dateien gehen gleich als geschwärzter Text an das Modell."
+        },
+        {
+          "titel": "Belege mit dem richtigen Namen",
+          "text": "Belege nennen die Originaldatei mit Seite, auch wenn das Modell sie über eine Hilfsdatei gelesen hat."
+        }
+      ]
+    },
+    {
+      "beta": 258,
+      "datum": "2026-12-21",
+      "titel": "Dokumente und Bilder geschützt",
+      "punkte": [
+        {
+          "titel": "Dokumente nur geschwärzt",
+          "text": "PDF-, Word- und Excel-Dateien gehen an Cloud-Modelle nur noch als Text, in dem persönliche Daten geschwärzt sind, auch wenn du sie anhängst."
+        },
+        {
+          "titel": "Bilder nur mit deiner Zustimmung",
+          "text": "Bevor ein Bild an ein Cloud-Modell geht, fragt Brain Agent nach. Ohne »Senden« bleibt es auf deinem Rechner."
+        },
+        {
+          "titel": "Belege genauer",
+          "text": "Widersprüche zeigen die Quelle, die in der Aussage genannt wird. Steht das Jahr nur im Titel, zeigt das Zitat es dazu. Wörtliche Zitate gelten als belegt."
+        }
+      ]
+    },
     {
       "beta": 257,
       "datum": "2026-12-21",
@@ -1035,85 +1134,6 @@
         {
           "titel": "Kosten im Menü",
           "text": "Das Menü in der Menüleiste bzw. im Infobereich zeigt die Kosten in Euro, wie unter »Meine Kosten«."
-        }
-      ]
-    },
-    {
-      "beta": 218,
-      "datum": "2026-12-18",
-      "titel": "Terminal Agent",
-      "punkte": [
-        {
-          "titel": "Prüfung persönlicher Daten",
-          "text": "Der Terminal Agent zeigt die Prüfung persönlicher Daten wieder selbst an, statt still zu warten."
-        }
-      ]
-    },
-    {
-      "beta": 217,
-      "datum": "2026-12-18",
-      "titel": "Neue Grundlage für den Chat",
-      "punkte": [
-        {
-          "titel": "Neue Version",
-          "text": "Brain Agent und der Terminal Agent laufen auf einer neuen, schnelleren Grundlage."
-        },
-        {
-          "titel": "Desktop-App entfernt",
-          "text": "Die separate Desktop-App wird nicht mehr gebraucht und entfernt. Ihre Chats bleiben in Brain Agent."
-        },
-        {
-          "titel": "Windows",
-          "text": "Brain Agent liegt jetzt auf dem Desktop und im Startmenü."
-        },
-        {
-          "titel": "Mail und Kalender",
-          "text": "Suchergebnisse aus dem Postfach lassen sich wieder lesen, wenn der Chat auf seine Ordner beschränkt ist."
-        }
-      ]
-    },
-    {
-      "beta": 216,
-      "datum": "2026-12-18",
-      "titel": "Namen mit Akzenten, Datenschutz, Windows",
-      "punkte": [
-        {
-          "titel": "Namen mit Akzenten",
-          "text": "Namen wie »Schubertová« oder »Đorđević« werden jetzt ganz geschützt."
-        },
-        {
-          "titel": "Datenschutz",
-          "text": "Der Verlauf »Sicherheit« eines Chats wird bei Datenschutz-Anfragen mit gefunden und gelöscht."
-        },
-        {
-          "titel": "Windows",
-          "text": "Ordner, Dateien und Links, die Brain Agent öffnet, erscheinen jetzt vor dem Fenster."
-        }
-      ]
-    },
-    {
-      "beta": 215,
-      "datum": "2026-12-18",
-      "titel": "Sperrmeldung im Chat",
-      "punkte": [
-        {
-          "titel": "Gesperrter Auftrag",
-          "text": "Der Grund einer Sperre steht jetzt wirklich im Chat, direkt unter Ihrer Nachricht."
-        }
-      ]
-    },
-    {
-      "beta": 214,
-      "datum": "2026-12-18",
-      "titel": "Klare Meldung bei Sperren",
-      "punkte": [
-        {
-          "titel": "Gesperrter Auftrag",
-          "text": "Hält die Sicherheitsprüfung einen Auftrag zurück, steht im Chat jetzt der Grund statt »Die Antwort konnte nicht fertig werden«."
-        },
-        {
-          "titel": "Mac",
-          "text": "Befehle wie »strings«, die auf dem Mac Apples Entwicklerwerkzeuge bräuchten, öffnen kein Installationsfenster mehr."
         }
       ]
     }

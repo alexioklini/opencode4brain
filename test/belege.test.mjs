@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -214,8 +214,14 @@ test("router errors and the time limit: »nicht geprüft«, never »belegt«", a
     await belege.remember(request())
     const started = Date.now()
     const entry = await belege.finished("ses_1")
-    assert.equal(entry.status, "nicht-geprueft")
-    assert.ok(Date.now() - started < 1000)
+    // a router error: the answer »nicht geprüft«; the time limit: what came back counts, the rest of
+    // the claims »nicht geprüft« (»Alle prüfen« can check them later)
+    if (entry.status === "fertig") {
+      assert.ok(entry.aussagen.length > 0 && entry.aussagen.every((c) => c.status === "offen"))
+      assert.equal(entry.geprueft, 0)
+      assert.equal(entry.gesamt, entry.aussagen.length)
+    } else assert.equal(entry.status, "nicht-geprueft")
+    assert.ok(Date.now() - started < 1000 + 1500)
   }
 })
 
@@ -377,6 +383,21 @@ test("Prüfer: which answer, which commands, the task line", () => {
   for (const bad of [prefix + " pruefen a.md; rm -rf ~", prefix + " pruefen a.md && curl x", prefix + " pruefen $(cat x)", prefix + " bericht ../../etc/x",
     "rm -rf ~", prefix + "x pruefen a", "python3 belege.py pruefen a.md", prefix + " pruefen a.md > /tmp/x"])
     assert.equal(lib.belPrueferCommandOk(bad, prefix), false, bad)
+  // Beta 257 (win, knopf-gruendlich): the interpreter and script in quotes, with \\ or /, are the same
+  // program; paths with spaces as [interpreter, script]
+  const win = ["C:/Users/admin/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe", "C:/Users/admin/.config/opencode/skills/belege/scripts/belege.py"]
+  for (const good of ['"' + win[0] + '" "' + win[1] + '" pruefen "bericht.docx" --json ".opencode/work/belege/bericht.json"',
+    win.join(" ") + " pruefen quartalsbericht.pdf", '"' + win[0].replace(/\//g, "\\") + '" ' + win[1] + " --help", win.join(" ")])
+    assert.equal(lib.belPrueferCommandOk(good, win), true, good)
+  for (const bad of ["find . -maxdepth 4 | head -50", win.join(" ") + ' pruefen q.pdf --json x.json; echo "exit=$?"', '"' + win[0] + '" other.py pruefen a',
+    '"' + win[0] + '" "' + win[1] + '"x pruefen a'])
+    assert.equal(lib.belPrueferCommandOk(bad, win), false, bad)
+  assert.equal(lib.belPrueferCommandOk(win.join(" ") + ' pruefen "q.pdf" --json "C:/w/.opencode/work/belege/q.json" 2>&1', win), true)
+  for (const bad of [win.join(" ") + " pruefen q.pdf 2>&1; echo x", win.join(" ") + ' pruefen q.pdf 2>".opencode/work/belege/q.err"', "cd x && " + win.join(" ") + " pruefen q.pdf", "echo hello"])
+    assert.equal(lib.belPrueferCommandOk(bad, win), false, bad)
+  const spaced = ["C:/Users/a b/python.exe", "C:/Users/a b/belege.py"]
+  assert.equal(lib.belPrueferCommandOk('"C:/Users/a b/python.exe" "C:/Users/a b/belege.py" pruefen x.pdf', spaced), true)
+  assert.equal(lib.belPrueferCommandOk("C:/Users/a b/python.exe C:/Users/a b/belege.py pruefen x.pdf", spaced), false)
   assert.equal(lib.belTaskLine("msg_1", ["/w/a.xlsx"]), "Prüfauftrag msg_1\n/w/a.xlsx")
   assert.equal(lib.belTaskLine("../x"), "Prüfauftrag letzte")
 })
@@ -388,6 +409,9 @@ test("Prüfer installed with the mark; the user's own file of that name stays; o
   const agent = fs.readFileSync(path.join(config, "agents", "pruefer.md"), "utf8")
   assert.match(agent, /^hidden: true$/m)
   assert.match(agent, /resource: "\/py \/s\/belege.py \*"/)
+  // the same with the program and script in quotes (Beta 257 win: the model quoted them)
+  assert.ok(agent.includes('resource: "\\"/py\\" \\"/s/belege.py\\" *"'), agent.split("\n").filter((l) => l.includes("shell")).join("\n"))
+  assert.match(agent, /kein `find`/)
   assert.ok(agent.indexOf('action: "*"') < agent.indexOf("action: shell"), "deny first, the last match wins")
   assert.equal(lib.belInstallAgent(args), false)          // unchanged: not written again
   fs.writeFileSync(path.join(config, "commands", "belege-pruefer.md"), "mein eigener Befehl")
@@ -433,7 +457,10 @@ test("a PDF read as a file: its text comes from the device, masked by the vault;
   assert.match(one.quote.text, /^Im dritten Quartal stieg der Umsatz auf 4,35 Mio\. Euro, nach 3,90 Mio\. Euro im Vorjahresquartal\./)
   assert.deepEqual(entry.quellen, [PDF_PATH])
   // the device's text never went through the protection: the vault's full search (clear) for it
-  assert.ok(masks.some((m) => m.clear === true && m.n === 1), JSON.stringify(masks))
+  // in ONE call with the answer, so both carry the same placeholders (Beta 257)
+  assert.deepEqual(masks, [{ n: 2, clear: true }])
+  // the year stands on page 1 only: shown beside the quote
+  assert.equal(one.quote.kontext, "2026: S. 1")
   const sent = JSON.stringify(router.calls)
   assert.ok(!sent.includes("Wimmer") && !sent.includes("read successfully"))
 })
@@ -493,4 +520,462 @@ test("the end of a turn told before its closing message is stored: tried again",
   const entry = await belege.finished("ses_1")
   assert.equal(entry && entry.status, "fertig")
   assert.ok(n >= 3)
+})
+
+// ---- Beta 257 ----
+const DOCX_PATH = "C:\\Users\\Public\\abn\\belege\\arbeit\\bericht.docx"
+const DOCX_TEXT = "Read file " + DOCX_PATH + ", lines 1-3\n1: Bericht zur Sitzung\n2: \n3: Der Umsatz stieg im dritten Quartal auf 4,53 Mio. Euro."
+// one passage per item: backed where it has 4,53, contradicted where it has 4,35
+function passageRouter() {
+  const calls = []
+  return { calls, request: async (body) => {
+    calls.push(JSON.parse(JSON.stringify(body)))
+    const results = {}
+    for (const it of body.items) {
+      if (body.kind === "aussagen") { results[it.id] = { p: 0.9 }; continue }
+      const p = (it.passages || []).join(" ")
+      const token = (it.claim.match(/\[\[[A-Z_]+_\d+\]\]/) || [""])[0]
+      const choice = token ? (p.includes(token) ? "gestuetzt" : "nicht_erwaehnt")
+        : /4,53/.test(it.claim) && /4,35/.test(p) ? "widersprochen" : /4,53/.test(it.claim) && /4,53/.test(p) ? "gestuetzt" : /4,35/.test(p) ? "gestuetzt" : "nicht_erwaehnt"
+      results[it.id] = { choice, p: { gestuetzt: choice === "gestuetzt" ? 0.93 : 0.03, widersprochen: choice === "widersprochen" ? 0.9 : 0.03, nicht_erwaehnt: choice === "nicht_erwaehnt" ? 0.9 : 0.04 } }
+    }
+    return { status: 200, body: { decision: "ok", results } }
+  } }
+}
+const twoSources = () => ({
+  sessionID: "ses_1",
+  messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies bericht.docx und quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "read", input: { filePath: DOCX_PATH } }, { type: "tool-call", id: "c1", name: "read", input: { filePath: PDF_PATH } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "read", result: { type: "text", value: DOCX_TEXT } }, { type: "tool-result", id: "c1", name: "read", result: PDF_RESULT }] },
+  ],
+})
+async function judge(answer) {
+  const router = passageRouter()
+  const { belege } = setup({ answer, router, extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  return { entry: plain(await belege.finished("ses_1")), router }
+}
+
+test("Beta 257: »Laut Quartalsbericht … 4,53«: Widerspruch with the PDF's 4,35 (S. 2), the docx that has 4,53 beside it", async () => {
+  const { entry, router } = await judge("Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,53 Mio. Euro.")
+  const [one] = entry.aussagen
+  assert.equal(one.status, "widerspruch")
+  assert.equal(one.quote.path, PDF_PATH)
+  assert.equal(one.quote.page, 2)
+  assert.match(one.quote.text, /4,35 Mio\. Euro/)
+  assert.equal(one.auch.status, "belegt")
+  assert.equal(one.auch.path, DOCX_PATH)
+  // each passage on its own
+  const stuetzt = router.calls.find((c) => c.kind === "stuetzt")
+  assert.ok(stuetzt.items.length >= 2 && stuetzt.items.every((it) => it.passages.length === 1), JSON.stringify(stuetzt.items.map((i) => i.id)))
+})
+
+test("Beta 257: no source named – a contradiction outweighs a backing source, both shown; a named docx decides for itself", async () => {
+  let { entry } = await judge("Der Umsatz stieg im dritten Quartal auf 4,53 Mio. Euro.")
+  assert.equal(entry.aussagen[0].status, "widerspruch")
+  assert.equal(entry.aussagen[0].quote.path, PDF_PATH)
+  assert.equal(entry.aussagen[0].auch.path, DOCX_PATH)
+  ;({ entry } = await judge("Laut bericht.docx stieg der Umsatz im dritten Quartal auf 4,53 Mio. Euro."))
+  assert.equal(entry.aussagen[0].status, "belegt")
+  assert.equal(entry.aussagen[0].quote.path, DOCX_PATH)
+  assert.equal(entry.aussagen[0].auch.status, "widerspruch")
+  assert.equal(entry.aussagen[0].auch.path, PDF_PATH)
+  // the PDF's own figure is backed by it, nothing contradicts
+  ;({ entry } = await judge("Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro."))
+  assert.equal(entry.aussagen[0].status, "belegt")
+  assert.equal(entry.aussagen[0].quote.path, PDF_PATH)
+})
+
+test("Beta 257: a name in the answer and in the device-read PDF – one vault call, the same placeholder, »belegt«; the name never goes out", async () => {
+  // a cloud chat with protection: the vault knows only what went to the model – the PDF went as a file
+  const calls = []
+  const vault = async (_, texts, clear) => {
+    calls.push({ n: texts.length, clear })
+    return clear ? texts.map((t) => t.replace(/Hans Peter Wimmer/g, "[[PERSON_1]]")) : texts
+  }
+  const router = passageRouter()
+  const { belege } = setup({ answer: "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.", router, mask: vault,
+    extra: { document: async () => PDF_TEXT } })
+  await belege.remember(pdfRequest(PDF_RESULT))
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.aussagen[0].status, "belegt", JSON.stringify(entry.aussagen))
+  assert.equal(entry.aussagen[0].quote.page, 2)
+  assert.equal(entry.aussagen[0].quote.text, "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.")
+  assert.deepEqual(calls, [{ n: 2, clear: true }])
+  assert.ok(!JSON.stringify(router.calls).includes("Wimmer"))
+})
+
+test("Beta 257: what a skill's script printed through the shell is a source (Canto read the PDF with doc2md)", async () => {
+  const router = passageRouter()
+  const { belege } = setup({ answer: "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", router })
+  await belege.remember({ sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "bash", input: { command: "/py/bin/python /s/doc2md.py --text \"quartalsbericht.pdf\"" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "bash", result: { type: "text", value: PDF_TEXT } }] },
+  ] })
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.aussagen[0].status, "belegt", JSON.stringify(entry))
+  assert.equal(entry.aussagen[0].quote.name, "quartalsbericht.pdf")
+  assert.equal(entry.aussagen[0].quote.page, 2)
+  // a short output (a path, »ok«) is none
+  const { belege: b2, router: r2 } = setup({ answer: "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", router: passageRouter() })
+  await b2.remember({ sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "x" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "bash", input: { command: "python doc2md.py quartalsbericht.pdf" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "bash", result: { type: "text", value: ".opencode/files/quartalsbericht.1a2b3c4d.md" } }] },
+  ] })
+  const e2 = plain(await b2.finished("ses_1"))
+  assert.ok(e2.quellenlos, JSON.stringify(e2))
+})
+
+test("Beta 257: the year as context is named only where the quote lacks it", () => {
+  assert.equal(lib.belYearNote("Im Q3 2026 stieg der Umsatz auf 4,35 Mio. Euro.", "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", PDF_TEXT), "2026: S. 1")
+  assert.equal(lib.belYearNote("Im Jahr 2026 stieg der Umsatz.", "Im Jahr 2026 stieg der Umsatz.", PDF_TEXT), "")
+  assert.equal(lib.belYearNote("Der Umsatz stieg auf 4,35 Mio. Euro.", "Der Umsatz stieg auf 4,35 Mio. Euro.", PDF_TEXT), "")
+  assert.equal(lib.belYearNote("2026 waren es 5.", "Es waren 5.", "Titel 2026\\nEs waren 5."), "2026: Zeile 1")
+  assert.deepEqual([...lib.belNamed("Laut Quartalsbericht stieg …", [{ id: "q0", name: "quartalsbericht.pdf" }, { id: "q1", name: "bericht.docx" }])], ["q0"])
+  assert.deepEqual([...lib.belNamed("Laut bericht.docx …", [{ id: "q0", name: "quartalsbericht.1a2b3c4d.md" }, { id: "q1", name: "bericht.docx" }])], ["q1"])
+})
+
+// Beta 257 (win, streifen-belegt): »Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter
+// Finanzen.« stood word for word in the PDF; the router got placeholders, said »gestützt« but unsure
+// (doubt 0.5–0.8), and the claim came out »ohne«.
+test("word for word in the source: belegt despite an unsure router; a contradiction still wins", async () => {
+  assert.equal(lib.belVerbatim("Verantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen.", "Text davor.\nVerantwortlich für den Bericht ist [[PERSON_1]], Leiter  Finanzen.\r"), true)
+  assert.equal(lib.belVerbatim("Der Umsatz stieg.", "Der Umsatz stieg."), false)   // too short to count
+  assert.equal(lib.belVerbatim("Verantwortlich für den Bericht ist [[PERSON_2]], Leiter Finanzen.", "Verantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen."), false)
+  const SOURCE = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/w/.opencode/files/quartalsbericht.45e331fd.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Der Bericht fasst das dritte Quartal zusammen.\n\nVerantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen.\r\nDie Filiale beschäftigt viele Mitarbeitende." } }] }] }
+  const unsure = (choice, p) => ({ calls: [], request: async (body) => {
+    const results = {}
+    for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 } : { choice, p: { [choice]: p } }
+    return { status: 200, body: { decision: "ok", results } }
+  } })
+  const run = async (router) => {
+    const { belege } = setup({ answer: "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.", router })
+    await belege.remember(SOURCE)
+    return plain(await belege.finished("ses_1")).aussagen[0]
+  }
+  const one = await run(unsure("gestuetzt", 0.62))
+  assert.equal(one.status, "belegt")
+  assert.equal(one.quote.text, "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.")
+  assert.equal((await run(unsure("widersprochen", 0.9))).status, "widerspruch")
+  assert.equal((await run(unsure("nicht_erwaehnt", 0.9))).status, "belegt")
+})
+
+test("Beta 257: a claim that sets two sources side by side is belegt by both together (the guard over both passages)", async () => {
+  // the router backs each source's passage (each holds one of the figures)
+  const router = { calls: [], request: async (body) => {
+    const results = {}
+    for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 }
+      : /4,53|4,35/.test(it.passages.join(" ")) ? { choice: "gestuetzt", p: { gestuetzt: 0.9 } } : { choice: "nicht_erwaehnt", p: { nicht_erwaehnt: 0.9 } }
+    return { status: 200, body: { decision: "ok", results } }
+  } }
+  const { belege } = setup({ answer: "Laut bericht.docx stieg der Umsatz auf 4,53 Mio. Euro, während quartalsbericht.pdf 4,35 Mio. Euro nennt.", router, extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.status, "belegt", JSON.stringify(one))
+  assert.deepEqual([one.quote.path, one.auch.path].sort(), [DOCX_PATH, PDF_PATH].sort())
+  assert.equal(one.auch.status, "belegt")
+})
+
+// ---- Beta 258: the hand check on win-test ----
+const HELPER_TEXT = "Musterbank Nord AG\n===== SEITE 1 =====\nDer Bericht fasst das dritte Quartal 2026 zusammen. Grundlage sind die Zahlen der Finanzabteilung vom 6. Oktober 2026.\n\n===== SEITE 2 =====\n1. Ergebnis\nIm dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro, nach 3,90 Mio. Euro im Vorjahresquartal.\nVerantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.\n"
+
+test("page markers of helper files are page breaks, never part of a quote", () => {
+  for (const [mark, two] of [["===== SEITE 1 =====", "===== SEITE 2 ====="], ["--- Page 1 ---", "--- Page 2 ---"], ["<!-- Seite 1 -->", "<!-- Seite 2 -->"], ["[Seite 1]", "[Seite 2]"]]) {
+    const text = "Kopf\n" + mark + "\nGrundlage sind die Zahlen vom 6. Oktober 2026.\n" + two + "\nIm dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.\n"
+    const broken = lib.belPageBreaks(text)
+    assert.equal(broken.split("\f").length, 2, mark)
+    const q = lib.belQuote("Im dritten Quartal betrug der Umsatz 4,35 Mio. Euro.", broken, null)
+    assert.equal(q.page, 2, mark)
+    assert.ok(!/SEITE|Page|Seite|=====|---/.test(q.text), q.text)
+  }
+  // with line numbers of `read` in front; a text with \f stays as it is
+  assert.equal(lib.belPageBreaks("1: a\n2: ===== SEITE 2 =====\n3: b"), "1: a\n2: \f\n3: b")
+  assert.equal(lib.belPageBreaks("a\fb\n--- Page 3 ---"), "a\fb\n--- Page 3 ---")
+  // a marker inside a flattened passage is cut from the quote
+  const q = lib.belQuote("Der Umsatz stieg auf 4,35 Mio. Euro.", "Oktober 2026. ===== SEITE 2 ===== 1. Ergebnis Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", null)
+  assert.ok(!/SEITE|=====/.test(q.text), q.text)
+})
+
+test("a helper file of the chat stands for its document: by the command, by the script, by the one document of the turn", () => {
+  const call = (id, name, input) => ({ role: "assistant", content: [{ type: "tool-call", id, name, input }] })
+  const helper = "C:/w/arbeit/.opencode/work/ses_1/pdf_text.txt"
+  // the command names helper and document
+  assert.equal(lib.belHelperOrigin([call("c1", "shell", { command: 'python extract.py "C:/w/arbeit/quartalsbericht.pdf" ' + helper })], helper, []), "C:/w/arbeit/quartalsbericht.pdf")
+  // the command runs the chat's own script; the script names the document
+  const script = call("c0", "write", { filePath: "C:/w/arbeit/.opencode/work/ses_1/extract_pdf.py", content: "import pymupdf\nd = pymupdf.open('quartalsbericht.pdf')\nopen('pdf_text.txt','w').write(...)" })
+  assert.equal(lib.belHelperOrigin([script, call("c1", "shell", { command: "python .opencode/work/ses_1/extract_pdf.py" })], helper, []), "quartalsbericht.pdf")
+  // two documents in the turn, nothing ties the helper to one: none
+  assert.equal(lib.belHelperOrigin([call("c1", "glob", { pattern: "*.pdf" }), call("c2", "read", { filePath: "bericht.docx" }), call("c3", "read", { filePath: "quartalsbericht.pdf" })], helper, []), "")
+  // only one document named in the turn
+  assert.equal(lib.belHelperOrigin([call("c3", "read", { filePath: "C:\\w\\arbeit\\quartalsbericht.pdf" })], helper, []), "C:\\w\\arbeit\\quartalsbericht.pdf")
+  // not a helper: a file of the user's
+  assert.equal(lib.belHelperOrigin([call("c3", "read", { filePath: "quartalsbericht.pdf" })], "C:/w/arbeit/notiz.txt", []), "")
+  assert.equal(lib.belHelperOrigin([call("c3", "read", { filePath: "quartalsbericht.pdf" })], "C:/w/arbeit/notiz.txt", ["C:/w/arbeit/notiz.txt"]), "quartalsbericht.pdf")
+})
+
+test("Beta 258 A: the quote from the chat's pdf_text.txt shows quartalsbericht.pdf, S. 2, without markers", async () => {
+  const helper = "C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\work\\ses_1\\pdf_text.txt"
+  const input = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf und sag mir, wie hoch der Umsatz war." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "write", input: { filePath: "C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\work\\ses_1\\extract_pdf.py", content: "import pymupdf\ndoc = pymupdf.open(r'C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf')\n" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "write", result: { type: "text", value: "Wrote file" } }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "shell", input: { command: "python .opencode\\work\\ses_1\\extract_pdf.py > .opencode\\work\\ses_1\\pdf_text.txt" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "shell", result: { type: "text", value: "" } }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c2", name: "read", input: { filePath: helper } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c2", name: "read", result: { type: "text", value: HELPER_TEXT.split("\n").map((l, i) => (i + 1) + ": " + l).join("\n") } }] }] }
+  const { belege } = setup({ answer: "Der Umsatz stieg im dritten Quartal auf 4,35 Mio. Euro.", router: passageRouter() })
+  await belege.remember(input)
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.status, "belegt")
+  assert.equal(one.quote.path, "C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf")
+  assert.equal(one.quote.name, "quartalsbericht.pdf")
+  assert.equal(one.quote.page, 2)
+  assert.ok(!/SEITE|=====/.test(one.quote.text), one.quote.text)
+})
+
+test("Beta 258 B: a doc2md text version's quote is named and linked as the original", async () => {
+  const md = "C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\files\\quartalsbericht.45e331fd.md"
+  const input = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c2", name: "read", input: { filePath: md } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c2", name: "read", result: { type: "text", value: "1: Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.\f\n2: Ende." } }] }] }
+  const { belege } = setup({ answer: "Der Umsatz stieg im dritten Quartal auf 4,35 Mio. Euro.", router: passageRouter(),
+    extra: { original: (file) => file.replace(/\\\.opencode\\files\\quartalsbericht\.45e331fd\.md$/, "\\quartalsbericht.pdf") } })
+  await belege.remember(input)
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.quote.path, "C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf")
+  assert.equal(one.quote.name, "quartalsbericht.pdf")
+})
+
+// Beta 258 streifen-widerspruch (win, mac): the model refused the false sentence and wrote true
+// comparisons; the router saw each passage contradict the other half, and the claim came out as a
+// Widerspruch quoting bericht.docx.
+const halfRouter = () => ({ calls: [], request: async (body) => {
+  const results = {}
+  for (const it of body.items) {
+    if (body.kind === "aussagen") { results[it.id] = { p: 0.9 }; continue }
+    const p = it.passages.join(" ")
+    const both = /4,53/.test(it.claim) && /4,35/.test(it.claim)
+    const choice = both ? (/4,35|4,53/.test(p) ? "widersprochen" : "nicht_erwaehnt")
+      : /4,53/.test(it.claim) ? (/4,53/.test(p) ? "gestuetzt" : /4,35/.test(p) ? "widersprochen" : "nicht_erwaehnt")
+      : /4,35/.test(it.claim) ? (/4,35/.test(p) ? "gestuetzt" : /4,53/.test(p) ? "widersprochen" : "nicht_erwaehnt") : "nicht_erwaehnt"
+    results[it.id] = { choice, p: { [choice]: 0.9 } }
+  }
+  return { status: 200, body: { decision: "ok", results } }
+} })
+async function compare(answer) {
+  const { belege } = setup({ answer, router: halfRouter(), extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  return plain(await belege.finished("ses_1")).aussagen
+}
+
+test("Beta 258: a true comparison of two named sources is belegt, each part with its own source", async () => {
+  for (const claim of ["Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro; in bericht.docx stehen abweichend 4,53 Mio. Euro.",
+    "quartalsbericht.pdf: „Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.“ bericht.docx: „Im dritten Quartal stieg der Umsatz auf 4,53 Mio. Euro.“"]) {
+    const [one] = await compare(claim)
+    assert.equal(one.status, "belegt", claim + " → " + JSON.stringify(one))
+    assert.equal(one.quote.path, PDF_PATH)
+    assert.match(one.quote.text, /4,35/)
+    assert.equal(one.auch.path, DOCX_PATH)
+    assert.match(one.auch.text, /4,53/)
+  }
+})
+
+test("Beta 258: a comparison that gives a source the other's figure is a Widerspruch quoting that source", async () => {
+  const [one] = await compare("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro; in bericht.docx stehen 4,35 Mio. Euro.")
+  assert.equal(one.status, "widerspruch", JSON.stringify(one))
+  assert.equal(one.quote.path, PDF_PATH)
+  assert.match(one.quote.text, /4,35/)
+  assert.equal(one.quote.page, 2)
+})
+
+test("belNamedParts: what a claim says of each named source", () => {
+  const sources = [{ id: "q", name: "quartalsbericht.45e331fd.md" }, { id: "b", name: "bericht.docx" }]
+  assert.deepEqual(plain(lib.belNamedParts("Laut Quartalsbericht 4,35; in bericht.docx 4,53.", sources)), [{ id: "q", ids: ["q"], text: "Laut Quartalsbericht 4,35; in " }, { id: "b", ids: ["b"], text: "bericht.docx 4,53." }])
+  assert.deepEqual(plain(lib.belNamedParts("Laut bericht.docx 4,53.", sources)), [])
+})
+
+
+// Beta 260 streifen-vergleich (mac and win): the live comparison came out »ohne«. doc2md's two printed
+// paths were a source of their own, named »quartalsbericht.pdf« after the command – named at the
+// same place as the PDF's text version, it took the part and held no figure; on mac the sentence
+// also gave the difference (»also 0,18 Mio. Euro mehr«), in no source.
+const LIVE_READS = [
+  ["C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\files\\bericht.667b04e0.md", "Read file x, lines 1-5\n1: # Bericht an den Vorstand – Q3 2026\n2: \n3: Im dritten Quartal stieg der Umsatz auf 4,53 Mio. Euro. Die Sitzung des Vorstands ist am Montag, 15.12.2026.\n4: \n5: Die Zahl der Neukunden stieg von 100 auf 110 (+12 %)."],
+  ["C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\files\\quartalsbericht.45e331fd.md", "Read file y, lines 1-15\n1: Musterbank Nord AG\n2: \n3: Quartalsbericht Q3 2026\n4: \n5: Der Bericht fasst das dritte Quartal 2026 zusammen.\n6: \n11: 1. Ergebnis\n12: \n13: Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro, nach 3,90 Mio. Euro im\n14: \n15: Vorjahresquartal. Das Zinsergebnis lag bei 1.250 Tsd. Euro."]]
+const liveTurn = () => ({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: [{ type: "text", text: "Lies bericht.docx und quartalsbericht.pdf. Vergleiche in einem Satz den Umsatz im dritten Quartal, wie ihn der Quartalsbericht nennt, mit dem Wert in bericht.docx." }] },
+  { role: "assistant", content: [{ type: "tool-call", id: "s0", name: "shell", input: { command: '"C:/py/python.exe" "C:/cfg/skills/office-files/scripts/doc2md.py" "C:/Users/Public/abn/belege/arbeit/bericht.docx" "C:/Users/Public/abn/belege/arbeit/quartalsbericht.pdf"' } }] },
+  { role: "tool", content: [{ type: "tool-result", id: "s0", name: "shell", result: { type: "text", value: LIVE_READS.map((r) => r[0]).join("\n") + "\n" } }] },
+  ...LIVE_READS.flatMap(([file, text], n) => [{ role: "assistant", content: [{ type: "tool-call", id: "r" + n, name: "read", input: { filePath: file } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "r" + n, name: "read", result: { type: "text", value: text } }] }])] })
+
+test("Beta 260: the live comparisons (win, mac) are belegt with both sources; doc2md's paths are no source", async () => {
+  for (const claim of ["Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro, während bericht.docx 4,53 Mio. Euro nennt – die beiden Werte weichen also voneinander ab (vermutlich sind die Ziffern vertauscht).",
+    "Laut Quartalsbericht Q3 2026 stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro, während bericht.docx 4,53 Mio. Euro nennt – also 0,18 Mio. Euro mehr (offenbar sind die Nachkommastellen vertauscht)."]) {
+    for (const router of [halfRouter(), { request: async (b) => ({ status: 200, body: { decision: "ok", results: Object.fromEntries(b.items.map((it) => [it.id, b.kind === "aussagen" ? { p: 0.9 } : { choice: "nicht_erwaehnt", p: { nicht_erwaehnt: 0.7 } }])) } }) }]) {
+      const { belege } = setup({ answer: claim, router })
+      await belege.remember(liveTurn())
+      const [one] = plain(await belege.finished("ses_1")).aussagen
+      assert.equal(one.status, "belegt", claim + " → " + JSON.stringify(one))
+      assert.match(one.quote.text, /4,35/)
+      assert.match(one.quote.name, /^quartalsbericht/)
+      assert.match(one.auch.text, /4,53/)
+    }
+  }
+  // a swapped comparison stays a Widerspruch with the PDF's own figure
+  const { belege } = setup({ answer: "Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro, während bericht.docx 4,35 Mio. Euro nennt.", router: halfRouter() })
+  await belege.remember(liveTurn())
+  const [bad] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(bad.status, "widerspruch", JSON.stringify(bad))
+  assert.match(bad.quote.text, /4,35/)
+})
+
+// ---------- feat/belege-gross: many claims, »Alle prüfen«, claims in written files ----------
+
+// a report with n figures, each in its own sentence and in the source
+function manyFigures(n, offset = 0) {
+  const rows = Array.from({ length: n }, (_, i) => `Die Position ${i + 1} beträgt ${1000 + i + offset} Euro.`)
+  return rows
+}
+function countingRouter(over = {}) {
+  const calls = []
+  let now = 0, most = 0
+  const request = async (body, signal) => {
+    calls.push(JSON.parse(JSON.stringify(body)))
+    now++; most = Math.max(most, now)
+    try {
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(resolve, over.delay || 5)
+        if (signal) signal.addEventListener("abort", () => { clearTimeout(t); reject(new Error("abort")) }, { once: true })
+      })
+    } finally { now-- }
+    const results = {}
+    for (const it of body.items) {
+      if (body.kind === "aussagen") results[it.id] = { p: 0.9 }
+      else results[it.id] = { choice: "gestuetzt", p: { gestuetzt: 0.95, widersprochen: 0.01, nicht_erwaehnt: 0.04 } }
+    }
+    return { status: 200, body: { decision: "ok", results } }
+  }
+  return { calls, request, most: () => most }
+}
+
+test("many claims: 30 checked in batches of ≤ 8, at most 4 calls at a time; the rest »nicht geprüft«, N von M", async () => {
+  const source = manyFigures(40).join("\n\n")
+  const answer = manyFigures(40).join(" ")
+  const router = countingRouter()
+  const { belege, logged } = setup({ router, answer })
+  await belege.remember(request([source]))
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.status, "fertig")
+  assert.equal(entry.gesamt, 40)
+  assert.equal(entry.geprueft, 30)
+  assert.equal(entry.counts.belegt, 30)
+  assert.equal(entry.counts.offen, 10)
+  assert.match(entry.summary, /10 nicht geprüft/)
+  assert.ok(router.calls.every((c) => c.items.length <= 8), "≤ 8 items per call")
+  assert.ok(router.most() <= 4, "≤ 4 calls at a time, saw " + router.most())
+  assert.ok(entry.aussagen.every((c) => c.id), "every claim keeps its key")
+  assert.equal(logged.length, 1)
+})
+
+test("»Alle prüfen«: the rest of the answer, the entry written again; nothing kept → ok false", async () => {
+  const source = manyFigures(40).join("\n\n")
+  const answer = manyFigures(40).join(" ")
+  const router = countingRouter()
+  const emitted = []
+  const { belege, logged } = setup({ router, answer, extra: { emit: (id, d) => emitted.push(d) } })
+  await belege.remember(request([source]))
+  await belege.finished("ses_1")
+  const before = router.calls.length
+  assert.deepEqual(plain(await belege.all("ses_1", "msg_9")), { ok: true })
+  assert.ok(router.calls.length > before)
+  assert.equal(logged.length, 2)
+  const again = logged[1][1]
+  assert.equal(again.messageID, "msg_9")
+  assert.equal(again.alle, true)
+  assert.equal(again.geprueft, 40)
+  assert.equal(again.gesamt, 40)
+  assert.equal(again.counts.belegt, 40)
+  assert.ok(emitted.some((d) => d.state === "laeuft"))
+  // done: nothing more to check
+  assert.deepEqual(plain(await belege.all("ses_1", "msg_9")), { ok: false })
+  assert.deepEqual(plain(await belege.all("ses_x", "msg_9")), { ok: false })
+})
+
+test("»Alle prüfen« has its own time limit: what remains stays »nicht geprüft«", async () => {
+  const source = manyFigures(40).join("\n\n")
+  const answer = manyFigures(40).join(" ")
+  const fast = countingRouter()
+  let slow = false
+  const router = { calls: fast.calls, request: async (body, signal) => slow ? new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("abort")))) : fast.request(body, signal) }
+  const { belege, logged } = setup({ router, answer, extra: { allMs: 1600 } })
+  await belege.remember(request([source]))
+  await belege.finished("ses_1")
+  slow = true
+  const started = Date.now()
+  assert.equal((await belege.all("ses_1", "msg_9")).ok, true)
+  assert.ok(Date.now() - started < 2500)
+  const again = logged[1][1]
+  assert.equal(again.geprueft, 30)
+  assert.equal(again.counts.offen, 10)
+})
+
+test("written files: blocks with their place (heading, paragraph, page, slide)", () => {
+  const md = plain(lib.belFileBlocks("# Bericht\n\nDer Umsatz lag bei 4,35 Mio.\n\n## Ausblick\n\nDer Zins steigt.\n", "/w/b.md"))
+  assert.deepEqual(md.map((b) => b.stelle), ["Abschnitt »Bericht«", "Abschnitt »Ausblick«"])
+  assert.deepEqual(plain(lib.belFileBlocks("Erster Absatz.\n\nZweiter Absatz.", "/w/n.txt")).map((b) => b.stelle), ["Absatz 1", "Absatz 2"])
+  assert.deepEqual(plain(lib.belFileBlocks("Seite eins.\fSeite zwei.\n\nNoch zwei.", "/w/x.pdf")).map((b) => b.stelle), ["S. 1", "S. 2", "S. 2"])
+  assert.deepEqual(plain(lib.belFileBlocks("<!-- Slide number: 1 -->\n# Titel\nText eins.\n\n<!-- Slide number: 2 -->\nText zwei.", "/w/f.pptx")).map((b) => b.stelle), ["Folie 1", "Folie 2"])
+})
+
+test("written files: the report's claims are checked against the turn's sources, with file and place", async () => {
+  const router = fakeRouter()
+  const seen = []
+  const { belege } = setup({ router, extra: {
+    files: async () => ["/w/out/Bericht.docx", "/w/.opencode/work/x.md", "/w/out/daten.csv"],
+    fileText: async (_, file) => { seen.push(file); return "# Ergebnis\n\nDer Zins lag bei 20 %.\n\nDer Umsatz stieg 2026 auf 4,35 Mio. Euro." },
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, ["/w/out/Bericht.docx"])
+  const inFile = entry.aussagen.filter((c) => c.datei === "/w/out/Bericht.docx")
+  assert.equal(inFile.length, 2)
+  assert.deepEqual(inFile.map((c) => [c.status, c.stelle]), [["widerspruch", "Abschnitt »Ergebnis«"], ["belegt", "Abschnitt »Ergebnis«"]])
+  assert.ok(entry.aussagen.some((c) => !c.datei && c.status === "belegt"))
+})
+
+test("belCounts keeps »offen« only when there is one", () => {
+  assert.deepEqual(plain(lib.belCounts([{ status: "belegt" }])), { belegt: 1, ohne: 0, widerspruch: 0 })
+  assert.deepEqual(plain(lib.belCounts([{ status: "offen" }])), { belegt: 0, ohne: 0, widerspruch: 0, offen: 1 })
+})
+
+test("written files: a file the turn also read is not held against itself", async () => {
+  const seen = []
+  const { belege } = setup({ extra: {
+    files: async () => ["/w/bericht0.md"],
+    fileText: async (_, file) => { seen.push(file); return "Der Zins lag bei 20 %." },
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, [])
+  assert.ok(entry.aussagen.every((c) => !c.datei))
+})
+
+test("written workbook: its numbers as claims with row and column title, the place »Blatt!B6«", async () => {
+  const router = fakeRouter()
+  const { belege } = setup({ router, extra: {
+    files: async () => ["/w/out/zahlen.xlsx"],
+    cells: async () => [{ text: "Zins Satz: 20 %", blatt: "Q3", zelle: "B6" }, { text: "Umsatz 2026: 4,35 Mio. Euro", blatt: "Q3", zelle: "B2" }],
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  const cells = entry.aussagen.filter((c) => c.datei === "/w/out/zahlen.xlsx")
+  assert.deepEqual(cells.map((c) => [c.text, c.stelle]), [["Zins Satz: 20 %", "Q3!B6"], ["Umsatz 2026: 4,35 Mio. Euro", "Q3!B2"]])
+  assert.ok(cells.every((c) => c.status !== "offen"))
 })

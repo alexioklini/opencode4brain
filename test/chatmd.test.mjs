@@ -53,3 +53,11 @@ test("safeBoundary: after a finished block, never inside code or between list it
   const b = md.safeBoundary(text)
   assert.equal(md.render(text.slice(0, b)) + md.render(text.slice(b)), md.render(text))
 })
+
+test("a link text with a bracketed tag (»[ABN-MK]«, »[EXTERN]«) stays a link", () => {
+  const id = "0123456789ABCDEF".repeat(9).slice(0, 140)
+  const html = md.render("- 09:00–10:30: [Kreditausschuss Quartal [ABN-MK]](brain-mail:termin/" + id + ") – Raum Kranich")
+  assert.match(html, /<a href="#" class="cv-link" data-href="brain-mail:termin\/[0-9A-F]{140}"/)
+  assert.match(html, />Kreditausschuss Quartal \[ABN-MK\]<\/a>/)
+  assert.match(html, /– Raum Kranich/)
+})

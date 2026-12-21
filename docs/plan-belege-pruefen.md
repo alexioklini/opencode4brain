@@ -56,7 +56,8 @@ und alle erzeugten dateien detailliert prüft«. Kostengrenze: **höchstens +10 
 6. **Clef, Aufruf 2** (Batch): je Aussage `choice` »gestützt / widersprochen / nicht erwähnt«.
 7. **Fundstelle** (Plugin): genaue Textspanne in der Quelle (wörtlich → normalisiert → ≥ 0,92 mit
    gleichen Zahlen); **Wache**: jede Zahl, jedes Datum, jede Einheit der Aussage steht in der Stelle,
-   sonst nie »belegt«. Position: Zeile; Seite über `\f` der Textfassung; Zelle über `belege.py`.
+   sonst nie »belegt« – einzige Ausnahme eine bloße Jahreszahl, die woanders in derselben Quelle steht
+   (Titel, S. 1); sie wird beim Zitat als Kontext genannt (»2026: S. 1«, Betreiber 21.12.2026). Position: Zeile; Seite über `\f` der Textfassung; Zelle über `belege.py`.
 8. **Ablegen**: Ergebnis im Chat-Protokoll (`belege.jsonl` je Chat, wie `secLog`); Platzhalter für die
    Anzeige über den Vault zurück (wie die Antwort), nur lokal.
 
@@ -102,6 +103,8 @@ Schritte 4 und 6 laufen über `POST /v1/belege-check` (Anfrage `{"kind":"aussage
 - Nebenher, je Chat höchstens eine Prüfung gleichzeitig; neue Antwort bricht die alte ab.
 - Zeitgrenze 15 s je Antwort (Clef braucht 0,3–1 s je Aufruf), Dateien 30 s.
 - Ausfall Router/Clef/Vault/Python → »nicht geprüft«, nie »belegt«.
+- »belegt« nur, wenn jede Zahl der Aussage im Zitat steht oder eine Jahreszahl als Kontext aus derselben
+  Quelle beim Zitat genannt ist (»(2026: S. 1)«).
 - Abschaltbar je Gerät (Einstellungen) und je Key im Router (Prüfmodell leer = aus).
 
 ## 3. Messung Clef Flash (24 Aufrufe, 21.12.2026, erfundene Texte, Key ar-sitzung)
@@ -408,3 +411,154 @@ Der aufklappbare Streifen unter der Antwort ist ersetzt:
   Prüfung; Klick öffnet das Popover für diese Antwort. Keine Marker an Antworten ohne Prüfbares.
 - Abnahme `belege`: die Fenster-Schritte klicken »Belege« in der Titelleiste und warten auf
   »Geprüft:« (höchstens 60 s, die Prüfung selbst endet nach 20 s); Fallgrenze wieder 180 s.
+
+## 16. Beta 257: Befunde der Abnahme und Behebung (Branch `fix/belege-257`)
+
+- **Widerspruch mit dem falschen Zitat.** Clef bekam je Aussage beide Stellen zusammen und gab ein
+  Urteil; als Zitat nahm das Plugin die erste Stelle, die die Wache bestand – bei »Laut Quartalsbericht
+  … 4,53 Mio.« die Stelle aus bericht.docx (dort steht 4,53, sie stützt). Jetzt urteilt Clef je Stelle
+  einzeln (Aufruf-IDs `a0p0`, `a0p1`); eine Aussage, die eine Quelle nennt (Dateiname mit oder ohne
+  Endung als eigenes Wort: »Laut Quartalsbericht«, »laut bericht.docx«), bekommt deren beste Stelle
+  dazu, und diese Quelle entscheidet. Ohne genannte Quelle wiegt ein Widerspruch schwerer als eine
+  stützende Stelle. Die Gegenseite einer anderen Quelle steht als `auch` beim Ergebnis und im Popover
+  (»So steht es in: …« / »Anders in: …«).
+- **Jahreszahl als Kontext** sichtbar: `quote.kontext` »2026: S. 1«, im Popover und in der Prüfauftrag-
+  Datei hinter dem Zitat. »Q3 2026« zählt jetzt als Jahr 2026 (vorher las die Zahlenerkennung »3 202«).
+- **Name im PDF »ohne«.** In einem Cloud-Chat mit Schutz wurde die Antwort nur mit den bekannten
+  Werten des Tresors gedeckt; das PDF ging als Datei zum Modell, der Tresor kannte »Hans Peter
+  Wimmer« nicht – die Antwort ging mit dem Namen im Klartext zum Router, die Textfassung des PDFs mit
+  Platzhalter: keine Stelle konnte stützen. Jetzt gehen Antwort und das auf dem Gerät gelesene PDF in
+  einem Aufruf durch die volle Suche (gleiche Platzhalter, kein Name im Klartext).
+- **Name im PDF »ohne«, Beweislauf (win, 16:17):** Rhapsody las das PDF über doc2md und `read` der
+  Fassung, der Name war in Antwort und Quelle derselbe Platzhalter; die Stelle stand Wort für Wort im
+  PDF, Clef sagte »gestützt«, aber unsicher (Zweifel 0,5–0,8) – unter 0,8 hieß das »ohne«. Mit
+  Klartext (Canto) war es »belegt«. Jetzt: steht die Aussage Wort für Wort (ab 25 Zeichen; Groß-/
+  Kleinschreibung, Leerraum, Anführungszeichen egal) in der Stelle und besteht die Wache, ist sie
+  belegt, solange Clef keinen Widerspruch sieht (`belVerbatim`).
+- **Zwei Quellen in einer Aussage** (»laut bericht.docx 4,53, während quartalsbericht.pdf 4,35 nennt«,
+  knopf-gruendlich und streifen-widerspruch): keine einzelne Stelle hatte beide Zahlen, die Wache fiel
+  für jede. Stützen Stellen zweier Quellen (je ≥ 0,8) und besteht die Wache über beide zusammen, ist
+  die Aussage belegt, die zweite Stelle steht als `auch` daneben. Grenze: sieht Clef bei einer der
+  Stellen einen Widerspruch (die andere Zahl), bleibt es beim Widerspruch.
+- **knopf-gruendlich (win), »6 gesperrt«:** alle Sperren kamen von der Prüfer-Sperre. Richtig: `find .
+  | head` und `…; echo "exit=$?"`. Falsch: vier Aufrufe von belege.py, nur weil Interpreter und Skript
+  in Anführungszeichen standen (der Vergleich verlangte die Zeichenfolge ohne). Jetzt werden die ersten
+  beiden Wörter als Pfade verglichen (Anführungszeichen, `\` und `/`, Groß-/Kleinschreibung egal;
+  Leerzeichen im Pfad über `[Interpreter, Skript]`); `belege.py` ohne Argumente ist erlaubt.
+- **Was ein Skript über die Shell ausgibt** (Text eines Dokuments, z. B. doc2md) ist eine Quelle der
+  Belegprüfung (ab 80 Zeichen, Name aus dem Dokument im Befehl); nur für diese Prüfung, nicht für die
+  Inhaltsprüfung.
+
+## 17. Beta 258: Handprüfung auf win-test (Branch `fix/belege-258`)
+
+- **A. Zitat aus der Hilfsdatei des Modells.** Rhapsody schrieb `.opencode/work/<ses>/extract_pdf.py`
+  und `pdf_text.txt` (»===== SEITE 2 =====« als Seitenmarke) und las die Textdatei; das Zitat lief
+  über die Marke hinweg, die Quelle hieß »pdf_text.txt, Zeile 5« und öffnete die Hilfsdatei.
+  Jetzt: Seitenmarken auf eigener Zeile (»===== SEITE n =====«, »--- Page n ---«, »<!-- Seite n -->«,
+  »[Seite n]«, auch hinter der Zeilennummer von `read`) werden Seitenumbrüche (`belPageBreaks`), im
+  Zitat stehen keine Marken mehr. Eine Hilfsdatei (in `.opencode/work` oder vom Chat geschrieben)
+  steht für ihr Dokument, wenn es sich sagen lässt (`belHelperOrigin`): der Befehl, der sie nennt,
+  nennt genau ein Dokument; oder das Skript, das er ausführt bzw. das die Datei nennt, wie der Chat
+  es schrieb; oder der Abschnitt nennt überhaupt nur ein Dokument. Sonst bleibt die Hilfsdatei die
+  Quelle.
+- **B. Interner Name »quartalsbericht.45e331fd.md«.** `deps.original` bildete den Pfad richtig auf das
+  PDF ab (auch unter Windows), aber der angezeigte Name blieb der der Textfassung. Jetzt folgt der
+  Name dem Pfad.
+- **C. »Sicherheit · 10 gesperrt« (Prüfer).** Beweislauf-Chat: 9 Aufrufe von belege.py, gesperrt nur
+  wegen der Anführungszeichen um Interpreter und Skript (falsch, behoben in 258), und `echo hello`
+  (richtig). Wiederholung (10): `; echo "exit=$?"`, `ls … && file … | od`, `; ls`, `cd … &&`,
+  `2>"….err"`, `python -c exec(…)`, `ls -la`, `python -X dev …` richtig; `… 2>&1` allein falsch
+  (jetzt erlaubt). Ursache des Herumprobierens: `belege.py pruefen` endete bei einem PDF stumm mit
+  Code 4; jetzt sagt es, dass nur .xlsx/.xlsm/.docx/.md/.csv nachgerechnet werden und ein PDF mit
+  `read` gelesen wird. Der Prüfer-Auftrag nennt das und verbietet `find`, `ls`, `;`, `&&`, `|`,
+  `echo` ausdrücklich; die opencode-Freigabe erlaubt belege.py auch mit Anführungszeichen.
+
+## 18. Beta 258: Vergleich zweier Quellen (streifen-widerspruch, win und mac)
+
+Das Modell schrieb den falschen Satz nicht und verglich stattdessen richtig: »Laut Quartalsbericht …
+4,35 Mio. Euro; in bericht.docx stehen abweichend 4,53 Mio. Euro.« Clef sah jede Stelle der jeweils
+anderen Hälfte widersprechen; die Aussage wurde ein Widerspruch mit der Stelle aus bericht.docx
+(dieselbe Quelle, die die Aussage nennt). Jetzt wird eine Aussage, die zwei oder mehr Quellen nennt,
+an den Namen in Teile geschnitten (`belNamedParts`, vom einen Namen bis zum nächsten), und jeder Teil
+an seiner eigenen Quelle gemessen: stehen alle Zahlen jedes Teils in seiner Quelle → belegt, Zitat
+und `auch` je aus ihrer Quelle; stehen die Zahlen eines Teils nicht in seiner Quelle und sieht Clef
+dort einen Widerspruch → Widerspruch mit der Stelle dieser Quelle (»Laut Quartalsbericht … 4,53;
+in bericht.docx 4,35« zeigt die 4,35 aus dem PDF, S. 2).
+
+Für die Abnahme: Rhapsody weigert sich, den falschen Satz zu schreiben (beide VMs, 257 und 258). Ein
+Widerspruch mit 4,35 im Zitat entsteht nur, wenn die Antwort dem Quartalsbericht 4,53 zuschreibt; der
+Fall braucht eine Antwort, die das tut, oder er prüft stattdessen, dass der richtige Vergleich
+»belegt« ist.
+
+## 19. Beta 260: der Vergleich blieb »ohne Beleg« (streifen-vergleich, mac und win)
+
+- **Ursache 1 (beide VMs):** doc2md gibt nur die Pfade seiner Textfassungen aus; zwei Pfade zusammen
+  hatten über 80 Zeichen und wurden eine Quelle »quartalsbericht.pdf« (Name aus dem Befehl). Sie
+  stand an derselben Stelle der Aussage wie die Textfassung des PDFs, nahm deren Teil und enthielt
+  keine Zahl: der Teil fiel durch, die Aussage blieb »ohne«. Jetzt zählen von einer Shell-Ausgabe
+  nur Zeilen, die keine bloßen Pfade und keine Ordnerliste sind (ab 80 Zeichen, mit Wörtern); und
+  mehrere Quellen, die an derselben Stelle genannt sind, bilden einen Teil – es zählt die, deren
+  Text die Zahlen hat.
+- **Ursache 2 (mac):** der Satz nannte auch den Unterschied (»also 0,18 Mio. Euro mehr«), der in
+  keiner Quelle steht. Eine Zahl, die der Unterschied (oder die Änderung in Prozent) zweier anderer
+  Zahlen der Aussage ist, wird beim Vergleich nicht in einer Quelle gesucht (`belDerived`; von
+  a − b = c gilt nur das kleinste als errechnet).
+- Test aus den echten Sätzen und Texten beider VMs (doc2md-Ausgabe, Zeilennummern von `read`).
+
+
+## 20. Viele Aussagen, Unterstreichungen, Export (Branch `feat/belege-gross`, 21.12.2026)
+
+Betreiber: »mach alles«. Gebaut:
+
+- **Ehrliche Abdeckung:** bis **30 Aussagen** je Antwort (vorher 8) und je geschriebenem Bericht; die
+  Router-Aufrufe in Paketen von höchstens 8 Einträgen, höchstens 4 gleichzeitig, in den 20 s nach der
+  Antwort (18 s für die Aussagen). Was bis dahin zurück ist, zählt; der Rest ist »nicht geprüft«
+  (Eintrag `geprueft`/`gesamt`, Aussage `offen`). Popover: »N von M Aussagen geprüft« mit **»Alle
+  prüfen«** – ohne Kostenfrage (nur Clef), »wird geprüft …«, eigene 60 s, was bleibt »nicht
+  geprüft«; ein neuer Eintrag derselben Antwort (der neueste zählt). Die offenen Aussagen hält das
+  Plugin maskiert im Speicher (letzte 20 Antworten des laufenden opencode); nach einem Neustart sagt
+  das Popover »Die übrigen Aussagen lassen sich nicht mehr prüfen.«
+- **Unterstreichungen in der Antwort:** Widerspruch rot gewellt, ohne Beleg orange gepunktet, belegt
+  ganz schwach; Tooltip bei Maus oder Fokus (Status, Worte der Quelle, Link), Klick öffnet das
+  Popover an der Stelle. Zuordnung über Buchstaben und Ziffern (Leerraum, Markdown, Groß/klein
+  egal); nicht gefunden → keine Linie. Farben aus den Theme-Tokens (`--err`, `--warn`, `--ok`),
+  Kontrast der Linien in allen 8 Themes hell/dunkel 4,5–11 : 1.
+- **Popover für viele Befunde:** Filter-Chips oben, Probleme offen, »belegt« und »nicht geprüft« nur
+  als Zahl bis zum Chip; Befunde nach Quelldatei gruppiert, Aussagen eines geschriebenen Berichts
+  unter dieser Datei mit Fundstelle; höchstens 60 gezeichnet, »Weitere anzeigen«; Klick bringt den
+  Satz im Chat in Sicht. 500 Befunde: unter 150 ms.
+- **Export:** »Als Tabelle speichern« → »Belege <Chat-Titel> <Datum>.xlsx« im Ordner des Chats (Go,
+  ohne Python): Antwort, Zeit, Aussage, Status, Zitat, Quelle, Fundstelle, auch, Hinweis. Die Werte
+  wie im Popover: das Belege-Protokoll hält Klartext, weil das Plugin die Platzhalter vor dem
+  Schreiben auf dem Gerät zurückverwandelt; die Datei bleibt auf dem Gerät.
+- **Aussagen in geschriebenen Berichten:** `.docx`, `.md`, `.txt`, `.pptx`, `.pdf` der Runde (nicht
+  unter `.opencode`, kein Prüfbericht, keine Datei, die die Runde auch gelesen hat; höchstens 3)
+  werden auf dem Gerät gelesen (doc2md), mit der Antwort in einem Vault-Aufruf maskiert und wie die
+  Antwort gegen die Quellen der Runde geprüft. Fundstelle: Abschnitt (Überschrift) oder Absatz,
+  »S. n« im PDF, »Folie n« im pptx. Eine geschriebene `.xlsx` behält die Rechenprüfungen und gibt
+  zusätzlich ihre Zahlen als Aussagen (`belege.py zellen`): Zeilentitel (erste Textzelle links) +
+  Spaltentitel (erste Textzelle darüber) + Wert, Größe oder Währung eines Titels hinter dem Wert –
+  »Personal Betrag: 1.200 Tsd. €«, Fundstelle »Blatt!B6«, höchstens 200 Zellen. Export und die
+  kommentierte Kopie des Prüfers (`annotieren` mit `blatt`/`zelle`) zeigen sie ebenso.
+- **Zwei Korrekturen aus Beta 257:** der Punkt neben »Antwort 1 · 16:31« ist wieder ein Punkt
+  (`.popup button span` streckte ihn zum Balken); der Knopf »Belege« zeigt Orange mit Rahmen und
+  hellem Grund wie Rot (vorher nur die Schrift).
+
+**Kosten neu geschätzt** (Grundlage Abschnitt 4: Clef 0,038 $/Mio., ~140 Token je Passage, je
+Router-Aufruf ~300 Token Anweisung):
+
+| | Annahme | je Nutzung | Anteil | Plus im Mittel |
+|---|---|---|---|---|
+| Antwort ≤ 8 Aussagen | wie bisher, 1–2 Aufrufe mehr | ~0,013 ct (+4,6 %) | 85 % der Antworten mit Quellen | |
+| Antwort mit 9–30 Aussagen | ~75 Passagen, ~10 Aufrufe, ~15 k Token | ~0,05 ct (+19 % dieser Antwort) | 15 % | |
+| Standard, Aussagen zusammen | | ~0,016 ct je Antwort mit Quellen | 45 % | **+2,6 %** |
+| Geschriebene Berichte | im Mittel 15 Aussagen, ~7 k Token | ~0,025 ct | ~10 % der Runden | **+0,9 %** |
+| »Alle prüfen« | Rest einer langen Antwort | ~0,03 ct | selten | **+0,2 %** |
+| Dateien (Skript) | unverändert | | | **+0,1 %** |
+| Detailprüfung | unverändert | | | **+1,4–2,9 %** |
+| **Summe** | | | | **+5,2–6,7 %** |
+
+Die Grenze von 10 % hält; die Detailprüfung bleibt der größte Posten.
+
+Abnahme: neuer Fall `bericht-viele` in »kurz« (erfundener `jahresbericht.md` mit 40 Kennzahlen):
+»30 von 40«, »Alle prüfen«, danach ganz geprüft, Tabelle im Ordner des Chats.

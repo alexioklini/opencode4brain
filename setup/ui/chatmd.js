@@ -40,7 +40,7 @@
 
   // a link's target may be <in angle brackets> or hold spaces and brackets in pairs – a file the
   // model names as »…/Anhänge/kunden-test (2).csv« (Beta 252: the link broke at the bracket)
-  var LINK = /\[([^\]\n]{0,500})\]\(\s*(?:<([^>\n]{1,2000})>|((?:[^()\s"]|\([^()\n]*\))(?:[^()\n"]|\([^()\n]*\)){0,1999}?))(?:\s+"[^"]*")?\s*\)|<((?:https?|mailto):[^>\s]{1,2000})>|\b(https?:\/\/[^\s<>()"'`]{1,2000}[^\s<>()"'`.,;:!?])/g;
+  var LINK = /\[((?:[^\[\]\n]|\[[^\[\]\n]{0,200}\]){0,500})\]\(\s*(?:<([^>\n]{1,2000})>|((?:[^()\s"]|\([^()\n]*\))(?:[^()\n"]|\([^()\n]*\)){0,1999}?))(?:\s+"[^"]*")?\s*\)|<((?:https?|mailto):[^>\s]{1,2000})>|\b(https?:\/\/[^\s<>()"'`]{1,2000}[^\s<>()"'`.,;:!?])/g;
   function spans(text) {
     var out = '', last = 0, m;
     LINK.lastIndex = 0;

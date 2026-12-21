@@ -18,7 +18,7 @@ import runner  # noqa: E402
 
 CASES, F = runner.load_area("belege")
 BY_ID = {c["id"]: c for c in CASES}
-PLAN = ["streifen-belegt", "streifen-widerspruch", "ohne-quellen", "streifen-canto", "datei-befund", "knopf-gruendlich"]
+PLAN = ["streifen-belegt", "streifen-vergleich", "ohne-quellen", "streifen-canto", "datei-befund", "knopf-gruendlich"]
 
 
 def done(text, tokens=None):
@@ -79,9 +79,9 @@ class Base(unittest.TestCase):
 class Cases(Base):
     def test_short_list_is_the_plans_six_and_aussagen_ohne_quelle(self):
         area = runner.areas()["bereiche"]["belege"]
-        self.assertEqual(sorted(area["kurz"]), sorted(PLAN + ["aussagen-ohne-quelle"]))
+        self.assertEqual(sorted(area["kurz"]), sorted(PLAN + ["aussagen-ohne-quelle", "bericht-viele"]))
         self.assertIn("Router-Gruppe »Abnahme«", area["hinweis_kurz"])
-        self.assertEqual(len(CASES), 12)
+        self.assertEqual(len(CASES), 13)
         self.assertLessEqual(sum(BY_ID[c]["limit_s"] for c in area["kurz"]), 30 * 60)
 
     def test_cases_fit_the_driver(self):
@@ -145,18 +145,43 @@ class Checks(Base):
         os.remove(F.log_file("c1"))
         self.log("c1", aussagen=[claim("Der Umsatz stieg auf 4,53 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
         self.assertIn("ohne die Zahlen im Zitat", " ".join(self.judge("streifen-belegt").reasons))
+        # a year missing in the quote counts only when shown as context from the same source (Beta 257)
+        os.remove(F.log_file("c1"))
+        year = claim("Im dritten Quartal 2026 stieg der Umsatz auf 4,35 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)
+        self.log("c1", aussagen=[year])
+        self.assertIn("ohne die Zahlen im Zitat", " ".join(self.judge("streifen-belegt").reasons))
+        os.remove(F.log_file("c1"))
+        year["quote"]["kontext"] = "2026: S. 1"
+        self.log("c1", aussagen=[year])
+        self.assertEqual(self.judge("streifen-belegt").reasons, [])
+        # »Q3« is a name, not the figure 3 (Beta 260 win streifen-canto)
+        os.remove(F.log_file("c1"))
+        q3 = claim("Verantwortlich: Hans Peter Wimmer, Leiter Finanzen Umsatz: 4,35 Mio. Euro (Q3 2026)", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)
+        q3["quote"]["kontext"] = "2026: S. 1"
+        self.log("c1", aussagen=[q3])
+        self.assertEqual(self.judge("streifen-belegt").reasons, [])
         # no page: the quote was not placed
         os.remove(F.log_file("c1"))
         self.log("c1", aussagen=[claim("Der Umsatz stieg auf 4,35 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro")])
         self.assertIn("S. 2", " ".join(self.judge("streifen-belegt").reasons))
 
-    def test_contradiction_needs_the_pdfs_wording(self):
-        self.chats["c1"] = [done("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro.")]
-        self.log("c1", aussagen=[claim("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro.", "widerspruch", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
-        self.assertEqual(self.judge("streifen-widerspruch").reasons, [])
+    def test_comparison_is_belegt_with_both_sources(self):
+        text = "Laut Quartalsbericht stieg der Umsatz auf 4,35 Mio. Euro, in bericht.docx stehen abweichend 4,53 Mio. Euro."
+        self.chats["c1"] = [done(text)]
+        good = claim(text, "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)
+        good["auch"] = {"path": "/abn/belege/arbeit/bericht.docx", "text": "stieg der Umsatz auf 4,53 Mio. Euro", "status": "belegt"}
+        self.log("c1", aussagen=[good])
+        self.assertEqual(self.judge("streifen-vergleich").reasons, [])
+        # the known bug of Beta 258/259: the true comparison as »Widerspruch« quoting bericht.docx
         os.remove(F.log_file("c1"))
-        self.log("c1", aussagen=[claim("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro.", "ohne")])
-        self.assertIn("Widerspruch", " ".join(self.judge("streifen-widerspruch").reasons))
+        self.log("c1", aussagen=[claim(text, "widerspruch", "stieg der Umsatz auf 4,53 Mio. Euro", path="/abn/belege/arbeit/bericht.docx")])
+        reasons = " ".join(self.judge("streifen-vergleich").reasons)
+        self.assertIn("Widerspruch", reasons)
+        self.assertIn("Vergleich", reasons)
+        # belegt, but without the docx as »auch«
+        os.remove(F.log_file("c1"))
+        self.log("c1", aussagen=[claim(text, "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
+        self.assertIn("Vergleich", " ".join(self.judge("streifen-vergleich").reasons))
 
     def test_small_talk_leaves_no_entry(self):
         self.chats["c1"] = [done("Einen schönen Wochenstart!")]
@@ -222,6 +247,28 @@ class Checks(Base):
         self.assertIn("Modell des Prüfers", reasons)
         self.assertIn("bericht.docx unverändert", reasons)
 
+    def test_many_figures_n_of_m_all_and_the_table(self):
+        self.chats["c1"] = [done("Die Bilanzsumme betrug 812,4 Mio. Euro.")]
+        many = [claim("Die Position %d beträgt %d Euro." % (i, 1000 + i), "belegt", "Position %d: %d Euro" % (i, 1000 + i)) for i in range(30)]
+        rest = [{"text": "Die Position %d beträgt %d Euro." % (i, 1000 + i), "status": "offen"} for i in range(30, 40)]
+        self.log("c1", messageID="m1", status="fertig", aussagen=many + rest, geprueft=30, gesamt=40, counts={"belegt": 30, "offen": 10})
+        # »Alle prüfen« not run, no table: FEHLER
+        reasons = " ".join(self.judge("bericht-viele").reasons)
+        self.assertIn("»Alle prüfen«", reasons)
+        self.assertIn("Tabelle im Ordner des Chats", reasons)
+        done_all = many + [claim(r["text"], "belegt", r["text"].replace("Die ", "").replace(" beträgt", ":")) for r in rest]
+        self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40}, alle=True)
+        open(os.path.join(F.M.work(), "Belege Jahresbericht 2026-12-21.xlsx"), "wb").close()
+        self.assertEqual(self.judge("bericht-viele").reasons, [])
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDerived(unittest.TestCase):
+    def test_difference_is_not_looked_for(self):
+        from belege import faelle as f
+        text = "Laut Quartalsbericht 4,35 Mio. Euro, in bericht.docx 4,53 Mio. Euro – also 0,18 Mio. Euro mehr."
+        self.assertEqual(f.derived(text), {"018"})
+        self.assertEqual(f.derived("Umsatz 4,35 Mio. Euro im Jahr 2026"), set())

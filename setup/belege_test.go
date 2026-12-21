@@ -1,7 +1,9 @@
 package main
 
 import (
+	"archive/zip"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -108,5 +110,89 @@ func TestBelReportsNewestFirstOnlyTheirs(t *testing.T) {
 	got := belReports(dir)
 	if len(got) != 3 || got[0]["name"] != "Prüfbericht 21.12.2026 (2)" || got[2]["name"] != "Prüfbericht 20.12.2026" || got[0]["path"] != filepath.Join(dir, "Prüfbericht 21.12.2026 (2).md") {
 		t.Errorf("%v", got)
+	}
+}
+
+// »Als Tabelle speichern«: the newest check per answer, in the answers' order, with the values the
+// popover shows; the file lands as »Belege <Datum>.xlsx« (no chat folder known here: Downloads).
+func TestBelegeExportWritesTheTable(t *testing.T) {
+	e := &env{home: t.TempDir(), configDirOverride: t.TempDir()}
+	os.MkdirAll(e.belDir(), 0o700)
+	lines := []string{
+		`{"kind":"pruefung","at":"2026-12-21T15:31:00Z","messageID":"msg_1","status":"fertig","aussagen":[{"text":"alt","status":"offen"}]}`,
+		`{"kind":"pruefung","at":"2026-12-21T15:40:00Z","messageID":"msg_2","status":"nicht-geprueft","aussagen":[]}`,
+		`{"kind":"pruefung","at":"2026-12-21T15:32:00Z","messageID":"msg_1","status":"fertig","aussagen":[` +
+			`{"text":"Verantwortlich ist Hans Peter Wimmer.","status":"belegt","quote":{"text":"Verantwortlich ist Hans Peter Wimmer.","name":"bericht.pdf","path":"/w/bericht.pdf","page":3,"kontext":"2026: S. 1"}},` +
+			`{"text":"Der Umsatz stieg auf 4,53 Mio. Euro.","status":"widerspruch","quote":{"text":"4,35 Mio. Euro","name":"bericht.pdf","page":2},"auch":{"text":"4,53 Mio. Euro","name":"notiz.docx","line":3,"status":"belegt"}},` +
+			`{"text":"Der Zins liegt bei 20 %.","status":"ohne","datei":"/w/out/Bericht.docx","stelle":"Abschnitt »Ergebnis«"},` +
+			`{"text":"Rest","status":"offen"}],"dateien":[{"file":"/w/planung.xlsx","status":"fertig","befunde":[{"text":"Summe 1.250, gerechnet 1.200","where":"Blatt Q1, B11"}]}]}`,
+	}
+	os.WriteFile(e.belFile("ses_1"), []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	table := belTable(e.readBelege("ses_1"), time.UTC)
+	got := [][]string{}
+	for _, r := range table.Rows {
+		row := []string{}
+		for _, c := range r {
+			row = append(row, c.T)
+		}
+		got = append(got, row)
+	}
+	want := [][]string{
+		{"Antwort 1", "21.12.2026, 15:32", "Verantwortlich ist Hans Peter Wimmer.", "belegt", "Verantwortlich ist Hans Peter Wimmer.", "bericht.pdf", "S. 3", "", "2026: S. 1"},
+		{"Antwort 1", "21.12.2026, 15:32", "Der Umsatz stieg auf 4,53 Mio. Euro.", "Widerspruch", "4,35 Mio. Euro", "bericht.pdf", "S. 2", "So steht es in: „4,53 Mio. Euro“ – notiz.docx, Zeile 3", ""},
+		{"Antwort 1", "21.12.2026, 15:32", "Der Zins liegt bei 20 %.", "ohne Beleg", "", "", "", "", "in Bericht.docx, Abschnitt »Ergebnis«"},
+		{"Antwort 1", "21.12.2026, 15:32", "Rest", "nicht geprüft", "", "", "", "", ""},
+		{"Antwort 1", "21.12.2026, 15:32", "Summe 1.250, gerechnet 1.200", "Befund in Datei", "", "planung.xlsx", "Blatt Q1, B11", "", ""},
+		{"Antwort 2", "21.12.2026, 15:40", "", "nicht geprüft", "", "", "", "", ""},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("rows: %q", got)
+	}
+	for i := range want {
+		if strings.Join(got[i], "|") != strings.Join(want[i], "|") {
+			t.Errorf("row %d:\n got %q\nwant %q", i, got[i], want[i])
+		}
+	}
+	if strings.Join(table.Head, "|") != "Antwort|Zeit|Aussage|Status|Zitat|Quelle|Fundstelle (S./Zeile)|auch|Hinweis" {
+		t.Errorf("head %q", table.Head)
+	}
+	// through the API: the file is there and holds the claims in clear
+	a := &appServer{base: e, token: "tok"}
+	req := httptest.NewRequest("POST", "/api/belege/export", strings.NewReader(`{"id":"ses_1"}`))
+	req.Header.Set("X-Token", "tok")
+	rec := httptest.NewRecorder()
+	a.api(rec, req)
+	var out map[string]string
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 200 || !strings.HasPrefix(out["name"], "Belege ") || !strings.HasSuffix(out["name"], ".xlsx") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if filepath.Dir(out["path"]) != filepath.Join(e.home, "Downloads") {
+		t.Errorf("where: %s", out["path"])
+	}
+	z, err := zip.OpenReader(out["path"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	all := ""
+	for _, f := range z.File {
+		r, _ := f.Open()
+		b, _ := io.ReadAll(r)
+		r.Close()
+		all += string(b)
+	}
+	for _, s := range []string{"Hans Peter Wimmer", "Widerspruch", "nicht geprüft", "Fundstelle (S./Zeile)"} {
+		if !strings.Contains(all, s) {
+			t.Errorf("not in the file: %s", s)
+		}
+	}
+	// a chat without checks: nothing written
+	req = httptest.NewRequest("POST", "/api/belege/export", strings.NewReader(`{"id":"ses_leer"}`))
+	req.Header.Set("X-Token", "tok")
+	rec = httptest.NewRecorder()
+	a.api(rec, req)
+	if rec.Code != 400 {
+		t.Errorf("empty chat: %d", rec.Code)
 	}
 }

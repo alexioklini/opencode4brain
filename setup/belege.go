@@ -16,7 +16,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 const belEvent = "rpc.opencode4brain.belege"
@@ -160,4 +162,179 @@ func (e *env) belWords(id string) string {
 		return ""
 	}
 	return secText(data)
+}
+
+// ---- »Als Tabelle speichern« ------------------------------------------------------------------------
+
+// belQuote: a source's words as an entry holds them (src/belege.js).
+type belQuote struct {
+	Text    string `json:"text"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Page    int    `json:"page"`
+	Sheet   string `json:"sheet"`
+	Line    int    `json:"line"`
+	Kontext string `json:"kontext"`
+	Status  string `json:"status"`
+}
+
+type belClaim struct {
+	Text   string    `json:"text"`
+	Status string    `json:"status"`
+	Quote  *belQuote `json:"quote"`
+	Auch   *belQuote `json:"auch"`
+	Datei  string    `json:"datei"`
+	Stelle string    `json:"stelle"`
+}
+
+type belEntry struct {
+	Kind       string     `json:"kind"`
+	At         string     `json:"at"`
+	MessageID  string     `json:"messageID"`
+	Status     string     `json:"status"`
+	Quellenlos bool       `json:"quellenlos"`
+	Aussagen   []belClaim `json:"aussagen"`
+	Dateien    []struct {
+		File    string `json:"file"`
+		Status  string `json:"status"`
+		Befunde []struct {
+			Text  string `json:"text"`
+			Where string `json:"where"`
+		} `json:"befunde"`
+	} `json:"dateien"`
+}
+
+// belPlace: »S. 3«, »Blatt Q1«, »Zeile 12« as the popover says it.
+func belPlace(q *belQuote) string {
+	if q == nil {
+		return ""
+	}
+	parts := []string{}
+	if q.Page > 0 {
+		parts = append(parts, "S. "+strconv.Itoa(q.Page))
+	}
+	if q.Sheet != "" {
+		parts = append(parts, "Blatt "+q.Sheet)
+	}
+	if q.Line > 0 && q.Page == 0 {
+		parts = append(parts, "Zeile "+strconv.Itoa(q.Line))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func belSourceName(q *belQuote) string {
+	if q == nil {
+		return ""
+	}
+	if q.Name != "" {
+		return q.Name
+	}
+	return filepath.Base(q.Path)
+}
+
+var belStatusWords = map[string]string{"belegt": "belegt", "ohne": "ohne Beleg", "widerspruch": "Widerspruch", "offen": "nicht geprüft"}
+
+// belTable: the chat's checks as one table – the newest check per answer, in the order of the answers;
+// the values as the popover shows them (the plugin turned placeholders back before writing them).
+func belTable(lines []json.RawMessage, loc *time.Location) excelTable {
+	t := excelTable{Name: "Belege", Head: []string{"Antwort", "Zeit", "Aussage", "Status", "Zitat", "Quelle", "Fundstelle (S./Zeile)", "auch", "Hinweis"}}
+	by := map[string]belEntry{}
+	order := []string{}
+	for _, raw := range lines {
+		var e belEntry
+		if json.Unmarshal(raw, &e) != nil || e.Kind != "pruefung" || e.MessageID == "" {
+			continue
+		}
+		old, seen := by[e.MessageID]
+		if !seen {
+			order = append(order, e.MessageID)
+		}
+		if !seen || old.At <= e.At {
+			by[e.MessageID] = e
+		}
+	}
+	cell := func(s string) excelCell { return excelCell{T: s} }
+	for n, id := range order {
+		e := by[id]
+		answer := "Antwort " + strconv.Itoa(n+1)
+		at := ""
+		if when, err := time.Parse(time.RFC3339Nano, e.At); err == nil {
+			at = when.In(loc).Format("02.01.2006, 15:04")
+		}
+		if e.Status == "nicht-geprueft" {
+			t.Rows = append(t.Rows, []excelCell{cell(answer), cell(at), cell(""), cell("nicht geprüft"), cell(""), cell(""), cell(""), cell(""), cell("")})
+			continue
+		}
+		for _, c := range e.Aussagen {
+			status := belStatusWords[c.Status]
+			if status == "" {
+				status = c.Status
+			}
+			if e.Quellenlos && c.Status == "ohne" {
+				status = "ohne Quelle"
+			}
+			quote, source, place, also, note := "", "", "", "", []string{}
+			if c.Quote != nil {
+				quote, source, place = c.Quote.Text, belSourceName(c.Quote), belPlace(c.Quote)
+				if c.Quote.Kontext != "" {
+					note = append(note, c.Quote.Kontext)
+				}
+			}
+			if c.Auch != nil && c.Auch.Text != "" {
+				lead := "Anders in: "
+				if c.Auch.Status == "belegt" {
+					lead = "So steht es in: "
+				}
+				also = lead + "„" + c.Auch.Text + "“ – " + belSourceName(c.Auch)
+				if p := belPlace(c.Auch); p != "" {
+					also += ", " + p
+				}
+			}
+			if c.Datei != "" {
+				w := "in " + filepath.Base(c.Datei)
+				if c.Stelle != "" {
+					w += ", " + c.Stelle
+				}
+				note = append(note, w)
+			}
+			t.Rows = append(t.Rows, []excelCell{cell(answer), cell(at), cell(c.Text), cell(status), cell(quote), cell(source), cell(place), cell(also), cell(strings.Join(note, "; "))})
+		}
+		for _, f := range e.Dateien {
+			for _, b := range f.Befunde {
+				t.Rows = append(t.Rows, []excelCell{cell(answer), cell(at), cell(b.Text), cell("Befund in Datei"), cell(""), cell(filepath.Base(f.File)), cell(b.Where), cell(""), cell("")})
+			}
+		}
+	}
+	return t
+}
+
+// belegeExport answers POST /api/belege/export {id}: the chat's checks as »Belege <Chat-Titel>
+// <Datum>.xlsx« in the chat's folder (Downloads without one) → {path, name}.
+func (a *appServer) belegeExport(id string) (map[string]string, int, string) {
+	if !chatIDPattern.MatchString(id) {
+		return nil, 400, "unbekannt"
+	}
+	lines := a.base.readBelege(id)
+	table := belTable(lines, time.Local)
+	if len(table.Rows) == 0 {
+		return nil, 400, "In diesem Chat wurde noch nichts geprüft."
+	}
+	var s ocSession
+	_ = a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s)
+	dir := s.dir()
+	if dir == "" {
+		dir = filepath.Join(a.base.home, "Downloads")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, 500, "Der Ordner des Chats ist nicht erreichbar."
+	}
+	title := "Belege"
+	if t := strings.TrimSpace(s.Title); t != "" {
+		title += " " + t
+	}
+	path, err := saveExcelIn(dir, title, []excelTable{table})
+	if err != nil {
+		return nil, 500, err.Error()
+	}
+	return map[string]string{"path": path, "name": filepath.Base(path)}, 200, ""
 }

@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 108,
+  "serial": 109,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
@@ -224,7 +224,7 @@
                 "context": 256000,
                 "output": 16384
               },
-              "attachment": true,
+              "attachment": false,
               "reasoning": true,
               "id": "Ballad",
               "cost": {
@@ -240,7 +240,7 @@
                 "context": 1024000,
                 "output": 131072
               },
-              "attachment": true,
+              "attachment": false,
               "reasoning": true,
               "id": "Rhapsody",
               "cost": {
@@ -291,7 +291,7 @@
                 "context": 256000,
                 "output": 16384
               },
-              "attachment": true,
+              "attachment": false,
               "reasoning": true,
               "id": "Saga",
               "cost": {

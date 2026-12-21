@@ -95,6 +95,8 @@ const plugin = {
     })
     // »Mehr zeigen« in a question: set below, where the router and the vault are known
     let inhEvidence = async () => ({ ok: false })
+    // »Alle prüfen« (Belege): set below, where the router is known
+    let belAll = async () => ({ ok: false })
     const inhMethods = {
       fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
       fundstellen: async (input) => {
@@ -102,6 +104,7 @@ const plugin = {
         return one ? inhEvidence(one) : { ok: false }
       },
       antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
+      belege: async (input) => belAll(input || {}),
     }
     try {
       let registration
@@ -577,6 +580,27 @@ const plugin = {
       try { json = await answer.json() } catch {}
       return { status: answer.status, body: json }
     }
+    // a document's text on the device: doc2md.py of the office skill (the text version the skill
+    // makes, PDF pages split by form feeds); remembered per file and change time
+    async function belDocumentText(full, signal) {
+      if (!/\.(pdf|docx|pptx)$/i.test(full)) return null
+      let stat = null
+      try { stat = fs.statSync(full) } catch { return null }
+      const key = full + "|" + stat.mtimeMs + "|" + stat.size
+      if (belDocuments.has(key)) return belDocuments.get(key)
+      const text = await new Promise((resolve) => {
+        execFile(officeInterpreter(officeEnvDir()), [belDoc2md, "--json", full], { timeout: 15000, signal, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+          if (error) return resolve(null)
+          try {
+            const line = String(stdout).trim().split(/\r?\n/).pop()
+            const version = JSON.parse(line).markdown
+            resolve(version ? fs.readFileSync(version, "utf8") : null)
+          } catch { resolve(null) }
+        })
+      })
+      if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
+      return text
+    }
     const belege = createBelege({
       active: async () => belegeOn,
       request: belRequest,
@@ -628,22 +652,7 @@ const plugin = {
         const dir = (await chatDirectory(sessionID)) || process.cwd()
         const full = path.resolve(dir, String(file).replace(/^~(?=[\\/]|$)/, os.homedir()))
         if (!/\.pdf$/i.test(full)) return null
-        let stat = null
-        try { stat = fs.statSync(full) } catch { return null }
-        const key = full + "|" + stat.mtimeMs + "|" + stat.size
-        if (belDocuments.has(key)) return belDocuments.get(key)
-        const text = await new Promise((resolve) => {
-          execFile(officeInterpreter(officeEnvDir()), [belDoc2md, "--json", full], { timeout: 15000, signal, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
-            if (error) return resolve(null)
-            try {
-              const line = String(stdout).trim().split(/\r?\n/).pop()
-              const version = JSON.parse(line).markdown
-              resolve(version ? fs.readFileSync(version, "utf8") : null)
-            } catch { resolve(null) }
-          })
-        })
-        if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
-        return text
+        return belDocumentText(full, signal)
       },
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
@@ -654,15 +663,37 @@ const plugin = {
           return hit ? path.join(m[1], hit) : file
         } catch { return file }
       },
-      log: (sessionID, entry) => {
+      log: (sessionID, entry, how) => {
         const key = sessionID + ":" + entry.messageID
+        // »Alle prüfen« writes the answer's entry again (the newest counts)
+        if (how && how.update) return void belLog.append(sessionID, entry)
         if (belDone.has(key)) return
         belDone.set(key, Date.now())
         if (belDone.size > 500) for (const [k] of belDone) { belDone.delete(k); if (belDone.size <= 400) break }
         belLog.append(sessionID, entry)
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+      // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
+      kept: globalThis.__brainBelegeKept || (globalThis.__brainBelegeKept = new Map()),
+      // a workbook the turn wrote: its numbers with row and column title (belege.py zellen)
+      cells: (sessionID, file, signal) => new Promise((resolve) => {
+        const out = path.join(os.tmpdir(), "belege-" + process.pid + "-" + crypto.randomBytes(6).toString("hex") + ".json")
+        execFile(officeInterpreter(officeEnvDir()), [belScript, "zellen", file, "--json", out], { timeout: 15000, signal, windowsHide: true }, (error) => {
+          let result = null
+          try { if (!error) result = JSON.parse(fs.readFileSync(out, "utf8")) } catch {}
+          try { fs.rmSync(out, { force: true }) } catch {}
+          resolve(result && Array.isArray(result.zellen) ? result.zellen : null)
+        })
+      }),
+      // a report the turn wrote: Markdown and text as they are, .docx/.pptx/.pdf as doc2md's text version
+      fileText: async (sessionID, file, signal) => {
+        if (/\.(md|txt)$/i.test(file)) {
+          try { const st = fs.statSync(file); return st.size <= 2 * 1024 * 1024 ? fs.readFileSync(file, "utf8") : null } catch { return null }
+        }
+        return belDocumentText(file, signal)
+      },
     })
+    belAll = (input) => belege.all(String(input.sessionID || ""), String(input.messageID || ""))
     // »Gründlich prüfen« (phase 2): the agent »Prüfer«, its command and the skill route are written into
     // opencode's configuration (gone again with `belege: false`); the child session of the Prüfer
     // gets its task file before its first request (createBelegeDetail). Python and script as the
@@ -838,7 +869,7 @@ const plugin = {
         ["pruefer", async () => {
           if (!belegeOn || (await belAgentOf(sessionID)) !== BEL_AGENT) return null
           const lower = name.toLowerCase()
-          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, belPrefix)) return SEC_LOCK_REASON.pruefer
+          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, [belPython, belSkillScript])) return SEC_LOCK_REASON.pruefer
           if (["write", "edit", "patch", "apply_patch", "multiedit"].includes(lower)) {
             const target = String((args && (args.path || args.filePath || args.file_path)) || "").replace(/\\/g, "/")
             if (!/(^|\/)\.opencode\/work\/belege\/[^/]+$/.test(target) || /\.\.\//.test(target)) return SEC_LOCK_REASON.pruefer
@@ -1242,12 +1273,115 @@ const plugin = {
       chatLocal.set(sessionID, local)
       Promise.resolve(announceModel({ sessionID, local })).catch(() => {})
     }
+    // A document that would go to the model as a file of its own (core.js piiFileParts): its text
+    // version from the office skill's doc2md.py on this device, cached, at most 20 s. A file of
+    // the device (`read`) is converted where it lies; a sent one (data: URI) from a copy in the
+    // temporary folder.
+    const docTexts = new Map()   // key → text (null: none)
+    const docScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "doc2md.py")
+    const doc2md = (file) => new Promise((resolve) => {
+      execFile(officeInterpreter(officeEnvDir()), [docScript, "--json", file], { timeout: 20000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+        if (error) return resolve(null)
+        try {
+          const version = JSON.parse(String(stdout).trim().split(/\r?\n/).pop()).markdown
+          resolve(version ? fs.readFileSync(version, "utf8") : null)
+        } catch { resolve(null) }
+      })
+    })
+    async function documentText(sessionID, file) {
+      let local = ""
+      const named = file.name && !/^data:/i.test(file.name) ? file.name : ""
+      if (/^file:/i.test(file.uri)) { try { local = fileURLToPath(file.uri) } catch {} }
+      else if (named) {
+        const dir = (await chatDirectory(sessionID).catch(() => "")) || process.cwd()
+        local = path.resolve(dir, named.replace(/^~(?=[\\/]|$)/, os.homedir()))
+      }
+      let stat = null
+      if (local) { try { stat = fs.statSync(local) } catch { stat = null } }
+      let bytes = null
+      if (!stat || !stat.isFile()) {
+        const m = /^data:[^,]*?;base64,(.*)$/is.exec(file.uri || "")
+        if (m) bytes = Buffer.from(m[1], "base64")
+        else if (file.data) bytes = Buffer.from(file.data, "base64")
+        else return null
+      }
+      const key = bytes ? crypto.createHash("sha256").update(bytes).digest("hex") : local + "|" + stat.mtimeMs + "|" + stat.size
+      if (docTexts.has(key)) return docTexts.get(key)
+      let text = null
+      if (bytes) {
+        // a sent file: a copy of its own in the temporary folder, named like it (its type by the name)
+        const dir = path.join(os.tmpdir(), "opencode4brain-dateien", key.slice(0, 32))
+        const base = (piiShortName(file.name).replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/\.[^.]*$/, "") || "datei") + file.ext
+        try {
+          fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+          const copy = path.join(dir, base)
+          fs.writeFileSync(copy, bytes, { mode: 0o600 })
+          text = await doc2md(copy)
+        } catch { text = null }
+        try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+      } else text = await doc2md(local)
+      docTexts.set(key, text)
+      if (docTexts.size > 100) docTexts.delete(docTexts.keys().next().value)
+      return text
+    }
+
+    // Pictures in a protected cloud chat (operator 2026-12-21): only after »Senden« of the person in
+    // the chat – the question of the content check (inhalte.js createInhaltsfragen, shown by the
+    // terminal and by Brain Agent), with the file's name and a small preview. The answer »Senden« /
+    // »Nicht senden« is kept per chat and per picture (its hash) for this chat only; no answer
+    // (nobody looked, two hours) keeps nothing and the picture stays out. A run without a person
+    // never sends one.
+    const imageAnswers = new Map()   // root chat → Map(hash → true | false)
+    const imageKey = (file) => crypto.createHash("sha256").update(String(file.uri || file.data || "")).digest("hex")
+    const modelShown = (model) => {
+      const id = String((model && (model.modelID || model.id)) || "").split("/").pop()
+      const family = id.split("-")[0]
+      return family ? family.charAt(0).toUpperCase() + family.slice(1) : "das Modell"
+    }
+    const preview = (file) => new Promise((resolve) => {
+      const m = /^data:(image\/[a-z+.-]+);base64,(.*)$/is.exec(file.uri || "")
+      if (!m) return resolve("")
+      // small enough: as it is; else a thumbnail made by the office Python (Pillow), at most 5 s
+      if (m[2].length < 200000 && /^image\/(png|jpeg|gif|webp)$/.test(m[1])) return resolve(file.uri)
+      const code = "import sys,io,base64\nfrom PIL import Image\nim=Image.open(io.BytesIO(base64.b64decode(sys.stdin.read())))\nim.thumbnail((240,180))\nb=io.BytesIO()\nim.convert('RGB').save(b,'JPEG',quality=70)\nprint(base64.b64encode(b.getvalue()).decode())"
+      const child = execFile(officeInterpreter(officeEnvDir()), ["-c", code], { timeout: 5000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+        resolve(error ? "" : "data:image/jpeg;base64," + String(stdout).trim())
+      })
+      try { child.stdin.end(m[2]) } catch { resolve("") }
+    })
+    async function imagesAllowed(input, files) {
+      if (!(await chatAttended(input).catch(() => false))) return files.map(() => false)
+      const root = await secRoot(input.sessionID).catch(() => input.sessionID)
+      let known = imageAnswers.get(root)
+      if (!known) { known = new Map(); imageAnswers.set(root, known); if (imageAnswers.size > 300) imageAnswers.delete(imageAnswers.keys().next().value) }
+      const keys = files.map(imageKey)
+      const open = [...new Set(keys.filter((k) => !known.has(k)))]
+      if (open.length) {
+        const items = await Promise.all(open.map(async (k) => {
+          const file = files[keys.indexOf(k)]
+          const name = piiShortName(file.name || "Bild")
+          return { id: k.slice(0, 16), art: "bild", name, quelle: "", vorschau: await preview(file),
+            frage: `${/^audio\//.test(file.mime) ? "Die Tonaufnahme" : /^video\//.test(file.mime) ? "Das Video" : "Das Bild"} »${name}« geht ungeschwärzt an ${modelShown(input.model)}. Senden?` }
+        }))
+        const got = await inhQuestions.ask(input.sessionID, items)
+        for (const k of open) {
+          const answer = got && got.answers ? got.answers[k.slice(0, 16)] : undefined
+          // only what the person chose is kept; no answer is asked again next time
+          if (answer === "ja" || answer === "nein") known.set(k, answer === "ja")
+        }
+      }
+      return keys.map((k) => known.get(k) === true)
+    }
+
     const protect = (interactive, onConfidential) => (input) => {
       const local = piiLocalModel(input.model, options)
       // Only the chat's own requests say which model it runs on, not its title or summary.
       if (interactive) noteModel(input && input.sessionID, local)
       if (local) return
       return guarded(async () => {
+        // documents as files of their own: their text versions, masked below like read content
+        // (pictures: asked only in the chat's own requests; a side request – title, summary – sends none)
+        await piiFileParts(input, (file) => documentText(input.sessionID, file), interactive ? (files) => imagesAllowed(input, files) : null)
         const place = await folders(input.sessionID)
         const batch = piiCollect(input, options, await messageKinds(input.sessionID), { ...(place ? place.files : {}), mailData })
         if (!batch.items.length) return

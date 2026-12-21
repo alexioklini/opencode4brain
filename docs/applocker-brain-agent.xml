@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brain Agent: Freigaben für AppLocker (EXE und DLL), je eine Pfadregel für alle Benutzer.
+     EnforcementMode="NotConfigured": beim Zusammenführen bleibt der Modus der bestehenden Richtlinie
+     unverändert. Lokal: Set-AppLockerPolicy -XmlPolicy applocker-brain-agent.xml -Merge
+     In einer GPO nicht »Richtlinie importieren« (das ersetzt alle Regeln), sondern die Regeln
+     einzeln anlegen oder die GPO-Richtlinie exportieren, zusammenführen und wieder einspielen.
+     Vorher auf einem Testgerät im Modus »Nur überwachen« prüfen: Ereignisprotokoll
+     Microsoft-Windows-AppLocker/EXE and DLL, Ereignis 8003 (wäre gesperrt worden). -->
+<AppLockerPolicy Version="1">
+  <RuleCollection Type="Exe" EnforcementMode="NotConfigured">
+    <FilePathRule Id="58c02024-4aa0-47e6-b21b-81c983b8ea72" Name="Brain Agent: Brain Setup, Hex, PortableGit, Probestart der Updates" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.brain-setup\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="1b1b27c0-e643-4586-a437-c61d21505499" Name="Brain Agent: opencode" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.opencode\bin\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="680086c7-6525-4283-839d-ffe9e26eb754" Name="Brain Agent: Python, brain-mail, ffmpeg (opencode-Konfiguration)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.config\opencode\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="d01c6e10-9b36-4f21-840a-0389fa0286c0" Name="Brain Agent: Python der Übersetzungen" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\AppData\Roaming\opencode\python-env\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="ffc5dd53-6f14-4a67-866d-f1cf2bfb7c84" Name="Brain Agent: Hilfsprogramme von opencode (Terminal, Suche)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.cache\opencode\*" /></Conditions>
+    </FilePathRule>
+  </RuleCollection>
+  <RuleCollection Type="Dll" EnforcementMode="NotConfigured">
+    <FilePathRule Id="08209303-2a79-4096-b9e9-d5f63de51738" Name="Brain Agent: Brain Setup, Hex, PortableGit, Probestart der Updates" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.brain-setup\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="21a060d2-f62a-4645-b2b9-f04f77480916" Name="Brain Agent: opencode" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.opencode\bin\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="3e638734-54dd-407a-a727-79049e1e37bd" Name="Brain Agent: Python, brain-mail, ffmpeg (opencode-Konfiguration)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.config\opencode\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="c047b555-b4b7-4850-b215-afbe15ad9393" Name="Brain Agent: Python der Übersetzungen" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\AppData\Roaming\opencode\python-env\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="f3803a30-dc8a-4459-83e9-7c8964763815" Name="Brain Agent: Hilfsprogramme von opencode (Terminal, Suche)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.cache\opencode\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="85761ac4-7f85-4b22-9c7e-7077b5b0aecc" Name="Brain Agent: Laufzeit-DLL von opencode (entpackt beim Start)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\AppData\Local\Temp\.bun-*.dll" /></Conditions>
+    </FilePathRule>
+  </RuleCollection>
+</AppLockerPolicy>

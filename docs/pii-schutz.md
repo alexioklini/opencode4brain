@@ -295,6 +295,62 @@ Geprüft in `test/e2e.mjs` (Schritt 8) am echten opencode: Fassung neben der Dat
 Hilfsskript gibt nur den Pfad aus, kein Klarwert erreicht das Modell, die geschriebene
 Word-Datei enthält die echten Werte.
 
+### 4.1.1 Dateien als eigener Teil der Anfrage (Branch `fix/pii-dateiteile`, 2026-12-21)
+
+Neben Text kann eine Anfrage **Dateien** tragen. Der Dienst prüft nur Text; eine Datei ging bis
+hierher ungeprüft mit:
+
+- `read` eines PDF oder Bilds bei einem Modell mit `attachment: true` (opencode 2.6.4: Text
+  »PDF read successfully« plus die Datei als `data:`-Adresse; ohne `attachment` lehnt opencode ab,
+  das Modell nimmt dann den Skill `office-files`);
+- ein Anhang des Nutzers (Brain Agent: `+`, Ziehen, Einfügen; Terminal: `@Datei`). brain-setup legt
+  ihn in `Anhänge/` ab (`setup/chat_anhaenge.go`), lässt ihn aber in der Nachricht;
+- Anhänge von Werkzeugen: Bilder und Binärressourcen eines MCP-Servers, Bilder des Browsers.
+
+In einem Chat, dessen Modell geschützt in die Cloud geht (dieselbe Bedingung wie für das Decken
+von Text: kein lokales Modell), gilt jetzt vor dem Decken (`core.js` `piiFileParts`, aufgerufen in
+`server.js` `protect`):
+
+- **Dokumente** (PDF, Word, Excel, PowerPoint, OpenDocument, RTF, Outlook-Nachricht): an Stelle der
+  Datei geht ihre Textfassung, gemacht auf dem Rechner mit `doc2md.py` (zwischengespeichert je
+  Datei, höchstens 20 s), mit Dateinamen und Seitenmarken (`<!-- Seite 2 -->`). Diese Fassung wird
+  danach geprüft wie jeder gelesene Inhalt – `read` voll, ein Anhang wie die Eingabe voll – samt
+  Prüfdialog. Ein gesendeter Anhang wird dazu kurz als Kopie im temporären Ordner abgelegt und
+  gleich wieder gelöscht. Lässt sich kein Text gewinnen, geht die Datei **nicht** mit, sondern ein
+  Hinweis, sie mit dem Skill `office-files` zu lesen. Das Original geht nie mit.
+- **Textdateien** (`text/*`, `.txt`, `.md`, `.csv`, `.json`) gehen als ihr Text und werden ebenso
+  geprüft.
+- **Bilder** (Entscheidung des Betreibers 2026-12-21): ein Bild verlässt den Rechner erst nach
+  einer Rückfrage im Chat: »Das Bild ›scan.png‹ geht ungeschwärzt an Rhapsody. Senden?« mit kleiner
+  Vorschau (Brain Agent), Antworten »Senden« / »Nicht senden«. Gefragt wird über die Rückfrage der
+  Inhaltsprüfung (`inhalte.js` `createInhaltsfragen`, Art `bild`), die das Terminal
+  (`tui.js`, Auswahl) und Brain Agent (`chatview.js`, Karte) schon zeigen. Die Antwort gilt je Chat
+  und je Bild (Prüfsumme), nur für diesen Chat, nur im Speicher; nichts Automatisches wird gemerkt.
+  »Nicht senden« oder keine Antwort (kein Fenster nimmt die Frage binnen 5 s, oder zwei Stunden):
+  das Bild bleibt weg, das Modell bekommt »Bild ›…‹: wurde zum Schutz der Daten nicht mitgeschickt«.
+  Ohne Antwort wird beim nächsten Mal wieder gefragt. Läufe ohne Person (KI-Applikationen,
+  Zeitpläne, Unteragenten, `opencode run`) senden nie ein Bild. Nebenanfragen (Titel,
+  Zusammenfassung) senden keines.
+- **Ton und Video** (opencode reicht `audio/*` und `video/*` ebenfalls als `media`): wie ein Bild erst
+  nach »Senden« (»Die Tonaufnahme ›…‹ geht ungeschwärzt an …«), sonst ein Hinweis. Auf dem Gerät wird
+  daraus kein gedeckter Text.
+- **Office-Anhänge** (docx, xlsx, pptx über »+«) erreichen das Modell in opencode 2.6.4 gar nicht als
+  Datei: opencode schickt nur den Satz »The attached file … is saved, read-only, at "<Pfad>"« (nur
+  Bilder, PDF, Ton, Video und Text gehen als Inhalt). Das Modell liest sie mit dem Skill office-files
+  über den gewöhnlichen gedeckten Weg – so beobachtet auf mac-test, Beta 259.
+- Die Textfassung beginnt mit »Datei ›…‹ als Text, auf diesem Gerät gelesen:«; ein PDF trägt
+  Seitenmarken ab Seite 1, auch bei nur einer Seite. »nicht mitgeschickt« steht nur in den Hinweisen
+  für weggelassene Dateien.
+- Andere Dateien bleiben, wie sie sind.
+- **Form der Teile (Beta 258, mac-test):** opencode 2.6.4 reicht einen Anhang des Nutzers dem Plugin
+  nicht als `file`, sondern als `media` (`{type: "media", media: {source: {type: "base64" | "url" |
+  "bytes", …}, mediaType}, filename}`); nur Werkzeugergebnisse tragen `file` mit `uri`. Bis
+  Plugin 0.36.2 sah die Prüfung nur `file`: ein über »+« angehängtes Bild ging ohne Rückfrage
+  hinaus. Seitdem gelten beide Formen.
+
+Bei einem lokalen Modell bleibt alles unverändert. Geprüft in `test/server.test.mjs` (echtes PDF
+mit Name, IBAN und Telefonnummer über `read` und als Anhang) und `test/pii-bilder.test.mjs`.
+
 ### 4.2 Ausnahmen: Quellcode und eigene Regeln (ab Plugin 0.9.0)
 
 Ein ausgenommener Text wird **nicht an den Dienst geschickt**: Es wird nichts gesucht und nichts
@@ -1715,8 +1771,20 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
 - **PDF als Datei gelesen:** opencodes `read` gibt dem Modell bei einem PDF die Datei selbst, im
   Werkzeug-Ergebnis steht nur »PDF read successfully«. Den Text liest das Plugin dafür auf dem Gerät
   (`doc2md.py` des Office-Skills); er war nie in einer gedeckten Anfrage und geht deshalb immer erst
-  durch die volle Suche des Tresors, bevor ein Satz daraus zum Router geht.
+  durch die volle Suche des Tresors, bevor ein Satz daraus zum Router geht – in einem Aufruf zusammen mit
+  der Antwort, damit ein Name aus dem PDF in beiden denselben Platzhalter hat und nie im Klartext geht
+  (Beta 257: die Antwort war nur mit den bekannten Werten gedeckt, der Name aus dem PDF ging im Klartext).
 - **Dateien des Zuges** (`belege.py pruefen`) prüft das Skript auf dem Gerät, ohne Modell und ohne Netz.
+- **Aussagen in geschriebenen Berichten** (Branch `feat/belege-gross`): ein `.docx`, `.md`, `.txt`,
+  `.pptx`, `.pdf` oder `.xlsx`, das der Zug schrieb, liest das Plugin auf dem Gerät (`doc2md.py`, bei
+  `.xlsx` die Zahlen mit Zeilen- und Spaltentitel über `belege.py zellen`); sein Text war
+  nie in einer gedeckten Anfrage und geht wie ein als Datei gelesenes PDF erst durch die volle Suche
+  des Tresors, im selben Aufruf mit der Antwort. Zum Router gehen nur einzelne gedeckte Sätze daraus.
+- **»Alle prüfen«** (gleicher Branch) schickt die übrigen Aussagen einer Antwort, die das Plugin
+  **gedeckt** im Speicher hält (letzte 20 Antworten, nichts auf der Platte), mit ihren gedeckten
+  Stellen an den Router – wie die Prüfung nach der Antwort.
+- **»Als Tabelle speichern«** schreibt die Prüfungen des Chats mit Klarwerten (wie im Popover, aus
+  dem Belege-Protokoll) als `.xlsx` in den Ordner des Chats; nichts verlässt dabei das Gerät.
 - **Gründlich prüfen (Phase 2, nur auf Wunsch nach Kostenfrage):** Der Unteragent »Prüfer« läuft in
   einer Kind-Sitzung des Chats mit Lyric (Cloud, auch in Canto-Chats). Er teilt den Tresor des Chats:
   was er liest – auch die Auftragsdatei mit Frage, Antwort und Zitaten im Klartext, die das Plugin in

@@ -51,6 +51,27 @@ test("chat view: the question comes within about a second once the plugin answer
   }
 })
 
+test("chat view: a picture's question shows its preview and »Senden« / »Nicht senden«, no »Mehr zeigen«", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    srv.set({ fragen: [{ id: "inh-b1", items: [{ id: "abc", art: "bild", quelle: "", erklaerung: [], vorschau: PNG,
+      frage: "Das Bild »scan.png« geht ungeschwärzt an Rhapsody. Senden?" }] }], fragenFrom: Date.now() })
+    const page = await b.newPage()
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_empty`)
+    await page.waitForSelector(".cv-frage", { timeout: 8000 })
+    const card = await page.$eval(".cv-frage", (c) => ({ h: c.querySelector("h4").textContent, img: (c.querySelector("img.cv-frage-bild") || {}).src || "",
+      buttons: [...c.querySelectorAll("button.cv-btn")].map((x) => x.textContent), more: c.querySelectorAll("[data-more]").length }))
+    assert.deepEqual(card, { h: "Bevor das Bild gesendet wird", img: PNG, buttons: ["Senden", "Nicht senden"], more: 0 })
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
 test("chat view: a task the check held back ends with the plugin's sentence, calm for »Nicht ausführen«", async (t) => {
   const b = await browser()
   if (!b) return t.skip("no playwright-core or browser")
@@ -82,8 +103,9 @@ test("chat view: a task the check held back ends with the plugin's sentence, cal
 const BEL_FULL = (at, extra = {}) => ({ kind: "pruefung", at: new Date(at).toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 0, widerspruch: 1 },
   summary: "1 belegt · 1 Widerspruch",
   aussagen: [
-    { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 } },
-    { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3 } },
+    { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 },
+      auch: { status: "belegt", text: "Der Umsatz stieg auf 4,53 Mio. Euro.", path: "/work/notiz.docx", name: "notiz.docx", line: 3 } },
+    { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3, kontext: "2026: S. 1" } },
   ],
   dateien: [{ file: "/work/planung.xlsx", status: "fertig", befunde: [{ art: "summe", where: "Blatt Q1, B11", text: "Summe 1.250, gerechnet 1.200" }] }], ...extra })
 
@@ -230,7 +252,10 @@ test("window: the button »Belege« in the title bar runs like »Sicherheit« �
     assert.equal(pop.head, "Belege in diesem Chat")
     assert.equal(pop.total, "Geprüft: 1 belegt · 1 ohne Beleg · 1 Widerspruch · 1 Befund in Dateien")
     assert.match(pop.answers[0], /^Antwort 1.*1 belegt · 1 Widerspruch/, "the contradiction first")
-    assert.match(pop.items[0], /^Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2$/)
+    assert.match(pop.items[0], /^Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2So steht es in: „Der Umsatz stieg auf 4,53 Mio\. Euro\.“ – notiz\.docx, Zeile 3$/)
+    // the contradicting quote in red, the backing one of the other source not
+    const reds = await page.$$eval("#popup .bel-widerspruch .bel-quote", (x) => x.map((e) => getComputedStyle(e).color))
+    assert.notEqual(reds[0], reds[1])
     assert.match(pop.items[1], /^Datei planung\.xlsxBlatt Q1, B11: Summe 1\.250, gerechnet 1\.200$/)
     assert.match(pop.items[2], /^ohne Beleg Der Bestand wuchs\./)
     assert.match(pop.answers[1], /^Antwort 2.*1 ohne Beleg/)
@@ -261,8 +286,11 @@ test("window: the button »Belege« in the title bar runs like »Sicherheit« �
     assert.equal(await page.$eval("#popup .mp-head", (e) => e.textContent), "Belege dieser Antwort")
     assert.equal(await page.$$eval("#popup .bel-answer", (x) => x.length), 1)
     assert.equal(await page.$eval("#popup .bel-detail", (e) => e.textContent), "Gründlich prüfendiese Antwort und die Dateien des Chats")
-    // one answer: also what is belegt, with its quote and page
-    assert.match(await page.$eval("#popup .bel-belegt", (e) => e.textContent), /^belegt Verantwortlich ist Lukas Maier\.„Verantwortlich ist Lukas Maier\.“ – bericht\.pdf, S\. 3$/)
+    // one answer: what is belegt stays a number until it is asked for, then with its quote and page
+    assert.equal(await page.$$eval("#popup .bel-belegt", (x) => x.length), 0)
+    await page.click('#popup .bel-folded [data-f="belegt"]')
+    await page.waitForSelector("#popup .bel-belegt", { timeout: 4000 })
+    assert.match(await page.$eval("#popup .bel-belegt", (e) => e.textContent), /^belegt Verantwortlich ist Lukas Maier\.„Verantwortlich ist Lukas Maier\.“ – bericht\.pdf, S\. 3 \(2026: S\. 1\)$/)
     // a click on the answer's line brings it into view in the chat
     await page.click("#popup .bel-go-answer")
     await frame.waitForSelector('.cv-msg.cv-bel-flash', { timeout: 4000 })
@@ -280,6 +308,179 @@ test("window: the button »Belege« in the title bar runs like »Sicherheit« �
     assert.equal(folded.n, "3")
     assert.equal(folded.label, "none")
     assert.match(folded.title, /^Belege/)
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
+// ---------- feat/belege-gross: underlines, tooltip, filters, many findings, the two fixes ----------
+
+const UNDER_TEXT = "Der Umsatz stieg auf **4,53 Mio. Euro**. Der Zins lag bei 20 %.\n\n- Verantwortlich ist Hans Peter Wimmer.\n\nDie Lage ist insgesamt stabil."
+const UNDER = (at, extra = {}) => ({ kind: "pruefung", at: new Date(at).toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 2, widerspruch: 1, offen: 1 },
+  summary: "1 belegt · 2 ohne Beleg · 1 Widerspruch · 1 nicht geprüft", geprueft: 4, gesamt: 5,
+  aussagen: [
+    { id: "s0", text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2 } },
+    { id: "s1", text: "Der Zins lag bei 20 %.", status: "ohne" },
+    { id: "s2", text: "Verantwortlich ist Hans Peter Wimmer.", status: "belegt", quote: { text: "Verantwortlich ist Hans Peter Wimmer.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3 } },
+    { id: "s9", text: "Dieser Satz steht so nicht in der Antwort.", status: "ohne" },
+    { id: "s3", text: "Die Lage ist insgesamt stabil.", status: "offen" },
+  ], dateien: [], ...extra })
+
+test("chat view: checked sentences underlined (red wavy, orange dotted, faint belegt), tooltip on hover and focus, a click opens the popover there; text and copy unchanged, kept on redraw", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const now = Date.now()
+    srv.set({ messages: [
+      { id: "msg_1", type: "user", text: "Fasse den Bericht zusammen.", time: { created: now - 3000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: UNDER_TEXT }], time: { created: now - 2000, completed: now - 1000 } },
+    ] })
+    const page = await b.newPage()
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector(".cv-text", { timeout: 8000 })
+    await page.evaluate(() => { window.saidToWindow = []; window.addEventListener("message", (ev) => window.saidToWindow.push(ev.data)) })
+    const before = await page.$eval('.cv-msg[data-id="msg_2"] .cv-text', (e) => ({ text: e.textContent, html: e.innerHTML.replace(/<span class="cv-bel-u[^>]*>|<\/span>/g, "") }))
+    await page.evaluate((e) => window.postMessage({ brain: "belege", session: "ses_custom", entries: [e] }, "*"), UNDER(now))
+    await page.waitForSelector(".cv-bel-u", { timeout: 4000 })
+    const marks = await page.$$eval(".cv-bel-u", (x) => x.map((e) => ({ n: e.getAttribute("data-n"), status: e.getAttribute("data-status"), text: e.textContent,
+      style: getComputedStyle(e).textDecorationStyle, line: getComputedStyle(e).textDecorationLine, tab: e.tabIndex })))
+    const byN = {}
+    for (const m of marks) (byN[m.n] = byN[m.n] || []).push(m)
+    assert.deepEqual(Object.keys(byN).sort(), ["0", "1", "2"], "found: the three sentences; not the missing one, not the unchecked one")
+    assert.equal(byN["0"].map((m) => m.text).join(""), "Der Umsatz stieg auf 4,53 Mio. Euro.", "across the bold part")
+    assert.ok(byN["0"].length >= 2)
+    assert.equal(byN["0"][0].style, "wavy")
+    assert.equal(byN["1"][0].style, "dotted")
+    assert.equal(byN["2"][0].status, "belegt")
+    assert.equal(byN["0"][0].tab, 0, "a problem can be reached by keyboard")
+    assert.equal(byN["2"][0].tab, -1)
+    // text and copy unchanged
+    const after = await page.$eval('.cv-msg[data-id="msg_2"] .cv-text', (e) => e.textContent)
+    assert.equal(after, before.text)
+    const copied = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.cv-msg[data-id="msg_2"] .cv-text')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const t = s.toString(); s.removeAllRanges(); return t })
+    assert.match(copied, /Der Umsatz stieg auf 4,53 Mio\. Euro\. Der Zins lag bei 20 %\./)
+    // hover: the tooltip with status, quote and source
+    await page.hover('.cv-bel-u[data-n="0"]')
+    await page.waitForSelector(".cv-bel-tip:not([hidden])", { timeout: 4000 })
+    const tip = await page.$eval(".cv-bel-tip", (e) => e.textContent)
+    assert.match(tip, /^WiderspruchDie Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“bericht\.pdf, S\. 2Klicken für alle Belege$/)
+    // focus: the same
+    await page.mouse.move(0, 0)
+    await page.focus('.cv-bel-u[data-n="1"]')
+    await page.waitForFunction(() => /ohne Beleg/.test(document.querySelector(".cv-bel-tip").textContent) && !document.querySelector(".cv-bel-tip").hidden, null, { timeout: 4000 })
+    // a click: the popover at that claim
+    await page.click('.cv-bel-u[data-n="1"]')
+    await page.waitForFunction(() => window.saidToWindow.some((x) => x && x.brain === "belege-open" && x.claim === 1), null, { timeout: 4000 })
+    // drawn again (a newer check, the answer redrawn): the marks are back
+    await page.evaluate((e) => window.postMessage({ brain: "belege", session: "ses_custom", entries: [e] }, "*"), UNDER(now + 1000, { aussagen: UNDER(now).aussagen.map((a, i) => i === 1 ? { ...a, status: "belegt" } : a) }))
+    await page.waitForFunction(() => document.querySelector('.cv-bel-u[data-n="1"]') && document.querySelector('.cv-bel-u[data-n="1"]').getAttribute("data-status") === "belegt", null, { timeout: 4000 })
+    // from the popover: the sentence comes into view, marked for a moment
+    await page.evaluate(() => window.postMessage({ brain: "belege-show", session: "ses_custom", message: "msg_2", claim: 0 }, "*"))
+    await page.waitForSelector('.cv-bel-u[data-n="0"].cv-bel-u-flash', { timeout: 4000 })
+    // »Alle prüfen« from the popover: the plugin's method »belege«; no answer: the window hears it
+    const calls = []
+    await page.route("**/rpc/**", async (route) => { calls.push(route.request().url()); await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ output: { ok: false } }) }) })
+    await page.evaluate(() => window.postMessage({ brain: "belege-alle", session: "ses_custom", message: "msg_2" }, "*"))
+    await page.waitForFunction(() => window.saidToWindow.some((x) => x && x.brain === "belege-alle-failed"), null, { timeout: 4000 })
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
+// a check with many findings: n claims, every 25th a contradiction, every 5th without proof, the
+// last ones not checked
+function MANY(n, at) {
+  const aussagen = Array.from({ length: n }, (_, i) => {
+    const status = i >= n - 20 ? "offen" : i % 25 === 0 ? "widerspruch" : i % 5 === 0 ? "ohne" : "belegt"
+    const src = i % 2 ? "bericht.pdf" : "notiz.docx"
+    return { id: "s" + i, text: `Position ${i + 1} beträgt ${1000 + i} Euro.`, status, ...(status === "offen" || status === "ohne" ? {} : { quote: { text: `Position ${i + 1}: ${1000 + i} Euro`, path: "/work/" + src, name: src, page: 1 + (i % 7) } }) }
+  })
+  aussagen.push({ id: "d0s0", text: "Im Bericht steht 4,53 Mio. Euro.", status: "widerspruch", datei: "/work/out/Bericht.docx", stelle: "Abschnitt »Ergebnis«", quote: { text: "4,35 Mio. Euro", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2 } })
+  const counts = { belegt: 0, ohne: 0, widerspruch: 0, offen: 0 }
+  for (const a of aussagen) counts[a.status]++
+  return { kind: "pruefung", at: new Date(at).toISOString(), messageID: "msg_002", status: "fertig", counts, summary: "", aussagen, dateien: [], geprueft: aussagen.length - counts.offen, gesamt: aussagen.length }
+}
+
+test("window: popover with many findings – chips, problems open, belegt folded, grouped by source, »N von M« with »Alle prüfen«, 500 findings fast, export link; the dot beside »Antwort 1« is a dot; the button shows orange plainly", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    srv.set({ belege: { entries: [MANY(160, Date.now())], berichte: [] } })
+    const page = await b.newPage({ viewport: { width: 1400, height: 900 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.evaluate(() => go({ kind: "chat", id: "ses_a1" }))
+    await page.waitForFunction(() => state.frame && state.frame.ready && document.querySelector("#chat-belege.sec-locked"), null, { timeout: 8000 })
+    await page.click("#chat-belege")
+    await page.waitForSelector("#popup.bel-pop", { timeout: 4000 })
+    const pop = () => page.$eval("#popup", (e) => ({
+      chips: Array.from(e.querySelectorAll(".bel-chip")).map((c) => c.textContent + (c.getAttribute("aria-pressed") === "true" ? "*" : "")),
+      statuses: [...new Set(Array.from(e.querySelectorAll(".bel-item")).map((i) => i.className.replace("bel-item bel-", "")))],
+      items: e.querySelectorAll(".bel-item").length, groups: Array.from(e.querySelectorAll(".bel-group-head")).map((g) => g.textContent),
+      cover: (e.querySelector(".bel-cover") || {}).textContent || "", folded: (e.querySelector(".bel-folded") || {}).textContent || "", more: (e.querySelector("#bel-more") || {}).textContent || "" }))
+    let p = await pop()
+    assert.deepEqual(p.chips, ["7 Widersprüche", "22 ohne Beleg", "112 belegt", "20 nicht geprüft"])
+    assert.deepEqual(p.statuses, ["widerspruch", "ohne"], "the problems open, nothing belegt")
+    assert.equal(p.items, 29)
+    assert.ok(p.groups.includes("In Bericht.docx"), "a written file's claim under that file")
+    assert.ok(p.groups.includes("Quelle: bericht.pdf") && p.groups.includes("Quelle: notiz.docx") && p.groups.includes("Ohne Quelle"))
+    assert.equal(p.cover, "141 von 161 Aussagen geprüftAlle prüfen")
+    assert.equal(p.folded, "112 belegt anzeigen · 20 nicht geprüft anzeigen")
+    assert.match(await page.$eval('#popup .bel-group .bel-widerspruch[data-n="0"] .bel-quote', (e) => e.textContent), /^Die Quelle sagt: „Position 1: 1000 Euro“ – notiz\.docx, S\. 1$/)
+    // the dot beside »Antwort 1 · …« is a dot, not a bar
+    const dot = await page.$eval("#popup .bel-go-answer .bel-dot", (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] })
+    assert.deepEqual(dot, [8, 8])
+    // a chip: only that kind; again: back to the problems
+    await page.click('#popup .bel-chip[data-f="belegt"]')
+    await page.waitForFunction(() => document.querySelector('#popup .bel-chip[data-f="belegt"][aria-pressed="true"]'), null, { timeout: 4000 })
+    p = await pop()
+    assert.deepEqual(p.statuses, ["belegt"])
+    assert.equal(p.items, 60, "at most 60 drawn")
+    assert.equal(p.more, "Weitere anzeigen (52)")
+    await page.click("#bel-more")
+    await page.waitForFunction(() => document.querySelectorAll("#popup .bel-item").length === 112, null, { timeout: 4000 })
+    await page.click('#popup .bel-chip[data-f="belegt"]')
+    await page.waitForFunction(() => !document.querySelector('#popup .bel-chip[aria-pressed="true"]'), null, { timeout: 4000 })
+    // a finding: its sentence in the chat (the window tells the chat view)
+    const frame = page.frames().find((f) => /__brain\/chat/.test(f.url()))
+    await frame.evaluate(() => { window.saidFromWindow = []; window.addEventListener("message", (ev) => window.saidFromWindow.push(ev.data)) })
+    await page.click('#popup .bel-claim[data-n="5"]')
+    await frame.waitForFunction(() => window.saidFromWindow.some((x) => x && x.brain === "belege-show" && x.claim === 5), null, { timeout: 4000 })
+    // »Alle prüfen«: »wird geprüft …«, the chat view asks the plugin; the newer entry ends it
+    await page.click("#popup .bel-alle")
+    await page.waitForSelector("#popup .bel-alle-run", { timeout: 4000 })
+    assert.equal(await page.$eval("#popup .bel-cover", (e) => e.textContent), "141 von 161 Aussagen geprüftwird geprüft …")
+    await frame.waitForFunction(() => window.saidFromWindow.some((x) => x && x.brain === "belege-alle" && x.message === "msg_002"), null, { timeout: 4000 })
+    const done = MANY(160, Date.now() + 5000)
+    done.aussagen = done.aussagen.map((a) => a.status === "offen" ? { ...a, status: "belegt" } : a)
+    done.counts = { belegt: 132, ohne: 22, widerspruch: 7 }; done.geprueft = 161; done.alle = true
+    srv.windowEvent("belege", { sessionID: "ses_a1", entry: done })
+    await page.waitForFunction(() => !document.querySelector("#popup .bel-cover"), null, { timeout: 4000 })
+    // »Als Tabelle speichern«: the link to the file
+    await page.route("**/api/belege/export", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ path: "/Users/x/Brain/Chats/2026-12-18/Belege Kreditportfolio 2026-12-21.xlsx", name: "Belege Kreditportfolio 2026-12-21.xlsx" }) }))
+    await page.click("#bel-export")
+    await page.waitForSelector("#popup .bel-export a.bel-file", { timeout: 4000 })
+    assert.equal(await page.$eval("#popup .bel-export a", (e) => e.textContent), "Belege Kreditportfolio 2026-12-21.xlsx")
+    // 500 findings: drawn fast, at most 60 at a time
+    srv.windowEvent("belege", { sessionID: "ses_a1", entry: MANY(500, Date.now() + 9000) })
+    await page.waitForFunction(() => /500 von|481 von/.test((document.querySelector("#popup .bel-cover") || {}).textContent || ""), null, { timeout: 4000 })
+    const ms = await page.evaluate(() => { const t = performance.now(); belState.pop.filter = "belegt"; belPopDraw(true); return performance.now() - t })
+    assert.ok(ms < 150, "drawn in " + ms + " ms")
+    assert.equal(await page.$$eval("#popup .bel-item", (x) => x.length), 60)
+    // the button: orange with its frame, like the red one
+    await page.evaluate(() => closePopup())
+    srv.windowEvent("belege", { sessionID: "ses_a1", entry: { ...MANY(10, Date.now() + 20000), aussagen: [{ text: "x", status: "ohne" }], counts: { belegt: 0, ohne: 1, widerspruch: 0 } } })
+    await page.waitForFunction(() => document.querySelector("#chat-belege.sec-asked"), null, { timeout: 4000 })
+    const look = await page.$eval("#chat-belege", (e) => { const c = getComputedStyle(e); return { border: c.borderColor, bg: c.backgroundColor, color: c.color } })
+    assert.equal(look.border, look.color, "the frame in the colour of the text")
+    assert.notEqual(look.bg, "rgb(255, 255, 255)")
     await page.close()
   } finally {
     srv.close()

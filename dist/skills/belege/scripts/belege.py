@@ -387,6 +387,70 @@ def pruefen(path):
     return {"datei": str(p), "befunde": found[:MAX_FINDINGS]}
 
 
+MAX_CELLS = 200
+UNIT_IN_LABEL = re.compile(r"(?<![\w])(?:Tsd\.|Mio\.|Mrd\.|Tausend|Millionen|Milliarden|€|EUR|Euro)(?![\w])", re.I)
+
+
+def _label(v):
+    return isinstance(v, str) and v.strip() and parse_number(v) is None
+
+
+def zellen(path):
+    """The numbers of a workbook as claims for the standard check (src/belege.js): per numeric cell
+    its row label (the first text cell left of it), its column header (the first text cell above
+    it) and the value as shown – »Umsatz Q3 2026: 4,35«, at »Blatt!B6«. A cell without either label
+    is left out; a formula without a stored value too (the sums are checked by pruefen)."""
+    try:
+        import datetime
+        import openpyxl
+    except ImportError:
+        raise SystemExit(3)
+    p = Path(path)
+    if p.suffix.lower() not in (".xlsx", ".xlsm"):
+        raise SystemExit(4)
+    if not p.is_file():
+        raise SystemExit(2)
+    wb = openpyxl.load_workbook(str(p), data_only=True)
+    out = []
+    for ws in wb.worksheets:
+        grid = {(c.row, c.column): c for row in ws.iter_rows() for c in row}
+        for (r, col), cell in sorted(grid.items()):
+            v = cell.value
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or isinstance(v, (datetime.date, datetime.datetime)):
+                continue
+            left = next((grid[(r, c)].value.strip() for c in range(col - 1, 0, -1) if (r, c) in grid and _label(grid[(r, c)].value)), "")
+            above = next((grid[(rr, col)].value.strip() for rr in range(r - 1, 0, -1) if (rr, col) in grid and _label(grid[(rr, col)].value)), "")
+            if not left and not above:
+                continue
+            fmt_code = str(cell.number_format or "")
+            if "%" in fmt_code:
+                dec = len(fmt_code.split(".")[1].rstrip("%")) if "." in fmt_code else 0
+                shown = fmt(v * 100, dec) + " %"
+            else:
+                shown = fmt(v, _decimals_of(v) if not float(v).is_integer() else 0)
+            # a scale or currency in a title (»Betrag (Tsd. €)«, »Umsatz Mio. Euro«) goes after the value,
+            # as a text would write it (»1.200 Tsd. €«): the check compares figures with their unit
+            unit = []
+            parts = []
+            for t in (left, above):
+                if not t:
+                    continue
+                for m in UNIT_IN_LABEL.finditer(t):
+                    if m.group(0).strip() not in unit:
+                        unit.append(m.group(0).strip())
+                t = re.sub(r"\(\s*\)", "", UNIT_IN_LABEL.sub(" ", t))
+                t = re.sub(r"\s+", " ", t).strip(" ,;:-")
+                if t:
+                    parts.append(t)
+            if unit and "%" not in shown:
+                shown += " " + " ".join(unit)
+            label = " ".join(parts) or (left or above)
+            out.append({"text": f"{label}: {shown}", "blatt": ws.title, "zelle": f"{cell.column_letter}{r}"})
+            if len(out) >= MAX_CELLS:
+                return {"datei": str(p), "zellen": out}
+    return {"datei": str(p), "zellen": out}
+
+
 def summary(result):
     name = Path(result["datei"]).name
     if not result["befunde"]:
@@ -625,6 +689,9 @@ def main(argv=None):
     pb = sub.add_parser("bericht", help="den Entwurf als »Prüfbericht <Datum>.md« in den Ordner des Chats legen")
     pb.add_argument("entwurf")
     pb.add_argument("--ordner")
+    pz = sub.add_parser("zellen", help="die Zahlen einer Tabelle mit Zeilen- und Spaltentitel (für die Standard-Prüfung)")
+    pz.add_argument("datei")
+    pz.add_argument("--json", dest="out", required=True)
     ps = sub.add_parser("schaetzung", help="was eine gründliche Prüfung etwa kostet")
     ps.add_argument("--zeichen", type=int, default=0, help="Länge der Antwort")
     ps.add_argument("dateien", nargs="*")
@@ -653,6 +720,17 @@ def main(argv=None):
             return 2
         print(f"Bericht: {out}")
         return 0
+    if args.cmd == "zellen":
+        try:
+            result = zellen(args.datei)
+        except SystemExit as stop:
+            return stop.code if isinstance(stop.code, int) else 2
+        except Exception as error:
+            print(f"{Path(args.datei).name}: nicht lesbar ({type(error).__name__})", file=sys.stderr)
+            return 2
+        Path(args.out).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        print(f"{len(result['zellen'])} Zahlen")
+        return 0
     if args.cmd == "schaetzung":
         chars = args.zeichen
         for f in args.dateien:
@@ -665,7 +743,16 @@ def main(argv=None):
         return 0
     try:
         result = pruefen(args.datei)
-    except SystemExit:
+    except SystemExit as stop:
+        # said in words: a silent exit code made the Prüfer try ls, echo and 2>&1 (Beta 257 win)
+        name = Path(args.datei).name
+        if stop.code == 4:
+            print(f"{name}: wird nicht nachgerechnet (nur .xlsx, .xlsm, .docx, .md, .csv). "
+                  "Ein PDF oder eine andere Datei liest du mit read und prüfst sie selbst.")
+            return 4
+        if stop.code == 2:
+            print(f"{name}: nicht gefunden – den Pfad mit glob suchen.")
+            return 2
         raise
     except Exception as error:  # unreadable file: no traceback with content
         print(f"{Path(args.datei).name}: nicht lesbar ({type(error).__name__})", file=sys.stderr)

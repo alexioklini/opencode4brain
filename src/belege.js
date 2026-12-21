@@ -30,7 +30,7 @@
 // per chat at a time; a new answer stops the old one.
 // Plain script without imports or exports, like inhalte.js: build.mjs inlines it into the server half.
 
-const BEL_TIMEOUT_MS = 15000
+const BEL_TIMEOUT_MS = 18000       // the claims of an answer (with the batches of BEL_PARALLEL calls), within BEL_TOTAL_MS
 const BEL_FILE_TIMEOUT_MS = 30000
 const BEL_TOTAL_MS = 20000        // the whole check after the answer (stored chat, documents, vault, router, files): then »nicht geprüft«
 // opencode's `read` of a PDF (or a picture) gives the model the file itself and the tool result only
@@ -38,7 +38,16 @@ const BEL_TOTAL_MS = 20000        // the whole check after the answer (stored ch
 const BEL_MEDIA = /^\s*(?:PDF|Image|Audio|Video) read successfully:/i
 // a line number the read tool writes in front of each line (»12: …«, »00012| …«, »12→…«)
 const BEL_LINE_NO = /(^|\n)[ \t]*\d{1,7}[ \t]*[:|→\t][ \t]?/g
-const BEL_MAX_CLAIMS = 8
+const BEL_MAX_CLAIMS = 30          // per answer and per written file in the check after the answer; the rest with »Alle prüfen«
+const BEL_BATCH = 8               // items per router call
+const BEL_PARALLEL = 4            // router calls at a time
+const BEL_ALL_MS = 60000          // »Alle prüfen«: the rest of an answer, then »nicht geprüft«
+const BEL_GRACE_MS = 1500        // after the time limit: the router calls running get this long to stop
+const BEL_KEEP = 20               // answers whose rest »Alle prüfen« can still check (this process)
+const BEL_FILE_CLAIM_FILES = 3    // written files whose claims are checked
+const BEL_FILE_CLAIM_CHARS = 60000
+const BEL_FILE_CLAIM_EXT = /\.(docx|md|txt|pptx|pdf|xlsx|xlsm)$/i
+const BEL_CELL_EXT = /\.(xlsx|xlsm)$/i
 const BEL_MAX_SENTENCES = 120
 const BEL_PASSAGES = 2
 const BEL_PASSAGE_MAX = 1500
@@ -200,7 +209,8 @@ function belFacts(text) {
     const at = m.index + (m[1] ? 1 : 0)
     if (!free(at, at + m[2].length)) continue
     // a number glued to letters (»Q1«, »S2«, »A4«) is a name, not a figure
-    if (/[\p{L}_]/u.test(s[m.index - 1] || "")) continue
+    // (only its own digits: »Q3 2026« must not swallow the year as »3 202«)
+    if (/[\p{L}_]/u.test(s[m.index - 1] || "")) { num.lastIndex = m.index + m[0].match(/^[+−-]?\d+/)[0].length; continue }
     const n = belNumber(m[2])
     if (!n) continue
     let scale = 1, scaleName = "", unit = ""
@@ -215,7 +225,7 @@ function belFacts(text) {
     }
     const sign = m[1] === "-" || m[1] === "−" ? -1 : 1
     const isYear = !scaleName && !unit && n.decimals === 0 && /^(19|20)\d{2}$/.test(m[2])
-    facts.push({ kind: "zahl", value: sign * n.value * scale, decimals: n.decimals, scale: scaleName, unit, ...(isYear ? { year: true } : {}) })
+    facts.push({ kind: "zahl", value: sign * n.value * scale, decimals: n.decimals, scale: scaleName, unit, text: m[0], ...(isYear ? { year: true } : {}) })
   }
   return facts
 }
@@ -240,6 +250,16 @@ function belSameDate(a, b) {
 }
 
 /** The guard: every figure, date and unit of the claim stands in the passage. */
+/** The claim stands word for word in the passage (case, spaces and end marks aside; at least 25
+ *  characters): the router's backing then needs no certainty (Beta 257: »Verantwortlich für den
+ *  Bericht ist [[PERSON_1]], Leiter Finanzen.« stood so in the PDF, the router was unsure with the
+ *  placeholder and the claim came out »ohne«). */
+function belVerbatim(claim, passage) {
+  const norm = (t) => String(t || "").toLowerCase().replace(/[\u00ad]/g, "").replace(/[„“”"»«‚‘’'*_]/g, "").replace(/\s+/g, " ").trim()
+  const c = norm(claim).replace(/[.!?;:,\s]+$/, "")
+  return c.length >= 25 && norm(passage).includes(c)
+}
+
 function belGuard(claim, passage, context) {
   const want = belFacts(claim)
   if (!want.length) return true
@@ -393,6 +413,140 @@ function belCandidates(claim, sources, max = BEL_PASSAGES) {
     .map((p) => ({ ...p, raw: p.text, text: belPassageText(p.text.length > BEL_PASSAGE_MAX ? belWindow(p.text, claim) : p.text) }))
 }
 
+/** The sources a claim names (»Laut Quartalsbericht …«, »in bericht.docx«): ids of the sources whose
+ *  file name (with or without its extension) stands in the claim as a word of its own. */
+function belNamed(claim, sources) {
+  const text = String(claim || "").toLowerCase()
+  const out = new Set()
+  for (const s of sources) {
+    const file = String(s.name || s.path || "").replace(/\\/g, "/").split("/").pop().toLowerCase()
+    if (!file) continue
+    // the helper's Markdown version »quartalsbericht.1a2b3c4d.md« names the original »quartalsbericht«
+    const stem = file.replace(/(\.[0-9a-f]{8})?\.[a-z0-9]{1,5}$/, "")
+    for (const name of new Set([file, stem])) {
+      if (name.length < 4) continue
+      const at = new RegExp("(^|[^\\p{L}\\p{N}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[^\\p{L}\\p{N}])", "u")
+      if (at.test(text)) { out.add(s.id); break }
+    }
+  }
+  return out
+}
+
+/** Where the claim names each source (its first mention): [{id, at}] in the claim's order. */
+function belNamedSpans(claim, sources) {
+  const text = String(claim || "").toLowerCase()
+  const out = []
+  for (const s of sources) {
+    const file = String(s.name || s.path || "").replace(/\\/g, "/").split("/").pop().toLowerCase()
+    if (!file) continue
+    const stem = file.replace(/(\.[0-9a-f]{8})?\.[a-z0-9]{1,5}$/, "")
+    let first = -1
+    for (const name of new Set([file, stem])) {
+      if (name.length < 4) continue
+      const m = new RegExp("(^|[^\\p{L}\\p{N}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[^\\p{L}\\p{N}])", "u").exec(text)
+      if (m && (first < 0 || m.index + m[1].length < first)) first = m.index + m[1].length
+    }
+    if (first >= 0 && !out.some((x) => x.id === s.id)) out.push({ id: s.id, at: first })
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+/** A figure of a comparison that is worked out from two others of it: their difference or change
+ *  in per cent (»also 0,18 Mio. Euro mehr«, Beta 260 mac). */
+function belDerived(fact, others) {
+  if (!fact || fact.kind !== "zahl" || typeof fact.value !== "number") return false
+  const v = Math.abs(fact.value)
+  const nums = others.filter((o) => o && o.kind === "zahl" && typeof o.value === "number" && o !== fact).map((o) => o.value)
+  const near = (a, b) => Math.abs(a - b) <= Math.max(0.005, Math.abs(b) * 0.005)
+  for (let i = 0; i < nums.length; i++) for (let j = 0; j < nums.length; j++) {
+    if (i === j) continue
+    const a = nums[i], b = nums[j]
+    // the result, not an operand: a difference is smaller than both (of a + b = c only the smallest
+    // counts as worked out – a sum would make the larger operand »derived« as well)
+    if (near(v, Math.abs(a - b)) && v < Math.min(Math.abs(a), Math.abs(b))) return true
+    if (fact.unit === "%" && b !== 0 && near(Math.round(v * 10), Math.round(Math.abs((a - b) / b * 1000)))) return true
+  }
+  return false
+}
+
+/** A claim that names two or more sources, cut into what it says of each (from one name to the
+ *  next; the first part from the claim's start): [{id, text}]; [] for fewer than two names.
+ *  Several mentions of one source keep its first. */
+function belNamedParts(claim, sources) {
+  // sources named at the same place (the PDF's text version and another source of that name) make
+  // one part with all of them (`ids`); `id` is the first
+  const spans = []
+  for (const x of belNamedSpans(claim, sources)) {
+    const same = spans.find((y) => y.at === x.at)
+    if (same) same.ids.push(x.id)
+    else spans.push({ at: x.at, ids: [x.id] })
+  }
+  if (spans.length < 2) return []
+  const text = String(claim || "")
+  return spans.map((x, i) => ({ id: x.ids[0], ids: x.ids, text: text.slice(i === 0 ? 0 : x.at, i + 1 < spans.length ? spans[i + 1].at : text.length) }))
+}
+
+/** Where a page or line of `text` begins at `at`: »S. 1« (pages by form feed or »Seite n«), else »Zeile n«. */
+function belPlaceAt(text, at) {
+  const before = String(text || "").slice(0, at)
+  if (String(text).includes("\f")) return "S. " + before.split("\f").length
+  const pageMark = [...before.matchAll(/(?:^|\n)\s*(?:<!--\s*)?(?:Seite|Page)\s+(\d+)\b/gi)].pop()
+  if (pageMark) return "S. " + pageMark[1]
+  return "Zeile " + before.split("\n").length
+}
+
+/** A bare year of the claim that the quote lacks but the same source names elsewhere (title, page 1):
+ *  shown beside the quote (»2026: S. 1«, operator 2026-12-21), so »every figure in the quote, or a
+ *  year as context from the same source« can be seen. → "" when there is none. */
+function belYearNote(claim, quote, sourceText) {
+  const have = belFacts(quote)
+  const notes = []
+  for (const a of belFacts(claim)) {
+    const year = a.kind === "zahl" && a.year ? a.value : a.kind === "datum" && a.year && a.month === undefined && a.day === undefined ? a.year : 0
+    if (!year) continue
+    if (have.some((b) => (b.kind === "zahl" && b.value === year) || (b.kind === "datum" && b.year === year))) continue
+    const m = new RegExp("(?<!\\d)" + year + "(?!\\d)").exec(String(sourceText || ""))
+    if (m) notes.push(year + ": " + belPlaceAt(sourceText, m.index))
+  }
+  return [...new Set(notes)].join(", ")
+}
+
+/** A file a shell command names (the document a script read): its path, else "". */
+function belCommandFile(command) {
+  const words = [...String(command || "").matchAll(/"([^"]+)"|'([^']+)'|(\S+)/g)].map((x) => x[1] || x[2] || x[3])
+  // the last document-like word: »python doc2md.py bericht.pdf« → bericht.pdf, not the script
+  const docs = words.filter((w) => /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg|md|txt|csv)$/i.test(w))
+  return docs.length ? docs[docs.length - 1] : ""
+}
+
+/** What a shell command of the turn printed: a source for the check too (a skill's script that prints
+ *  a document's text, Beta 257 with Canto). Only for this check, not for the content check. */
+function belShellSources(messages, fromIndex) {
+  const calls = new Map()
+  const out = []
+  ;(Array.isArray(messages) ? messages : []).forEach((message, n) => {
+    for (const part of Array.isArray(message && message.content) ? message.content : []) {
+      if (part && part.type === "tool-call" && part.id) calls.set(part.id, { name: part.name, input: part.input })
+      if (!part || part.type !== "tool-result") continue
+      const call = calls.get(part.id) || {}
+      const tool = String(part.name || call.name || "").toLowerCase()
+      if (tool !== "bash" && tool !== "shell") continue
+      const command = call.input && typeof call.input.command === "string" ? call.input.command : ""
+      const text = inhResultText(part.result)
+      // a few words (»ok«), paths (doc2md prints where its text versions lie) and a folder listing
+      // are no source (Beta 260: doc2md's two paths were a source »quartalsbericht.pdf« and spoilt
+      // the comparison of the named sources)
+      const prose = String(text || "").split(/\r?\n/).filter((line) => !/^\s*$/.test(line)
+        && !/^\s*(?:[a-z]:)?[^\s]*[\\/][^\s]*\s*$/i.test(line)
+        && !/^\s*(?:total \d+|[dl-][rwxsStT-]{9}[@+.]?\s)/.test(line)).join("\n")
+      if (prose.trim().length < 80 || !/\p{L}{3,}.*\s\p{L}{3,}/u.test(prose)) continue
+      const file = belCommandFile(command)
+      out.push({ source: "befehl", name: file ? file.replace(/\\/g, "/").split("/").pop() : "Befehl", path: "", text, fresh: n > fromIndex })
+    }
+  })
+  return out
+}
+
 /** A long passage cut to the part around the claim's best sentence. */
 function belWindow(text, claim) {
   const best = belBestSentence(text, claim)
@@ -477,7 +631,7 @@ function belQuote(claim, sourceText, passage) {
   const lineStart = before.lastIndexOf("\n") + 1
   const prefix = src.slice(lineStart, lineStart + 12).match(/^\s*(\d{1,7})\s*(?:[:|→\t])/)
   const line = prefix ? Number(prefix[1]) : before.split("\n").length
-  const out = { text: belPassageText(found.text).replace(/\s+/g, " ").trim(), start: found.start, line, wortlaut }
+  const out = { text: belPassageText(found.text).replace(BEL_PAGE_INLINE, " ").replace(/\s+/g, " ").trim(), start: found.start, line, wortlaut }
   if (src.includes("\f")) out.page = before.split("\f").length
   else {
     const pageMark = [...before.matchAll(/(?:^|\n)\s*(?:<!--\s*)?(?:Seite|Page)\s+(\d+)\b/gi)].pop()
@@ -499,9 +653,56 @@ function belVerdict(result, guard) {
   return "ohne"
 }
 
+/** A claim as the entry keeps it: its key (for »Alle prüfen«), its text, a written file and the place there. */
+function belItemBase(item) {
+  return { id: item.key, text: item.text, ...(item.datei ? { datei: item.datei } : {}), ...(item.stelle ? { stelle: item.stelle } : {}) }
+}
+
+/**
+ * A written file's text (Markdown, or doc2md's text version) in blocks with their place:
+ * [{text, stelle}] – »S. 3« in a PDF (form feeds, »<!-- Seite 3 -->«), »Folie 2« in a pptx
+ * (»<!-- Slide number: 2 -->«), else the heading above (»Abschnitt »Ergebnis««) or »Absatz 4«.
+ */
+function belFileBlocks(text, file) {
+  const ext = (String(file).match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toLowerCase()
+  const out = []
+  let page = 1, slide = 0, heading = "", para = 0, block = [], total = 0
+  const place = () => ext === "pdf" ? "S. " + page : ext === "pptx" ? (slide ? "Folie " + slide : "") : heading ? "Abschnitt »" + heading + "«" : "Absatz " + para
+  const flush = () => {
+    const t = block.join("\n").trim()
+    block = []
+    if (!t || total >= BEL_FILE_CLAIM_CHARS) return
+    para++
+    total += t.length
+    out.push({ text: t, stelle: place() })
+  }
+  for (let line of String(text || "").split(/\r?\n/)) {
+    while (line.includes("\f")) {
+      const at = line.indexOf("\f")
+      if (line.slice(0, at).trim()) block.push(line.slice(0, at))
+      flush()
+      page++
+      line = line.slice(at + 1)
+    }
+    let m
+    if ((m = line.match(/^\s*<!--\s*Slide number:\s*(\d+)\s*-->/i))) { flush(); slide = Number(m[1]); continue }
+    if ((m = line.match(/^\s*<!--\s*(?:Seite|Page)\s+(\d+)\s*-->/i))) { flush(); page = Number(m[1]); continue }
+    if ((m = line.match(/^\s*#{1,6}\s+(.+?)\s*#*\s*$/))) {
+      flush()
+      heading = m[1].replace(/[*_`]/g, "").trim().slice(0, 80)
+      continue
+    }
+    if (!line.trim()) { flush(); continue }
+    block.push(line)
+  }
+  flush()
+  return out
+}
+
 function belCounts(claims) {
-  const c = { belegt: 0, ohne: 0, widerspruch: 0 }
+  const c = { belegt: 0, ohne: 0, widerspruch: 0, offen: 0 }
   for (const one of claims || []) if (c[one.status] !== undefined) c[one.status]++
+  if (!c.offen) delete c.offen
   return c
 }
 
@@ -521,6 +722,7 @@ function belSummary(entry) {
   if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? " Widerspruch" : " Widersprüche"))
   const findings = (entry.dateien || []).reduce((n, f) => n + ((f && f.befunde && f.befunde.length) || 0), 0)
   if (findings) parts.push(findings + (findings === 1 ? " Befund in Dateien" : " Befunde in Dateien"))
+  if (c.offen) parts.push(c.offen + " nicht geprüft")
   return parts.join(" · ") || "keine prüfbaren Aussagen"
 }
 
@@ -547,6 +749,73 @@ function belAnswer(messages) {
 }
 
 /** The files the turn's write tools named (after the user's last message), from a model request. */
+// A page marker a helper script or a text version wrote on a line of its own (Beta 257: Rhapsody's
+// extract_pdf.py wrote »===== SEITE 2 =====«): »===== SEITE n =====«, »--- Page n ---«,
+// »<!-- Seite n -->«, »[Seite n]«; a read result may carry its line number in front (»5: …«).
+const BEL_PAGE_LINE = /^([ \t]*(?:\d{1,7}[ \t]*[:|→\t][ \t]?)?)(?:<!--[ \t]*(?:Seite|Page)[ \t]+(\d+)[ \t]*-->|[=\-*#\[]{1,}[ \t]*(?:Seite|Page|SEITE|PAGE)[ \t]+(\d+)[ \t]*[=\-*\]]*)[ \t]*\r?$/gm
+const BEL_PAGE_INLINE = /(?:<!--\s*(?:Seite|Page)\s+\d+\s*-->|[=\-*]{3,}\s*(?:Seite|Page)\s+\d+\s*[=\-*]{3,}|\[(?:Seite|Page)\s+\d+\])/gi
+
+/** A source's page markers as page breaks (\f, page 2 onward; a first »Seite 1« goes) – the text
+ *  keeps its line numbers; the markers are no longer text for quotes. Unchanged with \f in it. */
+function belPageBreaks(text) {
+  const src = String(text || "")
+  if (src.includes("\f")) return src
+  let seen = 0
+  return src.replace(BEL_PAGE_LINE, (all, lead, a, b) => {
+    const n = Number(a || b)
+    if (!(n >= 1)) return all
+    seen++
+    return n === 1 && seen === 1 ? lead : lead + "\f"
+  })
+}
+
+const BEL_DOC_FILE = /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg)$/i
+
+/**
+ * The document a helper file of the chat came from (Beta 257: Rhapsody wrote .opencode/work/<ses>/
+ * pdf_text.txt with its own extract_pdf.py; the quote named »pdf text.txt« and opened it). A helper
+ * is a file in .opencode/work or one the chat wrote. Its document: the one document named by the
+ * command that names the helper (or by the script that command runs, as the chat wrote it); else
+ * the one document the turn named at all. → the name as written (may be relative) or "".
+ */
+function belHelperOrigin(messages, file, written) {
+  const path = String(file || "").replace(/\\/g, "/")
+  const base = path.split("/").pop()
+  if (!base || BEL_DOC_FILE.test(base)) return ""
+  const helper = /\/\.opencode\/work\//.test(path) || (written || []).some((w) => String(w).replace(/\\/g, "/") === path)
+  if (!helper) return ""
+  const words = (text) => [...String(text || "").matchAll(/"([^"]+)"|'([^']+)'|([^\s"'(),;=]+)/g)].map((x) => x[1] || x[2] || x[3])
+  const docsIn = (text) => [...new Set(words(text).map((w) => w.replace(/[)\]}>,;]+$/, "")).filter((w) => BEL_DOC_FILE.test(w)))]
+  const scripts = new Map()   // name → what the chat wrote into it
+  const commands = []
+  let all = []
+  for (const m of Array.isArray(messages) ? messages : []) {
+    for (const part of Array.isArray(m && m.content) ? m.content : []) {
+      if (!part || part.type !== "tool-call") continue
+      const a = part.input && typeof part.input === "object" ? part.input : {}
+      const tool = String(part.name || "").toLowerCase()
+      const target = ["filePath", "file_path", "path"].map((k) => a[k]).find((v) => typeof v === "string")
+      if (BEL_WRITE_TOOLS.has(tool) && target) scripts.set(String(target).replace(/\\/g, "/").split("/").pop(), String(a.content || a.newString || a.new_string || ""))
+      if (typeof a.command === "string") commands.push(a.command)
+      all = all.concat(docsIn(Object.values(a).filter((v) => typeof v === "string").join("\n")))
+    }
+  }
+  // one document (by its name), as written – the longest spelling (with its folder) wins
+  const one = (list) => { const names = new Set(list.map((d) => d.replace(/\\/g, "/").split("/").pop().toLowerCase())); return names.size === 1 ? [...list].sort((x, y) => y.length - x.length)[0] : "" }
+  for (const command of commands) {
+    if (!command.replace(/\\/g, "/").includes(base)) continue
+    const direct = docsIn(command)
+    if (direct.length) { const d = one(direct); if (d) return d }
+    for (const w of words(command)) {
+      const own = scripts.get(String(w).replace(/\\/g, "/").split("/").pop())
+      if (own) { const d = one(docsIn(own)); if (d) return d }
+    }
+  }
+  // the script that wrote it, named in what the chat wrote
+  for (const [name, text] of scripts) if (text.includes(base)) { const d = one(docsIn(text)); if (d) return d }
+  return one(all)
+}
+
 function belWritten(request) {
   const messages = Array.isArray(request && request.messages) ? request.messages : []
   let last = -1
@@ -583,6 +852,7 @@ function createBelege(deps) {
   const timeoutMs = Number(deps.timeoutMs) > 0 ? Number(deps.timeoutMs) : BEL_TIMEOUT_MS
   const fileTimeoutMs = Number(deps.fileTimeoutMs) > 0 ? Number(deps.fileTimeoutMs) : BEL_FILE_TIMEOUT_MS
   const totalMs = Number(deps.totalMs) > 0 ? Number(deps.totalMs) : BEL_TOTAL_MS
+  const allMs = Number(deps.allMs) > 0 ? Number(deps.allMs) : BEL_ALL_MS
   const turns = new Map()     // sessionID → {user, since, sources, written}
   const running = new Map()   // sessionID → AbortController
   const limit = (map) => { if (map.size > 300) map.delete(map.keys().next().value) }
@@ -603,11 +873,15 @@ function createBelege(deps) {
       const since = old && old.user === userKey ? old.since : now()
       // a PDF the model got as a file: its text comes from the device later (deps.document)
       const media = (it) => BEL_MEDIA.test(it.text) ? { media: true } : {}
-      const sources = items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim() && (!BEL_MEDIA.test(it.text) || it.path))
-        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text, ...media(it) }))
+      const shell = belShellSources(input.messages, user)
+      // a helper file of the chat stands for the document it came from
+      const wrote = belWritten({ messages: input.messages.map((m, i) => i < user ? { ...m, role: "assistant" } : m) })
+      const origin = (it) => { const o = it.path ? belHelperOrigin(input.messages, it.path, wrote) : ""; return o ? { origin: o } : {} }
+      const sources = [...items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim() && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => it.fresh)]
+        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: belPageBreaks(it.text), ...media(it), ...origin(it) }))
       // what earlier turns of the chat read: candidates as well (operator 2026-12-21), newest first, bounded
-      const earlier = belEarlier(items.filter((it) => it.art === "inhalt" && !it.fresh && it.text && (!BEL_MEDIA.test(it.text) || it.path)))
-        .map((it, n) => ({ id: "f" + n, ...it, ...media(it) }))
+      const earlier = belEarlier([...items.filter((it) => it.art === "inhalt" && !it.fresh && it.text && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => !it.fresh)])
+        .map((it, n) => ({ id: "f" + n, ...it, text: belPageBreaks(it.text), ...media(it), ...origin(it) }))
       turns.delete(sessionID)
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
@@ -624,7 +898,35 @@ function createBelege(deps) {
     return answer.body.results
   }
 
-  async function checkClaims(sessionID, turn, answer, signal) {
+  // the router in batches: at most BEL_PARALLEL calls of ≤ BEL_BATCH items at a time. A batch that
+  // did not come back (stopped, failed) leaves its ids out; none came back → throws; router off → null
+  async function askMany(kind, items, signal) {
+    if (!items.length) return {}
+    const chunks = []
+    for (let i = 0; i < items.length; i += BEL_BATCH) chunks.push(items.slice(i, i + BEL_BATCH))
+    const results = {}
+    let ok = 0, off = false, error = null, next = 0
+    const worker = async () => {
+      while (next < chunks.length && !signal.aborted && !off) {
+        const chunk = chunks[next++]
+        try {
+          const got = await ask(kind, chunk, signal)
+          if (got === null) { off = true; return }
+          Object.assign(results, got)
+          ok++
+        } catch (e) { error = e }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(BEL_PARALLEL, chunks.length) }, worker))
+    if (off) return null
+    if (!ok) throw error || new Error("abort")
+    return results
+  }
+
+  // the sentences of the answer and of the files the turn wrote (.docx, .md, .txt, .pptx, .pdf), masked
+  // in one call with the sources the device read itself; the router says which sentences are claims.
+  // → {sources, items: [{key, ord, text, p (null: unknown), datei?, stelle?}], sourceless, off}
+  async function prepareClaims(sessionID, turn, answer, signal, written) {
     const clear = turn.clear !== false
     // a PDF read as a file: its text from the device (as clear text, masked by the vault below)
     const resolved = await Promise.all([...turn.sources, ...(turn.earlier || [])].map(async (s) => {
@@ -638,73 +940,235 @@ function createBelege(deps) {
     const all = resolved.filter(Boolean)
     // nothing read in the chat at all: only the sentences that could state a fact go out (none: no call)
     const sourceless = !all.length
-    // masked: the sources as they went to the model (cloud with protection) or by the vault (clear)
+    // the files the turn wrote (with sources only: there is nothing to hold them against otherwise)
+    const blocks = []
+    // a file the turn read as well (the model changed it): its own text would back every sentence
+    const norm = (f) => String(f || "").replace(/\\/g, "/").replace(/^\.\//, "")
+    const readToo = (file) => all.some((x) => x.path && (norm(file) === norm(x.path) || norm(file).endsWith("/" + norm(x.path))))
+    if (!sourceless && written && written.length && (deps.fileText || deps.document || deps.cells)) {
+      const texts = await Promise.all(written.filter((f) => !readToo(f)).slice(0, BEL_FILE_CLAIM_FILES).map(async (file) => {
+        // a workbook: its numbers with row and column title (»Umsatz Q3 2026: 4,35«, »Blatt!B6«)
+        if (BEL_CELL_EXT.test(file)) {
+          let cells = null
+          try { cells = deps.cells ? await deps.cells(sessionID, file, signal) : null } catch { cells = null }
+          return { file, cells: Array.isArray(cells) ? cells : [] }
+        }
+        let text = null
+        try { text = deps.fileText ? await deps.fileText(sessionID, file, signal) : await deps.document(sessionID, file, signal) } catch { text = null }
+        return { file, text }
+      }))
+      texts.forEach((t, f) => {
+        if (t.cells) for (const c of t.cells) { if (c && typeof c.text === "string" && c.text.trim()) blocks.push({ text: c.text, stelle: (c.blatt ? c.blatt + "!" : "") + (c.zelle || ""), cell: true, file: t.file, f }) }
+        else if (typeof t.text === "string" && t.text.trim()) for (const b of belFileBlocks(t.text, t.file)) blocks.push({ ...b, file: t.file, f })
+      })
+    }
+    if (signal.aborted) throw new Error("abort")
+    // masked: the sources as they went to the model (cloud with protection) or by the vault (clear).
+    // What the device read itself (a PDF the model got as a file) never went through the protection:
+    // the vault's full search, in ONE call with the answer – the answer names what the PDF says
+    // (»Hans Peter Wimmer«), and only one call gives both the same placeholder (Beta 257: the name
+    // stayed in clear in the answer, masked in the PDF, the claim was »ohne«). The files the turn
+    // wrote come from the device as well: in the same call.
     const sourceTexts = all.filter((s) => !s.device).map((s) => s.text)
-    let masked
-    masked = await deps.mask(sessionID, [answer.text, ...(clear ? sourceTexts : [])], clear)
-    if (!Array.isArray(masked) || masked.length !== 1 + (clear ? sourceTexts.length : 0)) throw new Error("mask")
-    const maskedAnswer = String(masked[0])
-    // what the device read itself never went through the protection: the vault's full search
     const deviceTexts = all.filter((s) => s.device).map((s) => s.text)
-    let deviceMasked = []
-    if (deviceTexts.length) {
-      deviceMasked = await deps.mask(sessionID, deviceTexts, true)
-      if (!Array.isArray(deviceMasked) || deviceMasked.length !== deviceTexts.length) throw new Error("mask")
+    const together = clear || deviceTexts.length > 0 || blocks.length > 0
+    let maskedAnswer, deviceMasked = [], otherMasked = sourceTexts, blocksMasked = []
+    if (together) {
+      const first = [answer.text, ...deviceTexts, ...blocks.map((b) => b.text), ...(clear ? sourceTexts : [])]
+      const got = await deps.mask(sessionID, first, true)
+      if (!Array.isArray(got) || got.length !== first.length) throw new Error("mask")
+      maskedAnswer = String(got[0])
+      deviceMasked = got.slice(1, 1 + deviceTexts.length)
+      blocksMasked = got.slice(1 + deviceTexts.length, 1 + deviceTexts.length + blocks.length)
+      if (clear) otherMasked = got.slice(1 + deviceTexts.length + blocks.length)
+    } else {
+      const got = await deps.mask(sessionID, [answer.text], false)
+      if (!Array.isArray(got) || got.length !== 1) throw new Error("mask")
+      maskedAnswer = String(got[0])
     }
     let k = 0, d = 0
-    const sources = all.map((s) => ({ ...s, text: s.device ? String(deviceMasked[d++]) : clear ? String(masked[1 + k++]) : s.text }))
+    const sources = all.map((s) => ({ ...s, text: String(s.device ? deviceMasked[d++] : otherMasked[k++]) }))
     if (signal.aborted) throw new Error("abort")
-    const sentences = belSentences(maskedAnswer)
-    if (!sentences.length) return { claims: [], off: false }
+    const items = belSentences(maskedAnswer).map((text, i) => ({ key: "s" + i, ord: i, text }))
+    let n = 0
+    blocks.forEach((b, j) => {
+      for (const text of b.cell ? [String(blocksMasked[j] || "").trim()].filter(Boolean) : belSentences(String(blocksMasked[j] || ""))) {
+        items.push({ key: "d" + b.f + "s" + n, ord: 100000 * (b.f + 1) + n, text, datei: b.file, ...(b.stelle ? { stelle: b.stelle } : {}) })
+        n++
+      }
+    })
+    if (!items.length) return { sources, items: [], sourceless, off: false }
     // with sources a sentence with a figure, date or placeholder is a claim without asking; without
     // any, the router decides for every candidate (»Ich habe 3 Vorschläge« states no fact)
-    const obvious = sentences.map((s) => !sourceless && belObviousClaim(s))
-    const rest = sentences.map((s, i) => ({ id: "s" + i, text: s })).filter((one, i) => !obvious[i] && (!sourceless || belFactCandidate(one.text)))
-    if (sourceless && !rest.length) return { claims: [], off: false }
+    const rest = items.filter((one) => {
+      one.obvious = !sourceless && belObviousClaim(one.text)
+      if (one.obvious) one.p = 1
+      return !one.obvious && (!sourceless || belFactCandidate(one.text))
+    })
+    if (sourceless && !rest.length) return { sources, items: [], sourceless, off: false }
     let ps = {}
     if (rest.length) {
-      const got = await ask("aussagen", rest, signal)
-      if (got === null) return { claims: [], off: true }
+      const got = await askMany("aussagen", rest.map((one) => ({ id: one.key, text: one.text })), signal)
+      if (got === null) return { sources, items: [], sourceless, off: true }
       ps = got
     }
-    const picked = sentences.map((text, i) => ({ text, i, p: obvious[i] ? 1 : Number(ps["s" + i] && ps["s" + i].p) || 0 }))
-      .filter((s) => s.p >= BEL_CLAIM_P)
-      .sort((a, b) => b.p - a.p || a.i - b.i).slice(0, BEL_MAX_CLAIMS).sort((a, b) => a.i - b.i)
-    const claims = picked.map((s, n) => ({ id: "a" + n, text: s.text, passages: belCandidates(s.text, sources) }))
-    const asked = claims.filter((c) => c.passages.length)
-    let support = {}
-    if (asked.length) {
-      const got = await ask("stuetzt", asked.map((c) => ({ id: c.id, claim: c.text, passages: c.passages.map((p) => p.text) })), signal)
-      if (got === null) return { claims: [], off: true }
-      support = got
-    }
-    const out = claims.map((c) => {
-      const result = support[c.id]
-      let status = "ohne", where = null, passage = null, doubt = null
-      if (result) {
-        // the passage that carries it: the first that passes the guard, else the first
-        const whole = (p) => { const src = sources.find((x) => x.id === p.source); return src ? belPassageText(src.text) : "" }
-        passage = c.passages.find((p) => belGuard(c.text, p.text, whole(p))) || c.passages[0]
-        status = belVerdict(result, belGuard(c.text, passage.text, whole(passage)))
-        // unsure (the chosen class between 0.5 and 0.8): kept masked for the second opinion of the
-        // detailed check; never shown
-        const chosen = Number((result.p || {})[result.choice]) || 0
-        if (chosen >= BEL_DOUBT[0] && chosen < BEL_DOUBT[1]) doubt = { claim: c.text, passages: c.passages.map((p) => p.text), choice: String(result.choice || "") }
-        const source = sources.find((s) => s.id === passage.source)
-        if (status !== "ohne" && source) {
-          where = belQuote(c.text, source.text, { ...passage, text: passage.raw || passage.text })
-          if (where) where = { ...where, name: source.name, path: source.path, source: source.source }
-        }
-      }
-      return { text: c.text, status, ...(where ? { quote: where } : {}), ...(doubt ? { zweifel: doubt } : {}) }
-    })
-    return { claims: out, off: false, sourceless }
+    for (const one of rest) one.p = ps[one.key] ? Number(ps[one.key].p) || 0 : null
+    return { sources, items: items.filter((one) => one.p === null || one.p >= BEL_CLAIM_P), sourceless, off: false }
   }
 
-  async function checkFiles(sessionID, turn, signal) {
-    if (!deps.files || !deps.script) return []
-    let files = []
-    try { files = (await deps.files(sessionID, turn.since, turn.written)) || [] } catch { files = [] }
+  // which claims go first: per text (the answer, each file) the BEL_MAX_CLAIMS most likely ones
+  function belFirst(items) {
+    const units = new Map()
+    for (const one of items) {
+      if (one.p === null) continue
+      const u = one.datei || ""
+      if (!units.has(u)) units.set(u, [])
+      units.get(u).push(one)
+    }
+    const out = []
+    for (const list of units.values()) out.push(...list.sort((a, b) => b.p - a.p || a.ord - b.ord).slice(0, BEL_MAX_CLAIMS))
+    return out.sort((a, b) => a.ord - b.ord)
+  }
+
+  // the claims judged against the sources: their candidates, »stuetzt« per passage in batches.
+  // → [claim]; a claim whose passages got no answer is »offen« (not checked); null: router off
+  async function judgeClaims(list, sources, signal) {
+    // the candidates; a claim that names its source (»Laut Quartalsbericht …«) gets that source's best
+    // passage as well, whether or not it ranked
+    const claims = list.map((s, n) => {
+      const named = belNamed(s.text, sources)
+      const passages = belCandidates(s.text, sources)
+      if (named.size && !passages.some((p) => named.has(p.source))) passages.push(...belCandidates(s.text, sources.filter((x) => named.has(x.id)), 1))
+      return { id: "a" + n, text: s.text, named, passages, item: s }
+    })
+    // each passage judged on its own: one source may back a claim another contradicts (Beta 257: the
+    // docx's 4,53 backed it, the PDF's 4,35 contradicted it – the quote came from the docx)
+    const asked = []
+    claims.forEach((c) => c.passages.forEach((p, j) => asked.push({ id: c.id + "p" + j, claim: c.text, passages: [p.text] })))
+    let support = {}
+    if (asked.length && !signal.aborted) {
+      let got
+      // stopped at the time limit before anything came back: the claims stay »nicht geprüft«
+      try { got = await askMany("stuetzt", asked, signal) } catch (e) { if (!signal.aborted) throw e; got = {} }
+      if (got === null) return null
+      support = got
+    }
+    const whole = (p) => { const src = sources.find((x) => x.id === p.source); return src ? belPassageText(src.text) : "" }
+    const quoteOf = (c, p, status) => {
+      const source = sources.find((x) => x.id === p.source)
+      if (!source) return null
+      const q = belQuote(c.text, source.text, { ...p, text: p.raw || p.text })
+      if (!q) return null
+      const note = status === "belegt" ? belYearNote(c.text, q.text, source.text) : ""
+      return { ...q, name: source.name, path: source.path, source: source.source, ...(source.origin ? { origin: source.origin } : {}), ...(note ? { kontext: note } : {}) }
+    }
+    const out = claims.map((c) => {
+      // its passages were asked, no answer came back (stopped, router busy): not checked
+      if (c.passages.length && !c.passages.some((p, j) => support[c.id + "p" + j])) return { ...belItemBase(c.item), status: "offen" }
+      const judged = c.passages.map((p, j) => {
+        const result = support[c.id + "p" + j]
+        const guard = belGuard(c.text, p.text, whole(p))
+        // word for word in the source: backed unless the router sees a contradiction
+        const status = result && guard && result.choice !== "widersprochen" && belVerbatim(c.text, p.text) ? "belegt"
+          : result ? belVerdict(result, guard) : "ohne"
+        return { p, result, status }
+      }).filter((x) => x.result)
+      if (!judged.length) return { ...belItemBase(c.item), status: "ohne" }
+      // a named source decides; else a contradiction outweighs a backing source (both are shown)
+      const named = judged.filter((x) => c.named.has(x.p.source))
+      const deciding = named.length ? named : judged
+      let pick = deciding.find((x) => x.status === "widerspruch") || deciding.find((x) => x.status === "belegt") || deciding[0]
+      // a claim that sets two sources side by side (»laut bericht.docx 4,53, während quartalsbericht.pdf
+      // 4,35 nennt«, Beta 257 knopf-gruendlich and streifen-widerspruch): no single passage holds every
+      // figure, so the guard failed for each. Backed by passages of two sources together, it is belegt;
+      // the second one is shown beside it.
+      let pair = null
+      if (pick.status === "ohne") {
+        const backing = judged.filter((x) => x.result.choice === "gestuetzt" && (Number((x.result.p || {}).gestuetzt) || 0) >= BEL_SUPPORT_P)
+        const bySource = []
+        for (const x of backing) if (!bySource.some((y) => y.p.source === x.p.source)) bySource.push(x)
+        if (bySource.length >= 2 && belFacts(c.text).length && belGuard(c.text, bySource.map((x) => x.p.text).join("\n"), bySource.map((x) => whole(x.p)).join("\n"))) {
+          pick = { ...bySource[0], status: "belegt" }
+          pair = { ...bySource[1], status: "belegt" }
+        }
+      }
+      // a claim that sets named sources side by side (Beta 258 streifen-widerspruch: »Laut
+      // Quartalsbericht … 4,35 Mio. Euro; in bericht.docx stehen abweichend 4,53 Mio. Euro.« was a
+      // Widerspruch with the docx's own passage – each passage contradicts the other half). Each part
+      // is held against its own source: every figure there → belegt, with both sources; a part whose
+      // figures are not in its source while the router sees a contradiction there → Widerspruch with
+      // that source's passage (»Laut Quartalsbericht … 4,53« shows the PDF's 4,35).
+      const parts = belNamedParts(c.text, sources).filter((part) => belFacts(part.text).length)
+      if (parts.length >= 2) {
+        const src = (id) => sources.find((x) => x.id === id)
+        // a figure worked out from the others (a difference, a sum, a change in per cent) is no
+        // claim about one source
+        const facts = belFacts(c.text)
+        const derived = facts.filter((f) => belDerived(f, facts))
+        const own = (text) => { let t = String(text); for (const f of derived) if (f.text) t = t.split(f.text).join(" "); return t }
+        const checked = parts.map((part) => {
+          // of the sources named here, the one that holds the part's figures
+          const ids = (part.ids || [part.id]).filter((id) => src(id))
+          const holds = (id) => { const all = belPassageText(src(id).text); return belFacts(own(part.text)).length ? belGuard(own(part.text), all, all) : false }
+          const id = ids.find(holds) || ids.find((x) => src(x).source !== "befehl") || ids[0]
+          const source = id ? src(id) : null
+          const all = source ? belPassageText(source.text) : ""
+          const ok = Boolean(source) && holds(id)
+          part = { ...part, id, text: part.text }
+          const at = judged.filter((x) => x.p.source === part.id)
+          const passage = (ok ? at.find((x) => belGuard(part.text, x.p.text, all)) : at.find((x) => x.status === "widerspruch" || x.result.choice === "widersprochen"))
+            || (source ? { p: belCandidates(part.text, [source], 1)[0] } : null)
+          return { part, ok, passage, against: at.some((x) => x.result.choice === "widersprochen" && (Number((x.result.p || {}).widersprochen) || 0) >= BEL_CONTRA_P) }
+        })
+        const wrong = checked.find((x) => !x.ok && x.against && x.passage && x.passage.p)
+        if (wrong) {
+          pick = { ...wrong.passage, status: "widerspruch", result: wrong.passage.result || pick.result }
+          const right = checked.find((x) => x.ok && x.passage && x.passage.p)
+          pair = right ? { ...right.passage, status: "belegt", segment: right.part.text } : null
+          pick.segment = wrong.part.text
+        } else if (checked.every((x) => x.ok && x.passage && x.passage.p)) {
+          pick = { ...checked[0].passage, status: "belegt", result: checked[0].passage.result || pick.result, segment: checked[0].part.text }
+          pair = { ...checked[1].passage, status: "belegt", segment: checked[1].part.text }
+        }
+      }
+      const status = pick.status
+      // unsure (the chosen class between 0.5 and 0.8): kept masked for the second opinion of the
+      // detailed check; never shown
+      let doubt = null
+      const chosen = pick.result ? Number((pick.result.p || {})[pick.result.choice]) || 0 : 0
+      if (chosen >= BEL_DOUBT[0] && chosen < BEL_DOUBT[1]) doubt = { claim: c.text, passages: c.passages.map((p) => p.text), choice: String(pick.result.choice || "") }
+      const quote = status !== "ohne" ? quoteOf(pick.segment ? { ...c, text: pick.segment } : c, pick.p, status) : null
+      // the other side: what another source says (backs it where one contradicts, or the reverse)
+      const other = pair || (status === "ohne" ? null : judged.find((x) => x !== pick && x.status !== "ohne" && x.status !== status && x.p.source !== pick.p.source))
+      const also = other ? quoteOf(other.segment ? { ...c, text: other.segment } : c, other.p, other.status) : null
+      return { ...belItemBase(c.item), status, ...(quote ? { quote } : {}), ...(also ? { auch: { ...also, status: other.status } } : {}), ...(doubt ? { zweifel: doubt } : {}) }
+    })
+    return out
+  }
+
+  async function checkClaims(sessionID, turn, answer, signal, written) {
+    const prepared = await prepareClaims(sessionID, turn, answer, signal, written)
+    const { sources, items, sourceless } = prepared
+    if (prepared.off) return { claims: [], off: true }
+    if (!items.length) return { claims: [], off: false, sourceless }
+    const first = belFirst(items)
+    const judged = first.length ? await judgeClaims(first, sources, signal) : []
+    if (judged === null) return { claims: [], off: true }
+    const done = new Map(judged.map((c) => [c.id, c]))
+    const claims = items.map((one) => done.get(one.key) || { ...belItemBase(one), status: "offen" })
+    // what was not checked yet: kept for »Alle prüfen« (masked, on this device only)
+    const open = items.filter((one) => !done.has(one.key) || done.get(one.key).status === "offen")
+    return { claims, off: false, sourceless, keep: open.length ? { sources, open } : null }
+  }
+
+  // the files the turn produced (once per turn)
+  async function changedFiles(sessionID, turn) {
+    if (!deps.files) return []
+    try { return ((await deps.files(sessionID, turn.since, turn.written)) || []).map(String) } catch { return [] }
+  }
+
+  async function checkFiles(files, signal) {
+    if (!deps.script) return []
     files = files.filter((f) => BEL_FILE_EXT.test(String(f))).slice(0, BEL_FILES)
     const out = []
     for (const file of files) {
@@ -719,6 +1183,47 @@ function createBelege(deps) {
     }
     return out
   }
+
+  // for the display, on this device only: placeholders back, a helper file's or text version's path
+  // turned into its document's
+  async function present(id, claims) {
+    if (deps.restore) {
+      try {
+        const texts = []
+        for (const c of claims) { texts.push(c.text); if (c.quote) texts.push(c.quote.text); if (c.auch) texts.push(c.auch.text) }
+        const back = texts.length ? await deps.restore(id, texts) : []
+        if (Array.isArray(back) && back.length === texts.length) {
+          let k = 0
+          for (const c of claims) { c.text = String(back[k++]); if (c.quote) c.quote.text = String(back[k++]); if (c.auch) c.auch.text = String(back[k++]) }
+        }
+      } catch {}
+    }
+    for (const c of claims) for (const q of [c.quote, c.auch]) if (q && q.path) {
+      const before = q.path
+      // a helper file of the chat: its document (relative to the chat's folder, the part before
+      // .opencode); a document's text version (.opencode/files/<name>.<8 hex>.md): its original
+      if (q.origin) {
+        const o = String(q.origin)
+        const home = String(q.path).replace(/[\\/]\.opencode[\\/].*$/, "")
+        q.path = /^([a-z]:)?[\\/]/i.test(o) || home === q.path ? o : home + (home.includes("\\") ? "\\" : "/") + o.replace(/^\.[\\/]/, "")
+        delete q.origin
+      } else if (deps.original) {
+        try { const o = deps.original(q.path); if (o) q.path = o } catch {}
+      }
+      // the name shown is the file's own (Beta 257: »quartalsbericht.45e331fd.md, S. 2« for the PDF)
+      if (q.path !== before) q.name = String(q.path).split(/[\\/]/).pop()
+    }
+  }
+
+  // how much of the answer was checked: »N von M Aussagen geprüft«
+  function coverage(entry) {
+    const all = (entry.aussagen || []).length
+    const open = (entry.aussagen || []).filter((c) => c.status === "offen").length
+    entry.geprueft = all - open
+    entry.gesamt = all
+  }
+
+  const kept = deps.kept && typeof deps.kept.get === "function" ? deps.kept : new Map()   // chat + answer → {sources, open, entry}: what »Alle prüfen« still checks
 
   /** The turn ended: check it, write the result. Resolves to the entry (null: nothing to check). */
   async function finished(sessionID) {
@@ -751,11 +1256,14 @@ function createBelege(deps) {
       }
       if (!answer) return null
       // files first known: without sources and files nothing at all (no log, no router)
+      const changed = await Promise.race([changedFiles(id, turn), stopped]).catch(() => [])
       const fileController = new AbortController()
       const fileTimer = setTimeout(() => fileController.abort(), Math.min(fileTimeoutMs, left()))
       const onAbort = () => fileController.abort()
       controller.signal.addEventListener("abort", onAbort)
-      const filesDone = checkFiles(id, turn, fileController.signal).finally(() => { clearTimeout(fileTimer); controller.signal.removeEventListener("abort", onAbort) })
+      const filesDone = checkFiles(changed, fileController.signal).finally(() => { clearTimeout(fileTimer); controller.signal.removeEventListener("abort", onAbort) })
+      // the reports the turn wrote: their claims as well (not the chat's own helper files)
+      const written = changed.filter((f) => BEL_FILE_CLAIM_EXT.test(f) && !/[\\/]\.opencode[\\/]/.test(f) && !/(^|[\\/])Prüfbericht [^\\/]*$/.test(f))
       // nothing read in this turn and nothing that could state a fact: files only (no router)
       const skipClaims = !turn.sources.length && !belSentences(answer.text).some((s) => sourceless ? belFactCandidate(s) : belObviousClaim(s) || belFactCandidate(s))
       if (skipClaims) {
@@ -764,21 +1272,30 @@ function createBelege(deps) {
         entry = { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts([]), aussagen: [], dateien }
       } else {
         try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "laeuft" }) } catch {}
+        // at the time limit no new router call starts and the ones running stop; what came back counts
+        // (the rest is »nicht geprüft«), a moment later everything stops
         const claimController = new AbortController()
-        const timer = setTimeout(() => claimController.abort(), Math.min(timeoutMs, left()))
+        const timer = setTimeout(() => claimController.abort(), Math.max(1, Math.min(timeoutMs, left() - BEL_GRACE_MS)))
+        let hardTimer = null
+        const hard = new Promise((_, reject) => {
+          const go = () => reject(new Error("timeout"))
+          controller.signal.addEventListener("abort", go, { once: true })
+          claimController.signal.addEventListener("abort", () => { hardTimer = setTimeout(go, BEL_GRACE_MS) }, { once: true })
+        })
+        hard.catch(() => {})
         const onStop = () => claimController.abort()
         controller.signal.addEventListener("abort", onStop, { once: true })
-        let claims = [], failed = false, off = false
+        let claims = [], failed = false, off = false, keep = null
         try {
-          const run = checkClaims(id, turn, answer, claimController.signal)
-          const stop = new Promise((_, reject) => claimController.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true }))
-          const done = await Promise.race([run, stop])
+          const done = await Promise.race([checkClaims(id, turn, answer, claimController.signal, written), hard])
           claims = done.claims
           off = done.off
+          keep = done.keep || null
         } catch {
           failed = true
         } finally {
           clearTimeout(timer)
+          clearTimeout(hardTimer)
           controller.signal.removeEventListener("abort", onStop)
         }
         const dateien = await filesDone
@@ -792,24 +1309,15 @@ function createBelege(deps) {
           try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "aus" }) } catch {}
           return null
         }
-        if (!failed && deps.restore) {
-          // placeholders back for the display, on this device only
-          try {
-            const texts = []
-            for (const c of claims) { texts.push(c.text); if (c.quote) texts.push(c.quote.text) }
-            const back = texts.length ? await deps.restore(id, texts) : []
-            if (Array.isArray(back) && back.length === texts.length) {
-              let k = 0
-              for (const c of claims) { c.text = String(back[k++]); if (c.quote) c.quote.text = String(back[k++]) }
-            }
-          } catch {}
-        }
-        for (const c of claims) if (c.quote && c.quote.path && deps.original) {
-          try { const o = deps.original(c.quote.path); if (o) c.quote.path = o } catch {}
-        }
+        if (!failed) await present(id, claims)
         entry = failed
           ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
           : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}) }
+        if (!failed) coverage(entry)
+        if (keep && !failed) {
+          kept.set(id + " " + answer.messageID, { ...keep, entry })
+          if (kept.size > BEL_KEEP) kept.delete(kept.keys().next().value)
+        }
       }
       entry.summary = belSummary(entry)
       // the size of the material for the cost of »Gründlich prüfen« (the files the Prüfer will read)
@@ -825,9 +1333,59 @@ function createBelege(deps) {
     }
   }
 
+  /**
+   * »Alle prüfen«: the claims of an answer the check after it left open, within BEL_ALL_MS (no cost
+   * question: the router's check model); what remains is »nicht geprüft«. The answer's entry is
+   * written again (the newest entry of an answer counts). → {ok} (false: nothing kept for it – the
+   * check ran in an earlier run of opencode, or everything is checked).
+   */
+  async function all(sessionID, messageID) {
+    const id = String(sessionID || ""), mid = String(messageID || "")
+    const key = id + " " + mid
+    const k = kept.get(key)
+    if (!k) return { ok: false }
+    if (k.busy) return { ok: true, laeuft: true }
+    k.busy = true
+    try { if (deps.emit) deps.emit(id, { messageID: mid, state: "laeuft" }) } catch {}
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), Math.max(1, allMs - BEL_GRACE_MS))
+    let hardTimer = null
+    const hard = new Promise((_, reject) => { hardTimer = setTimeout(() => reject(new Error("timeout")), allMs) })
+    hard.catch(() => {})
+    let judged = [], dropped = new Set()
+    try {
+      await Promise.race([(async () => {
+        // sentences the router had not yet judged: claims or not
+        const unknown = k.open.filter((o) => o.p === null)
+        if (unknown.length) {
+          let got = {}
+          try { got = (await askMany("aussagen", unknown.map((o) => ({ id: o.key, text: o.text })), controller.signal)) || {} } catch { got = {} }
+          for (const o of unknown) if (got[o.key]) o.p = Number(got[o.key].p) || 0
+        }
+        for (const o of k.open) if (o.p !== null && o.p < BEL_CLAIM_P) dropped.add(o.key)
+        const list = k.open.filter((o) => o.p !== null && o.p >= BEL_CLAIM_P).sort((a, b) => a.ord - b.ord)
+        if (list.length && !controller.signal.aborted) judged = (await judgeClaims(list, k.sources, controller.signal)) || []
+      })(), hard])
+    } catch {}
+    clearTimeout(timer)
+    clearTimeout(hardTimer)
+    judged = judged.filter((c) => c.status !== "offen")
+    await present(id, judged)
+    const done = new Map(judged.map((c) => [c.id, c]))
+    const entry = { ...k.entry, aussagen: (k.entry.aussagen || []).filter((c) => !dropped.has(c.id)).map((c) => done.get(c.id) || c), alle: true }
+    delete entry.at
+    entry.counts = belCounts(entry.aussagen)
+    coverage(entry)
+    entry.summary = belSummary(entry)
+    kept.delete(key)
+    try { deps.log(id, entry, { update: true }) } catch {}
+    return { ok: true }
+  }
+
   return {
     remember,
     finished,
+    all,
     /** a new turn began: an older check of the chat stops */
     cancel(sessionID) { const c = running.get(String(sessionID)); if (c) c.abort() },
     turn: (sessionID) => turns.get(String(sessionID)) || null,
@@ -947,9 +1505,11 @@ function belTaskText({ question, answer, entry, second, files, secondFailed }) {
     if (entry.quellenlos) out.push("Im Chat wurde nichts gelesen: diese Aussagen stammen nicht aus Unterlagen.", "")
     if (!claims.length) out.push("Keine prüfbaren Aussagen gefunden.", "")
     claims.forEach((c, n) => {
-      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.quellenlos ? "ohne Quelle" : "ohne Beleg" }[c.status] || c.status
-      out.push(`${n + 1}. [${label}] ${c.text}`)
-      if (c.quote) out.push(`   Quelle: ${c.quote.path || c.quote.name || ""}${c.quote.page ? ", S. " + c.quote.page : ""}${c.quote.sheet ? ", Blatt " + c.quote.sheet : ""}${c.quote.line ? ", Zeile " + c.quote.line : ""}: „${c.quote.text}“`)
+      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.quellenlos ? "ohne Quelle" : "ohne Beleg", offen: "nicht geprüft" }[c.status] || c.status
+      out.push(`${n + 1}. [${label}] ${c.text}${c.datei ? ` (in ${c.datei}${c.stelle ? ", " + c.stelle : ""})` : ""}`)
+      const cite = (q) => `${q.path || q.name || ""}${q.page ? ", S. " + q.page : ""}${q.sheet ? ", Blatt " + q.sheet : ""}${q.line ? ", Zeile " + q.line : ""}${q.kontext ? " (" + q.kontext + ")" : ""}: „${q.text}“`
+      if (c.quote) out.push(`   Quelle: ${cite(c.quote)}`)
+      if (c.auch) out.push(`   ${c.auch.status === "belegt" ? "So steht es in" : "Anders in"}: ${cite(c.auch)}`)
       const s = second && second[n]
       if (s) out.push(`   Zweite Meinung: ${s.agrees ? "stimmt zu" : "STRITTIG"} (${{ gestuetzt: "gestützt", widersprochen: "widersprochen", nicht_erwaehnt: "nicht erwähnt" }[s.choice] || s.choice})`)
     })
@@ -1038,9 +1598,22 @@ function createBelegeDetail(deps) {
 
 /** The Prüfer may run belege.py and nothing else: no second command, no redirection, no variable. */
 function belPrueferCommandOk(command, prefix) {
+  // the interpreter and the script may stand in quotes, with \ or / (Beta 257 on Windows: the model
+  // wrote »"C:/…/python.exe" "C:/…/belege.py" pruefen …« and four calls were locked for that alone)
+  const words = (text) => [...String(text || "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)]
+  const same = (a, b) => String(a).replace(/\\/g, "/").toLowerCase() === String(b).replace(/\\/g, "/").toLowerCase()
   const c = String(command || "").trim()
-  if (!prefix || !c.startsWith(prefix + " ")) return false
-  return !/[;&|<>`$\n\r]|\.\.[\\/]/.test(c.slice(prefix.length))
+  const clean = (rest) => !/[;&|<>`$\n\r]|\.\.[\\/]/.test(rest)
+  // `prefix`: [interpreter, script] (paths may hold spaces), or the two in one line as before
+  const want = Array.isArray(prefix) ? prefix.map(String) : words(prefix).map((m) => m[1] ?? m[2] ?? m[3])
+  if (!Array.isArray(prefix) && prefix && c.startsWith(prefix + " ")) return clean(c.slice(prefix.length).replace(/\s+2>&1\s*$/, ""))
+  if (!prefix || want.length !== 2 || !want[0] || !want[1]) return false
+  const got = words(c).slice(0, 2)
+  if (got.length < 2 || !same(got[0][1] ?? got[0][2] ?? got[0][3], want[0]) || !same(got[1][1] ?? got[1][2] ?? got[1][3], want[1])) return false
+  // a trailing »2>&1« only joins the error output (Beta 257 win: locked though harmless)
+  const rest = c.slice(got[1].index + got[1][0].length).replace(/\s+2>&1\s*$/, "")
+  if (rest && !/^\s/.test(rest)) return false
+  return clean(rest)
 }
 
 /** The agent »Prüfer« and the command that starts it, written into opencode's configuration
@@ -1072,6 +1645,7 @@ permissions:
   - { action: grep, resource: "*", effect: allow }
   - { action: list, resource: "*", effect: allow }
   - { action: shell, resource: ${yamlQ(prefix + " *")}, effect: allow }
+  - { action: shell, resource: ${yamlQ(`"${python}" "${script}" *`)}, effect: allow }
   - { action: write, resource: "*.opencode/work/belege/*", effect: allow }
   - { action: edit, resource: "*.opencode/work/belege/*", effect: allow }
 ---
@@ -1082,7 +1656,7 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
 1. Dein Auftrag ist eine Zeile »Prüfauftrag <Kennung>«, darunter vielleicht Dateien. Lies zuerst
    \`.opencode/work/belege/pruefauftrag-<Kennung>.md\` im Ordner des Chats: Frage, Antwort, Ergebnis
    der Standard-Prüfung (mit Zitaten und zweiter Meinung) und die Dateien.
-2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv)
+2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv; ein PDF nicht – das liest du mit \`read\`)
    \`${prefix} pruefen "<Datei>" --json ".opencode/work/belege/<Name>.json"\`.
    Lies Quellen mit \`read\`, \`grep\`, \`glob\`, wo eine Aussage ohne Beleg ist.
 3. Prüfe selbst: Ist eine Aussage ohne Quelle plausibel (z. B. »Zinssatz 45 %«)? Fehlt etwas, wonach
@@ -1092,7 +1666,9 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
    deine) als JSON \`{"befunde": [{"art", "text", "where", "blatt", "zelle", "suche"}]}\` nach
    \`.opencode/work/belege/befunde-<Name>.json\` und rufe
    \`${prefix} annotieren "<Datei>" --befunde ".opencode/work/belege/befunde-<Name>.json"\`.
-   Das Original bleibt unverändert.
+   Das Original bleibt unverändert. Aussagen der Standard-Prüfung aus Zellen einer Tabelle (»in
+   <Datei>.xlsx, Blatt!B6«) mit Widerspruch oder ohne Beleg gehören mit \`blatt\` und \`zelle\` in die
+   Befunde dieser Datei.
 5. Schreibe den Bericht nach \`.opencode/work/belege/bericht.md\` und lege ihn ab mit
    \`${prefix} bericht ".opencode/work/belege/bericht.md"\`.
    Aufbau, auf Deutsch, ohne Modellnamen und ohne Wahrscheinlichkeiten:
@@ -1101,8 +1677,9 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
    - **Einschätzung** – deine Bewertung in wenigen Sätzen
 6. Antworte mit demselben Bericht, gefolgt von den Namen der angelegten Dateien.
 
-Nur diese Befehle sind erlaubt; jeder andere Befehl, jede Umleitung und jedes Schreiben außerhalb
-von \`.opencode/work/belege\` wird abgelehnt. Kein Internet.
+Nur diese Befehle sind erlaubt, jeder für sich: kein \`find\`, \`ls\` oder \`dir\` (Dateien suchst du mit
+\`glob\`), kein \`;\`, \`&&\`, \`|\`, \`echo\` oder \`$?\` dahinter. Jeder andere Befehl, jede Umleitung und jedes
+Schreiben außerhalb von \`.opencode/work/belege\` wird abgelehnt. Kein Internet.
 `
   const command = `---
 description: Gründlich prüfen (ohne Kostenfrage – im Terminal /pruefen, in Brain Agent »Gründlich prüfen«)

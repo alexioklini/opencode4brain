@@ -2,6 +2,105 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 262,
+      "datum": "2026-12-21",
+      "titel": "Belege für große Berichte",
+      "punkte": [
+        {
+          "titel": "Mehr Aussagen geprüft",
+          "text": "Bis zu 30 Aussagen je Antwort; der Knopf »Belege« zeigt, wie viele davon geprüft sind, und »Alle prüfen« prüft den Rest."
+        },
+        {
+          "titel": "Markierungen im Text",
+          "text": "Sätze mit Widerspruch oder ohne Beleg sind im Chat unterstrichen; beim Zeigen erscheinen Quelle und Zitat."
+        },
+        {
+          "titel": "Geschriebene Dateien",
+          "text": "Aussagen in erstellten Word-, PowerPoint-, PDF-, Excel- und Textdateien werden mit Fundstelle mitgeprüft."
+        },
+        {
+          "titel": "Als Tabelle speichern",
+          "text": "Alle Belege eines Chats lassen sich als Excel-Tabelle in den Chat-Ordner speichern."
+        },
+        {
+          "titel": "Kalenderlinks",
+          "text": "Termine mit eckigen Klammern im Betreff, etwa »[EXTERN]«, erscheinen wieder als Link."
+        }
+      ]
+    },
+    {
+      "beta": 261,
+      "datum": "2026-12-21",
+      "titel": "Belege bei Vergleichen",
+      "punkte": [
+        {
+          "titel": "Vergleiche richtig belegt",
+          "text": "Vergleicht eine Antwort zwei Dokumente und rechnet die Differenz aus, gilt der Satz als belegt, wenn beide Werte in ihren Quellen stehen."
+        },
+        {
+          "titel": "Installation unter AppLocker",
+          "text": "Die Erstinstallation unter Windows funktioniert jetzt auch auf Rechnern mit AppLocker."
+        }
+      ]
+    },
+    {
+      "beta": 260,
+      "datum": "2026-12-21",
+      "titel": "Vergleiche richtig belegt",
+      "punkte": [
+        {
+          "titel": "Vergleiche zweier Quellen",
+          "text": "Nennt eine Antwort zwei Quellen mit unterschiedlichen Werten, gilt sie als belegt, wenn jede Zahl in ihrer Quelle steht – kein falscher Widerspruch mehr."
+        },
+        {
+          "titel": "Ton und Video nur mit Zustimmung",
+          "text": "Angehängte Ton- und Videodateien gehen wie Bilder erst nach »Senden« an ein Cloud-Modell."
+        },
+        {
+          "titel": "Seitenangaben",
+          "text": "Auch einseitige PDFs werden mit »S. 1« belegt."
+        }
+      ]
+    },
+    {
+      "beta": 259,
+      "datum": "2026-12-21",
+      "titel": "Anhänge geschützt",
+      "punkte": [
+        {
+          "titel": "Bilder nur nach Rückfrage",
+          "text": "Auch ein angehängtes Bild geht erst an ein Cloud-Modell, wenn du »Senden« wählst."
+        },
+        {
+          "titel": "Angehängte Dokumente geschwärzt",
+          "text": "Angehängte PDF-, Word-, Excel- und PowerPoint-Dateien gehen gleich als geschwärzter Text an das Modell."
+        },
+        {
+          "titel": "Belege mit dem richtigen Namen",
+          "text": "Belege nennen die Originaldatei mit Seite, auch wenn das Modell sie über eine Hilfsdatei gelesen hat."
+        }
+      ]
+    },
+    {
+      "beta": 258,
+      "datum": "2026-12-21",
+      "titel": "Dokumente und Bilder geschützt",
+      "punkte": [
+        {
+          "titel": "Dokumente nur geschwärzt",
+          "text": "PDF-, Word- und Excel-Dateien gehen an Cloud-Modelle nur noch als Text, in dem persönliche Daten geschwärzt sind, auch wenn du sie anhängst."
+        },
+        {
+          "titel": "Bilder nur mit deiner Zustimmung",
+          "text": "Bevor ein Bild an ein Cloud-Modell geht, fragt Brain Agent nach. Ohne »Senden« bleibt es auf deinem Rechner."
+        },
+        {
+          "titel": "Belege genauer",
+          "text": "Widersprüche zeigen die Quelle, die in der Aussage genannt wird. Steht das Jahr nur im Titel, zeigt das Zitat es dazu. Wörtliche Zitate gelten als belegt."
+        }
+      ]
+    },
+    {
       "beta": 257,
       "datum": "2026-12-21",
       "titel": "Belege in der Titelleiste",
