@@ -140,6 +140,8 @@ function belSentences(markdown) {
     .map((one) => one.text.replace(/\s+/g, " ").trim())
     .filter((t) => t.length >= 12 && t.length <= BEL_SENTENCE_MAX && !/\?\s*["»“)]*$/.test(t) && !BEL_COURTESY.test(t))
     .filter((t) => /[\p{L}]{3}/u.test(t))
+    // a lead-in to what follows (»Was bericht.docx sagt (drei Sätze):«) states nothing itself (Beta 262)
+    .filter((t) => !(/:\s*["»“)*_]*$/.test(t) && !belFacts(t).length))
     .slice(0, BEL_MAX_SENTENCES)
 }
 

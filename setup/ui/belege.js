@@ -342,7 +342,7 @@ function belPopDraw(again) {
   // what is belegt or not yet checked stays a number until its chip is chosen
   if (!p.filter && (k.belegt || k.offen)) {
     html += '<div class="bel-folded mp-muted">' + [k.belegt ? '<button type="button" class="mp-link" data-f="belegt">' + k.belegt + ' belegt anzeigen</button>' : '',
-      k.offen ? '<button type="button" class="mp-link" data-f="offen">' + k.offen + ' nicht geprüft anzeigen</button>' : ''].filter(Boolean).join(' · ') + '</div>';
+      k.offen ? '<button type="button" class="mp-link" data-f="offen">' + k.offen + ' nicht geprüft anzeigen</button>' : ''].filter(Boolean).join('') + '</div>';
   }
   html += '</div>';
   if (entry && entry.status !== 'nicht-geprueft') {

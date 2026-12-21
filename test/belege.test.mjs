@@ -994,3 +994,8 @@ test("a calendar line is backed by the tool's ISO JSON (Beta 262: date, times, l
   assert.equal(f.filter((x) => x.kind === "zahl").length, 0)
   assert.equal(plain(lib.belFacts("2031-03-11T09:00:00+01:00")).filter((x) => x.kind === "zeit").length, 1)
 })
+
+test("a lead-in line ending in a colon is no claim (Beta 262)", () => {
+  const s = lib.belSentences("Was bericht.docx sagt (drei Sätze):\n\nAuffälligkeiten im Abgleich mit quartalsbericht.pdf und rechnerisch:\n\nDer Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.\n\nUmsatz im Quartal 3/2026:")
+  assert.deepEqual([...s], ["Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.", "Umsatz im Quartal 3/2026:"])
+})
