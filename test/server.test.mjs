@@ -1152,6 +1152,59 @@ test("Belege: after the turn the router judges masked text only, the chat's file
   }
 })
 
+test("Belege with a PDF read as a file (Beta 255: never »belegt«): the plugin gets its text on the device with doc2md, »belegt« with S. 2", async (t) => {
+  const env = process.env.OPENCODE_PYTHON_ENV || path.join(os.homedir(), ".config", "opencode", "python-env")
+  const python = path.join(env, process.platform === "win32" ? "venv/Scripts/python.exe" : "venv/bin/python")
+  if (!fs.existsSync(python)) return t.skip("no office Python on this device")
+  const saved = process.env.OPENCODE_PYTHON_ENV
+  process.env.OPENCODE_PYTHON_ENV = env
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-pdf-cfg-"))
+  const chat = fs.mkdtempSync(path.join(os.tmpdir(), "belege-pdf-chat-"))
+  const pdf = path.join(chat, "quartalsbericht.pdf")
+  fs.copyFileSync(new URL("../abnahme/belege/daten/quartalsbericht.pdf", import.meta.url), pdf)
+  const stream = eventStub()
+  const routerCalls = []
+  const script = {
+    "POST /v1/belege-check": (body) => {
+      routerCalls.push(body)
+      const results = {}
+      for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 }
+        : (it.passages || []).some((p) => /4,35 Mio\. Euro/.test(p)) ? { choice: "gestuetzt", p: { gestuetzt: 0.9, widersprochen: 0.05, nicht_erwaehnt: 0.05 } }
+          : { choice: "nicht_erwaehnt", p: { gestuetzt: 0.05, widersprochen: 0.05, nicht_erwaehnt: 0.9 } }
+      return { decision: "ok", model: "clef", cached: false, results }
+    },
+  }
+  const answer = "Im dritten Quartal 2026 stieg der Umsatz auf 4,35 Mio. Euro (Vorjahr 3,90 Mio.)."
+  const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_pdf", content: [{ type: "text", text: answer }] }]
+  const sessions = { ses_pdf: { id: "ses_pdf", location: { directory: chat } } }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const host = await load(options, { script, config, event: stream, sessions, context: () => stored })
+  try {
+    // what opencode 2.6.4's read gives for a PDF: one line of text and the file itself
+    const input = { sessionID: "ses_pdf", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [], messages: [
+      { role: "user", id: "m1", content: [{ type: "text", text: "Wie hoch war der Umsatz?" }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "r1", name: "read", input: { filePath: "quartalsbericht.pdf" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "r1", name: "read", result: { type: "content", value: [
+        { type: "text", text: "PDF read successfully: " + pdf + " [application/pdf]" },
+        { type: "file", uri: "data:application/pdf;base64," + fs.readFileSync(pdf).toString("base64"), mime: "application/pdf", name: pdf }] } }] }] }
+    await host.hooks.context(input)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    stream.push({ type: "session.idle", data: { sessionID: "ses_pdf" } })
+    const file = path.join(config, "opencode", "opencode4brain", "belege", "ses_pdf.jsonl")
+    for (let i = 0; i < 1000 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    const entry = JSON.parse(fs.readFileSync(file, "utf8").trim())
+    assert.equal(entry.status, "fertig", JSON.stringify(entry))
+    assert.equal(entry.aussagen[0].status, "belegt", JSON.stringify(entry.aussagen))
+    assert.equal(entry.aussagen[0].quote.page, 2)
+    assert.match(entry.aussagen[0].quote.text, /4,35 Mio\. Euro, nach 3,90 Mio\. Euro im Vorjahresquartal\./)
+    assert.ok(!JSON.stringify(routerCalls).includes("read successfully"))
+  } finally {
+    host.restore()
+    if (saved === undefined) delete process.env.OPENCODE_PYTHON_ENV
+    else process.env.OPENCODE_PYTHON_ENV = saved
+  }
+})
+
 test("Gründlich prüfen: agent and command written (hidden), the Prüfer's child gets its task file with the second opinion, other commands are refused", async (t) => {
   if (!["darwin", "win32"].includes(process.platform)) return t.skip("no office Python on this platform")
   const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-detail-cfg-"))

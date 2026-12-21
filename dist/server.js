@@ -6073,6 +6073,12 @@ function createInhaltspruefung(deps) {
 
 const BEL_TIMEOUT_MS = 15000
 const BEL_FILE_TIMEOUT_MS = 30000
+const BEL_TOTAL_MS = 20000        // the whole check after the answer (stored chat, documents, vault, router, files): then »nicht geprüft«
+// opencode's `read` of a PDF (or a picture) gives the model the file itself and the tool result only
+// this line (opencode 2.6.4: »PDF read successfully: <path> [application/pdf]«) – no text to quote
+const BEL_MEDIA = /^\s*(?:PDF|Image|Audio|Video) read successfully:/i
+// a line number the read tool writes in front of each line (»12: …«, »00012| …«, »12→…«)
+const BEL_LINE_NO = /(^|\n)[ \t]*\d{1,7}[ \t]*[:|→\t][ \t]?/g
 const BEL_MAX_CLAIMS = 8
 const BEL_MAX_SENTENCES = 120
 const BEL_PASSAGES = 2
@@ -6275,13 +6281,21 @@ function belSameDate(a, b) {
 }
 
 /** The guard: every figure, date and unit of the claim stands in the passage. */
-function belGuard(claim, passage) {
+function belGuard(claim, passage, context) {
   const want = belFacts(claim)
   if (!want.length) return true
   const have = belFacts(passage)
+  // a bare year (»im dritten Quartal 2026«) may stand anywhere in the same source: a report names its
+  // year in the title, not in every paragraph (Beta 255: the PDF's »Q3 2026« was on page 1 only)
+  let around = null
+  const inSource = (year) => {
+    if (!context) return false
+    if (!around) around = belFacts(context)
+    return around.some((b) => (b.kind === "zahl" && b.value === year) || (b.kind === "datum" && b.year === year))
+  }
   return want.every((a) => a.kind === "datum"
-    ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) || (a.year && a.month === undefined && a.day === undefined && have.some((b) => b.kind === "zahl" && b.value === a.year))
-    : have.some((b) => b.kind === "zahl" && belSameNumber(a, b)) || (a.year && have.some((b) => b.kind === "datum" && b.year === a.value)))
+    ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) || (a.year && a.month === undefined && a.day === undefined && (have.some((b) => b.kind === "zahl" && b.value === a.year) || inSource(a.year)))
+    : have.some((b) => b.kind === "zahl" && belSameNumber(a, b)) || (a.year && (have.some((b) => b.kind === "datum" && b.year === a.value) || inSource(a.value))))
 }
 
 /** A sentence that is a claim without asking: a figure, a date or a masked value. */
@@ -6335,7 +6349,7 @@ function belWords(text) {
 function belParagraphs(text) {
   const s = String(text || "")
   const out = []
-  const re = /\n\s*\n|\f/g
+  const re = /\n[ \t]*(?:\d{1,7}[ \t]*[:|→\t][ \t]*)?\r?\n|\f/g
   let start = 0, m
   const add = (a, b) => {
     const piece = s.slice(a, b)
@@ -6355,7 +6369,25 @@ function belParagraphs(text) {
   }
   while ((m = re.exec(s))) { add(start, m.index); start = m.index + m[0].length }
   add(start, s.length)
-  return out
+  // a PDF's text puts an empty line after every printed line: a sentence (»… 3,90 Mio. Euro im« /
+  // »Vorjahresquartal.«, »Zins-« / »ergebnis …«) is joined again when the line breaks inside it
+  const joined = []
+  for (const p of out) {
+    const prev = joined[joined.length - 1]
+    const tail = prev ? belPassageText(prev.text).trimEnd() : ""
+    const next = s.slice(p.start, p.start + p.text.length)
+    if (prev && /[\p{Ll},\-–]$/u.test(tail) && /^\s*(?:\d{1,7}[ \t]*[:|→\t][ \t]?)?\s*[\p{Ll}\d]/u.test(next) && !s.slice(prev.start + prev.text.length, p.start).includes("\f")
+      && p.start + p.text.length - prev.start <= BEL_PASSAGE_MAX) {
+      prev.text = s.slice(prev.start, p.start + p.text.length)
+    } else joined.push({ ...p })
+  }
+  return joined
+}
+
+/** A passage without the read tool's line numbers and with PDF line breaks undone (for the router and the guard). */
+function belPassageText(text) {
+  return String(text || "").replace(/^Read file [^\n]*\n/, "").replace(BEL_LINE_NO, "$1")
+    .replace(/(\p{Ll})-\s*\n\s*\n?\s*(\p{Ll})/gu, "$1$2").replace(/[ \t]*\r?\n(?:[ \t]*\r?\n)+/g, "\n")
 }
 
 /** BM25 scores of the query over the paragraphs (k1 1.2, b 0.75). */
@@ -6397,8 +6429,9 @@ function belCandidates(claim, sources, max = BEL_PASSAGES) {
     }
     return { ...p, score: facts * 10 + bm[i] }
   })
+  // `raw`: the source's own text (for the quote's place); `text`: clean, as the router and the guard see it
   return scored.filter((p) => p.score > 0.5).sort((a, b) => b.score - a.score).slice(0, max)
-    .map((p) => ({ ...p, text: p.text.length > BEL_PASSAGE_MAX ? belWindow(p.text, claim) : p.text }))
+    .map((p) => ({ ...p, raw: p.text, text: belPassageText(p.text.length > BEL_PASSAGE_MAX ? belWindow(p.text, claim) : p.text) }))
 }
 
 /** A long passage cut to the part around the claim's best sentence. */
@@ -6470,7 +6503,13 @@ function belQuote(claim, sourceText, passage) {
   if (!found) {
     const best = belBestSentence(scope, claim)
     if (!best) return null
-    found = { text: best.text.replace(/\s+/g, " ").trim(), start: base + best.start }
+    let text = belPassageText(best.text).replace(/\s+/g, " ").trim()
+    if (!/[.!?]["»«“”)]*$/.test(text)) {
+      // a sentence a PDF's line break cut: read on in the source until it ends
+      const on = belSplit(belPassageText(src.slice(base + best.start, base + best.start + 800)).replace(/\s+/g, " ").trim())
+      if (on.length && on[0].text.trim().length > text.length) text = on[0].text.trim()
+    }
+    found = { text, start: base + best.start }
     const sim = belSimilar(claim, best.text)
     if (belNorm(best.text).includes(belNorm(plainClaim)) && plainClaim.length >= 12) wortlaut = "woertlich"
     else if (sim >= BEL_NEAR && belGuard(claim, best.text) && belGuard(best.text, claim)) wortlaut = "fast"
@@ -6479,7 +6518,7 @@ function belQuote(claim, sourceText, passage) {
   const lineStart = before.lastIndexOf("\n") + 1
   const prefix = src.slice(lineStart, lineStart + 12).match(/^\s*(\d{1,7})\s*(?:[:|→\t])/)
   const line = prefix ? Number(prefix[1]) : before.split("\n").length
-  const out = { text: found.text.replace(/^\s*\d{1,7}\s*[:|→\t]\s?/, ""), start: found.start, line, wortlaut }
+  const out = { text: belPassageText(found.text).replace(/\s+/g, " ").trim(), start: found.start, line, wortlaut }
   if (src.includes("\f")) out.page = before.split("\f").length
   else {
     const pageMark = [...before.matchAll(/(?:^|\n)\s*(?:<!--\s*)?(?:Seite|Page)\s+(\d+)\b/gi)].pop()
@@ -6577,12 +6616,14 @@ function belWritten(request) {
  *   files(sessionID, since, written) → [paths]   files the turn produced (optional)
  *   script(file, signal) → {befunde: [...]}      belege.py pruefen (optional)
  *   original(path) → path                        the original of a text version (optional)
+ *   document(sessionID, path, signal) → text      the text of a PDF the model got as a file (optional; without it such a source is left out)
  *   log(sessionID, entry), emit(sessionID, data) (optional), active() → bool, now(), timeoutMs, fileTimeoutMs
  */
 function createBelege(deps) {
   const now = typeof deps.now === "function" ? deps.now : () => Date.now()
   const timeoutMs = Number(deps.timeoutMs) > 0 ? Number(deps.timeoutMs) : BEL_TIMEOUT_MS
   const fileTimeoutMs = Number(deps.fileTimeoutMs) > 0 ? Number(deps.fileTimeoutMs) : BEL_FILE_TIMEOUT_MS
+  const totalMs = Number(deps.totalMs) > 0 ? Number(deps.totalMs) : BEL_TOTAL_MS
   const turns = new Map()     // sessionID → {user, since, sources, written}
   const running = new Map()   // sessionID → AbortController
   const limit = (map) => { if (map.size > 300) map.delete(map.keys().next().value) }
@@ -6601,11 +6642,13 @@ function createBelege(deps) {
       const userKey = user >= 0 ? String(input.messages[user].id || user) + ":" + inhHash(JSON.stringify(input.messages[user].content || "")) : ""
       const old = turns.get(sessionID)
       const since = old && old.user === userKey ? old.since : now()
-      const sources = items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim())
-        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text }))
+      // a PDF the model got as a file: its text comes from the device later (deps.document)
+      const media = (it) => BEL_MEDIA.test(it.text) ? { media: true } : {}
+      const sources = items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim() && (!BEL_MEDIA.test(it.text) || it.path))
+        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text, ...media(it) }))
       // what earlier turns of the chat read: candidates as well (operator 2026-12-21), newest first, bounded
-      const earlier = belEarlier(items.filter((it) => it.art === "inhalt" && !it.fresh && it.text))
-        .map((it, n) => ({ id: "f" + n, ...it }))
+      const earlier = belEarlier(items.filter((it) => it.art === "inhalt" && !it.fresh && it.text && (!BEL_MEDIA.test(it.text) || it.path)))
+        .map((it, n) => ({ id: "f" + n, ...it, ...media(it) }))
       turns.delete(sessionID)
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
@@ -6624,16 +6667,33 @@ function createBelege(deps) {
 
   async function checkClaims(sessionID, turn, answer, signal) {
     const clear = turn.clear !== false
-    const all = [...turn.sources, ...(turn.earlier || [])]
+    // a PDF read as a file: its text from the device (as clear text, masked by the vault below)
+    const resolved = await Promise.all([...turn.sources, ...(turn.earlier || [])].map(async (s) => {
+      if (!s.media) return s
+      if (!deps.document) return null
+      let text = null
+      try { text = await deps.document(sessionID, s.path, signal) } catch { text = null }
+      return typeof text === "string" && text.trim() ? { ...s, text, device: true } : null
+    }))
+    if (signal.aborted) throw new Error("abort")
+    const all = resolved.filter(Boolean)
     // nothing read in the chat at all: only the sentences that could state a fact go out (none: no call)
     const sourceless = !all.length
     // masked: the sources as they went to the model (cloud with protection) or by the vault (clear)
-    const sourceTexts = all.map((s) => s.text)
+    const sourceTexts = all.filter((s) => !s.device).map((s) => s.text)
     let masked
     masked = await deps.mask(sessionID, [answer.text, ...(clear ? sourceTexts : [])], clear)
     if (!Array.isArray(masked) || masked.length !== 1 + (clear ? sourceTexts.length : 0)) throw new Error("mask")
     const maskedAnswer = String(masked[0])
-    const sources = all.map((s, n) => ({ ...s, text: clear ? String(masked[1 + n]) : s.text }))
+    // what the device read itself never went through the protection: the vault's full search
+    const deviceTexts = all.filter((s) => s.device).map((s) => s.text)
+    let deviceMasked = []
+    if (deviceTexts.length) {
+      deviceMasked = await deps.mask(sessionID, deviceTexts, true)
+      if (!Array.isArray(deviceMasked) || deviceMasked.length !== deviceTexts.length) throw new Error("mask")
+    }
+    let k = 0, d = 0
+    const sources = all.map((s) => ({ ...s, text: s.device ? String(deviceMasked[d++]) : clear ? String(masked[1 + k++]) : s.text }))
     if (signal.aborted) throw new Error("abort")
     const sentences = belSentences(maskedAnswer)
     if (!sentences.length) return { claims: [], off: false }
@@ -6664,15 +6724,16 @@ function createBelege(deps) {
       let status = "ohne", where = null, passage = null, doubt = null
       if (result) {
         // the passage that carries it: the first that passes the guard, else the first
-        passage = c.passages.find((p) => belGuard(c.text, p.text)) || c.passages[0]
-        status = belVerdict(result, belGuard(c.text, passage.text))
+        const whole = (p) => { const src = sources.find((x) => x.id === p.source); return src ? belPassageText(src.text) : "" }
+        passage = c.passages.find((p) => belGuard(c.text, p.text, whole(p))) || c.passages[0]
+        status = belVerdict(result, belGuard(c.text, passage.text, whole(passage)))
         // unsure (the chosen class between 0.5 and 0.8): kept masked for the second opinion of the
         // detailed check; never shown
         const chosen = Number((result.p || {})[result.choice]) || 0
         if (chosen >= BEL_DOUBT[0] && chosen < BEL_DOUBT[1]) doubt = { claim: c.text, passages: c.passages.map((p) => p.text), choice: String(result.choice || "") }
         const source = sources.find((s) => s.id === passage.source)
         if (status !== "ohne" && source) {
-          where = belQuote(c.text, source.text, passage)
+          where = belQuote(c.text, source.text, { ...passage, text: passage.raw || passage.text })
           if (where) where = { ...where, name: source.name, path: source.path, source: source.source }
         }
       }
@@ -6713,14 +6774,26 @@ function createBelege(deps) {
     running.set(id, controller)
     limit(running)
     let entry = null
+    // the whole check is bounded: after totalMs everything stops and the answer is »nicht geprüft«
+    const started = Date.now()
+    const left = () => Math.max(1, totalMs - (Date.now() - started))
+    const overall = setTimeout(() => controller.abort(), totalMs)
+    const stopped = new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true }))
+    stopped.catch(() => {})
     try {
       let stored = null
-      try { stored = await deps.messages(id) } catch { stored = null }
-      const answer = belAnswer(stored)
+      try { stored = await Promise.race([deps.messages(id), stopped]) } catch { stored = null }
+      let answer = belAnswer(stored)
+      // the end of the turn can be told before its closing message is stored: a few tries more
+      for (let n = 0; !answer && n < 4 && !controller.signal.aborted && left() > 1500; n++) {
+        await Promise.race([new Promise((resolve) => setTimeout(resolve, 750)), stopped]).catch(() => {})
+        try { stored = await Promise.race([deps.messages(id), stopped]) } catch { stored = null }
+        answer = belAnswer(stored)
+      }
       if (!answer) return null
       // files first known: without sources and files nothing at all (no log, no router)
       const fileController = new AbortController()
-      const fileTimer = setTimeout(() => fileController.abort(), fileTimeoutMs)
+      const fileTimer = setTimeout(() => fileController.abort(), Math.min(fileTimeoutMs, left()))
       const onAbort = () => fileController.abort()
       controller.signal.addEventListener("abort", onAbort)
       const filesDone = checkFiles(id, turn, fileController.signal).finally(() => { clearTimeout(fileTimer); controller.signal.removeEventListener("abort", onAbort) })
@@ -6732,11 +6805,14 @@ function createBelege(deps) {
         entry = { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts([]), aussagen: [], dateien }
       } else {
         try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "laeuft" }) } catch {}
-        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        const claimController = new AbortController()
+        const timer = setTimeout(() => claimController.abort(), Math.min(timeoutMs, left()))
+        const onStop = () => claimController.abort()
+        controller.signal.addEventListener("abort", onStop, { once: true })
         let claims = [], failed = false, off = false
         try {
-          const run = checkClaims(id, turn, answer, controller.signal)
-          const stop = new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true }))
+          const run = checkClaims(id, turn, answer, claimController.signal)
+          const stop = new Promise((_, reject) => claimController.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true }))
           const done = await Promise.race([run, stop])
           claims = done.claims
           off = done.off
@@ -6744,6 +6820,7 @@ function createBelege(deps) {
           failed = true
         } finally {
           clearTimeout(timer)
+          controller.signal.removeEventListener("abort", onStop)
         }
         const dateien = await filesDone
         // a turn that read nothing: only claims make an entry (a chat answer without facts stays free)
@@ -6784,6 +6861,7 @@ function createBelege(deps) {
       try { deps.log(id, entry) } catch {}
       return entry
     } finally {
+      clearTimeout(overall)
       if (running.get(id) === controller) running.delete(id)
     }
   }
@@ -8405,6 +8483,8 @@ const plugin = {
       emit: (sessionID, entry) => announceBelege({ sessionID, entry }),
     })
     const belScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "belege", "scripts", "belege.py")
+    const belDoc2md = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "doc2md.py")
+    const belDocuments = new Map()   // PDF text versions read for the check: path|mtime|size → text
     // every plugin instance (one per folder) hears the end of a turn: one entry per answer
     const belDone = globalThis.__brainBelegeDone || (globalThis.__brainBelegeDone = new Map())
     const belRequest = async (body, signal) => {
@@ -8462,6 +8542,30 @@ const plugin = {
         })
       }),
       size: (file) => fs.statSync(file).size,
+      // a PDF the model got as a file (opencode's read gives the tool result only »PDF read
+      // successfully«): its text on the device, with doc2md.py of the office skill (the same text
+      // version the skill makes, pages split by form feeds); remembered per file and change time
+      document: async (sessionID, file, signal) => {
+        const dir = (await chatDirectory(sessionID)) || process.cwd()
+        const full = path.resolve(dir, String(file).replace(/^~(?=[\\/]|$)/, os.homedir()))
+        if (!/\.pdf$/i.test(full)) return null
+        let stat = null
+        try { stat = fs.statSync(full) } catch { return null }
+        const key = full + "|" + stat.mtimeMs + "|" + stat.size
+        if (belDocuments.has(key)) return belDocuments.get(key)
+        const text = await new Promise((resolve) => {
+          execFile(officeInterpreter(officeEnvDir()), [belDoc2md, "--json", full], { timeout: 15000, signal, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+            if (error) return resolve(null)
+            try {
+              const line = String(stdout).trim().split(/\r?\n/).pop()
+              const version = JSON.parse(line).markdown
+              resolve(version ? fs.readFileSync(version, "utf8") : null)
+            } catch { resolve(null) }
+          })
+        })
+        if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
+        return text
+      },
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
         const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
@@ -8547,8 +8651,10 @@ const plugin = {
             })().catch(() => {})
           }
         } catch {}
-        if (round < 20) {
-          const again = setTimeout(() => void listen(round + 1), 30000)
+        // a stream that ended: again soon (1 s, 2 s, 4 s … at most 30 s) – an end of a turn in the gap
+        // is missed, and a strip that comes only with the next event looks like a minute's wait
+        if (round < 40) {
+          const again = setTimeout(() => void listen(round + 1), Math.min(30000, 1000 * 2 ** Math.min(round, 5)))
           if (again.unref) again.unref()
         }
       }

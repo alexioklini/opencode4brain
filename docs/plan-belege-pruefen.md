@@ -365,3 +365,28 @@ Gefunden und behoben:
 - Weg über den Skill: das Chat-Modell rief `belege.py schaetzung` und stellte die Rückfrage mit den
   Kosten vor dem Prüfer. In `opencode run` (ohne Bildschirm) wird die Frage abgebrochen, und das Modell
   startete den Prüfer trotzdem – im Fenster wartet die Frage auf die Antwort.
+
+## 14. Beta 255: Befunde der Abnahme und Behebung (Branch `fix/belege-255`)
+
+- **PDF nie »belegt« (beide VMs).** Ursache: opencode 2.6.4 liest ein PDF mit `read` als Datei – das
+  Modell bekommt das PDF selbst, das Werkzeug-Ergebnis enthält nur die Zeile »PDF read successfully:
+  <Pfad> [application/pdf]« (im opencode-Programm: `V6`, Inhalt `[{text: "PDF read successfully…"},
+  {file: data:application/pdf…}]`). Die Prüfung hatte als Quelle also nur diese Zeile (darum
+  »quellen« mit dem PDF, aber nichts belegt). Dazu zwei Mitursachen, wenn das Modell die Textfassung
+  liest: die Zeilennummern von `read` (»13: …«) verhinderten das Absatzende (jede gedruckte Zeile ist
+  in der PDF-Textfassung ein eigener Absatz) und landeten im Zitat; eine Jahreszahl der Aussage (»im
+  dritten Quartal 2026«) steht im Bericht nur auf S. 1, die Wache verlangte sie im selben Absatz.
+  Behoben: Text des PDFs auf dem Gerät (`doc2md.py`, volle Suche des Tresors), Zeilennummern und
+  PDF-Umbrüche entfernt (Sätze über Zeilen wieder ganz, »Zins-«/»ergebnis« zusammen), eine bloße
+  Jahreszahl darf irgendwo in derselben Quelle stehen; Zitat mit »S. 2«.
+- **Streifen nach über 60 s.** Ungebunden waren: das Lesen des gespeicherten Chats, das Warten auf die
+  Dateiprüfung (bis 30 s je Lauf, Python unter Windows kalt langsam) nach den Aussagen, und eine
+  abgerissene Ereignisverbindung (Neuversuch erst nach 30 s, das Zugende in der Lücke ging verloren).
+  Jetzt: die ganze Prüfung höchstens 20 s, danach »nicht geprüft«; die Ereignisverbindung nach 1, 2,
+  4 … höchstens 30 s neu; ein Zugende vor der gespeicherten Schlussnachricht wird bis zu viermal
+  nachgelesen.
+- **Prüfer nach dem Start.** opencode lädt die Plugins einer Instanz, bevor es deren Agenten und
+  Befehle liest (Protokoll: »loading plugin« vor »agent.updated«; fünf frische Starts ohne die
+  Dateien: `pruefer` jedes Mal in der Liste). Die Dateien entstehen 1–2 s nach `opencode serve`, weil
+  opencode die Instanz eines Ordners erst bei der ersten Anfrage startet – das Plugin schreibt sie
+  synchron beim Laden, vor der Agentenliste dieser Instanz.

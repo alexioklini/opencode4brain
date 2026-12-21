@@ -395,3 +395,102 @@ test("Prüfer installed with the mark; the user's own file of that name stays; o
   assert.equal(fs.existsSync(path.join(config, "agents", "pruefer.md")), false)
   assert.equal(fs.readFileSync(path.join(config, "commands", "belege-pruefer.md"), "utf8"), "mein eigener Befehl")
 })
+
+// ---- Beta 255: PDF sources (win-test and mac-test: a PDF was never »belegt«) ----
+// opencode 2.6.4's `read` of a PDF hands the model the file itself; the tool result holds only this
+// line and the file piece. The text comes from the device (doc2md.py, as the office skill makes it).
+const PDF_TEXT = fs.readFileSync(new URL("./fixtures/quartalsbericht.text.md", import.meta.url), "utf8")
+const PDF_PATH = "C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf"
+const PDF_CLAIM = "Im dritten Quartal 2026 stieg der Umsatz auf 4,35 Mio. Euro (Vorjahr 3,90 Mio.)."
+const pdfRequest = (result) => ({
+  sessionID: "ses_1",
+  messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Wie hoch war der Umsatz?" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "read", input: { filePath: PDF_PATH } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "read", result }] },
+  ],
+})
+const PDF_RESULT = { type: "content", value: [{ type: "text", text: "PDF read successfully: " + PDF_PATH + " [application/pdf]" },
+  { type: "file", uri: "data:application/pdf;base64,JVBERi0xLjcK", mime: "application/pdf", name: PDF_PATH }] }
+const pdfRouter = () => fakeRouter()
+
+test("a PDF read as a file: its text comes from the device, masked by the vault; »belegt« with S. 2", async () => {
+  const asked = [], masks = []
+  const { belege, router } = setup({
+    answer: PDF_CLAIM,
+    router: pdfRouter(),
+    mask: async (_, texts, clear) => { masks.push({ n: texts.length, clear }); return texts.map((t) => t.replace("Hans Peter Wimmer", "[[PERSON_1]]")) },
+    extra: { document: async (sessionID, file) => { asked.push([sessionID, file]); return PDF_TEXT } },
+  })
+  await belege.remember(pdfRequest(PDF_RESULT))
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(asked, [["ses_1", PDF_PATH]])
+  assert.equal(entry.status, "fertig")
+  assert.deepEqual(entry.counts, { belegt: 1, ohne: 0, widerspruch: 0 })
+  const [one] = entry.aussagen
+  assert.equal(one.quote.page, 2)
+  assert.equal(one.quote.path, PDF_PATH)
+  assert.match(one.quote.text, /^Im dritten Quartal stieg der Umsatz auf 4,35 Mio\. Euro, nach 3,90 Mio\. Euro im Vorjahresquartal\./)
+  assert.deepEqual(entry.quellen, [PDF_PATH])
+  // the device's text never went through the protection: the vault's full search (clear) for it
+  assert.ok(masks.some((m) => m.clear === true && m.n === 1), JSON.stringify(masks))
+  const sent = JSON.stringify(router.calls)
+  assert.ok(!sent.includes("Wimmer") && !sent.includes("read successfully"))
+})
+
+test("a PDF read as a file without a way to its text: left out, not a source that backs nothing", async () => {
+  const { belege, router } = setup({ answer: PDF_CLAIM, router: pdfRouter() })
+  await belege.remember(pdfRequest(PDF_RESULT))
+  const entry = plain(await belege.finished("ses_1"))
+  assert.ok(!JSON.stringify(router.calls).includes("read successfully"))
+  assert.ok(!entry || entry.quellenlos || entry.aussagen.every((a) => a.status !== "belegt"))
+})
+
+test("a PDF's text version read with line numbers (opencode's read): clean passages, the sentence joined, S. 2", async () => {
+  const numbered = "Read file .opencode/files/quartalsbericht.45e331fd.md, lines 1-31\n" + PDF_TEXT.split("\n").map((l, i) => (i + 1) + ": " + l).join("\n")
+  const lines = lib.belCandidates(PDF_CLAIM, [{ id: "q0", text: numbered }])
+  assert.ok(lines.length >= 1)
+  // no line numbers for the router and the guard (»13:« would pass for a claim with 13)
+  assert.doesNotMatch(lines[0].text, /(^|\n)\d+: /)
+  assert.match(lines[0].text, /3,90 Mio\. Euro im\sVorjahresquartal\. Das Zinsergebnis lag/)
+  const { belege } = setup({ answer: PDF_CLAIM, router: pdfRouter() })
+  await belege.remember({ ...request([numbered]) })
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.aussagen[0].status, "belegt")
+  assert.equal(entry.aussagen[0].quote.page, 2)
+  assert.doesNotMatch(entry.aussagen[0].quote.text, /\d+: /)
+})
+
+test("a bare year of the claim may stand elsewhere in the same source; other figures may not", () => {
+  const passage = "Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro."
+  assert.equal(lib.belGuard(PDF_CLAIM.replace(" (Vorjahr 3,90 Mio.)", ""), passage), false)
+  assert.equal(lib.belGuard(PDF_CLAIM.replace(" (Vorjahr 3,90 Mio.)", ""), passage, PDF_TEXT), true)
+  assert.equal(lib.belGuard("Der Umsatz stieg auf 4,53 Mio. Euro.", passage, "4,53 Mio. Euro stand woanders"), false)
+})
+
+test("the whole check is bounded (Beta 255: the strip came after more than a minute): »nicht geprüft« in time", async () => {
+  const slow = (ms) => new Promise((r) => setTimeout(r, ms))
+  for (const extra of [
+    { messages: async () => { await slow(5000); return [] } },                       // the stored chat hangs
+    { mask: async (_, t) => { await slow(5000); return t } },                         // the vault hangs
+    { files: async () => ["/w/a.xlsx"], script: (file, signal) => new Promise((r) => { signal.addEventListener("abort", () => r(null)) }) },  // a file check hangs
+    { document: async () => { await slow(5000); return PDF_TEXT } },                  // the PDF's text hangs
+  ]) {
+    const { belege, logged } = setup({ extra: { totalMs: 400, ...extra } })
+    await belege.remember(extra.document ? pdfRequest(PDF_RESULT) : request())
+    const started = Date.now()
+    const entry = await belege.finished("ses_1")
+    assert.ok(Date.now() - started < 1500, Object.keys(extra)[0] + ": " + (Date.now() - started) + " ms")
+    if (entry) assert.ok(entry.status === "nicht-geprueft" || entry.aussagen.every((a) => a.status !== "belegt") || extra.files, Object.keys(extra)[0])
+    if (!extra.messages) assert.equal(logged.length, 1, Object.keys(extra)[0])
+  }
+})
+
+test("the end of a turn told before its closing message is stored: tried again", async () => {
+  let n = 0
+  const { belege } = setup({ extra: { messages: async () => (++n < 3 ? [{ type: "user", id: "u1" }] : [{ type: "user", id: "u1" }, { type: "assistant", id: "msg_9", content: [{ type: "text", text: ANSWER }] }]) } })
+  await belege.remember(request())
+  const entry = await belege.finished("ses_1")
+  assert.equal(entry && entry.status, "fertig")
+  assert.ok(n >= 3)
+})

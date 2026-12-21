@@ -562,6 +562,8 @@ const plugin = {
       emit: (sessionID, entry) => announceBelege({ sessionID, entry }),
     })
     const belScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "belege", "scripts", "belege.py")
+    const belDoc2md = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "doc2md.py")
+    const belDocuments = new Map()   // PDF text versions read for the check: path|mtime|size → text
     // every plugin instance (one per folder) hears the end of a turn: one entry per answer
     const belDone = globalThis.__brainBelegeDone || (globalThis.__brainBelegeDone = new Map())
     const belRequest = async (body, signal) => {
@@ -619,6 +621,30 @@ const plugin = {
         })
       }),
       size: (file) => fs.statSync(file).size,
+      // a PDF the model got as a file (opencode's read gives the tool result only »PDF read
+      // successfully«): its text on the device, with doc2md.py of the office skill (the same text
+      // version the skill makes, pages split by form feeds); remembered per file and change time
+      document: async (sessionID, file, signal) => {
+        const dir = (await chatDirectory(sessionID)) || process.cwd()
+        const full = path.resolve(dir, String(file).replace(/^~(?=[\\/]|$)/, os.homedir()))
+        if (!/\.pdf$/i.test(full)) return null
+        let stat = null
+        try { stat = fs.statSync(full) } catch { return null }
+        const key = full + "|" + stat.mtimeMs + "|" + stat.size
+        if (belDocuments.has(key)) return belDocuments.get(key)
+        const text = await new Promise((resolve) => {
+          execFile(officeInterpreter(officeEnvDir()), [belDoc2md, "--json", full], { timeout: 15000, signal, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+            if (error) return resolve(null)
+            try {
+              const line = String(stdout).trim().split(/\r?\n/).pop()
+              const version = JSON.parse(line).markdown
+              resolve(version ? fs.readFileSync(version, "utf8") : null)
+            } catch { resolve(null) }
+          })
+        })
+        if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
+        return text
+      },
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
         const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
@@ -704,8 +730,10 @@ const plugin = {
             })().catch(() => {})
           }
         } catch {}
-        if (round < 20) {
-          const again = setTimeout(() => void listen(round + 1), 30000)
+        // a stream that ended: again soon (1 s, 2 s, 4 s … at most 30 s) – an end of a turn in the gap
+        // is missed, and a strip that comes only with the next event looks like a minute's wait
+        if (round < 40) {
+          const again = setTimeout(() => void listen(round + 1), Math.min(30000, 1000 * 2 ** Math.min(round, 5)))
           if (again.unref) again.unref()
         }
       }

@@ -694,8 +694,12 @@ Where the model puts files, told to it with every request, also to a local model
   the same figure with two values. Only masked text leaves the device: in a cloud chat with PII
   protection the sources as they went to the model and the answer with the chat's placeholders; in a
   chat whose requests went in clear text (local model, `protect: false`) the vault masks everything
-  first (full search, nobody asked); no vault → nothing is sent. 15 s for the claims; any failure →
-  »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
+  first (full search, nobody asked); no vault → nothing is sent. A PDF the model got as a file
+  (opencode's `read` gives the tool result only »PDF read successfully«) is read on the device with the
+  office skill's `doc2md.py` (pages by form feed → »S. n«) and masked by the vault's full search like a
+  clear-text chat. Read results lose their line numbers and a PDF's line breaks before the router sees
+  them. 15 s for the claims, 20 s for the whole check after the answer (stored chat, PDF text, vault,
+  router, files); after that, or on any failure, »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
   per check in `<opencode config>/opencode4brain/belege/<chat>.jsonl` (≤ 200, placeholders turned back
   on the device for the display), event `rpc.opencode4brain.belege` (also `laeuft` while it runs).
   Brain Agent draws a strip under the answer (»Belege: 3 belegt · 1 ohne Beleg · 1 Widerspruch«,
