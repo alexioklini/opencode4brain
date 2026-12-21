@@ -1,0 +1,273 @@
+// Belege (src/belege.js): sentences, figures and the guard, passages (BM25), the quote with its
+// place, and the whole check of a turn against a fake router and a fake vault.
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import vm from "node:vm"
+
+const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, createBelege, createBelegelog })",
+  { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
+const plain = (v) => JSON.parse(JSON.stringify(v))
+
+// ---------- pieces ----------
+
+test("sentences: no code, headings, questions or courtesies; ordinals and abbreviations stay inside", () => {
+  const s = lib.belSentences([
+    "## Ergebnis",
+    "Der Umsatz stieg 2026 auf 4,35 Mio. Euro und lag damit z. B. über dem Plan.",
+    "Die Sitzung ist am 15. März 2026 geplant.",
+    "```", "print('nicht zählen.')", "```",
+    "| Kennzahl | Wert |", "|---|---|", "| Zinsergebnis | 1.250 Tsd. € |",
+    "Soll ich noch etwas nachsehen?",
+    "Gerne erstelle ich dazu eine Tabelle.",
+  ].join("\n"))
+  assert.deepEqual(plain(s), [
+    "Der Umsatz stieg 2026 auf 4,35 Mio. Euro und lag damit z. B. über dem Plan.",
+    "Die Sitzung ist am 15. März 2026 geplant.",
+    "Zinsergebnis – 1.250 Tsd. €.",
+  ])
+})
+
+test("figures: German numbers, scales, units, dates", () => {
+  const f = plain(lib.belFacts("4,35 Mio. €, 1.250 Tsd., 12 %, -2 %, 15.12.2026, März 2026, im Jahr 2025, Q1"))
+  const nums = f.filter((x) => x.kind === "zahl")
+  assert.deepEqual(nums.map((x) => [x.value, x.scale, x.unit]), [[4350000, "mio", "eur"], [1250000, "tsd", ""], [12, "", "%"], [-2, "", "%"], [2025, "", ""]])
+  assert.deepEqual(f.filter((x) => x.kind === "datum"), [{ kind: "datum", day: 15, month: 12, year: 2026 }, { kind: "datum", month: 3, year: 2026 }])
+  assert.equal(lib.belFacts("[[PERSON_1]] in Q1").length, 0)
+})
+
+test("guard: every figure of the claim in the passage, Tsd. never for Mio., rounding by one unit of the last digit", () => {
+  const passage = "Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro (+11,5 %) bis zum 15. März 2026."
+  assert.equal(lib.belGuard("Der Umsatz lag bei 4,35 Mio. Euro.", passage), true)
+  assert.equal(lib.belGuard("Der Umsatz lag bei 4.350 Tsd. Euro.", passage), true)    // the same amount
+  assert.equal(lib.belGuard("Der Umsatz lag bei 4,35 Tsd. Euro.", passage), false)    // measured: Clef said »supported«
+  assert.equal(lib.belGuard("Der Umsatz lag bei 4,53 Mio. Euro.", passage), false)
+  assert.equal(lib.belGuard("Der Umsatz stieg um 12 %.", passage), true)              // 11,5 rounds to 12
+  assert.equal(lib.belGuard("Der Umsatz stieg um 11 %.", passage), true)
+  assert.equal(lib.belGuard("Der Umsatz stieg um 10 %.", passage), false)
+  assert.equal(lib.belGuard("Der Umsatz stieg um 11,4 %.", passage), true)    // one unit of the last digit
+  assert.equal(lib.belGuard("Der Umsatz stieg um 11,3 %.", passage), false)
+  assert.equal(lib.belGuard("Termin ist der 15. Mai 2026.", passage), false)
+  assert.equal(lib.belGuard("Termin ist Mitte März.", passage), true)
+  assert.equal(lib.belGuard("Der Umsatz stieg 2025.", passage), false)
+  assert.equal(lib.belGuard("Der Umsatz stieg deutlich.", passage), true)              // nothing to compare
+})
+
+test("candidates: same figures first, then BM25; nothing without any match", () => {
+  const sources = [
+    { id: "q0", text: "Einleitung zum Bericht.\n\nDie Refinanzierung wurde teurer, weil die Zinsen stiegen.\n\nDer Umsatz stieg auf 4,35 Mio. Euro." },
+    { id: "q1", text: "Die Filiale in Linz bleibt geöffnet." },
+  ]
+  const c = lib.belCandidates("Der Umsatz betrug 4,35 Mio. Euro.", sources)
+  assert.equal(c[0].source, "q0")
+  assert.match(c[0].text, /4,35 Mio/)
+  assert.ok(c.length <= 2)
+  const r = lib.belCandidates("Die Refinanzierung ist teurer geworden.", sources)
+  assert.match(r[0].text, /Refinanzierung/)
+  assert.deepEqual(plain(lib.belCandidates("Quantenphysik ist faszinierend.", sources)), [])
+})
+
+test("quote: the source's sentence with line, page (form feed) and sheet", () => {
+  const src = "Seite eins.\fZweite Seite, erste Zeile.\nIm Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro.\nEnde."
+  const q = lib.belQuote("Der Umsatz stieg 2026 auf 4,35 Mio. Euro.", src, null)
+  assert.equal(q.text, "Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro.")
+  assert.equal(q.line, 2)
+  assert.equal(q.page, 2)
+  // a line number the read tool put in front, and the sheet of a spreadsheet's text version
+  const read = "00001| ## Q1\n00002| \n00003| | Summe | 1.250 |\n00004| | Anteil | 101 % |"
+  const r = lib.belQuote("Die Summe beträgt 1.250.", read, null)
+  assert.equal(r.line, 3)
+  assert.equal(r.sheet, "Q1")
+  // literal
+  const l = lib.belQuote("Die Filiale in Linz bleibt geöffnet.", "Text davor. Die Filiale in Linz bleibt geöffnet. Danach.", null)
+  assert.equal(l.wortlaut, "woertlich")
+})
+
+test("verdict: belegt only with the guard and p ≥ 0.8; contradiction from 0.7; unsure is »ohne Beleg«", () => {
+  const r = (choice, p) => ({ choice, p: { gestuetzt: 0, widersprochen: 0, nicht_erwaehnt: 0, [choice]: p } })
+  assert.equal(lib.belVerdict(r("gestuetzt", 0.9), true), "belegt")
+  assert.equal(lib.belVerdict(r("gestuetzt", 0.9), false), "ohne")
+  assert.equal(lib.belVerdict(r("gestuetzt", 0.7), true), "ohne")
+  assert.equal(lib.belVerdict(r("widersprochen", 0.75), true), "widerspruch")
+  assert.equal(lib.belVerdict(r("widersprochen", 0.6), true), "ohne")
+  assert.equal(lib.belVerdict(r("nicht_erwaehnt", 0.9), true), "ohne")
+  assert.equal(lib.belVerdict(undefined, true), "ohne")
+  assert.equal(lib.belSummary({ status: "fertig", counts: { belegt: 3, ohne: 1, widerspruch: 1 } }), "3 belegt · 1 ohne Beleg · 1 Widerspruch")
+  assert.equal(lib.belSummary({ status: "nicht-geprueft" }), "nicht geprüft")
+})
+
+test("answer of the last turn from the stored chat (v2 and v1 shapes); written files of the turn", () => {
+  const v2 = [{ type: "user", id: "m1" }, { type: "assistant", id: "m2", content: [{ type: "text", text: "Ich lese." }, { type: "tool", name: "read" }] },
+    { type: "assistant", id: "m3", content: [{ type: "text", text: "Der Umsatz stieg." }] }]
+  assert.deepEqual(plain(lib.belAnswer(v2)), { messageID: "m3", text: "Der Umsatz stieg." })
+  const v1 = [{ info: { role: "user", id: "a" } }, { info: { role: "assistant", id: "b" }, parts: [{ type: "text", text: "Fertig." }] }]
+  assert.equal(lib.belAnswer(v1).messageID, "b")
+  assert.equal(lib.belAnswer([{ type: "user" }]), null)
+  const req = { messages: [{ role: "user", content: "x" }, { role: "assistant", content: [{ type: "tool-call", id: "1", name: "write", input: { filePath: "/w/a.xlsx" } }, { type: "tool-call", id: "2", name: "read", input: { filePath: "/w/b.md" } }] }] }
+  assert.deepEqual(plain(lib.belWritten(req)), ["/w/a.xlsx"])
+})
+
+// ---------- the whole turn ----------
+
+const SOURCE = "Quartalsbericht\n\nIm Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro.\n\nDer Zins lag bei 10 %.\n\nVerantwortlich ist [[PERSON_1]]."
+const request = (sources = [SOURCE]) => ({
+  sessionID: "ses_1",
+  messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Fasse den Bericht zusammen." }] },
+    { role: "assistant", content: sources.map((_, n) => ({ type: "tool-call", id: "c" + n, name: "read", input: { filePath: "/w/bericht" + n + ".md" } })) },
+    { role: "tool", content: sources.map((text, n) => ({ type: "tool-result", id: "c" + n, name: "read", result: { type: "text", value: text } })) },
+  ],
+})
+const ANSWER = "Der Umsatz stieg 2026 auf 4,35 Mio. Euro. Der Zins lag bei 20 %. Die Lage ist insgesamt stabil. Verantwortlich ist Hans Peter Wimmer. Soll ich mehr dazu schreiben?"
+
+function fakeRouter(over = {}) {
+  const calls = []
+  const request = async (body) => {
+    calls.push(JSON.parse(JSON.stringify(body)))
+    if (over.status) return { status: over.status, body: null }
+    if (over.off) return { status: 200, body: { decision: "off", results: {} } }
+    if (over.delay) await new Promise((r) => setTimeout(r, over.delay))
+    const results = {}
+    for (const it of body.items) {
+      if (body.kind === "aussagen") results[it.id] = { p: /stabil/.test(it.text) ? 0.3 : 0.9 }
+      else {
+        const choice = /20 %/.test(it.claim) ? "widersprochen" : "gestuetzt"
+        results[it.id] = { choice, p: { gestuetzt: choice === "gestuetzt" ? 0.93 : 0.03, widersprochen: choice === "widersprochen" ? 0.88 : 0.02, nicht_erwaehnt: 0.04 } }
+      }
+    }
+    return { status: 200, body: { decision: "ok", results } }
+  }
+  return { calls, request }
+}
+
+function setup({ router = fakeRouter(), clear = false, mask, answer = ANSWER, extra = {} } = {}) {
+  const logged = [], emitted = []
+  const belege = lib.createBelege({
+    request: router.request,
+    messages: async () => [{ type: "user", id: "u1" }, { type: "assistant", id: "msg_9", content: [{ type: "text", text: answer }] }],
+    clear: async () => clear,
+    // the vault: the name becomes its placeholder; full search in clear chats
+    mask: mask || (async (_, texts) => texts.map((t) => t.replace("Hans Peter Wimmer", "[[PERSON_1]]"))),
+    restore: async (_, texts) => texts.map((t) => t.replace("[[PERSON_1]]", "Hans Peter Wimmer")),
+    log: (id, entry) => logged.push([id, plain(entry)]),
+    emit: (id, data) => emitted.push([id, plain(data)]),
+    ...extra,
+  })
+  return { belege, logged, emitted, router }
+}
+
+test("a turn with a source: claims, support, guard, quote with place; only masked text goes out", async () => {
+  const { belege, logged, router } = setup()
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.status, "fertig")
+  assert.equal(entry.messageID, "msg_9")
+  assert.deepEqual(entry.counts, { belegt: 2, ohne: 0, widerspruch: 1 })
+  assert.equal(entry.summary, "2 belegt · 1 Widerspruch")
+  const [umsatz, zins, person] = entry.aussagen
+  assert.equal(umsatz.status, "belegt")
+  assert.equal(umsatz.quote.text, "Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro.")
+  assert.equal(umsatz.quote.line, 3)
+  assert.equal(umsatz.quote.path, "/w/bericht0.md")
+  assert.equal(zins.status, "widerspruch")
+  assert.equal(zins.quote.text, "Der Zins lag bei 10 %.")
+  // shown with the real name again (on this device), sent with the placeholder only
+  assert.equal(person.text, "Verantwortlich ist Hans Peter Wimmer.")
+  assert.equal(person.quote.text, "Verantwortlich ist Hans Peter Wimmer.")
+  const sent = JSON.stringify(router.calls)
+  assert.ok(!sent.includes("Wimmer") && sent.includes("[[PERSON_1]]"))
+  // the sentence with figures is a claim without asking; only the other one is asked; questions never
+  assert.deepEqual(router.calls[0], { kind: "aussagen", items: [{ id: "s2", text: "Die Lage ist insgesamt stabil." }] })
+  assert.equal(router.calls[1].kind, "stuetzt")
+  assert.equal(router.calls[1].items.length, 3)
+  assert.ok(router.calls[1].items.every((it) => it.passages.length >= 1 && it.passages.length <= 2))
+  assert.equal(logged.length, 1)
+})
+
+test("a clear-text chat (local model, no protection): the vault masks answer and sources first", async () => {
+  const seen = []
+  const { belege, router } = setup({ clear: true, mask: async (_, texts, clear) => { seen.push(clear); return texts.map((t) => t.replaceAll("Hans Peter Wimmer", "[[PERSON_1]]")) } })
+  await belege.remember(request([SOURCE.replace("[[PERSON_1]]", "Hans Peter Wimmer")]))
+  const entry = await belege.finished("ses_1")
+  assert.equal(entry.status, "fertig")
+  assert.deepEqual(seen, [true])
+  assert.ok(!JSON.stringify(router.calls).includes("Wimmer"))
+})
+
+test("the vault fails: nothing is sent, »nicht geprüft«", async () => {
+  const { belege, router, logged } = setup({ clear: true, mask: async () => { throw new Error("vault down") } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.status, "nicht-geprueft")
+  assert.equal(entry.summary, "nicht geprüft")
+  assert.equal(router.calls.length, 0)
+  assert.equal(logged[0][1].status, "nicht-geprueft")
+})
+
+test("router errors and the time limit: »nicht geprüft«, never »belegt«", async () => {
+  for (const router of [fakeRouter({ status: 503 }), fakeRouter({ delay: 300 })]) {
+    const { belege } = setup({ router, extra: { timeoutMs: 100 } })
+    await belege.remember(request())
+    const started = Date.now()
+    const entry = await belege.finished("ses_1")
+    assert.equal(entry.status, "nicht-geprueft")
+    assert.ok(Date.now() - started < 1000)
+  }
+})
+
+test("switched off in the router (no check model): nothing is written", async () => {
+  const { belege, logged } = setup({ router: fakeRouter({ off: true }) })
+  await belege.remember(request())
+  assert.equal(await belege.finished("ses_1"), null)
+  assert.equal(logged.length, 0)
+})
+
+test("no source in the turn: no router call, no entry; inactive: nothing remembered", async () => {
+  const { belege, router, logged } = setup()
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", content: "Hallo" }] })
+  assert.equal(await belege.finished("ses_1"), null)
+  assert.equal(router.calls.length + logged.length, 0)
+  const off = setup({ extra: { active: async () => false } })
+  await off.belege.remember(request())
+  assert.equal(await off.belege.finished("ses_1"), null)
+  assert.equal(off.router.calls.length, 0)
+})
+
+test("the request to the model is not changed", async () => {
+  const { belege } = setup()
+  const input = request()
+  const before = JSON.stringify(input)
+  await belege.remember(input)
+  assert.equal(JSON.stringify(input), before)
+})
+
+test("files the turn wrote go to the script; findings join the entry", async () => {
+  const scripts = []
+  const { belege } = setup({ extra: {
+    files: async (_, since, written) => [...written, "/w/notiz.txt"],
+    script: async (file) => { scripts.push(file); return { befunde: [{ art: "summe", text: "Summe 1.250, gerechnet 1.200", where: "Blatt Q1 B11" }] } },
+  } })
+  const input = request()
+  input.messages.push({ role: "assistant", content: [{ type: "tool-call", id: "w", name: "write", input: { filePath: "/w/planung.xlsx" } }] })
+  await belege.remember(input)
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(scripts, ["/w/planung.xlsx"])     // only .xlsx/.docx/.md/.csv
+  assert.equal(entry.dateien[0].befunde[0].where, "Blatt Q1 B11")
+  assert.match(entry.summary, /1 Befund in Dateien/)
+})
+
+test("the chat's file: one line per check, cut back, read again", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "belege-"))
+  const heard = []
+  const log = lib.createBelegelog({ fs, root, emit: (id, e) => heard.push(id), now: () => Date.UTC(2026, 11, 21) })
+  for (let i = 0; i < 205; i++) log.append("ses_1", { kind: "pruefung", n: i })
+  const lines = log.read("ses_1")
+  assert.equal(lines.length, 200)
+  assert.equal(lines[0].n, 5)
+  assert.equal(lines[0].at, "2026-12-21T00:00:00.000Z")
+  assert.equal(heard.length, 205)
+  assert.equal(log.append("", { kind: "x" }), null)
+})
