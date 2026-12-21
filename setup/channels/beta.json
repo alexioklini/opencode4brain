@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 255,
+  "serial": 256,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.40.0",
+    "version": "0.39.15",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.0-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.0/brain-setup-darwin-arm64",
-        "sha256": "5cae03b01d2da831d36930323d8583f15dd098cfd8374754ef709e2238202002",
-        "size": 14092912
+        "file": "brain-setup-0.39.15-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-darwin-arm64",
+        "sha256": "f78e9154063402acfd6ced418e786c9d0215340ed848bb0e22a51cc2f0557a0e",
+        "size": 14060064
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.0-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.0/brain-setup-darwin-x64",
-        "sha256": "650dc82778c959aa88959c7882d8a1047ba967c813ae0ffd11fab67b6c17f9ea",
-        "size": 15160464
+        "file": "brain-setup-0.39.15-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-darwin-x64",
+        "sha256": "ba9281f4500b2c4afad4989aeb7ffd95e82f1b71324eca975838eb10471543c7",
+        "size": 15135680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.0/brain-setup-cli-windows-x64.zip",
-        "sha256": "592e0eb63719448791041dcf79b2fed859e404211db376d57a16b0e2eabcad42",
-        "size": 7038150
+        "file": "brain-setup-cli-0.39.15-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-cli-windows-x64.zip",
+        "sha256": "3981ffd39286692efd583cc1f6638218e739a3fcbc758a5751cbe546dfafc432",
+        "size": 7028171
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.0/brain-setup-cli-windows-arm64.zip",
-        "sha256": "96ea744113d4a3abd8f0dfb2a352353a8b01d022a5753216647c4df38007e496",
-        "size": 6497061
+        "file": "brain-setup-cli-0.39.15-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-cli-windows-arm64.zip",
+        "sha256": "7a3cb50f77fa061662c08ee6da8230466a701e0bc256d803c12f85b03e53d392",
+        "size": 6488443
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.0/brain-setup-app-windows-x64.zip",
-        "sha256": "10f5ff30235d670af8b0165c27fd88feb8b8686801cc93229c8da9e5e5429c01",
-        "size": 7037996
+        "file": "brain-setup-app-0.39.15-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-app-windows-x64.zip",
+        "sha256": "e05512d7fdda7935885658b2700699d216b3906def672b8bee9cf667bc21364e",
+        "size": 7028257
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.0/brain-setup-app-windows-arm64.zip",
-        "sha256": "340613db106fa886a006d65e6344be286fdeca9158db39afd9eff121c5916960",
-        "size": 6496936
+        "file": "brain-setup-app-0.39.15-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-app-windows-arm64.zip",
+        "sha256": "83f21119297afa31aca89708c5685c0c7fb022eb952c5d458c541a9907fc9706",
+        "size": 6488590
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.0",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.5",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.0": {
-        "file": "opencode4brain-0.36.0.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.0/opencode4brain-0.36.0.zip",
-        "sha256": "ca9521e1763b8504b5d17b40fc7712c9b68379c80e79a81976f05b32db560bbc",
-        "size": 1209618
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.5": {
+        "file": "opencode4brain-0.35.5.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.5/opencode4brain-0.35.5.zip",
+        "sha256": "17882e5ef9d735267402669119a0323b7995ffdedecbc5a57890c635ba38a8a8",
+        "size": 1173479
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -518,25 +518,13 @@
   },
   "neuigkeiten": [
     {
-      "beta": 255,
+      "beta": 256,
       "datum": "2026-12-21",
-      "titel": "Belege unter jeder Antwort",
+      "titel": "Ordner unter Windows",
       "punkte": [
         {
-          "titel": "Woher stammt das?",
-          "text": "Unter einer Antwort, die sich auf deine Dateien stützt, steht jetzt »Belege«: welche Aussagen die Unterlagen belegen, welche ohne Beleg sind und wo etwas den Unterlagen widerspricht. Aufgeklappt siehst du die Stelle in der Datei, ein Klick öffnet sie."
-        },
-        {
-          "titel": "Aussagen ohne Quelle",
-          "text": "Nennt der Assistent Zahlen oder Fakten, ohne eine Datei gelesen zu haben, zeigt Brain Agent das als »Aussagen ohne Quelle« – sie stammen nicht aus deinen Unterlagen."
-        },
-        {
-          "titel": "Gründlich prüfen",
-          "text": "Mit »Gründlich prüfen« unter einer Antwort rechnet ein eigener Prüfer Summen, Prozente und Daten nach und schreibt einen Prüfbericht. Vorher siehst du, was die Prüfung etwa kostet. Deine Dateien bleiben unverändert; die Hinweise stehen in einer Kopie mit »(geprüft)« im Namen."
-        },
-        {
-          "titel": "Neue Tabellen und Dokumente",
-          "text": "Legt der Assistent eine Tabelle oder ein Dokument an, prüft Brain Agent Summen, Anteile und Datumsangaben darin und nennt Auffälligkeiten unter der Antwort."
+          "titel": "Ordner öffnen sich wieder",
+          "text": "Unter Windows öffnen sich Arbeitsordner, Ergebnisordner und die anderen Ordner wieder per Klick."
         }
       ]
     },
