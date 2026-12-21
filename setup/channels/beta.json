@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 256,
+  "serial": 257,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.39.15",
+    "version": "0.40.1",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.15-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-darwin-arm64",
-        "sha256": "f78e9154063402acfd6ced418e786c9d0215340ed848bb0e22a51cc2f0557a0e",
-        "size": 14060064
+        "file": "brain-setup-0.40.1-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-darwin-arm64",
+        "sha256": "075c6300764f99b4ad0d886c471b03feb9fb8e994edeba690fb0ede5b7865e09",
+        "size": 14109344
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.15-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-darwin-x64",
-        "sha256": "ba9281f4500b2c4afad4989aeb7ffd95e82f1b71324eca975838eb10471543c7",
-        "size": 15135680
+        "file": "brain-setup-0.40.1-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-darwin-x64",
+        "sha256": "beee73ddfa43c550a6b719314083eb78dc7b4c5bc4ad617f40ac7c630582dbf4",
+        "size": 15176976
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-cli-windows-x64.zip",
-        "sha256": "3981ffd39286692efd583cc1f6638218e739a3fcbc758a5751cbe546dfafc432",
-        "size": 7028171
+        "file": "brain-setup-cli-0.40.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-cli-windows-x64.zip",
+        "sha256": "c4502f3eaca4550cf79047f6f08e7c5de30f18b09f77880890857cfa9d9478d6",
+        "size": 7044747
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-cli-windows-arm64.zip",
-        "sha256": "7a3cb50f77fa061662c08ee6da8230466a701e0bc256d803c12f85b03e53d392",
-        "size": 6488443
+        "file": "brain-setup-cli-0.40.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-cli-windows-arm64.zip",
+        "sha256": "5b3fb8932f8c11dcb61cd9c145e93f302f26cd4bf8d213fa75c06b260ff72379",
+        "size": 6503017
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-app-windows-x64.zip",
-        "sha256": "e05512d7fdda7935885658b2700699d216b3906def672b8bee9cf667bc21364e",
-        "size": 7028257
+        "file": "brain-setup-app-0.40.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-app-windows-x64.zip",
+        "sha256": "f4ea851d3edfc8421fc75262318bdfe2a3422afca97276c6747b7bcb9c6501b3",
+        "size": 7044672
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.15/brain-setup-app-windows-arm64.zip",
-        "sha256": "83f21119297afa31aca89708c5685c0c7fb022eb952c5d458c541a9907fc9706",
-        "size": 6488590
+        "file": "brain-setup-app-0.40.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.1/brain-setup-app-windows-arm64.zip",
+        "sha256": "8011be3bba145a16593d6e25fd1a397c60b5e19ea0a4417081ce31cd8535412a",
+        "size": 6503180
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.35.5",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.35.5": {
-        "file": "opencode4brain-0.35.5.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.35.5/opencode4brain-0.35.5.zip",
-        "sha256": "17882e5ef9d735267402669119a0323b7995ffdedecbc5a57890c635ba38a8a8",
-        "size": 1173479
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.1": {
+        "file": "opencode4brain-0.36.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.1/opencode4brain-0.36.1.zip",
+        "sha256": "2be141671c81e86dfaed6a22703c460879a0bff8af43aa4f90e7abf45cf8edcd",
+        "size": 1211905
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -518,6 +518,29 @@
   },
   "neuigkeiten": [
     {
+      "beta": 257,
+      "datum": "2026-12-21",
+      "titel": "Belege in der Titelleiste",
+      "punkte": [
+        {
+          "titel": "Knopf »Belege«",
+          "text": "Oben neben »Sicherheit« zeigt »Belege« per Farbe, wie gut die Antworten des Chats belegt sind: grün alles belegt, orange etwas ohne Beleg, rot ein Widerspruch. Ein Klick zeigt die Fundstellen und startet auf Wunsch »Gründlich prüfen«."
+        },
+        {
+          "titel": "Ruhiger Chat",
+          "text": "Unter einer Antwort steht nur noch ein kleiner farbiger Punkt mit der Zahl offener Stellen."
+        },
+        {
+          "titel": "PDFs als Quelle",
+          "text": "Aussagen aus PDF-Dateien werden jetzt mit Zitat und Seite belegt."
+        },
+        {
+          "titel": "Schneller",
+          "text": "Die Prüfung dauert höchstens 20 Sekunden, sonst steht »nicht geprüft« da."
+        }
+      ]
+    },
+    {
       "beta": 256,
       "datum": "2026-12-21",
       "titel": "Ordner unter Windows",
@@ -525,6 +548,29 @@
         {
           "titel": "Ordner öffnen sich wieder",
           "text": "Unter Windows öffnen sich Arbeitsordner, Ergebnisordner und die anderen Ordner wieder per Klick."
+        }
+      ]
+    },
+    {
+      "beta": 255,
+      "datum": "2026-12-21",
+      "titel": "Belege unter jeder Antwort",
+      "punkte": [
+        {
+          "titel": "Woher stammt das?",
+          "text": "Unter einer Antwort, die sich auf deine Dateien stützt, steht jetzt »Belege«: welche Aussagen die Unterlagen belegen, welche ohne Beleg sind und wo etwas den Unterlagen widerspricht. Aufgeklappt siehst du die Stelle in der Datei, ein Klick öffnet sie."
+        },
+        {
+          "titel": "Aussagen ohne Quelle",
+          "text": "Nennt der Assistent Zahlen oder Fakten, ohne eine Datei gelesen zu haben, zeigt Brain Agent das als »Aussagen ohne Quelle« – sie stammen nicht aus deinen Unterlagen."
+        },
+        {
+          "titel": "Gründlich prüfen",
+          "text": "Mit »Gründlich prüfen« unter einer Antwort rechnet ein eigener Prüfer Summen, Prozente und Daten nach und schreibt einen Prüfbericht. Vorher siehst du, was die Prüfung etwa kostet. Deine Dateien bleiben unverändert; die Hinweise stehen in einer Kopie mit »(geprüft)« im Namen."
+        },
+        {
+          "titel": "Neue Tabellen und Dokumente",
+          "text": "Legt der Assistent eine Tabelle oder ein Dokument an, prüft Brain Agent Summen, Anteile und Datumsangaben darin und nennt Auffälligkeiten unter der Antwort."
         }
       ]
     },
@@ -1068,36 +1114,6 @@
         {
           "titel": "Mac",
           "text": "Befehle wie »strings«, die auf dem Mac Apples Entwicklerwerkzeuge bräuchten, öffnen kein Installationsfenster mehr."
-        }
-      ]
-    },
-    {
-      "beta": 213,
-      "datum": "2026-12-18",
-      "titel": "Weniger Fehlalarme",
-      "punkte": [
-        {
-          "titel": "Sicherheitsprüfung",
-          "text": "Ordnerinhalte, Bilder und die eigenen Abläufe von Brain Agent (etwa das Abgleichen des Wissens) lösen keine Hinweise oder Rückfragen mehr aus."
-        }
-      ]
-    },
-    {
-      "beta": 212,
-      "datum": "2026-12-18",
-      "titel": "Sicherheitsprüfung erweitert",
-      "punkte": [
-        {
-          "titel": "Aufträge und gelesene Inhalte",
-          "text": "Wenn Ihre Organisation es einschaltet, werden auch Aufträge und gelesene Inhalte (Dateien, Webseiten, Mails) auf gefährliche Anweisungen geprüft. Auffälliges sehen Sie als Hinweis; eindeutig Gefährliches wird nicht ausgeführt oder nicht verwendet – mit einer klaren Meldung."
-        },
-        {
-          "titel": "Einmal erlauben",
-          "text": "»Einmal erlauben« gilt jetzt nur für diesen einen Befehl. Mit »Immer erlauben« fragt der Chat bei demselben Befehl nicht mehr."
-        },
-        {
-          "titel": "Weniger Rückfragen",
-          "text": "Die eigenen Abläufe der Skills, etwa das Abgleichen des Wissens, laufen ohne Rückfrage."
         }
       ]
     }
