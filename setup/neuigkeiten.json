@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 261,
+      "datum": "2026-12-21",
+      "titel": "Belege bei Vergleichen",
+      "punkte": [
+        {
+          "titel": "Vergleiche richtig belegt",
+          "text": "Vergleicht eine Antwort zwei Dokumente und rechnet die Differenz aus, gilt der Satz als belegt, wenn beide Werte in ihren Quellen stehen."
+        },
+        {
+          "titel": "Installation unter AppLocker",
+          "text": "Die Erstinstallation unter Windows funktioniert jetzt auch auf Rechnern mit AppLocker."
+        }
+      ]
+    },
+    {
       "beta": 260,
       "datum": "2026-12-21",
       "titel": "Vergleiche richtig belegt",
