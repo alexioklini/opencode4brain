@@ -70,7 +70,7 @@ const BEL_WRITE_TOOLS = new Set(["write", "edit", "patch", "multiedit", "apply_p
 const BEL_ABBREV = new Set(["z", "b", "d", "h", "u", "a", "s", "ca", "bzw", "ggf", "inkl", "exkl", "vgl", "nr", "dr", "prof", "abs",
   "mio", "mrd", "tsd", "bzgl", "usw", "etc", "evtl", "jan", "feb", "mär", "apr", "jun", "jul", "aug", "sep", "sept", "okt", "nov", "dez",
   "mo", "di", "mi", "do", "fr", "sa", "so", "st", "str", "ff", "f", "i", "e", "v", "o", "zzgl", "max", "min", "rd", "bspw", "lt", "gem"])
-const BEL_COURTESY = /^(gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
+const BEL_COURTESY = /^(die (gründliche )?prüfung ist (abgeschlossen|fertig)|gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
 
 /** Markdown answer → plain lines: no code blocks, headings, separators; table rows as »cell – cell«. */
 function belPlain(markdown) {
@@ -94,8 +94,9 @@ function belPlain(markdown) {
     out.push(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s*>\s?/, ""))
   }
   return out.join("\n")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    // a link's target may hold brackets (»…/bericht (geprüft).docx«): Beta 264 showed ».docx.docx«
+    .replace(/!\[[^\]]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "")
+    .replace(/\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1")
     .replace(/(\*\*|__)(.+?)\1/g, "$2")
     .replace(/`([^`]+)`/g, "$1")
 }
@@ -143,6 +144,13 @@ function belSentences(markdown) {
     .filter((t) => /[\p{L}]{3}/u.test(t))
     // a lead-in to what follows (»Was bericht.docx sagt (drei Sätze):«) states nothing itself (Beta 262)
     .filter((t) => !(/:\s*["»“)*_]*$/.test(t) && !belFacts(t).length))
+    // a list of file names (»Prüfbericht 21.12.2026.md bericht (geprüft).docx …«) states nothing (Beta 264)
+    .filter((t) => {
+      const files = (t.match(/[^\s]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|json)\b/gi) || []).length
+      if (files < 2) return true
+      const words = (t.replace(/[^\s]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|json)\b|\([^)]*\)/gi, " ").match(/\p{L}{2,}/gu) || []).length
+      return words > files * 2
+    })
     .slice(0, BEL_MAX_SENTENCES)
 }
 

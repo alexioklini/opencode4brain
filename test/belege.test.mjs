@@ -1164,3 +1164,10 @@ test("»Korrigieren lassen«: the turn of the correction is checked like any oth
   assert.ok(entry.aussagen.some((c) => !c.datei && c.status === "belegt" && /10 %/.test(c.text)))
   assert.equal(logged.length, 1)
 })
+
+test("Beta 264: links with brackets in the target, a list of file names and the Prüfer's closing line are no claims", () => {
+  const md = "Die gründliche Prüfung ist abgeschlossen.\n\n[Prüfbericht 21.12.2026.md](C:/a/Prüfbericht 21.12.2026.md) [bericht (geprüft).docx](C:/a/bericht (geprüft).docx) [quartalsbericht (geprüft).pdf](C:/a/quartalsbericht (geprüft).pdf)\n\nDer Bericht in bericht.docx und quartalsbericht.pdf nennt beide 4,35 Mio. Euro Umsatz."
+  const s = [...lib.belSentences(md)]
+  assert.deepEqual(s, ["Der Bericht in bericht.docx und quartalsbericht.pdf nennt beide 4,35 Mio. Euro Umsatz."])
+  assert.ok(!s.join(" ").includes(".docx.docx"))
+})
