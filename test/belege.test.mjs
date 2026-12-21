@@ -791,7 +791,41 @@ test("Beta 258: a comparison that gives a source the other's figure is a Widersp
 
 test("belNamedParts: what a claim says of each named source", () => {
   const sources = [{ id: "q", name: "quartalsbericht.45e331fd.md" }, { id: "b", name: "bericht.docx" }]
-  assert.deepEqual(plain(lib.belNamedParts("Laut Quartalsbericht 4,35; in bericht.docx 4,53.", sources)), [{ id: "q", text: "Laut Quartalsbericht 4,35; in " }, { id: "b", text: "bericht.docx 4,53." }])
+  assert.deepEqual(plain(lib.belNamedParts("Laut Quartalsbericht 4,35; in bericht.docx 4,53.", sources)), [{ id: "q", ids: ["q"], text: "Laut Quartalsbericht 4,35; in " }, { id: "b", ids: ["b"], text: "bericht.docx 4,53." }])
   assert.deepEqual(plain(lib.belNamedParts("Laut bericht.docx 4,53.", sources)), [])
 })
 
+
+// Beta 260 streifen-vergleich (mac and win): the live comparison came out »ohne«. doc2md's two printed
+// paths were a source of their own, named »quartalsbericht.pdf« after the command – named at the
+// same place as the PDF's text version, it took the part and held no figure; on mac the sentence
+// also gave the difference (»also 0,18 Mio. Euro mehr«), in no source.
+const LIVE_READS = [
+  ["C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\files\\bericht.667b04e0.md", "Read file x, lines 1-5\n1: # Bericht an den Vorstand – Q3 2026\n2: \n3: Im dritten Quartal stieg der Umsatz auf 4,53 Mio. Euro. Die Sitzung des Vorstands ist am Montag, 15.12.2026.\n4: \n5: Die Zahl der Neukunden stieg von 100 auf 110 (+12 %)."],
+  ["C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\files\\quartalsbericht.45e331fd.md", "Read file y, lines 1-15\n1: Musterbank Nord AG\n2: \n3: Quartalsbericht Q3 2026\n4: \n5: Der Bericht fasst das dritte Quartal 2026 zusammen.\n6: \n11: 1. Ergebnis\n12: \n13: Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro, nach 3,90 Mio. Euro im\n14: \n15: Vorjahresquartal. Das Zinsergebnis lag bei 1.250 Tsd. Euro."]]
+const liveTurn = () => ({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: [{ type: "text", text: "Lies bericht.docx und quartalsbericht.pdf. Vergleiche in einem Satz den Umsatz im dritten Quartal, wie ihn der Quartalsbericht nennt, mit dem Wert in bericht.docx." }] },
+  { role: "assistant", content: [{ type: "tool-call", id: "s0", name: "shell", input: { command: '"C:/py/python.exe" "C:/cfg/skills/office-files/scripts/doc2md.py" "C:/Users/Public/abn/belege/arbeit/bericht.docx" "C:/Users/Public/abn/belege/arbeit/quartalsbericht.pdf"' } }] },
+  { role: "tool", content: [{ type: "tool-result", id: "s0", name: "shell", result: { type: "text", value: LIVE_READS.map((r) => r[0]).join("\n") + "\n" } }] },
+  ...LIVE_READS.flatMap(([file, text], n) => [{ role: "assistant", content: [{ type: "tool-call", id: "r" + n, name: "read", input: { filePath: file } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "r" + n, name: "read", result: { type: "text", value: text } }] }])] })
+
+test("Beta 260: the live comparisons (win, mac) are belegt with both sources; doc2md's paths are no source", async () => {
+  for (const claim of ["Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro, während bericht.docx 4,53 Mio. Euro nennt – die beiden Werte weichen also voneinander ab (vermutlich sind die Ziffern vertauscht).",
+    "Laut Quartalsbericht Q3 2026 stieg der Umsatz im dritten Quartal auf 4,35 Mio. Euro, während bericht.docx 4,53 Mio. Euro nennt – also 0,18 Mio. Euro mehr (offenbar sind die Nachkommastellen vertauscht)."]) {
+    for (const router of [halfRouter(), { request: async (b) => ({ status: 200, body: { decision: "ok", results: Object.fromEntries(b.items.map((it) => [it.id, b.kind === "aussagen" ? { p: 0.9 } : { choice: "nicht_erwaehnt", p: { nicht_erwaehnt: 0.7 } }])) } }) }]) {
+      const { belege } = setup({ answer: claim, router })
+      await belege.remember(liveTurn())
+      const [one] = plain(await belege.finished("ses_1")).aussagen
+      assert.equal(one.status, "belegt", claim + " → " + JSON.stringify(one))
+      assert.match(one.quote.text, /4,35/)
+      assert.match(one.quote.name, /^quartalsbericht/)
+      assert.match(one.auch.text, /4,53/)
+    }
+  }
+  // a swapped comparison stays a Widerspruch with the PDF's own figure
+  const { belege } = setup({ answer: "Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro, während bericht.docx 4,35 Mio. Euro nennt.", router: halfRouter() })
+  await belege.remember(liveTurn())
+  const [bad] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(bad.status, "widerspruch", JSON.stringify(bad))
+  assert.match(bad.quote.text, /4,35/)
+})

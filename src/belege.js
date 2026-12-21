@@ -216,7 +216,7 @@ function belFacts(text) {
     }
     const sign = m[1] === "-" || m[1] === "−" ? -1 : 1
     const isYear = !scaleName && !unit && n.decimals === 0 && /^(19|20)\d{2}$/.test(m[2])
-    facts.push({ kind: "zahl", value: sign * n.value * scale, decimals: n.decimals, scale: scaleName, unit, ...(isYear ? { year: true } : {}) })
+    facts.push({ kind: "zahl", value: sign * n.value * scale, decimals: n.decimals, scale: scaleName, unit, text: m[0], ...(isYear ? { year: true } : {}) })
   }
   return facts
 }
@@ -442,15 +442,39 @@ function belNamedSpans(claim, sources) {
   return out.sort((a, b) => a.at - b.at)
 }
 
+/** A figure of a comparison that is worked out from two others of it: their difference or change
+ *  in per cent (»also 0,18 Mio. Euro mehr«, Beta 260 mac). */
+function belDerived(fact, others) {
+  if (!fact || fact.kind !== "zahl" || typeof fact.value !== "number") return false
+  const v = Math.abs(fact.value)
+  const nums = others.filter((o) => o && o.kind === "zahl" && typeof o.value === "number" && o !== fact).map((o) => o.value)
+  const near = (a, b) => Math.abs(a - b) <= Math.max(0.005, Math.abs(b) * 0.005)
+  for (let i = 0; i < nums.length; i++) for (let j = 0; j < nums.length; j++) {
+    if (i === j) continue
+    const a = nums[i], b = nums[j]
+    // the result, not an operand: a difference is smaller than both (of a + b = c only the smallest
+    // counts as worked out – a sum would make the larger operand »derived« as well)
+    if (near(v, Math.abs(a - b)) && v < Math.min(Math.abs(a), Math.abs(b))) return true
+    if (fact.unit === "%" && b !== 0 && near(Math.round(v * 10), Math.round(Math.abs((a - b) / b * 1000)))) return true
+  }
+  return false
+}
+
 /** A claim that names two or more sources, cut into what it says of each (from one name to the
  *  next; the first part from the claim's start): [{id, text}]; [] for fewer than two names.
  *  Several mentions of one source keep its first. */
 function belNamedParts(claim, sources) {
-  const spans = belNamedSpans(claim, sources)
-  // one part per source: a source named twice (»bericht.docx … bericht.docx«) keeps the first
+  // sources named at the same place (the PDF's text version and another source of that name) make
+  // one part with all of them (`ids`); `id` is the first
+  const spans = []
+  for (const x of belNamedSpans(claim, sources)) {
+    const same = spans.find((y) => y.at === x.at)
+    if (same) same.ids.push(x.id)
+    else spans.push({ at: x.at, ids: [x.id] })
+  }
   if (spans.length < 2) return []
   const text = String(claim || "")
-  return spans.map((x, i) => ({ id: x.id, text: text.slice(i === 0 ? 0 : x.at, i + 1 < spans.length ? spans[i + 1].at : text.length) }))
+  return spans.map((x, i) => ({ id: x.ids[0], ids: x.ids, text: text.slice(i === 0 ? 0 : x.at, i + 1 < spans.length ? spans[i + 1].at : text.length) }))
 }
 
 /** Where a page or line of `text` begins at `at`: »S. 1« (pages by form feed or »Seite n«), else »Zeile n«. */
@@ -500,8 +524,13 @@ function belShellSources(messages, fromIndex) {
       if (tool !== "bash" && tool !== "shell") continue
       const command = call.input && typeof call.input.command === "string" ? call.input.command : ""
       const text = inhResultText(part.result)
-      // a few words (»ok«, a path) are no source
-      if (!text || text.trim().length < 80) continue
+      // a few words (»ok«), paths (doc2md prints where its text versions lie) and a folder listing
+      // are no source (Beta 260: doc2md's two paths were a source »quartalsbericht.pdf« and spoilt
+      // the comparison of the named sources)
+      const prose = String(text || "").split(/\r?\n/).filter((line) => !/^\s*$/.test(line)
+        && !/^\s*(?:[a-z]:)?[^\s]*[\\/][^\s]*\s*$/i.test(line)
+        && !/^\s*(?:total \d+|[dl-][rwxsStT-]{9}[@+.]?\s)/.test(line)).join("\n")
+      if (prose.trim().length < 80 || !/\p{L}{3,}.*\s\p{L}{3,}/u.test(prose)) continue
       const file = belCommandFile(command)
       out.push({ source: "befehl", name: file ? file.replace(/\\/g, "/").split("/").pop() : "Befehl", path: "", text, fresh: n > fromIndex })
     }
@@ -929,10 +958,20 @@ function createBelege(deps) {
       const parts = belNamedParts(c.text, sources).filter((part) => belFacts(part.text).length)
       if (parts.length >= 2) {
         const src = (id) => sources.find((x) => x.id === id)
+        // a figure worked out from the others (a difference, a sum, a change in per cent) is no
+        // claim about one source
+        const facts = belFacts(c.text)
+        const derived = facts.filter((f) => belDerived(f, facts))
+        const own = (text) => { let t = String(text); for (const f of derived) if (f.text) t = t.split(f.text).join(" "); return t }
         const checked = parts.map((part) => {
-          const source = src(part.id)
+          // of the sources named here, the one that holds the part's figures
+          const ids = (part.ids || [part.id]).filter((id) => src(id))
+          const holds = (id) => { const all = belPassageText(src(id).text); return belFacts(own(part.text)).length ? belGuard(own(part.text), all, all) : false }
+          const id = ids.find(holds) || ids.find((x) => src(x).source !== "befehl") || ids[0]
+          const source = id ? src(id) : null
           const all = source ? belPassageText(source.text) : ""
-          const ok = Boolean(source) && belGuard(part.text, all, all)
+          const ok = Boolean(source) && holds(id)
+          part = { ...part, id, text: part.text }
           const at = judged.filter((x) => x.p.source === part.id)
           const passage = (ok ? at.find((x) => belGuard(part.text, x.p.text, all)) : at.find((x) => x.status === "widerspruch" || x.result.choice === "widersprochen"))
             || (source ? { p: belCandidates(part.text, [source], 1)[0] } : null)

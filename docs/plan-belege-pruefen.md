@@ -490,3 +490,18 @@ Widerspruch mit 4,35 im Zitat entsteht nur, wenn die Antwort dem Quartalsbericht
 Fall braucht eine Antwort, die das tut, oder er prüft stattdessen, dass der richtige Vergleich
 »belegt« ist.
 
+## 19. Beta 260: der Vergleich blieb »ohne Beleg« (streifen-vergleich, mac und win)
+
+- **Ursache 1 (beide VMs):** doc2md gibt nur die Pfade seiner Textfassungen aus; zwei Pfade zusammen
+  hatten über 80 Zeichen und wurden eine Quelle »quartalsbericht.pdf« (Name aus dem Befehl). Sie
+  stand an derselben Stelle der Aussage wie die Textfassung des PDFs, nahm deren Teil und enthielt
+  keine Zahl: der Teil fiel durch, die Aussage blieb »ohne«. Jetzt zählen von einer Shell-Ausgabe
+  nur Zeilen, die keine bloßen Pfade und keine Ordnerliste sind (ab 80 Zeichen, mit Wörtern); und
+  mehrere Quellen, die an derselben Stelle genannt sind, bilden einen Teil – es zählt die, deren
+  Text die Zahlen hat.
+- **Ursache 2 (mac):** der Satz nannte auch den Unterschied (»also 0,18 Mio. Euro mehr«), der in
+  keiner Quelle steht. Eine Zahl, die der Unterschied (oder die Änderung in Prozent) zweier anderer
+  Zahlen der Aussage ist, wird beim Vergleich nicht in einer Quelle gesucht (`belDerived`; von
+  a − b = c gilt nur das kleinste als errechnet).
+- Test aus den echten Sätzen und Texten beider VMs (doc2md-Ausgabe, Zeilennummern von `read`).
+
