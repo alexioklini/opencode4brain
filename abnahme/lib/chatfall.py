@@ -118,7 +118,12 @@ def switches(what):
         names = what.get(key + "_an", []) + what.get(key + "_aus", [])
         if names:
             steps.append({"klicke": button, "rechtes": True, "wort": True, "merke": True})
-            steps += [{"klicke": titles[x], "rechtes": True, "neu": True} for x in names]
+            for x in names:
+                # beta 262: with the skill »belege« the list is longer than a small window – the
+                # popover scrolls by itself, the mouse wheel over the first skill's line
+                if key == "skills":
+                    steps.append({"rad_bis": titles[x], "an": "Agenten anlegen und ändern"})
+                steps.append({"klicke": titles[x], "rechtes": True, "neu": True})
             steps.append({"taste": "escape"})
     return steps
 

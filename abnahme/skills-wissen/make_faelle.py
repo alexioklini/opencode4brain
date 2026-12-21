@@ -147,7 +147,8 @@ def switches(what):
     skills = what.get("skills_an", []) + what.get("skills_aus", [])
     if skills:
         steps.append({"klicke": "Skills", "rechtes": True, "wort": True, "merke": True})
-        steps += [{"klicke": SKILL_TITLE[x], "rechtes": True, "neu": True} for x in skills]
+        for x in skills:
+            steps += [{"rad_bis": SKILL_TITLE[x], "an": "Agenten anlegen und ändern"}, {"klicke": SKILL_TITLE[x], "rechtes": True, "neu": True}]
         steps.append({"taste": "escape"})
     return steps
 
