@@ -401,8 +401,16 @@ test("a read is judged by what the chat was told last, also when asking anew is 
   clock = 60000
   slow = true
   assert.match(await plumbing.guard(read), /"Produkte"/)   // stale, the new lookup slow: still refused
-  // nothing known and the lookup too slow: the call goes through (opencode must not hang)
-  assert.equal(await plumbing.guard({ ...read, sessionID: "s2" }), null)
+  // a new chat whose lookup is too slow: held against every collection known from another chat
+  // (beta 262, win-test: reads in a switched-off collection went through at a chat's start)
+  assert.match(await plumbing.guard({ ...read, sessionID: "s2" }), /"Produkte"/)
+  assert.equal(await plumbing.guard({ ...read, sessionID: "s2", input: { command: "cat /p/notiz.md" } }), null)
+  // nothing known at all and the lookup too slow: the call goes through (opencode must not hang)
+  const fresh = createChatPlumbing({
+    resolve: async (id) => ({ session: id, directory: "/p" }), home: "/u", now: () => clock, ttl: 1000, wait: 50, guardWait: 50,
+    chat: () => new Promise((resolve) => setTimeout(() => resolve(report), 500)),
+  })
+  assert.equal(await fresh.guard(read), null)
 })
 
 test("wiki 2.0.10: relative paths, searches above a closed place, scripts with its path and switching are refused (beta 105, win-test)", () => {

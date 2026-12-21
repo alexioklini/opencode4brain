@@ -543,6 +543,11 @@ arbeitet (und alles darüber), der Home-Ordner und alles darüber, und jeder Ort
 nutzt, die im Chat an ist (gleich, darin oder darüber). Windows-Pfade werden auch in der Schreibweise
 von Git Bash erkannt (`/c/…`). Will der Nutzer eine Datei aus einem gesperrten Quellordner lesen,
 schaltet er die Sammlung im Chat ein oder nennt sie in seiner Nachricht (dann über `wiki.py`).
+Ab 2.0.15 (Beta 262, win-test: beim Start eines Chats dauerte die Abfrage seiner Sammlungen länger
+als die Wartezeit der Sperre, und `read` in einer ausgeschalteten Sammlung ging durch) gilt, solange
+die Sammlungen des Chats noch nicht bekannt sind: jede Sammlung, die das Plugin aus einem anderen Chat
+kennt, zählt als aus (das Modell liest Wissen ohnehin über `wiki.py`, nie per Pfad). Nur wenn das
+Plugin seit dem Start noch gar keine Antwort von `wiki.py` hatte, geht der Aufruf durch.
 Bis 2.0.9 wurde eine Suche über einen ganzen übergeordneten Ordner nicht gesperrt. Ab 2.0.10
 (Beta 105, win-test: `grep`/`glob` auf den Elternordner, ein selbst geschriebenes `read_docx.py`
 und `wiki.py chat --set … --on` aus dem Chat brachten ausgeschaltetes Wissen in die Antwort) gilt:

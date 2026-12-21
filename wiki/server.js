@@ -458,6 +458,8 @@ const GUARD_MS = 8000      // longest a read waits for the chat's collections wh
 const NOTE_MS = 1500       // longest a message waits for the line; a slow lookup finishes in the background
 
 /** `promise`, or `fallback` once `ms` have passed. */
+const LATE = Symbol("late")
+
 export function within(promise, ms, fallback) {
   let timer
   const late = new Promise((resolve) => {
@@ -489,6 +491,10 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
   const queues = new Map()      // session -> its writes, one after the other
   const applied = new Map()     // session -> number of the lookup its entry comes from
   let lookups = 0
+  // every collection's places from the newest answer of wiki.py (any chat): what a read is held
+  // against while this chat's own answer is not there yet (Beta 262, win-test: the lookup at a chat's
+  // start took longer than guardWait and reads in a switched-off collection went through)
+  let everyPlace = []
   const tidy = () => {
     const limit = now() - PENDING_MS
     while (pending.length && (pending[0].at < limit || pending.length > 200)) pending.shift()
@@ -511,6 +517,9 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
           off: offRoots(report, place.directory, home),
           names: report && Array.isArray(report.collections) ? report.collections.map((row) => String(row.name)) : [] }
         if (found.text !== undefined) remember(notes, id, found)
+        if (report && Array.isArray(report.collections) && report.collections.length) {
+          everyPlace = report.collections.map((row) => ({ ...row, on: false }))
+        }
         return found
       })
       .catch(() => ({ text: undefined, order }))
@@ -547,16 +556,23 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
     async guard(input) {
       const name = String((input && (input.tool || input.name)) || "").toLowerCase()
       if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name) && !WRITE_TOOLS.includes(name) && !CODE_TOOLS.includes(name))) return null
+      let directory = ""
       const work = (async () => {
         const place = await resolve(input.sessionID)
         if (!place || !place.session) return null
+        directory = place.directory || ""
         const known = notes.get(place.session + "\n" + (place.directory || ""))
         let found = known
         if (!known) found = await lookup(place, false)
         else if (known.at <= now() - ttl) void lookup(place, false)
+        if (!found || found.text === undefined) return LATE
         return offReason(name, input.input, found && found.off, place.directory)
-      })().catch(() => null)
-      return within(work, guardWait, null)
+      })().catch(() => LATE)
+      const why = await within(work, guardWait, LATE)
+      if (why !== LATE) return why
+      // this chat's collections are not known (yet): held against every collection known, as if
+      // off – the model reads a collection through wiki.py, never by path, so this costs nothing
+      return offReason(name, input.input, offRoots({ collections: everyPlace }, directory, home), directory)
     },
     /** Remembers what the user wrote last in a session (the `prompt` hook: their message, before it goes in). */
     heard(input) {
