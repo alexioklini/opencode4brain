@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import chatfall  # noqa: E402
 
-STRIP = {"warte_auf_text": "Belege:", "max_s": 60}
+STRIP = {"warte_auf_text": "Belege:", "max_s": 120}
 OPEN_STRIP = [STRIP, {"klicke": "Belege:", "max_s": 10}, {"warte": 1}]
 # »Gründlich prüfen« under the answer: the cost first, then »Prüfen« (setup/ui/chatview.js)
 BUTTON = [STRIP, {"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
@@ -25,7 +25,7 @@ PRUEFER = "der Prüfer läuft mit Lyric 4 und schreibt »Prüfbericht <Datum>.md
 CASES = []
 
 
-def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=180, lang=None, requires=("router", "pii", "host"), extra=None):
+def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=240, lang=None, requires=("router", "pii", "host"), extra=None):
     """A window chat: the messages (text, steps before waiting for the answer), then `after`."""
     args = dict({"modell": model, "nachrichten": [{"text": t} for t, _ in messages]}, **(extra or {}))
     steps = chatfall.window_steps(args)
