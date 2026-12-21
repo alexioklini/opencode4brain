@@ -1107,6 +1107,7 @@ func (d *driver) do(s map[string]any) error {
 		// Chat« without effect since beta 260; give the activation a moment before the first click
 		if d.plat == "mac" {
 			time.Sleep(3 * time.Second)
+			d.clickTitle()
 		}
 		return nil
 	case "vorn":
@@ -1543,6 +1544,32 @@ func (d *driver) focusInput() error {
 			return fmt.Errorf("Eingabe des Chats nicht gefunden (%s)", strings.Join(inputHints, " | "))
 		}
 		time.Sleep(d.poll)
+	}
+}
+
+// clickTitle: one click on the window's title »Brain-Agent« (the topmost one on the screen; the
+// sidebar has the same name lower down). The window takes the first click after it came to the
+// front without passing it on (mac-test, beta 264: »Neuer Chat« did nothing even 3 s after
+// --zeigen); the title bar swallows it harmlessly. Without the title nothing happens.
+func (d *driver) clickTitle() {
+	boxes, err := d.o.text()
+	if err != nil {
+		return
+	}
+	best := -1
+	for i, b := range boxes {
+		if strings.TrimSpace(b.Text) == "Brain-Agent" && (best < 0 || b.Y < boxes[best].Y) {
+			best = i
+		}
+	}
+	if best < 0 {
+		d.say("  Fenstertitel nicht gefunden, kein Klick")
+		return
+	}
+	b := boxes[best]
+	if err := d.click(hit{x: b.X + b.Width/2, y: b.Y + b.Height/2, how: "Fenstertitel"}, 1); err == nil {
+		d.say("  Klick auf den Fenstertitel")
+		time.Sleep(time.Second)
 	}
 }
 
