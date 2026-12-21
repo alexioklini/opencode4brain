@@ -57,12 +57,13 @@ async function load(options, { sessions = {}, script, context, entry, event, con
   globalThis.fetch = stub.fetchStub
   const register = async (name, callback) => { hooks[name] = callback }
   const events = []
+  const rpcMethods = {}
   // the folder of the chat's files (sicherheit/, belege/): a test that reads them names its own
   const xdg = process.env.XDG_CONFIG_HOME
   if (config) process.env.XDG_CONFIG_HOME = config
   await plugin.setup({
     options,
-    rpc: { register: async (definition) => ({ events: { emit: async (name, data) => { events.push({ type: "rpc." + definition.id + "." + name, data }) } } }) },
+    rpc: { register: async (definition, methods) => (Object.assign(rpcMethods, methods || {}), { events: { emit: async (name, data) => { events.push({ type: "rpc." + definition.id + "." + name, data }) } } }) },
     session: { hook: register, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID },
       ...(context ? { context: async ({ sessionID }) => context(sessionID) } : {}),
       ...(entry ? { instructions: { entry } } : {}) },
@@ -76,7 +77,7 @@ async function load(options, { sessions = {}, script, context, entry, event, con
   // The chat's »Sicherheit« (busy, security) has its own tests: `busy`, `security`.
   const own = /\.(model|busy|security)$/
   const shown = { get events() { return events.filter((e) => !own.test(e.type)) }, get models() { return events.filter((e) => e.type.endsWith(".model")) } }
-  return { hooks, calls: stub.calls, get events() { return shown.events }, get models() { return shown.models },
+  return { hooks, rpc: rpcMethods, calls: stub.calls, get events() { return shown.events }, get models() { return shown.models },
     get busy() { return events.filter((e) => e.type.endsWith(".busy")).map((e) => e.data) },
     get security() { return events.filter((e) => e.type.endsWith(".security")).map((e) => e.data) },
     restore: () => { globalThis.fetch = previous } }
@@ -1198,6 +1199,82 @@ test("Belege with a PDF read as a file (Beta 255: never »belegt«): the plugin 
     assert.equal(entry.aussagen[0].quote.page, 2)
     assert.match(entry.aussagen[0].quote.text, /4,35 Mio\. Euro, nach 3,90 Mio\. Euro im Vorjahresquartal\./)
     assert.ok(!JSON.stringify(routerCalls).includes("read successfully"))
+  } finally {
+    host.restore()
+    if (saved === undefined) delete process.env.OPENCODE_PYTHON_ENV
+    else process.env.OPENCODE_PYTHON_ENV = saved
+  }
+})
+
+test("Belege of written reports: a .docx and a workbook the turn wrote are checked against the PDF read (doc2md, belege.py zellen); »Alle prüfen« over the plugin method", async (t) => {
+  const env = process.env.OPENCODE_PYTHON_ENV || path.join(os.homedir(), ".config", "opencode", "python-env")
+  const python = path.join(env, process.platform === "win32" ? "venv/Scripts/python.exe" : "venv/bin/python")
+  if (!fs.existsSync(python)) return t.skip("no office Python on this device")
+  const saved = process.env.OPENCODE_PYTHON_ENV
+  process.env.OPENCODE_PYTHON_ENV = env
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-rep-cfg-"))
+  const chat = fs.mkdtempSync(path.join(os.tmpdir(), "belege-rep-chat-"))
+  const pdf = path.join(chat, "quartalsbericht.pdf")
+  fs.copyFileSync(new URL("../abnahme/belege/daten/quartalsbericht.pdf", import.meta.url), pdf)
+  const stream = eventStub()
+  const routerCalls = []
+  const script = {
+    "POST /v1/belege-check": (body) => {
+      routerCalls.push(body)
+      const results = {}
+      for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 }
+        : /4,53/.test(it.claim) && (it.passages || []).some((p) => /4,35 Mio\. Euro/.test(p)) ? { choice: "widersprochen", p: { gestuetzt: 0.05, widersprochen: 0.9, nicht_erwaehnt: 0.05 } }
+          : (it.passages || []).some((p) => /4,35 Mio\. Euro/.test(p)) && /4,35/.test(it.claim) ? { choice: "gestuetzt", p: { gestuetzt: 0.9, widersprochen: 0.05, nicht_erwaehnt: 0.05 } }
+            : { choice: "nicht_erwaehnt", p: { gestuetzt: 0.05, widersprochen: 0.05, nicht_erwaehnt: 0.9 } }
+      return { decision: "ok", model: "clef", cached: false, results }
+    },
+  }
+  const answer = Array.from({ length: 34 }, (_, i) => `Die Kennzahl ${i + 1} beträgt ${100 + i} Euro.`).join(" ") + " Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro."
+  const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_rep", content: [{ type: "text", text: answer }] }]
+  const sessions = { ses_rep: { id: "ses_rep", location: { directory: chat } } }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const host = await load(options, { script, config, event: stream, sessions, context: () => stored })
+  try {
+    const input = { sessionID: "ses_rep", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [], messages: [
+      { role: "user", id: "m1", content: [{ type: "text", text: "Schreib einen Bericht." }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "r1", name: "read", input: { filePath: "quartalsbericht.pdf" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "r1", name: "read", result: { type: "content", value: [
+        { type: "text", text: "PDF read successfully: " + pdf + " [application/pdf]" },
+        { type: "file", uri: "data:application/pdf;base64," + fs.readFileSync(pdf).toString("base64"), mime: "application/pdf", name: pdf }] } }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "w1", name: "write", input: { filePath: path.join(chat, "Bericht.docx") } },
+        { type: "tool-call", id: "w2", name: "write", input: { filePath: path.join(chat, "zahlen.xlsx") } }] }] }
+    await host.hooks.context(input)
+    // the files the turn wrote
+    execFileSync(python, ["-c", `
+import docx, openpyxl, sys
+d = docx.Document(); d.add_heading("Ergebnis", 1); d.add_paragraph("Im dritten Quartal stieg der Umsatz auf 4,53 Mio. Euro."); d.save(sys.argv[1])
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Q3"; ws.append(["Posten", "Umsatz Mio. Euro"]); ws.append(["Drittes Quartal", 4.35]); wb.save(sys.argv[2])
+`, path.join(chat, "Bericht.docx"), path.join(chat, "zahlen.xlsx")])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    stream.push({ type: "session.idle", data: { sessionID: "ses_rep" } })
+    const file = path.join(config, "opencode", "opencode4brain", "belege", "ses_rep.jsonl")
+    for (let i = 0; i < 1500 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    const entry = JSON.parse(fs.readFileSync(file, "utf8").trim().split("\n")[0])
+    assert.equal(entry.status, "fertig", JSON.stringify(entry))
+    const docClaim = entry.aussagen.find((c) => /Bericht\.docx$/.test(c.datei || ""))
+    assert.ok(docClaim, JSON.stringify(entry.aussagen.filter((c) => c.datei)))
+    assert.equal(docClaim.status, "widerspruch")
+    assert.equal(docClaim.stelle, "Abschnitt »Ergebnis«")
+    assert.equal(docClaim.quote.page, 2)
+    const cell = entry.aussagen.find((c) => /zahlen\.xlsx$/.test(c.datei || ""))
+    assert.deepEqual([cell.text, cell.stelle, cell.status], ["Drittes Quartal Umsatz: 4,35 Mio. Euro", "Q3!B2", "belegt"])
+    // 34 + 1 sentences of the answer: 30 checked, the rest open
+    assert.equal(entry.gesamt, 37)
+    assert.equal(entry.geprueft, 32)
+    assert.ok(routerCalls.every((c) => c.items.length <= 8))
+    // »Alle prüfen«: the plugin method, a newer entry of the same answer
+    assert.deepEqual(await host.rpc.belege({ sessionID: "ses_rep", messageID: "msg_rep" }), { ok: true })
+    const lines = fs.readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+    assert.equal(lines.length, 2)
+    assert.equal(lines[1].messageID, "msg_rep")
+    assert.equal(lines[1].geprueft, 37)
+    assert.equal(lines[1].alle, true)
+    assert.deepEqual(await host.rpc.belege({ sessionID: "ses_rep", messageID: "msg_rep" }), { ok: false })
   } finally {
     host.restore()
     if (saved === undefined) delete process.env.OPENCODE_PYTHON_ENV

@@ -966,3 +966,16 @@ test("written files: a file the turn also read is not held against itself", asyn
   assert.deepEqual(seen, [])
   assert.ok(entry.aussagen.every((c) => !c.datei))
 })
+
+test("written workbook: its numbers as claims with row and column title, the place »Blatt!B6«", async () => {
+  const router = fakeRouter()
+  const { belege } = setup({ router, extra: {
+    files: async () => ["/w/out/zahlen.xlsx"],
+    cells: async () => [{ text: "Zins Satz: 20 %", blatt: "Q3", zelle: "B6" }, { text: "Umsatz 2026: 4,35 Mio. Euro", blatt: "Q3", zelle: "B2" }],
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  const cells = entry.aussagen.filter((c) => c.datei === "/w/out/zahlen.xlsx")
+  assert.deepEqual(cells.map((c) => [c.text, c.stelle]), [["Zins Satz: 20 %", "Q3!B6"], ["Umsatz 2026: 4,35 Mio. Euro", "Q3!B2"]])
+  assert.ok(cells.every((c) => c.status !== "offen"))
+})

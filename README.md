@@ -729,10 +729,13 @@ Where the model puts files, told to it with every request, also to a local model
   **»Als Tabelle speichern«** writes »Belege <Chat-Titel> <Datum>.xlsx« into the chat's folder
   (`POST /api/belege/export`, plain Go: Antwort, Zeit, Aussage, Status, Zitat, Quelle, Fundstelle,
   auch, Hinweis – the values as the popover shows them, placeholders turned back on the device) and
-  links it. **Claims in written reports:** a `.docx`, `.md`, `.txt`, `.pptx` or `.pdf` the turn wrote
+  links it. **Claims in written reports:** a `.docx`, `.md`, `.txt`, `.pptx`, `.pdf` or `.xlsx` the turn wrote
   (not under `.opencode`, not a Prüfbericht, not a file the turn also read; ≤ 3, 60,000 characters)
   is read on the device (`.docx/.pptx/.pdf` with `doc2md.py`), masked with the answer in one vault
-  call and checked against the turn's sources like the answer. **Underlines in the chat view:**
+  call and checked against the turn's sources like the answer. A written `.xlsx`/`.xlsm` keeps its
+  calculation checks and gives its numbers as claims too (`belege.py zellen`: row title + column
+  title + value, a scale or currency of a title after the value – »Personal Betrag: 1.200 Tsd. €«,
+  place »Blatt!B6«, ≤ 200 cells); the Prüfer marks such cells in the annotated copy. **Underlines in the chat view:**
   checked sentences of the answer are underlined – red wavy Widerspruch, orange dotted ohne Beleg,
   faint belegt – found by their letters and digits (spaces, Markdown, case ignored; not found → no
   line), redrawn with the answer; hover or focus shows a tooltip (status, the source's words, link),

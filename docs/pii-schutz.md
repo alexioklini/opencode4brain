@@ -1776,7 +1776,8 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   (Beta 257: die Antwort war nur mit den bekannten Werten gedeckt, der Name aus dem PDF ging im Klartext).
 - **Dateien des Zuges** (`belege.py pruefen`) prüft das Skript auf dem Gerät, ohne Modell und ohne Netz.
 - **Aussagen in geschriebenen Berichten** (Branch `feat/belege-gross`): ein `.docx`, `.md`, `.txt`,
-  `.pptx` oder `.pdf`, das der Zug schrieb, liest das Plugin auf dem Gerät (`doc2md.py`); sein Text war
+  `.pptx`, `.pdf` oder `.xlsx`, das der Zug schrieb, liest das Plugin auf dem Gerät (`doc2md.py`, bei
+  `.xlsx` die Zahlen mit Zeilen- und Spaltentitel über `belege.py zellen`); sein Text war
   nie in einer gedeckten Anfrage und geht wie ein als Datei gelesenes PDF erst durch die volle Suche
   des Tresors, im selben Aufruf mit der Antwort. Zum Router gehen nur einzelne gedeckte Sätze daraus.
 - **»Alle prüfen«** (gleicher Branch) schickt die übrigen Aussagen einer Antwort, die das Plugin

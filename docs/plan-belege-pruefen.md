@@ -535,7 +535,11 @@ Betreiber: »mach alles«. Gebaut:
   unter `.opencode`, kein Prüfbericht, keine Datei, die die Runde auch gelesen hat; höchstens 3)
   werden auf dem Gerät gelesen (doc2md), mit der Antwort in einem Vault-Aufruf maskiert und wie die
   Antwort gegen die Quellen der Runde geprüft. Fundstelle: Abschnitt (Überschrift) oder Absatz,
-  »S. n« im PDF, »Folie n« im pptx. `.xlsx` bleibt bei den Rechenprüfungen.
+  »S. n« im PDF, »Folie n« im pptx. Eine geschriebene `.xlsx` behält die Rechenprüfungen und gibt
+  zusätzlich ihre Zahlen als Aussagen (`belege.py zellen`): Zeilentitel (erste Textzelle links) +
+  Spaltentitel (erste Textzelle darüber) + Wert, Größe oder Währung eines Titels hinter dem Wert –
+  »Personal Betrag: 1.200 Tsd. €«, Fundstelle »Blatt!B6«, höchstens 200 Zellen. Export und die
+  kommentierte Kopie des Prüfers (`annotieren` mit `blatt`/`zelle`) zeigen sie ebenso.
 - **Zwei Korrekturen aus Beta 257:** der Punkt neben »Antwort 1 · 16:31« ist wieder ein Punkt
   (`.popup button span` streckte ihn zum Balken); der Knopf »Belege« zeigt Orange mit Rahmen und
   hellem Grund wie Rot (vorher nur die Schrift).

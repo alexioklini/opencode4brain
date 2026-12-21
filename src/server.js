@@ -675,6 +675,16 @@ const plugin = {
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
       // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
       kept: globalThis.__brainBelegeKept || (globalThis.__brainBelegeKept = new Map()),
+      // a workbook the turn wrote: its numbers with row and column title (belege.py zellen)
+      cells: (sessionID, file, signal) => new Promise((resolve) => {
+        const out = path.join(os.tmpdir(), "belege-" + process.pid + "-" + crypto.randomBytes(6).toString("hex") + ".json")
+        execFile(officeInterpreter(officeEnvDir()), [belScript, "zellen", file, "--json", out], { timeout: 15000, signal, windowsHide: true }, (error) => {
+          let result = null
+          try { if (!error) result = JSON.parse(fs.readFileSync(out, "utf8")) } catch {}
+          try { fs.rmSync(out, { force: true }) } catch {}
+          resolve(result && Array.isArray(result.zellen) ? result.zellen : null)
+        })
+      }),
       // a report the turn wrote: Markdown and text as they are, .docx/.pptx/.pdf as doc2md's text version
       fileText: async (sessionID, file, signal) => {
         if (/\.(md|txt)$/i.test(file)) {

@@ -6240,7 +6240,8 @@ const BEL_GRACE_MS = 1500        // after the time limit: the router calls runni
 const BEL_KEEP = 20               // answers whose rest »Alle prüfen« can still check (this process)
 const BEL_FILE_CLAIM_FILES = 3    // written files whose claims are checked
 const BEL_FILE_CLAIM_CHARS = 60000
-const BEL_FILE_CLAIM_EXT = /\.(docx|md|txt|pptx|pdf)$/i
+const BEL_FILE_CLAIM_EXT = /\.(docx|md|txt|pptx|pdf|xlsx|xlsm)$/i
+const BEL_CELL_EXT = /\.(xlsx|xlsm)$/i
 const BEL_MAX_SENTENCES = 120
 const BEL_PASSAGES = 2
 const BEL_PASSAGE_MAX = 1500
@@ -7135,13 +7136,25 @@ function createBelege(deps) {
     const sourceless = !all.length
     // the files the turn wrote (with sources only: there is nothing to hold them against otherwise)
     const blocks = []
-    if (!sourceless && written && written.length && (deps.fileText || deps.document)) {
-      const texts = await Promise.all(written.slice(0, BEL_FILE_CLAIM_FILES).map(async (file) => {
+    // a file the turn read as well (the model changed it): its own text would back every sentence
+    const norm = (f) => String(f || "").replace(/\\/g, "/").replace(/^\.\//, "")
+    const readToo = (file) => all.some((x) => x.path && (norm(file) === norm(x.path) || norm(file).endsWith("/" + norm(x.path))))
+    if (!sourceless && written && written.length && (deps.fileText || deps.document || deps.cells)) {
+      const texts = await Promise.all(written.filter((f) => !readToo(f)).slice(0, BEL_FILE_CLAIM_FILES).map(async (file) => {
+        // a workbook: its numbers with row and column title (»Umsatz Q3 2026: 4,35«, »Blatt!B6«)
+        if (BEL_CELL_EXT.test(file)) {
+          let cells = null
+          try { cells = deps.cells ? await deps.cells(sessionID, file, signal) : null } catch { cells = null }
+          return { file, cells: Array.isArray(cells) ? cells : [] }
+        }
         let text = null
         try { text = deps.fileText ? await deps.fileText(sessionID, file, signal) : await deps.document(sessionID, file, signal) } catch { text = null }
         return { file, text }
       }))
-      texts.forEach((t, f) => { if (typeof t.text === "string" && t.text.trim()) for (const b of belFileBlocks(t.text, t.file)) blocks.push({ ...b, file: t.file, f }) })
+      texts.forEach((t, f) => {
+        if (t.cells) for (const c of t.cells) { if (c && typeof c.text === "string" && c.text.trim()) blocks.push({ text: c.text, stelle: (c.blatt ? c.blatt + "!" : "") + (c.zelle || ""), cell: true, file: t.file, f }) }
+        else if (typeof t.text === "string" && t.text.trim()) for (const b of belFileBlocks(t.text, t.file)) blocks.push({ ...b, file: t.file, f })
+      })
     }
     if (signal.aborted) throw new Error("abort")
     // masked: the sources as they went to the model (cloud with protection) or by the vault (clear).
@@ -7173,7 +7186,7 @@ function createBelege(deps) {
     const items = belSentences(maskedAnswer).map((text, i) => ({ key: "s" + i, ord: i, text }))
     let n = 0
     blocks.forEach((b, j) => {
-      for (const text of belSentences(String(blocksMasked[j] || ""))) {
+      for (const text of b.cell ? [String(blocksMasked[j] || "").trim()].filter(Boolean) : belSentences(String(blocksMasked[j] || ""))) {
         items.push({ key: "d" + b.f + "s" + n, ord: 100000 * (b.f + 1) + n, text, datei: b.file, ...(b.stelle ? { stelle: b.stelle } : {}) })
         n++
       }
@@ -7847,7 +7860,9 @@ schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
    deine) als JSON \`{"befunde": [{"art", "text", "where", "blatt", "zelle", "suche"}]}\` nach
    \`.opencode/work/belege/befunde-<Name>.json\` und rufe
    \`${prefix} annotieren "<Datei>" --befunde ".opencode/work/belege/befunde-<Name>.json"\`.
-   Das Original bleibt unverändert.
+   Das Original bleibt unverändert. Aussagen der Standard-Prüfung aus Zellen einer Tabelle (»in
+   <Datei>.xlsx, Blatt!B6«) mit Widerspruch oder ohne Beleg gehören mit \`blatt\` und \`zelle\` in die
+   Befunde dieser Datei.
 5. Schreibe den Bericht nach \`.opencode/work/belege/bericht.md\` und lege ihn ab mit
    \`${prefix} bericht ".opencode/work/belege/bericht.md"\`.
    Aufbau, auf Deutsch, ohne Modellnamen und ohne Wahrscheinlichkeiten:
@@ -9311,6 +9326,16 @@ const plugin = {
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
       // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
       kept: globalThis.__brainBelegeKept || (globalThis.__brainBelegeKept = new Map()),
+      // a workbook the turn wrote: its numbers with row and column title (belege.py zellen)
+      cells: (sessionID, file, signal) => new Promise((resolve) => {
+        const out = path.join(os.tmpdir(), "belege-" + process.pid + "-" + crypto.randomBytes(6).toString("hex") + ".json")
+        execFile(officeInterpreter(officeEnvDir()), [belScript, "zellen", file, "--json", out], { timeout: 15000, signal, windowsHide: true }, (error) => {
+          let result = null
+          try { if (!error) result = JSON.parse(fs.readFileSync(out, "utf8")) } catch {}
+          try { fs.rmSync(out, { force: true }) } catch {}
+          resolve(result && Array.isArray(result.zellen) ? result.zellen : null)
+        })
+      }),
       // a report the turn wrote: Markdown and text as they are, .docx/.pptx/.pdf as doc2md's text version
       fileText: async (sessionID, file, signal) => {
         if (/\.(md|txt)$/i.test(file)) {
