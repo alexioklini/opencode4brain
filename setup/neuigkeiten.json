@@ -2,6 +2,40 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 257,
+      "datum": "2026-12-21",
+      "titel": "Belege in der Titelleiste",
+      "punkte": [
+        {
+          "titel": "Knopf »Belege«",
+          "text": "Oben neben »Sicherheit« zeigt »Belege« per Farbe, wie gut die Antworten des Chats belegt sind: grün alles belegt, orange etwas ohne Beleg, rot ein Widerspruch. Ein Klick zeigt die Fundstellen und startet auf Wunsch »Gründlich prüfen«."
+        },
+        {
+          "titel": "Ruhiger Chat",
+          "text": "Unter einer Antwort steht nur noch ein kleiner farbiger Punkt mit der Zahl offener Stellen."
+        },
+        {
+          "titel": "PDFs als Quelle",
+          "text": "Aussagen aus PDF-Dateien werden jetzt mit Zitat und Seite belegt."
+        },
+        {
+          "titel": "Schneller",
+          "text": "Die Prüfung dauert höchstens 20 Sekunden, sonst steht »nicht geprüft« da."
+        }
+      ]
+    },
+    {
+      "beta": 256,
+      "datum": "2026-12-21",
+      "titel": "Ordner unter Windows",
+      "punkte": [
+        {
+          "titel": "Ordner öffnen sich wieder",
+          "text": "Unter Windows öffnen sich Arbeitsordner, Ergebnisordner und die anderen Ordner wieder per Klick."
+        }
+      ]
+    },
+    {
       "beta": 255,
       "datum": "2026-12-21",
       "titel": "Belege unter jeder Antwort",
