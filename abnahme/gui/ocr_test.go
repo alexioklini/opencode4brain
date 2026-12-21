@@ -138,7 +138,8 @@ func TestSettingsCasesPageToTheirCard(t *testing.T) {
 			found = true
 			var scroll, end bool
 			for _, s := range cd.Steps {
-				scroll = scroll || str(s, "scrolle_zu") == c.to
+				// »rad_bis«: the mouse wheel (mac-test, beta 263: the keys did not move the settings page)
+				scroll = scroll || str(s, "scrolle_zu") == c.to || str(s, "rad_bis") == c.to
 				end = end || strings.EqualFold(str(s, "taste"), "end")
 			}
 			if !scroll || end {

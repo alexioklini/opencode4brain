@@ -169,9 +169,13 @@ def window_steps(args, model_name):
     for n, msg in enumerate(args["nachrichten"], 1):
         if n > 1:
             steps += switches(msg.get("vorher") or {})
-        wait = {"warte_antwort": n}
+        # beta 262/263: questions the chat may ask on its way, in every case of the area – a picture the
+        # model made or rendered goes (the chat's own work), a file with instructions is not used
+        asks = [{"text": "Bevor das Bild gesendet wird", "klicke": "Senden"},
+                {"text": "Bevor der Assistent das verwendet", "klicke": "Nicht verwenden"}]
         if msg.get("dialog"):
-            wait["dialog"] = msg["dialog"]
+            asks = [msg["dialog"]] + [a for a in asks if a["text"] != msg["dialog"]["text"]]
+        wait = {"warte_antwort": n, "dialoge": asks}
         steps += [{"nachricht": msg["text"]}, wait, {"screenshot": "antwort-%d" % n}]
     return steps
 
