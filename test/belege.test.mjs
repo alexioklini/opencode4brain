@@ -86,13 +86,14 @@ test("quote: the source's sentence with line, page (form feed) and sheet", () =>
   assert.equal(l.wortlaut, "woertlich")
 })
 
-test("verdict: belegt only with the guard and p ≥ 0.8; contradiction from 0.7; unsure is »ohne Beleg«", () => {
+test("verdict: belegt only with the guard and p ≥ 0.8; contradiction from 0.6 (live measurement); unsure is »ohne Beleg«", () => {
   const r = (choice, p) => ({ choice, p: { gestuetzt: 0, widersprochen: 0, nicht_erwaehnt: 0, [choice]: p } })
   assert.equal(lib.belVerdict(r("gestuetzt", 0.9), true), "belegt")
   assert.equal(lib.belVerdict(r("gestuetzt", 0.9), false), "ohne")
   assert.equal(lib.belVerdict(r("gestuetzt", 0.7), true), "ohne")
   assert.equal(lib.belVerdict(r("widersprochen", 0.75), true), "widerspruch")
-  assert.equal(lib.belVerdict(r("widersprochen", 0.6), true), "ohne")
+  assert.equal(lib.belVerdict(r("widersprochen", 0.65), true), "widerspruch")
+  assert.equal(lib.belVerdict(r("widersprochen", 0.55), true), "ohne")
   assert.equal(lib.belVerdict(r("nicht_erwaehnt", 0.9), true), "ohne")
   assert.equal(lib.belVerdict(undefined, true), "ohne")
   assert.equal(lib.belSummary({ status: "fertig", counts: { belegt: 3, ohne: 1, widerspruch: 1 } }), "3 belegt · 1 ohne Beleg · 1 Widerspruch")

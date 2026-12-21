@@ -120,7 +120,7 @@ Schritte 4 und 6 laufen über `POST /v1/belege-check` (Anfrage `{"kind":"aussage
 - Bericht: »gleiche Kennzahl, gleicher Wert?« 0,85 (gleich) / 0,20 (4,35 vs. 4,53) / 0,90 (4,35 Mio.
   vs. 4.350 Tsd.); »Wort passt zur Tabelle?« 0,06 (»deutlich gestiegen« bei −2 %) / 0,89. Auf Text
   ohne solche Wörter unbestimmt (0,38–0,47) → nur gezielt vom Skript gewählte Paare fragen.
-- Schwellen: belegt ab 0,80 **und** Wache; Widerspruch ab 0,70; dazwischen »nicht sicher belegt«.
+- Schwellen: belegt ab 0,80 **und** Wache; Widerspruch ab 0,70 (nach der Live-Messung 21.12. ab 0,60, Abschnitt 13); dazwischen »nicht sicher belegt«.
   Einheiten und Rechnungen nie Clef überlassen. Phase 1 misst 60–80 Paare nach.
 
 ## 4. Kosten
@@ -307,5 +307,61 @@ Abweichungen:
 - Kosten: Lyric und die zweite Meinung rechnet der Router unter dem Key/Nutzer ab, sie erscheinen so in
   »Meine Kosten«; kein eigener Posten.
 
-Offen für Phase 1: Messung 60–80 Paare, Abnahme-Bereich `belege` mit Testdaten, Eintrag in
-`setup/neuigkeiten.json`, Prüfung im echten Fenster und auf den VMs.
+Offen: Prüfung im echten Fenster und auf den VMs (Abnahme-Bereich `belege`, Abschnitt 13).
+
+## 13. Live-Messung und Live-Test (21.12.2026, Router 0.1.340, Key ar-sitzung, erfundene Texte)
+
+**68 Paare Aussage/Stelle** (27 gestützt – wörtlich, umschrieben, gerundet, Platzhalter, zweite Stelle,
+Tabelle –, 26 widersprochen – Zahl, Datum, Einheit, Richtung, andere Filiale/Stelle –, 15 nicht
+erwähnt/halb gestützt), je 8 in einem Aufruf:
+
+| Modell | Wahl richtig | mit Schwellen 0,80/0,70 | mit 0,80/0,60 | »belegt« falsch | Widerspruch falsch | Dauer je Aufruf (Median/Max) |
+|---|---|---|---|---|---|---|
+| Clef Flash (Vorgabe) | 62/68 | 61/68 | 62/68 | 1 | 1 | 438 / 642 ms |
+| `microsoft-decision-1` | 62/68 | 61/68 | 62/68 | 1 | 1 | 864 / 1.073 ms |
+| `openrouter/microsoft/microsoft-decision-1.1` | 66/68 | – | – | – | – | 437 / 1.046 ms |
+
+- Clef irrt bei Einheiten (»4,35 Tsd.« gegen »4,35 Mio.« gestützt 0,59), der Richtung (»gesunken« gegen
+  +11,5 % gestützt 0,77) und »halb gestützt« (Umsatz stimmt, Begründung erfunden: gestützt 0,93 – der
+  einzige falsche »belegt«-Fall; die Wache hilft hier nicht, die Zahl steht ja da).
+- Die Unsicher-Zone 0,5–0,8 traf 8 Paare; Decision 1.1 hatte davon 4 richtig, die Clef falsch hatte, und
+  machte keines schlechter (4 Zustimmungen, 4 Korrekturen, 0 Verschlechterungen). Die zweite Meinung im
+  Prüfer lohnt sich also.
+- `microsoft-decision-1` urteilt wie Clef (gleiche Fehler), `decision-1.1` gibt es im Router nur mit
+  vollem Namen: `BEL_SECOND_MODEL` ist deshalb `openrouter/microsoft/microsoft-decision-1.1`.
+- **Geändert:** Widerspruch ab **0,60** statt 0,70 (eine richtige 0,65 ging sonst verloren, kein falscher
+  Widerspruch zwischen 0,6 und 0,7). »belegt« bleibt bei 0,80: mit 0,70 kamen zwei falsche »belegt« dazu.
+
+**10 Antworten ohne Quellen (27 Sätze, 14 mit prüfbaren Tatsachen):** der Vorfilter ließ 12 der 14
+durch und 1 von 13 ohne (»Es gibt 3 Wege …«, dann `aussagen` p 0,30 → nichts). Die 2 verpassten haben
+weder Zahl noch Namen (»Er berichtet direkt an die Geschäftsleitung.«, »Eine Verlängerung ist
+möglich.«) – gewollt. `aussagen` erkannte alle 12 (p 0,85–0,96), keinen falschen; Schwelle 0,5 passt.
+Dauer je Aufruf 296–501 ms.
+
+**Plugin-Logik Ende zu Ende** (belege.js mit erfundener Sitzung, echter Router, 8 Aufrufe): richtig
+belegte Antwort »2 belegt · 1 ohne Beleg« (die Person als Platzhalter nicht belegt – das Plugin sieht
+den Platzhalter nicht als Zitat, im Fenster steht der Name), falsche Antwort »1 ohne Beleg · 2
+Widersprüche« (4,53 statt 4,35 nur »ohne«, Clef 0,5–0,8 → im Prüfer Decision 1.1), Einheit und halb
+gestützt »2 ohne Beleg«, Quelle aus früherem Zug »1 belegt« mit Zitat der früheren Datei, ohne Quellen
+»2 Aussagen ohne Quelle«, Plauderei kein Aufruf. 378–1.006 ms nach der Antwort.
+
+**Kosten:** 26 Aufrufe (Clef + Decision 1) zusammen 0,14 US-Cent, also rund **0,005 Cent je Aufruf**
+(≈ 1.400 Token Eingabe je 8 Paare).
+
+**Prüfer live** (opencode 2.6.4 mit eigenem `XDG_CONFIG_HOME`, Plugin aus `dist/`, echter Router,
+`planung.xlsx` mit Summe ohne Reisen, `bericht.docx` mit Tabellensumme, +10 % bei 2.000 → 2.100 und
+»Montag, 15.12.2026«): Agent `pruefer` und Befehl werden geschrieben und von opencode gelesen (versteckt,
+Lyric 4); der Prüfer fand alle vier Fehler, schrieb »Prüfbericht 21.12.2026.md« mit den drei Teilen und
+»Planung (geprüft).xlsx« (Kommentar + Farbe an B6) und »Bericht (geprüft).docx« (drei Word-Kommentare);
+die Originale blieben gleich. Die Sperre hielt ihn bei `ls`, `mkdir`, `unzip` und `;`-Ketten auf.
+Kosten je Lauf etwa 0,5–0,7 US-Cent mit der Chat-Runde (Schätzung im Dialog: 0,4 ct).
+Gefunden und behoben:
+- Ohne PII-Schutz (`protect: false`) schrieb das Plugin die Auftragsdatei nicht (der Ordner des Chats
+  war in diesem Weg noch nicht bekannt); der Prüfer arbeitete dann ohne Frage, Antwort und Standard-
+  Prüfung. Jetzt in beiden Wegen.
+- Die Inhaltsprüfung hielt die eigene Auftragsdatei des Plugins als »Anweisungen an den Assistenten«
+  zurück (sie spricht den Prüfer an). Die Datei zählt jetzt als eigene Datei des Chats und wird beim
+  Zurücklesen nicht geprüft.
+- Weg über den Skill: das Chat-Modell rief `belege.py schaetzung` und stellte die Rückfrage mit den
+  Kosten vor dem Prüfer. In `opencode run` (ohne Bildschirm) wird die Frage abgebrochen, und das Modell
+  startete den Prüfer trotzdem – im Fenster wartet die Frage auf die Antwort.

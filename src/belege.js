@@ -42,7 +42,7 @@ const BEL_FILE_MAX = 2 * 1024 * 1024
 const BEL_FILE_EXT = /\.(xlsx|xlsm|docx|md|csv)$/i
 const BEL_CLAIM_P = 0.5           // »aussagen«: from here a sentence is a claim
 const BEL_SUPPORT_P = 0.8         // »gestuetzt« from here (and the guard) → belegt
-const BEL_CONTRA_P = 0.7          // »widersprochen« from here → Widerspruch
+const BEL_CONTRA_P = 0.6          // »widersprochen« from here → Widerspruch (live measurement 21.12.: 0.7 lost a 0.65 contradiction, no false one from 0.6)
 const BEL_NEAR = 0.92             // near-literal quote (operator default 2026-12-21: all figures equal)
 const BEL_MAX = 200               // lines per chat file
 const BEL_EARLIER_CHARS = 40000   // sources of earlier turns of the chat: at most this much text, newest first
@@ -811,7 +811,7 @@ function createBelegelog(deps) {
 const BEL_AGENT = "pruefer"
 const BEL_COMMAND = "belege-pruefer"
 const BEL_MARK = "<!-- opencode4brain: belege -->"
-const BEL_SECOND_MODEL = "microsoft-decision-1.1"
+const BEL_SECOND_MODEL = "openrouter/microsoft/microsoft-decision-1.1"   // the router has no family name for 1.1; »microsoft-decision-1« judged like Clef (live 21.12.)
 const BEL_SECOND_MS = 12000
 const BEL_TASK = /Prüfauftrag\s+([A-Za-z0-9_-]{1,80})([^\n]*(?:\n[\s\S]*)?)$/
 

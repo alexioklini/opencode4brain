@@ -684,7 +684,7 @@ Where the model puts files, told to it with every request, also to a local model
   `quellenlos: true`; terminal: the same note). Deterministic rules decide:
   »belegt« only from p ≥ 0.8 **and** when every figure, date and unit of the claim stands in the
   passage (rounded by one unit of the claim's last digit, Tsd./Mio./Mrd. never mixed); »Widerspruch«
-  from 0.7; anything else »ohne Beleg«. The quote is the source's own sentence with its place: file,
+  from 0.6 (live measurement 2026-12-21); anything else »ohne Beleg«. The quote is the source's own sentence with its place: file,
   line (also the read tool's line numbers), page (form feed of a text version), sheet (heading of a
   spreadsheet's text version); a text version under `.opencode/files` links to its original; a quote
   ≥ 0.92 similar with all figures equal counts as near-literal. Files the turn wrote or changed
@@ -717,7 +717,7 @@ Where the model puts files, told to it with every request, also to a local model
   anything else (`belPrueferCommandOk`: no `; & | < > $ \``, no `../`). Before its first request the
   plugin writes `.opencode/work/belege/pruefauftrag-<message>.md` into the chat's folder (question,
   answer, the standard check's claims with quotes, findings, files) and asks a second model for the
-  claims Clef judged between 0.5 and 0.8 (`/v1/belege-check` with `model: "microsoft-decision-1.1"`,
+  claims Clef judged between 0.5 and 0.8 (`/v1/belege-check` with `model: "openrouter/microsoft/microsoft-decision-1.1"` – the router has no family name for 1.1,
   option `belegeZweitmodell`; only the stored masked claim and passages) – a different verdict is
   »STRITTIG«. The Prüfer runs `belege.py pruefen`, writes findings JSON, and `belege.py annotieren`
   makes `<Name> (geprüft).xlsx` (cell comments + fill) / `.docx` (Word comments, python-docx 1.2; else a
