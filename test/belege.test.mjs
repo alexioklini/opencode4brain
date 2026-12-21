@@ -1171,3 +1171,8 @@ test("Beta 264: links with brackets in the target, a list of file names and the 
   assert.deepEqual(s, ["Der Bericht in bericht.docx und quartalsbericht.pdf nennt beide 4,35 Mio. Euro Umsatz."])
   assert.ok(!s.join(" ").includes(".docx.docx"))
 })
+
+test("a correction's change list (»## Änderungen«) is no claim; the corrected text is", () => {
+  const s = [...lib.belSentences("Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.\n\n## Änderungen\n\n- Satz 1 blieb unverändert; es waren keine Dateien betroffen.\n- Satz 2: 4,53 durch 4,35 Mio. Euro ersetzt.\n\n## Quellen\n\nDer Quartalsbericht nennt 3,90 Mio. Euro für das Vorjahresquartal.")]
+  assert.deepEqual(s, ["Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.", "Der Quartalsbericht nennt 3,90 Mio. Euro für das Vorjahresquartal."])
+})

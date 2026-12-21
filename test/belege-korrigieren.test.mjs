@@ -27,11 +27,12 @@ test("Korrigieren: the last answer – findings with status, quote, file and pla
   assert.doesNotMatch(text, /Lukas Maier|7 %|1,2 Mio/)
   // the rules
   assert.match(text, /Widerspruch: Übernimm den Wert aus der genannten Quelle\./)
-  assert.match(text, /Ohne Beleg: Prüfe die Aussage selbst an den Quellen dieses Chats\. Lässt sie sich nicht belegen, entferne sie\./)
+  assert.match(text, /Ohne Beleg: Prüfe die Aussage selbst an den Quellen dieses Chats\..*Entferne sie nur, wenn sie weder in den Quellen steht/)
   assert.match(text, /Erfinde nie eine Quelle, eine Zahl/)
   assert.match(text, /Ändere nur diese Stellen/)
   assert.match(text, /Überschreibe nie das Original\. Schreibe eine korrigierte Kopie »<Name> \(korrigiert\)\.<Endung>« in denselben Ordner/)
-  assert.match(text, /kurzen Liste, was du geändert hast/)
+  assert.match(text, /## Änderungen/)
+  assert.match(text, /rechne nach/)
   assert.match(text, /Umfang: nur die letzte Antwort und ihre Dateien\./)
   assert.match(text, /Betroffene Dateien:\n- \/work\/Bericht\.docx\n- \/work\/planung\.xlsx/)
   // no internals

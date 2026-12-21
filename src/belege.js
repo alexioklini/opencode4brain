@@ -76,12 +76,17 @@ const BEL_COURTESY = /^(die (gründliche )?prüfung ist (abgeschlossen|fertig)|g
 function belPlain(markdown) {
   const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n")
   const out = []
-  let fence = false
+  let fence = false, skip = false
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue }
     if (fence) continue
-    if (/^\s*#{1,6}\s/.test(line)) { out.push(""); continue }
+    if (/^\s*#{1,6}\s/.test(line)) {
+      // the change list of a correction (»## Änderungen«, belFixText) reports, it states no facts: skipped to the next heading
+      skip = /^\s*#{1,6}\s*(?:änderungen|was ich geändert habe)\b/i.test(line)
+      out.push(""); continue
+    }
+    if (skip) continue
     if (/^\s*\|?\s*:?-{3,}/.test(line) && line.includes("-") && /^[\s|:-]+$/.test(line)) continue
     if (/^\s*\|.*\|\s*$/.test(line)) {
       // a header row (followed by the separator) is no statement

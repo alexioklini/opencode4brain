@@ -538,7 +538,7 @@ test("window: »Korrigieren lassen« shows only with a Widerspruch or ohne Beleg
     assert.match(text, /Widerspruch: »Der Umsatz stieg auf 4,53 Mio\. Euro\.«/)
     assert.match(text, /Die Quelle sagt: »Der Umsatz stieg auf 4,35 Mio\. Euro\.« \(\/work\/bericht\.pdf, S\. 2\)/)
     assert.match(text, /Ohne Beleg: »Der Bestand wuchs um 12 %\.« – in der Datei \/work\/Bericht\.docx, Stelle: Absatz 3/)
-    assert.match(text, /Lässt sie sich nicht belegen, entferne sie\./)
+    assert.match(text, /Entferne sie nur, wenn sie weder in den Quellen steht/)
     assert.match(text, /»<Name> \(korrigiert\)\.<Endung>«/)
     assert.match(text, /Umfang: nur die letzte Antwort und ihre Dateien\./)
     assert.doesNotMatch(text, /Lukas Maier/, "belegt is no finding")

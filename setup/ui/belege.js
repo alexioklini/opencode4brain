@@ -342,11 +342,11 @@ function belFixText(list, scope) {
   var out = ['Bitte korrigiere ' + (scope === 'chat' ? 'die folgenden Stellen in diesem Chat' : 'die folgenden Stellen deiner letzten Antwort') + '. Die Prüfung der Belege hat sie gefunden.', '', 'Befunde:'].concat(lines);
   out.push('', 'Regeln:',
     '- Widerspruch: Übernimm den Wert aus der genannten Quelle.',
-    '- Ohne Beleg: Prüfe die Aussage selbst an den Quellen dieses Chats. Lässt sie sich nicht belegen, entferne sie.',
+    '- Ohne Beleg: Prüfe die Aussage selbst an den Quellen dieses Chats. Ist sie aus Werten der Quellen berechnet oder abgeleitet (Wochentag eines Datums, Prozent oder Summe aus Zahlen), rechne nach: Stimmt sie, lass sie stehen und nenne die Rechnung kurz; stimmt sie nicht, berichtige sie. Entferne sie nur, wenn sie weder in den Quellen steht noch sich daraus berechnen lässt.',
     '- Erfinde nie eine Quelle, eine Zahl oder einen Wert.',
     '- Ändere nur diese Stellen, sonst nichts.',
     '- Dateien: Überschreibe nie das Original. Schreibe eine korrigierte Kopie »<Name> (korrigiert).<Endung>« in denselben Ordner wie das Original.',
-    '- Antworte danach mit einer kurzen Liste, was du geändert hast.');
+    '- Gib zuerst die korrigierte Antwort vollständig wieder. Liste danach unter der Überschrift »## Änderungen« kurz, was du geändert hast.');
   if (scope === 'chat') {
     out.push('', 'Umfang: alle Dateien dieses Chats. Steht ein betroffener Wert auch in anderen Dateien, die du in diesem Chat geschrieben hast, korrigiere ihn dort ebenso (als Kopie).');
   } else {
