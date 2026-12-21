@@ -2,6 +2,33 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 263,
+      "datum": "2026-12-21",
+      "titel": "Belege ohne Nachklicken",
+      "punkte": [
+        {
+          "titel": "Lange Berichte ganz geprüft",
+          "text": "Nach den ersten 30 Aussagen prüft Brain Agent den Rest von selbst; »Alle prüfen« braucht es nur noch, wenn etwas offen bleibt."
+        },
+        {
+          "titel": "Termine belegt",
+          "text": "Termine aus dem eigenen Kalender gelten als belegt, wenn Tag und Uhrzeit stimmen."
+        },
+        {
+          "titel": "Überschriften",
+          "text": "Einleitende Zeilen wie »Was der Bericht sagt:« zählen nicht mehr als Aussage."
+        },
+        {
+          "titel": "Einstellungen",
+          "text": "Die Vorgabe für neue personenbezogene Daten zeigt immer den gespeicherten Stand."
+        },
+        {
+          "titel": "Ausgeschaltetes Wissen",
+          "text": "Eine ausgeschaltete Wissenssammlung bleibt auch direkt nach dem Start eines Chats gesperrt."
+        }
+      ]
+    },
+    {
       "beta": 262,
       "datum": "2026-12-21",
       "titel": "Belege für große Berichte",
