@@ -1592,6 +1592,15 @@ function piiChatCard() {
     }).join('') + '</div></section>';
 }
 function bindPiiChat() {
+  // the default may have changed elsewhere since the window loaded it (another window, the chat's
+  // bar, a script): shown as stored when the page opens (Beta 262, win-test: stale »Automatisch«)
+  api('GET', 'pii').then(function (res) {
+    piiState.chatAuto = Boolean(res.chatAuto);
+    var seg = $('piichat-seg');
+    if (!seg) return;
+    var cur = piiState.chatAuto ? 'auto' : 'ask';
+    Array.prototype.forEach.call(seg.querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-piichat') === cur); });
+  }).catch(function () { /* the shown value stays */ });
   Array.prototype.forEach.call($('piichat-seg').querySelectorAll('button'), function (b) {
     b.onclick = function () {
       var what = b.getAttribute('data-piichat');
