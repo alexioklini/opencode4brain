@@ -174,7 +174,10 @@ def window_steps(args, model_name):
             steps += switches(msg.get("vorher") or {})
         # beta 262/263: questions the chat may ask on its way, in every case of the area – a picture the
         # model made or rendered goes (the chat's own work), a file with instructions is not used
+        # beta 265: several pictures come as one question »Bevor es weitergeht« (each »Das Bild … geht
+        # ungeschwärzt an …«, then »Übernehmen«)
         asks = [{"text": "Bevor das Bild gesendet wird", "klicke": "Senden"},
+                {"text": "ungeschwärzt an", "klicke": "Senden"},
                 {"text": "Bevor der Assistent das verwendet", "klicke": "Nicht verwenden"}]
         if msg.get("dialog"):
             asks = [msg["dialog"]] + [a for a in asks if a["text"] != msg["dialog"]["text"]]

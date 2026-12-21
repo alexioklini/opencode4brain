@@ -1328,6 +1328,26 @@ func (d *driver) waitAnswering(args []string, asks [][2]string) error {
 			if !screenHas(boxes, ask[0]) {
 				continue
 			}
+			if screenHas(boxes, "Übernehmen") {
+				// several items in one question (beta 265: »Bevor es weitergeht« with two pictures, each
+				// »Senden« / »Nicht senden«, then »Übernehmen«): every item answered, then confirmed
+				n := 0
+				for nr := 1; nr <= 6; nr++ {
+					if d.clickText(ask[1], "Knopf", map[string]any{"max_s": 2.0, "nr": float64(nr)}) != nil {
+						break
+					}
+					n++
+					time.Sleep(500 * time.Millisecond)
+				}
+				if err := d.clickText("Übernehmen", "Knopf", map[string]any{"max_s": 5.0}); err != nil {
+					d.say("  Rückfrage „%s“: %d× „%s“, „Übernehmen“ nicht geklickt: %v", ask[0], n, ask[1], err)
+					continue
+				}
+				clicks++
+				d.say("  Rückfrage „%s“ beantwortet: %d× „%s“, „Übernehmen“", ask[0], n, ask[1])
+				time.Sleep(2 * time.Second)
+				break
+			}
 			if err := d.clickText(ask[1], "Knopf", map[string]any{"max_s": 5.0}); err != nil {
 				d.say("  Rückfrage „%s“ da, „%s“ nicht geklickt: %v", ask[0], ask[1], err)
 				continue
