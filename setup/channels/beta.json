@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 251,
+  "serial": 252,
   "channel": "beta",
   "chatFrontend": "eigen",
-  "released": "2026-12-20",
+  "released": "2026-12-21",
   "setup": {
-    "version": "0.39.11",
+    "version": "0.39.12",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.11-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-darwin-arm64",
-        "sha256": "275acaba55f681794269deea906b894808c2662dfd8f47f8e00f9d5ae3c9f86d",
-        "size": 14043632
+        "file": "brain-setup-0.39.12-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.12/brain-setup-darwin-arm64",
+        "sha256": "74d33c5fc205f08934fbf588b1bcdd458e69f08344fb7b11b902d027bba2216c",
+        "size": 14060064
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.11-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-darwin-x64",
-        "sha256": "0ddd3bc4bf829c2e59a3af2a6921f1d5c27cb2351ed16d9e877e4f0c020c1118",
-        "size": 15123280
+        "file": "brain-setup-0.39.12-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.12/brain-setup-darwin-x64",
+        "sha256": "30f6383ffad8162267ab530e67ea0a4604f9d57c25558edfeb0619ec5602fb0b",
+        "size": 15135680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-cli-windows-x64.zip",
-        "sha256": "219782123de2a17d53c6824e6b88a7578ea738e20414c5390cd4e06a19a1e025",
-        "size": 7024516
+        "file": "brain-setup-cli-0.39.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.12/brain-setup-cli-windows-x64.zip",
+        "sha256": "458a7d45c23b579b6bf00e0d3ede75a246254ac806944c17e3831996a629b5a4",
+        "size": 7028987
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-cli-windows-arm64.zip",
-        "sha256": "a454b44f372e1045ae11d54f8311aaaa25660294c73457c44beae3b9ed1b03fa",
-        "size": 6482925
+        "file": "brain-setup-cli-0.39.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.12/brain-setup-cli-windows-arm64.zip",
+        "sha256": "95601a06f986e8bf5f95841fc5498fea03514fcbd0be9351e0b018055a4a7b0b",
+        "size": 6488949
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-app-windows-x64.zip",
-        "sha256": "a5cb16dd1bbe2972bcc27d962eab583baafd226ff5608c3b685e8481d8b9af87",
-        "size": 7024603
+        "file": "brain-setup-app-0.39.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.12/brain-setup-app-windows-x64.zip",
+        "sha256": "f52f5753d7af851deb89f2632948cb3e38fce93a4c697a4cf37dcc47b084feb3",
+        "size": 7028681
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.11/brain-setup-app-windows-arm64.zip",
-        "sha256": "13de2cc1af9c43e7326e4d85f7e80b194491616f2f07d562d3d07a5eb0ab31a4",
-        "size": 6483330
+        "file": "brain-setup-app-0.39.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.12/brain-setup-app-windows-arm64.zip",
+        "sha256": "c289653ccc2697b3877bc7b933e668d610d9fc93cc61ed3401ecc379beffa179",
+        "size": 6488999
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 252,
+      "datum": "2026-12-21",
+      "titel": "Anhänge im Arbeitsordner",
+      "punkte": [
+        {
+          "titel": "Angehängte Dateien kann der Assistent bearbeiten",
+          "text": "Dateien, die du im Chat anhängst, legt Brain Agent im Ordner des Chats unter »Anhänge« ab. Der Assistent kann sie dort auswerten, ohne dass die Ordnersperre ihn aufhält."
+        }
+      ]
+    },
     {
       "beta": 251,
       "datum": "2026-12-20",
@@ -1091,25 +1102,6 @@
         {
           "titel": "Papierkorb-Suche",
           "text": "Findet Chats nur noch über ihren Titel."
-        }
-      ]
-    },
-    {
-      "beta": 208,
-      "datum": "2026-12-18",
-      "titel": "Sicherheit im Blick",
-      "punkte": [
-        {
-          "titel": "Knopf »Sicherheit«",
-          "text": "Neben »PII« über dem Chat zeigt er, ob in diesem Chat nachgefragt oder etwas gesperrt wurde. Ein Klick zeigt den Verlauf: welche Befehle geprüft wurden, warum, und was Sie entschieden haben."
-        },
-        {
-          "titel": "Prüfung läuft",
-          "text": "Während auf Personendaten oder ein Befehl geprüft wird, pulsiert das Symbol im jeweiligen Knopf leicht."
-        },
-        {
-          "titel": "Kleinigkeiten",
-          "text": "Feedback zeigt den Modellnamen lesbar, die Papierkorb-Suche findet nur, was in der Zeile steht, Chats ohne Titel heißen im Archiv »Ohne Titel«."
         }
       ]
     }
