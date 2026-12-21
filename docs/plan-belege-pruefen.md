@@ -276,5 +276,14 @@ Abweichungen vom Plan:
 - `belege.py` liegt im Skill-Ordner `skills/belege`, wird aber noch nicht als Skill installiert (sonst
   ändert sich die Skill-Liste in der Modellanfrage); das Plugin ruft es aus seinem eigenen Ordner.
 
+Ergänzt (Betreiber 21.12.2026):
+- **Antworten ohne Quelle:** hat der Chat nichts gelesen, prüft ein Vorfilter (Ziffer, Datum, €, %,
+  §, Name aus zwei großgeschriebenen Wörtern, Platzhalter) die Sätze; nur Treffer gehen gedeckt an
+  `aussagen` (ein Aufruf), keine Treffer → kein Aufruf. Streifen »N Aussagen ohne Quelle«, aufgeklappt
+  »Diese Aussagen stammen nicht aus gelesenen Unterlagen«, im Terminal dieselbe Zeile.
+- **Quellen früherer Züge:** die gedeckten Werkzeug-Ergebnisse früherer Züge des Chats sind ebenfalls
+  Kandidaten (neueste zuerst, höchstens 40.000 Zeichen, weiter höchstens 2 Stellen je Aussage); das
+  Zitat verweist auf die Datei, wo sie gelesen wurde.
+
 Offen für Phase 1: Messung 60–80 Paare, Abnahme-Bereich `belege` mit Testdaten, Eintrag in
 `setup/neuigkeiten.json`, Prüfung im echten Fenster und auf den VMs.

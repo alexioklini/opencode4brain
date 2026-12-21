@@ -117,6 +117,12 @@ test("chat view: the strip »Belege« under its answer, collapsed with the count
     // in red: the contradiction's quote takes the error colour
     const colors = await page.$eval(".cv-bel-widerspruch .cv-bel-quote", (e) => [getComputedStyle(e).color, getComputedStyle(document.querySelector(".cv-bel-belegt .cv-bel-quote")).color])
     assert.notEqual(colors[0], colors[1])
+    // an answer without any source: »ohne Quelle« with the note
+    await send([{ kind: "pruefung", at: new Date(Date.now() + 1000).toISOString(), messageID: "msg_2", status: "fertig", quellenlos: true, counts: { belegt: 0, ohne: 1, widerspruch: 0 },
+      summary: "1 Aussage ohne Quelle", aussagen: [{ text: "Der Leitzins liegt bei 4,5 %.", status: "ohne" }], dateien: [] }])
+    await page.waitForFunction(() => /ohne Quelle/.test(document.querySelector(".cv-bel-head").textContent), null, { timeout: 4000 })
+    assert.equal(await page.$eval(".cv-bel-note", (e) => e.textContent), "Diese Aussagen stammen nicht aus gelesenen Unterlagen.")
+    assert.equal(await page.$eval(".cv-bel-ohne .cv-bel-tag", (e) => e.textContent), "ohne Quelle")
     await page.close()
   } finally {
     srv.close()

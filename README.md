@@ -674,7 +674,14 @@ Where the model puts files, told to it with every request, also to a local model
   questions, courtesies), takes a sentence with a figure, a date or a placeholder as a claim and asks
   the router about the rest (`kind: aussagen`, one `noul` question each, batched), picks per claim up
   to two passages (same figures and dates first, then BM25 over paragraphs; at most 8 claims) and asks
-  `kind: stuetzt` (`gestuetzt`/`widersprochen`/`nicht_erwaehnt` with p). Deterministic rules decide:
+  `kind: stuetzt` (`gestuetzt`/`widersprochen`/`nicht_erwaehnt` with p). Candidate passages come
+  from this turn's sources and, newest first, from what earlier turns of the chat read (masked as it
+  went to the model, at most 40,000 characters; the quote links to that file). A turn that read
+  nothing in a chat that read nothing (operator 2026-12-21): a cheap filter looks for sentences that
+  could state a fact (digit, date, €, %, §, two capitalised words inside the sentence, placeholder);
+  none → no call; otherwise those sentences go masked to `aussagen` (one call) and the strip says
+  »N Aussagen ohne Quelle« with »Diese Aussagen stammen nicht aus gelesenen Unterlagen« (entry
+  `quellenlos: true`; terminal: the same note). Deterministic rules decide:
   »belegt« only from p ≥ 0.8 **and** when every figure, date and unit of the claim stands in the
   passage (rounded by one unit of the claim's last digit, Tsd./Mio./Mrd. never mixed); »Widerspruch«
   from 0.7; anything else »ohne Beleg«. The quote is the source's own sentence with its place: file,

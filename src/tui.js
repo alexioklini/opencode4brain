@@ -1000,7 +1000,7 @@ const plugin = {
       const data = (event && event.data) || {}
       const entry = data.entry || {}
       if (entry.kind !== "pruefung" || data.sessionID !== currentSession() || typeof entry.summary !== "string") return
-      ctx.ui.toast.show({ variant: entry.counts && entry.counts.widerspruch ? "warning" : "info", title: "Belege", message: entry.summary })
+      ctx.ui.toast.show({ variant: entry.counts && entry.counts.widerspruch ? "warning" : "info", title: "Belege", message: entry.summary + (entry.quellenlos ? " – stammen nicht aus gelesenen Unterlagen" : "") })
     }))
     // A draft of brain-mail waits for the user's approval: shown in the chat it belongs to.
     listeners.push(ctx.data.on(MAIL_EVENT, (event) => {

@@ -1700,7 +1700,10 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   im Chat als »automatisch geschützt«). Ist der Dienst nicht erreichbar oder gar nicht eingerichtet,
   geht **nichts** hinaus: die Antwort bekommt »nicht geprüft«.
 - **Was hinausgeht:** einzelne Sätze der Antwort (Aussage ja/nein) und je Aussage höchstens zwei
-  Stellen der Quellen (je ≤ 1500 Zeichen), alles gedeckt; die Kennungen des Geräts gehen nicht ans
+  Stellen der Quellen (je ≤ 1500 Zeichen), alles gedeckt. Quellen sind die des Zuges und, die neuesten
+  zuerst, die früherer Züge desselben Chats (≤ 40.000 Zeichen, ebenfalls nur in der gedeckten Fassung,
+  in Klartext-Chats vom Dienst gedeckt). Hat der Chat gar nichts gelesen, gehen nur Sätze hinaus, die
+  eine Tatsache nennen könnten (Ziffer, Datum, €, %, §, Name); sonst nichts; die Kennungen des Geräts gehen nicht ans
   Modell. Der Router hält nur Hashes und Wahrscheinlichkeiten (24 h) und protokolliert ohne Inhalt
   (`request_log.endpoint = 'belege-check'`, Kosten unter »Meine Kosten«).
 - **Was bleibt:** `<opencode-Konfiguration>/opencode4brain/belege/<chat>.jsonl` – je Prüfung eine Zeile

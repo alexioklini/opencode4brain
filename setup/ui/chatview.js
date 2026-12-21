@@ -274,6 +274,7 @@
   function belSummaryText(e) {
     if (e.status === 'nicht-geprueft') return 'nicht geprüft';
     if (typeof e.summary === 'string' && e.summary) return e.summary;
+    if (e.quellenlos) { var n = (e.counts || {}).ohne || 0; return n + (n === 1 ? ' Aussage ohne Quelle' : ' Aussagen ohne Quelle'); }
     var c = e.counts || {}, parts = [];
     if (c.belegt) parts.push(c.belegt + ' belegt');
     if (c.ohne) parts.push(c.ohne + ' ohne Beleg');
@@ -289,10 +290,12 @@
     var html = '<div class="' + cls + '" data-msg="' + esc(id) + '"><button type="button" class="cv-bel-head" aria-expanded="' + open + '">' +
       '<span>Belege: ' + esc(belSummaryText(e)) + '</span></button><span class="cv-bel-actions"></span>';
     if (open) {
+      // nothing was read in the chat: the claims come from the model itself
+      if (e.quellenlos) html += '<div class="cv-bel-note">Diese Aussagen stammen nicht aus gelesenen Unterlagen.</div>';
       html += '<ul class="cv-bel-list">';
       (e.aussagen || []).forEach(function (a) {
         var q = a.quote, where = q ? belPlace(q) : '';
-        html += '<li class="cv-bel-' + esc(a.status) + '"><span class="cv-bel-tag">' + esc(BEL_STATUS[a.status] || '') + '</span> ' +
+        html += '<li class="cv-bel-' + esc(a.status) + '"><span class="cv-bel-tag">' + esc(e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : (BEL_STATUS[a.status] || '')) + '</span> ' +
           '<span class="cv-bel-claim">' + esc(a.text) + '</span>';
         if (q) {
           var name = q.name || base(q.path || '') || 'Quelle';

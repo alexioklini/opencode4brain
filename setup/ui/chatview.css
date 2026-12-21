@@ -190,3 +190,4 @@ button { font: inherit; color: inherit; }
 .cv-bel-ohne .cv-bel-claim { color: var(--muted); }
 .cv-bel-quote { margin: 2px 0 0 12px; color: var(--muted); }
 .cv-bel-datei ul { margin: 2px 0 0 12px; padding: 0 0 0 14px; color: var(--muted); }
+.cv-bel-note { flex-basis: 100%; margin: 4px 0 0; color: var(--muted); }

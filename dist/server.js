@@ -6040,6 +6040,7 @@ const BEL_SUPPORT_P = 0.8         // »gestuetzt« from here (and the guard) →
 const BEL_CONTRA_P = 0.7          // »widersprochen« from here → Widerspruch
 const BEL_NEAR = 0.92             // near-literal quote (operator default 2026-12-21: all figures equal)
 const BEL_MAX = 200               // lines per chat file
+const BEL_EARLIER_CHARS = 40000   // sources of earlier turns of the chat: at most this much text, newest first
 const BEL_WRITE_TOOLS = new Set(["write", "edit", "patch", "multiedit", "apply_patch"])
 
 // ---------- sentences ----------
@@ -6241,6 +6242,36 @@ function belObviousClaim(sentence) {
   return /\[\[[A-Z_]+_\d+\]\]/.test(sentence) || belFacts(sentence).length > 0
 }
 
+/** The cheap filter for answers without sources (operator 2026-12-21): could the sentence state a
+ *  fact – a digit, a date, € or %, a §, a placeholder, or a name (two capitalised words, not at the
+ *  sentence's start)? Only such sentences go to the router; none → no call at all. */
+function belFactCandidate(sentence) {
+  const text = String(sentence || "")
+  if (/\d|€|%|§|\[\[[A-Z_]+_\d+\]\]/.test(text)) return true
+  if (/\b(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\b/i.test(text)) return true
+  const words = text.split(/\s+/)
+  for (let i = 1; i + 1 < words.length; i++) {
+    if (/^\p{Lu}\p{Ll}+$/u.test(words[i]) && /^\p{Lu}[\p{L}-]+[.,;:]?$/u.test(words[i + 1]) && !/[.!?:]$/.test(words[i - 1])) return true
+  }
+  return false
+}
+
+/** Sources of earlier turns of the chat (masked as they went to the model): newest first, cut
+ *  where BEL_EARLIER_CHARS is reached. */
+function belEarlier(items, max = BEL_EARLIER_CHARS) {
+  const out = []
+  let left = max
+  for (let i = items.length - 1; i >= 0 && left > 0; i--) {
+    const it = items[i]
+    const text = String(it.text || "")
+    if (!text.trim()) continue
+    const cut = text.length > left ? text.slice(0, left) : text
+    left -= cut.length
+    out.push({ source: it.source, name: it.name, path: it.path || "", text: cut, earlier: true })
+  }
+  return out
+}
+
 // ---------- passages and BM25 ----------
 
 const BEL_STOP = new Set(("der die das den dem des ein eine einer eines einem einen und oder aber auch als am an auf aus bei bis für "
@@ -6435,8 +6466,13 @@ function belSummary(entry) {
   if (entry.status === "nicht-geprueft") return "nicht geprüft"
   const c = entry.counts || {}
   const parts = []
-  if (c.belegt) parts.push(c.belegt + " belegt")
-  if (c.ohne) parts.push(c.ohne + " ohne Beleg")
+  // nothing was read in the chat: the claims come from the model itself
+  if (entry.quellenlos) {
+    if (c.ohne) parts.push(c.ohne + (c.ohne === 1 ? " Aussage ohne Quelle" : " Aussagen ohne Quelle"))
+  } else {
+    if (c.belegt) parts.push(c.belegt + " belegt")
+    if (c.ohne) parts.push(c.ohne + " ohne Beleg")
+  }
   if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? " Widerspruch" : " Widersprüche"))
   const findings = (entry.dateien || []).reduce((n, f) => n + ((f && f.befunde && f.befunde.length) || 0), 0)
   if (findings) parts.push(findings + (findings === 1 ? " Befund in Dateien" : " Befunde in Dateien"))
@@ -6520,10 +6556,13 @@ function createBelege(deps) {
       const since = old && old.user === userKey ? old.since : now()
       const sources = items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim())
         .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: it.text }))
+      // what earlier turns of the chat read: candidates as well (operator 2026-12-21), newest first, bounded
+      const earlier = belEarlier(items.filter((it) => it.art === "inhalt" && !it.fresh && it.text))
+        .map((it, n) => ({ id: "f" + n, ...it }))
       turns.delete(sessionID)
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
-      turns.set(sessionID, { user: userKey, since, sources, written: belWritten(input), clear })
+      turns.set(sessionID, { user: userKey, since, sources, earlier, written: belWritten(input), clear })
       limit(turns)
     } catch {}
   }
@@ -6538,18 +6577,24 @@ function createBelege(deps) {
 
   async function checkClaims(sessionID, turn, answer, signal) {
     const clear = turn.clear !== false
+    const all = [...turn.sources, ...(turn.earlier || [])]
+    // nothing read in the chat at all: only the sentences that could state a fact go out (none: no call)
+    const sourceless = !all.length
     // masked: the sources as they went to the model (cloud with protection) or by the vault (clear)
-    const sourceTexts = turn.sources.map((s) => s.text)
+    const sourceTexts = all.map((s) => s.text)
     let masked
     masked = await deps.mask(sessionID, [answer.text, ...(clear ? sourceTexts : [])], clear)
     if (!Array.isArray(masked) || masked.length !== 1 + (clear ? sourceTexts.length : 0)) throw new Error("mask")
     const maskedAnswer = String(masked[0])
-    const sources = turn.sources.map((s, n) => ({ ...s, text: clear ? String(masked[1 + n]) : s.text }))
+    const sources = all.map((s, n) => ({ ...s, text: clear ? String(masked[1 + n]) : s.text }))
     if (signal.aborted) throw new Error("abort")
     const sentences = belSentences(maskedAnswer)
     if (!sentences.length) return { claims: [], off: false }
-    const obvious = sentences.map(belObviousClaim)
-    const rest = sentences.map((s, i) => ({ id: "s" + i, text: s })).filter((_, i) => !obvious[i])
+    // with sources a sentence with a figure, date or placeholder is a claim without asking; without
+    // any, the router decides for every candidate (»Ich habe 3 Vorschläge« states no fact)
+    const obvious = sentences.map((s) => !sourceless && belObviousClaim(s))
+    const rest = sentences.map((s, i) => ({ id: "s" + i, text: s })).filter((one, i) => !obvious[i] && (!sourceless || belFactCandidate(one.text)))
+    if (sourceless && !rest.length) return { claims: [], off: false }
     let ps = {}
     if (rest.length) {
       const got = await ask("aussagen", rest, signal)
@@ -6582,7 +6627,7 @@ function createBelege(deps) {
       }
       return { text: c.text, status, ...(where ? { quote: where } : {}) }
     })
-    return { claims: out, off: false }
+    return { claims: out, off: false, sourceless }
   }
 
   async function checkFiles(sessionID, turn, signal) {
@@ -6610,7 +6655,7 @@ function createBelege(deps) {
     const turn = turns.get(id)
     if (!turn) return null
     turns.delete(id)
-    if (!turn.sources.length && !turn.written.length && !deps.files) return null
+    const sourceless = !turn.sources.length && !(turn.earlier || []).length
     const before = running.get(id)
     if (before) before.abort()
     const controller = new AbortController()
@@ -6628,7 +6673,9 @@ function createBelege(deps) {
       const onAbort = () => fileController.abort()
       controller.signal.addEventListener("abort", onAbort)
       const filesDone = checkFiles(id, turn, fileController.signal).finally(() => { clearTimeout(fileTimer); controller.signal.removeEventListener("abort", onAbort) })
-      if (!turn.sources.length) {
+      // nothing read in this turn and nothing that could state a fact: files only (no router)
+      const skipClaims = !turn.sources.length && !belSentences(answer.text).some((s) => sourceless ? belFactCandidate(s) : belObviousClaim(s) || belFactCandidate(s))
+      if (skipClaims) {
         const dateien = await filesDone
         if (!dateien.length) return null
         entry = { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts([]), aussagen: [], dateien }
@@ -6648,6 +6695,11 @@ function createBelege(deps) {
           clearTimeout(timer)
         }
         const dateien = await filesDone
+        // a turn that read nothing: only claims make an entry (a chat answer without facts stays free)
+        if (sourceless && !failed && !claims.length && !dateien.length) {
+          try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "aus" }) } catch {}
+          return null
+        }
         if (off && !dateien.length) {
           // switched off in the router (no check model): nothing to show
           try { if (deps.emit) deps.emit(id, { messageID: answer.messageID, state: "aus" }) } catch {}
@@ -6670,7 +6722,7 @@ function createBelege(deps) {
         }
         entry = failed
           ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
-          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien }
+          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}) }
       }
       entry.summary = belSummary(entry)
       try { deps.log(id, entry) } catch {}

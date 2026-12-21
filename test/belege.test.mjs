@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -225,8 +225,8 @@ test("switched off in the router (no check model): nothing is written", async ()
   assert.equal(logged.length, 0)
 })
 
-test("no source in the turn: no router call, no entry; inactive: nothing remembered", async () => {
-  const { belege, router, logged } = setup()
+test("no source in the chat and no fact candidates: no router call, no entry; inactive: nothing remembered", async () => {
+  const { belege, router, logged } = setup({ answer: "Gerne. Das klingt nach einem guten Plan, wir können das so machen." })
   await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", content: "Hallo" }] })
   assert.equal(await belege.finished("ses_1"), null)
   assert.equal(router.calls.length + logged.length, 0)
@@ -234,6 +234,62 @@ test("no source in the turn: no router call, no entry; inactive: nothing remembe
   await off.belege.remember(request())
   assert.equal(await off.belege.finished("ses_1"), null)
   assert.equal(off.router.calls.length, 0)
+})
+
+test("fact filter: digits, dates, €, %, §, names; plain chat sentences not", () => {
+  for (const yes of ["Der Zins liegt bei 3 Prozent.", "Laut § 12 KWG gilt das.", "Es kostet 5 €.", "Termin ist im März.", "Zuständig ist dabei Lukas Maier.", "Ansprechpartner: [[PERSON_1]]."])
+    assert.equal(lib.belFactCandidate(yes), true, yes)
+  for (const no of ["Das klingt nach einem guten Plan.", "Gerne helfe ich weiter.", "Die Bank prüft das noch."])
+    assert.equal(lib.belFactCandidate(no), false, no)
+})
+
+test("an answer without any source: candidates go to »aussagen«, the strip says »ohne Quelle«", async () => {
+  const answer = "Der Leitzins liegt aktuell bei 4,5 %. Zuständig ist dabei Hans Peter Wimmer. Das ist insgesamt stabil. Ich hoffe, das hilft."
+  const { belege, router, logged } = setup({ answer })
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: "Wie hoch ist der Leitzins?" }] })
+  const entry = plain(await belege.finished("ses_1"))
+  // one call, only the candidates, masked; no »stuetzt« without passages
+  assert.equal(router.calls.length, 1)
+  assert.deepEqual(router.calls[0], { kind: "aussagen", items: [{ id: "s0", text: "Der Leitzins liegt aktuell bei 4,5 %." }, { id: "s1", text: "Zuständig ist dabei [[PERSON_1]]." }] })
+  assert.equal(entry.quellenlos, true)
+  assert.deepEqual(entry.counts, { belegt: 0, ohne: 2, widerspruch: 0 })
+  assert.equal(entry.summary, "2 Aussagen ohne Quelle")
+  assert.equal(entry.aussagen[1].text, "Zuständig ist dabei Hans Peter Wimmer.")
+  assert.equal(logged.length, 1)
+})
+
+test("an answer without any source whose candidates are no claims: no entry", async () => {
+  const router = fakeRouter()
+  const request0 = router.request
+  router.request = async (body) => { const r = await request0(body); for (const k of Object.keys(r.body.results)) r.body.results[k] = { p: 0.1 }; return r }
+  const { belege, logged, emitted } = setup({ router, answer: "Dafür gibt es 3 Wege." })
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: "Ideen?" }] })
+  assert.equal(await belege.finished("ses_1"), null)
+  assert.equal(router.calls.length, 1)
+  assert.equal(logged.length, 0)
+  assert.deepEqual(emitted.map((e) => e[1].state), ["laeuft", "aus"])
+})
+
+test("a file read in an earlier turn of the chat backs a claim; the quote links to it", async () => {
+  const { belege, router } = setup({ answer: "Der Umsatz stieg 2026 auf 4,35 Mio. Euro." })
+  // turn 1 read the report; turn 2 (now) asks again and reads nothing
+  const earlier = request()
+  earlier.messages.push({ role: "assistant", content: [{ type: "text", text: "Zusammengefasst." }] })
+  earlier.messages.push({ role: "user", id: "u2", content: [{ type: "text", text: "Wie hoch war der Umsatz?" }] })
+  await belege.remember(earlier)
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.quellenlos, undefined)
+  assert.equal(entry.aussagen[0].status, "belegt")
+  assert.equal(entry.aussagen[0].quote.path, "/w/bericht0.md")
+  assert.equal(router.calls.at(-1).kind, "stuetzt")
+  assert.ok(router.calls.at(-1).items[0].passages.length <= 2)
+})
+
+test("earlier sources: newest first, cut at the limit", () => {
+  const items = [{ text: "alt ".repeat(10), source: "a" }, { text: "mitte", source: "b" }, { text: "neu ".repeat(5), source: "c" }]
+  const out = plain(lib.belEarlier(items, 30))
+  assert.deepEqual(out.map((x) => x.source), ["c", "b", "a"])
+  assert.equal(out.reduce((n, x) => n + x.text.length, 0), 30)
 })
 
 test("the request to the model is not changed", async () => {
