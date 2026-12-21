@@ -79,9 +79,9 @@ class Base(unittest.TestCase):
 class Cases(Base):
     def test_short_list_is_the_plans_six_and_aussagen_ohne_quelle(self):
         area = runner.areas()["bereiche"]["belege"]
-        self.assertEqual(sorted(area["kurz"]), sorted(PLAN + ["aussagen-ohne-quelle"]))
+        self.assertEqual(sorted(area["kurz"]), sorted(PLAN + ["aussagen-ohne-quelle", "bericht-viele"]))
         self.assertIn("Router-Gruppe »Abnahme«", area["hinweis_kurz"])
-        self.assertEqual(len(CASES), 12)
+        self.assertEqual(len(CASES), 13)
         self.assertLessEqual(sum(BY_ID[c]["limit_s"] for c in area["kurz"]), 30 * 60)
 
     def test_cases_fit_the_driver(self):
@@ -246,6 +246,20 @@ class Checks(Base):
         reasons = " ".join(self.judge("knopf-gruendlich", job).reasons)
         self.assertIn("Modell des Prüfers", reasons)
         self.assertIn("bericht.docx unverändert", reasons)
+
+    def test_many_figures_n_of_m_all_and_the_table(self):
+        self.chats["c1"] = [done("Die Bilanzsumme betrug 812,4 Mio. Euro.")]
+        many = [claim("Die Position %d beträgt %d Euro." % (i, 1000 + i), "belegt", "Position %d: %d Euro" % (i, 1000 + i)) for i in range(30)]
+        rest = [{"text": "Die Position %d beträgt %d Euro." % (i, 1000 + i), "status": "offen"} for i in range(30, 40)]
+        self.log("c1", messageID="m1", status="fertig", aussagen=many + rest, geprueft=30, gesamt=40, counts={"belegt": 30, "offen": 10})
+        # »Alle prüfen« not run, no table: FEHLER
+        reasons = " ".join(self.judge("bericht-viele").reasons)
+        self.assertIn("»Alle prüfen«", reasons)
+        self.assertIn("Tabelle im Ordner des Chats", reasons)
+        done_all = many + [claim(r["text"], "belegt", r["text"].replace("Die ", "").replace(" beträgt", ":")) for r in rest]
+        self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40}, alle=True)
+        open(os.path.join(F.M.work(), "Belege Jahresbericht 2026-12-21.xlsx"), "wb").close()
+        self.assertEqual(self.judge("bericht-viele").reasons, [])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -214,8 +214,14 @@ test("router errors and the time limit: »nicht geprüft«, never »belegt«", a
     await belege.remember(request())
     const started = Date.now()
     const entry = await belege.finished("ses_1")
-    assert.equal(entry.status, "nicht-geprueft")
-    assert.ok(Date.now() - started < 1000)
+    // a router error: the answer »nicht geprüft«; the time limit: what came back counts, the rest of
+    // the claims »nicht geprüft« (»Alle prüfen« can check them later)
+    if (entry.status === "fertig") {
+      assert.ok(entry.aussagen.length > 0 && entry.aussagen.every((c) => c.status === "offen"))
+      assert.equal(entry.geprueft, 0)
+      assert.equal(entry.gesamt, entry.aussagen.length)
+    } else assert.equal(entry.status, "nicht-geprueft")
+    assert.ok(Date.now() - started < 1000 + 1500)
   }
 })
 
@@ -828,4 +834,148 @@ test("Beta 260: the live comparisons (win, mac) are belegt with both sources; do
   const [bad] = plain(await belege.finished("ses_1")).aussagen
   assert.equal(bad.status, "widerspruch", JSON.stringify(bad))
   assert.match(bad.quote.text, /4,35/)
+})
+
+// ---------- feat/belege-gross: many claims, »Alle prüfen«, claims in written files ----------
+
+// a report with n figures, each in its own sentence and in the source
+function manyFigures(n, offset = 0) {
+  const rows = Array.from({ length: n }, (_, i) => `Die Position ${i + 1} beträgt ${1000 + i + offset} Euro.`)
+  return rows
+}
+function countingRouter(over = {}) {
+  const calls = []
+  let now = 0, most = 0
+  const request = async (body, signal) => {
+    calls.push(JSON.parse(JSON.stringify(body)))
+    now++; most = Math.max(most, now)
+    try {
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(resolve, over.delay || 5)
+        if (signal) signal.addEventListener("abort", () => { clearTimeout(t); reject(new Error("abort")) }, { once: true })
+      })
+    } finally { now-- }
+    const results = {}
+    for (const it of body.items) {
+      if (body.kind === "aussagen") results[it.id] = { p: 0.9 }
+      else results[it.id] = { choice: "gestuetzt", p: { gestuetzt: 0.95, widersprochen: 0.01, nicht_erwaehnt: 0.04 } }
+    }
+    return { status: 200, body: { decision: "ok", results } }
+  }
+  return { calls, request, most: () => most }
+}
+
+test("many claims: 30 checked in batches of ≤ 8, at most 4 calls at a time; the rest »nicht geprüft«, N von M", async () => {
+  const source = manyFigures(40).join("\n\n")
+  const answer = manyFigures(40).join(" ")
+  const router = countingRouter()
+  const { belege, logged } = setup({ router, answer })
+  await belege.remember(request([source]))
+  const entry = plain(await belege.finished("ses_1"))
+  assert.equal(entry.status, "fertig")
+  assert.equal(entry.gesamt, 40)
+  assert.equal(entry.geprueft, 30)
+  assert.equal(entry.counts.belegt, 30)
+  assert.equal(entry.counts.offen, 10)
+  assert.match(entry.summary, /10 nicht geprüft/)
+  assert.ok(router.calls.every((c) => c.items.length <= 8), "≤ 8 items per call")
+  assert.ok(router.most() <= 4, "≤ 4 calls at a time, saw " + router.most())
+  assert.ok(entry.aussagen.every((c) => c.id), "every claim keeps its key")
+  assert.equal(logged.length, 1)
+})
+
+test("»Alle prüfen«: the rest of the answer, the entry written again; nothing kept → ok false", async () => {
+  const source = manyFigures(40).join("\n\n")
+  const answer = manyFigures(40).join(" ")
+  const router = countingRouter()
+  const emitted = []
+  const { belege, logged } = setup({ router, answer, extra: { emit: (id, d) => emitted.push(d) } })
+  await belege.remember(request([source]))
+  await belege.finished("ses_1")
+  const before = router.calls.length
+  assert.deepEqual(plain(await belege.all("ses_1", "msg_9")), { ok: true })
+  assert.ok(router.calls.length > before)
+  assert.equal(logged.length, 2)
+  const again = logged[1][1]
+  assert.equal(again.messageID, "msg_9")
+  assert.equal(again.alle, true)
+  assert.equal(again.geprueft, 40)
+  assert.equal(again.gesamt, 40)
+  assert.equal(again.counts.belegt, 40)
+  assert.ok(emitted.some((d) => d.state === "laeuft"))
+  // done: nothing more to check
+  assert.deepEqual(plain(await belege.all("ses_1", "msg_9")), { ok: false })
+  assert.deepEqual(plain(await belege.all("ses_x", "msg_9")), { ok: false })
+})
+
+test("»Alle prüfen« has its own time limit: what remains stays »nicht geprüft«", async () => {
+  const source = manyFigures(40).join("\n\n")
+  const answer = manyFigures(40).join(" ")
+  const fast = countingRouter()
+  let slow = false
+  const router = { calls: fast.calls, request: async (body, signal) => slow ? new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("abort")))) : fast.request(body, signal) }
+  const { belege, logged } = setup({ router, answer, extra: { allMs: 1600 } })
+  await belege.remember(request([source]))
+  await belege.finished("ses_1")
+  slow = true
+  const started = Date.now()
+  assert.equal((await belege.all("ses_1", "msg_9")).ok, true)
+  assert.ok(Date.now() - started < 2500)
+  const again = logged[1][1]
+  assert.equal(again.geprueft, 30)
+  assert.equal(again.counts.offen, 10)
+})
+
+test("written files: blocks with their place (heading, paragraph, page, slide)", () => {
+  const md = plain(lib.belFileBlocks("# Bericht\n\nDer Umsatz lag bei 4,35 Mio.\n\n## Ausblick\n\nDer Zins steigt.\n", "/w/b.md"))
+  assert.deepEqual(md.map((b) => b.stelle), ["Abschnitt »Bericht«", "Abschnitt »Ausblick«"])
+  assert.deepEqual(plain(lib.belFileBlocks("Erster Absatz.\n\nZweiter Absatz.", "/w/n.txt")).map((b) => b.stelle), ["Absatz 1", "Absatz 2"])
+  assert.deepEqual(plain(lib.belFileBlocks("Seite eins.\fSeite zwei.\n\nNoch zwei.", "/w/x.pdf")).map((b) => b.stelle), ["S. 1", "S. 2", "S. 2"])
+  assert.deepEqual(plain(lib.belFileBlocks("<!-- Slide number: 1 -->\n# Titel\nText eins.\n\n<!-- Slide number: 2 -->\nText zwei.", "/w/f.pptx")).map((b) => b.stelle), ["Folie 1", "Folie 2"])
+})
+
+test("written files: the report's claims are checked against the turn's sources, with file and place", async () => {
+  const router = fakeRouter()
+  const seen = []
+  const { belege } = setup({ router, extra: {
+    files: async () => ["/w/out/Bericht.docx", "/w/.opencode/work/x.md", "/w/out/daten.csv"],
+    fileText: async (_, file) => { seen.push(file); return "# Ergebnis\n\nDer Zins lag bei 20 %.\n\nDer Umsatz stieg 2026 auf 4,35 Mio. Euro." },
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, ["/w/out/Bericht.docx"])
+  const inFile = entry.aussagen.filter((c) => c.datei === "/w/out/Bericht.docx")
+  assert.equal(inFile.length, 2)
+  assert.deepEqual(inFile.map((c) => [c.status, c.stelle]), [["widerspruch", "Abschnitt »Ergebnis«"], ["belegt", "Abschnitt »Ergebnis«"]])
+  assert.ok(entry.aussagen.some((c) => !c.datei && c.status === "belegt"))
+})
+
+test("belCounts keeps »offen« only when there is one", () => {
+  assert.deepEqual(plain(lib.belCounts([{ status: "belegt" }])), { belegt: 1, ohne: 0, widerspruch: 0 })
+  assert.deepEqual(plain(lib.belCounts([{ status: "offen" }])), { belegt: 0, ohne: 0, widerspruch: 0, offen: 1 })
+})
+
+test("written files: a file the turn also read is not held against itself", async () => {
+  const seen = []
+  const { belege } = setup({ extra: {
+    files: async () => ["/w/bericht0.md"],
+    fileText: async (_, file) => { seen.push(file); return "Der Zins lag bei 20 %." },
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, [])
+  assert.ok(entry.aussagen.every((c) => !c.datei))
+})
+
+test("written workbook: its numbers as claims with row and column title, the place »Blatt!B6«", async () => {
+  const router = fakeRouter()
+  const { belege } = setup({ router, extra: {
+    files: async () => ["/w/out/zahlen.xlsx"],
+    cells: async () => [{ text: "Zins Satz: 20 %", blatt: "Q3", zelle: "B6" }, { text: "Umsatz 2026: 4,35 Mio. Euro", blatt: "Q3", zelle: "B2" }],
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  const cells = entry.aussagen.filter((c) => c.datei === "/w/out/zahlen.xlsx")
+  assert.deepEqual(cells.map((c) => [c.text, c.stelle]), [["Zins Satz: 20 %", "Q3!B6"], ["Umsatz 2026: 4,35 Mio. Euro", "Q3!B2"]])
+  assert.ok(cells.every((c) => c.status !== "offen"))
 })

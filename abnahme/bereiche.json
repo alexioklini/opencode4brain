@@ -137,7 +137,8 @@
         "streifen-canto",
         "datei-befund",
         "aussagen-ohne-quelle",
-        "knopf-gruendlich"
+        "knopf-gruendlich",
+        "bericht-viele"
       ],
       "hinweis_kurz": "Neu seit Beta 255 (21.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »belege-kurz« dort angehakt ist. »router-aus« läuft nur mit ABNAHME_ROUTER_AUS=1 im Gast, nachdem das Prüfmodell des Keys von Hand geleert wurde; sonst übersprungen."
     }

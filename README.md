@@ -674,7 +674,8 @@ Where the model puts files, told to it with every request, also to a local model
   (`session.idle` / `session.execution.succeeded`), splits it into sentences (no code, headings,
   questions, courtesies), takes a sentence with a figure, a date or a placeholder as a claim and asks
   the router about the rest (`kind: aussagen`, one `noul` question each, batched), picks per claim up
-  to two passages (same figures and dates first, then BM25 over paragraphs; at most 8 claims) and asks
+  to two passages (same figures and dates first, then BM25 over paragraphs; at most 30 claims per
+  answer and per written report, router calls of at most 8 items, 4 at a time) and asks
   `kind: stuetzt` (`gestuetzt`/`widersprochen`/`nicht_erwaehnt` with p). Candidate passages come
   from this turn's sources and, newest first, from what earlier turns of the chat read (masked as it
   went to the model, at most 40,000 characters; the quote links to that file). A turn that read
@@ -704,8 +705,9 @@ Where the model puts files, told to it with every request, also to a local model
   bericht.docx«) is decided by that source, else a contradiction outweighs a backing source, and the
   other side is kept as `auch` (»So steht es in: …« / »Anders in: …«). A bare year of the claim found
   only elsewhere in the source is named beside the quote (`kontext`, »2026: S. 1«). A claim that stands word for word in a passage (≥ 25 characters) is belegt unless the router sees a contradiction; a claim setting two sources side by side is belegt when passages of both back it and the figure guard holds over both together (the second shown as `auch`). The agent »Prüfer« may run belege.py also with the interpreter and script quoted or with `\` paths. Page markers of helper text files (»===== SEITE 2 =====«, »--- Page 2 ---«, »<!-- Seite 2 -->«) count as page breaks and never show in a quote; a helper file the chat wrote in `.opencode/work` is shown and linked as the document it came from when the command, the chat's script or the turn names exactly one; a doc2md text version is named as its original (»quartalsbericht.pdf«, not »quartalsbericht.45e331fd.md«). A claim naming two or more sources is cut at the names, and each part is held against its own source (a true comparison is belegt with both, a part with the other source's figure is a Widerspruch quoting its own source). `belege.py pruefen` says in words that a PDF is not recalculated; the Prüfer may add a trailing `2>&1`. Read results lose their line numbers and a PDF's line breaks before the router sees
-  them. 15 s for the claims, 20 s for the whole check after the answer (stored chat, PDF text, vault,
-  router, files); after that, or on any failure, »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
+  them. 18 s for the claims, 20 s for the whole check after the answer (stored chat, PDF text, vault,
+  router, files); what came back by then counts, the rest of the claims is »nicht geprüft« (entry
+  `geprueft`/`gesamt`, claim status `offen`); a failure before any answer: the answer »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
   per check in `<opencode config>/opencode4brain/belege/<chat>.jsonl` (≤ 200, placeholders turned back
   on the device for the display), event `rpc.opencode4brain.belege` (also `laeuft` while it runs).
   Brain Agent shows a button »Belege« in the chat's title bar beside »DSGVO« and »Sicherheit«, with
@@ -714,7 +716,30 @@ Where the model puts files, told to it with every request, also to a local model
   runs; the number beside it counts the open points; it folds to its symbol in a narrow window. Its
   popover: »Geprüft: …« for the chat, the answers (contradictions first) with their findings, quotes
   as file links with page/sheet/line, the files' findings, »Gründlich prüfen« with the cost first,
-  links to the Prüfberichte in the chat's folder. Under each answer only a small marker (dot in that
+  links to the Prüfberichte in the chat's folder. **Many findings** (branch `feat/belege-gross`):
+  chips at the top filter (»3 Widersprüche · 17 ohne Beleg · 123 belegt · 20 nicht geprüft«), without
+  a filter only the problems are open and what is belegt or not checked is a number; findings stand
+  under their source file, a written report's own claims under that file with the paragraph,
+  heading, »S. n« or »Folie n«; at most 60 drawn, »Weitere anzeigen« draws more; a click on a
+  finding brings its sentence into view in the chat. »N von M Aussagen geprüft« with **»Alle
+  prüfen«** when the 30 did not cover the answer: no cost question (the router's check model), »wird
+  geprüft …«, its own 60 s, the rest stays »nicht geprüft«; the plugin method `belege`
+  ({sessionID, messageID}) checks the claims kept in memory for that answer (masked, last 20 answers
+  of the running opencode) and writes the answer's entry again (the newest per answer counts).
+  **»Als Tabelle speichern«** writes »Belege <Chat-Titel> <Datum>.xlsx« into the chat's folder
+  (`POST /api/belege/export`, plain Go: Antwort, Zeit, Aussage, Status, Zitat, Quelle, Fundstelle,
+  auch, Hinweis – the values as the popover shows them, placeholders turned back on the device) and
+  links it. **Claims in written reports:** a `.docx`, `.md`, `.txt`, `.pptx`, `.pdf` or `.xlsx` the turn wrote
+  (not under `.opencode`, not a Prüfbericht, not a file the turn also read; ≤ 3, 60,000 characters)
+  is read on the device (`.docx/.pptx/.pdf` with `doc2md.py`), masked with the answer in one vault
+  call and checked against the turn's sources like the answer. A written `.xlsx`/`.xlsm` keeps its
+  calculation checks and gives its numbers as claims too (`belege.py zellen`: row title + column
+  title + value, a scale or currency of a title after the value – »Personal Betrag: 1.200 Tsd. €«,
+  place »Blatt!B6«, ≤ 200 cells); the Prüfer marks such cells in the annotated copy. **Underlines in the chat view:**
+  checked sentences of the answer are underlined – red wavy Widerspruch, orange dotted ohne Beleg,
+  faint belegt – found by their letters and digits (spaces, Markdown, case ignored; not found → no
+  line), redrawn with the answer; hover or focus shows a tooltip (status, the source's words, link),
+  a click opens the popover at that finding. Under each answer only a small marker (dot in that
   colour and the number, pulsing while checked); a click opens the popover for that answer, where
   also the belegt claims are listed (`setup/belege.go`, `GET /api/belege?id=` with `berichte`,
   `setup/ui/belege.js`, `setup/ui/chatview.js`); the terminal a toast with

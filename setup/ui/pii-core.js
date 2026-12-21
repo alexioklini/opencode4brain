@@ -86,9 +86,10 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 // Methods (opencode: POST /api/rpc/opencode4brain/<method>, {input} → {output}; JSON schemas):
 // the questions of the content check while their request is held (inhalte.js createInhaltsfragen) –
 // »fragen« {sessionID} → {fragen: [{id, items: [{id, art, frage, quelle}]}]} takes what waits in a
-// chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}.
+// chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}; »belege« {sessionID, messageID}
+// checks the claims of an answer the check after it left open (»Alle prüfen«, src/belege.js) → {ok}.
 const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } },
-  fundstellen: { input: { type: "object" }, output: { type: "object" } } }
+  fundstellen: { input: { type: "object" }, output: { type: "object" } }, belege: { input: { type: "object" }, output: { type: "object" } } }
 const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
   security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } },

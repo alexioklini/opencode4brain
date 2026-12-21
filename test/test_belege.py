@@ -105,6 +105,36 @@ class Files(unittest.TestCase):
         self.assertIn("Blatt Q1", summe["where"])
         self.assertIn("gerechnet 1.000", summe["text"])
 
+    def test_xlsx_cells_as_claims_with_row_and_column_title(self):
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Q3"
+        ws.append(["Posten", "Umsatz 2026", "Anteil"])
+        ws.append(["Kredite", 4.35, 0.485])
+        ws.append(["Zinsergebnis", 1250, 0.12])
+        ws.append([None, 7, None])           # no row title: the column title is enough
+        ws.append([None, None, None])
+        ws["E9"] = 3                         # nothing left or above: left out
+        for r in (2, 3):
+            ws.cell(r, 3).number_format = "0.0%"
+        p = self.dir / "zahlen.xlsx"
+        wb.save(p)
+        got = belege.zellen(p)["zellen"]
+        self.assertEqual([(c["text"], c["blatt"] + "!" + c["zelle"]) for c in got], [
+            ("Kredite Umsatz 2026: 4,35", "Q3!B2"), ("Kredite Anteil: 48,5 %", "Q3!C2"),
+            ("Zinsergebnis Umsatz 2026: 1.250", "Q3!B3"), ("Zinsergebnis Anteil: 12,0 %", "Q3!C3"), ("Umsatz 2026: 7", "Q3!B4")])
+        # a scale or currency in a title goes after the value
+        wb2 = openpyxl.Workbook()
+        wb2.active.append(["Posten", "Betrag (Tsd. €)"])
+        wb2.active.append(["Personal", 1200])
+        wb2.save(self.dir / "einheit.xlsx")
+        self.assertEqual(belege.zellen(self.dir / "einheit.xlsx")["zellen"][0]["text"], "Personal Betrag: 1.200 Tsd. €")
+        out = self.dir / "z.json"
+        r = subprocess.run([sys.executable, str(SCRIPT), "zellen", str(p), "--json", str(out)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(json.loads(out.read_text(encoding="utf-8"))["zellen"]), 5)
+
     def test_xlsx_stored_value_against_formula(self):
         # a cached value Excel stored that no longer fits the cells (written by hand into the XML)
         import openpyxl

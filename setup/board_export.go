@@ -443,6 +443,11 @@ func (e *env) saveExcel(title string, tables []excelTable) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", errors.New("Der Ordner Downloads ist nicht erreichbar.")
 	}
+	return saveExcelIn(dir, title, tables)
+}
+
+// saveExcelIn writes the workbook into dir as »<Titel> <Datum>.xlsx« (a number added when the name is taken).
+func saveExcelIn(dir, title string, tables []excelTable) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		title = "KI-Applikation"

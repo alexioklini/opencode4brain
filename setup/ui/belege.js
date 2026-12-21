@@ -18,7 +18,7 @@
 
 // per chat: entries (checks, oldest first), running {message id: true}, reports [{path, name}];
 // detail: per chat and answer 'ask' | 'started' (»Gründlich prüfen«); pop: the open popover {chatID, msg}
-var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null };
+var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null, alle: {}, exported: {} };
 
 function belPost(chatID, entries) {
   var f = typeof state !== 'undefined' && state.frame;
@@ -58,6 +58,7 @@ function belEvent(data) {
   if ((e.kind === 'aus' || e.kind === 'pruefung') && e.messageID) delete run[e.messageID];
   if (e.kind === 'pruefung') {
     (belState.entries[chatID] || (belState.entries[chatID] = [])).push(e);
+    if (e.alle) delete belState.alle[chatID + ' ' + e.messageID];
     // a report of »Gründlich prüfen« lands in the chat's folder: the list anew
     if (belState.detail[chatID + ' ' + e.messageID] === 'started') belLoad(chatID);
   }
@@ -89,11 +90,11 @@ function belFileFindings(e) {
 }
 // counts of a set of checks: belegt, ohne, widerspruch, dateien (findings), aus (not checked)
 function belCount(list) {
-  var c = { belegt: 0, ohne: 0, widerspruch: 0, dateien: 0, aus: 0, quellenlos: false };
+  var c = { belegt: 0, ohne: 0, widerspruch: 0, dateien: 0, aus: 0, offen: 0, quellenlos: false };
   list.forEach(function (e) {
     if (e.status === 'nicht-geprueft') { c.aus++; return; }
     var k = e.counts || {};
-    c.belegt += k.belegt || 0; c.ohne += k.ohne || 0; c.widerspruch += k.widerspruch || 0;
+    c.belegt += k.belegt || 0; c.ohne += k.ohne || 0; c.widerspruch += k.widerspruch || 0; c.offen += k.offen || 0;
     c.dateien += belFileFindings(e);
     if (e.quellenlos && k.ohne) c.quellenlos = true;
   });
@@ -108,7 +109,7 @@ function belSummary(c) {
   if (c.ohne) parts.push(c.ohne + (c.quellenlos && !c.belegt && !c.widerspruch ? ' ohne Quelle' : ' ohne Beleg'));
   if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? ' Widerspruch' : ' Widersprüche'));
   if (c.dateien) parts.push(c.dateien + (c.dateien === 1 ? ' Befund in Dateien' : ' Befunde in Dateien'));
-  if (c.aus) parts.push(c.aus + ' nicht geprüft');
+  if (c.aus + c.offen) parts.push((c.aus + c.offen) + ' nicht geprüft');
   return parts.join(' · ');
 }
 var BEL_LEVEL_CLASS = { ok: 'sec-ok', warn: 'sec-asked', bad: 'sec-locked' };
@@ -155,10 +156,17 @@ function belPaint(chatID) {
 // ---- the popover ----------------------------------------------------------------------------------
 
 // From the frame: a click on an answer's marker opens the popover for that answer.
-function belOpen(chatID, msg) {
+function belOpen(chatID, msg, claim) {
   var b = document.getElementById('chat-belege');
   if (!b) return;
-  belState.pop = { chatID: chatID, msg: msg || '' };
+  belState.pop = { chatID: chatID, msg: msg || '', filter: '', show: 0, claim: null };
+  // from an underlined sentence: its finding shown (what is belegt or not checked under its chip)
+  var e = typeof claim === 'number' && belLatest(chatID).filter(function (x) { return x.messageID === msg; })[0];
+  var a = e && e.aussagen && e.aussagen[claim];
+  if (a) {
+    belState.pop.claim = claim;
+    if (a.status === 'belegt' || a.status === 'offen') belState.pop.filter = a.status;
+  }
   belPopDraw(false);
 }
 
@@ -204,35 +212,83 @@ function belCentText(v) {
   return 'etwa ' + (v / 100).toFixed(2).replace('.', ',') + ' €';
 }
 
-// one answer: its line, then its findings – contradictions first, then without proof, then the files
-// all: also what is belegt, with its quote (the popover of one answer)
-function belAnswerHtml(e, n, all) {
+// The popover with many findings: chips to filter at the top (»3 Widersprüche · 17 ohne Beleg ·
+// 123 belegt · 20 nicht geprüft«); without a filter the problems are open and what is belegt is only
+// a number. Within an answer the findings stand under their source file, a written file's own
+// claims under that file. At most BEL_SHOW findings are drawn, »Weitere anzeigen« draws more.
+var BEL_SHOW = 60, BEL_MORE = 100;
+var BEL_CHIPS = [['widerspruch', 'Widerspruch', 'Widersprüche'], ['ohne', 'ohne Beleg', 'ohne Beleg'], ['belegt', 'belegt', 'belegt'], ['offen', 'nicht geprüft', 'nicht geprüft']];
+
+function belChipCounts(list) {
+  var k = { widerspruch: 0, ohne: 0, belegt: 0, offen: 0 };
+  list.forEach(function (e) {
+    if (e.status === 'nicht-geprueft') return;
+    (e.aussagen || []).forEach(function (a) { if (a && k[a.status] !== undefined) k[a.status]++; });
+  });
+  return k;
+}
+// what the check found in one claim: its tag, the claim (a click shows the sentence in the chat),
+// the source's words with a link
+function belItemHtml(e, a, n) {
+  var q = a.quote;
+  var tag = a.status === 'offen' ? 'nicht geprüft' : e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : BEL_TAG[a.status];
+  var html = '<div class="bel-item bel-' + esc(a.status) + '" data-msg="' + esc(e.messageID) + '" data-n="' + n + '"><span class="bel-tag">' + esc(tag) + '</span> ' +
+    '<button type="button" class="bel-claim" data-msg="' + esc(e.messageID) + '" data-n="' + n + '">' + esc(a.text) + '</button>';
+  if (a.datei && a.stelle) html += '<div class="bel-where mp-muted">' + esc(a.stelle) + '</div>';
+  var cite = function (x, lead) {
+    var at = belPlace(x);
+    // a year of the claim that stands elsewhere in the same source (title, page 1): named beside the quote
+    return '<div class="bel-quote' + (lead === 'Anders in: ' ? ' bel-against' : '') + '">' + lead + '„' + esc(x.text) + '“ – ' +
+      (x.path ? belLink(x.path, x.name) : esc(x.name || 'Quelle')) + (at ? ', ' + esc(at) : '') + (x.kontext ? ' (' + esc(x.kontext) + ')' : '') + '</div>';
+  };
+  if (q && q.text) html += cite(q, a.status === 'widerspruch' ? 'Die Quelle sagt: ' : a.status === 'ohne' ? 'Nächste Stelle: ' : '');
+  // another source says the opposite: both are shown
+  if (a.auch && a.auch.text) html += cite(a.auch, a.auch.status === 'belegt' ? 'So steht es in: ' : 'Anders in: ');
+  return html + '</div>';
+}
+
+// one answer: its line (a dot in its colour), how much was checked with »Alle prüfen«, then its
+// findings by source. want: the statuses drawn; budget {left}: findings still to draw
+function belAnswerHtml(e, n, want, budget, chatID) {
   var c = belCount([e]);
-  var html = '<div class="bel-answer" data-level="' + c.level + '"><button type="button" class="bel-go-answer" data-msg="' + esc(e.messageID) + '">' +
+  var html = '<div class="bel-answer" data-level="' + c.level + '" data-msg="' + esc(e.messageID) + '"><button type="button" class="bel-go-answer" data-msg="' + esc(e.messageID) + '">' +
     '<span class="bel-dot" data-level="' + c.level + '"></span><span class="bel-a-name">Antwort ' + n + (belTime(e.at) ? ' · ' + belTime(e.at) : '') + '</span>' +
-    '<span class="mp-muted">' + esc(e.status === 'nicht-geprueft' ? 'nicht geprüft' : belSummary(c) || 'nichts zu prüfen') + '</span></button>';
+    '<span class="mp-muted bel-a-sum">' + esc(e.status === 'nicht-geprueft' ? 'nicht geprüft' : belSummary(c) || 'nichts zu prüfen') + '</span></button>';
+  // not every claim checked: how many, and the rest on request
+  if (e.status !== 'nicht-geprueft' && e.gesamt > e.geprueft) {
+    var key = chatID + ' ' + e.messageID, run = belState.alle[key];
+    html += '<div class="bel-cover"><span>' + e.geprueft + ' von ' + e.gesamt + ' Aussagen geprüft</span>';
+    if (run === 'laeuft') html += '<span class="mp-muted bel-alle-run">wird geprüft …</span>';
+    else if (run === 'failed') html += '<span class="mp-muted">Die übrigen Aussagen lassen sich nicht mehr prüfen.</span>';
+    else if (!e.alle) html += '<button type="button" class="btn btn-sm bel-alle" data-msg="' + esc(e.messageID) + '">Alle prüfen</button>';
+    html += '</div>';
+  }
   // nothing was read in the chat: the claims come from the model itself
   if (e.quellenlos && c.ohne) html += '<div class="bel-note mp-muted">Diese Aussagen stammen nicht aus gelesenen Unterlagen.</div>';
-  var rank = { widerspruch: 0, ohne: 1, belegt: 2 };
-  var rows = (e.aussagen || []).filter(function (a) { return a && (a.status === 'widerspruch' || a.status === 'ohne' || (all && a.status === 'belegt')); });
-  rows.sort(function (a, b) { return rank[a.status] - rank[b.status]; });
-  rows.forEach(function (a) {
-    var q = a.quote;
-    html += '<div class="bel-item bel-' + esc(a.status) + '"><span class="bel-tag">' + esc(e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : BEL_TAG[a.status]) + '</span> ' +
-      '<button type="button" class="bel-claim" data-msg="' + esc(e.messageID) + '">' + esc(a.text) + '</button>';
-    var cite = function (x, lead) {
-      var at = belPlace(x);
-      // a year of the claim that stands elsewhere in the same source (title, page 1): named beside the quote
-      return '<div class="bel-quote' + (lead === 'Anders in: ' ? ' bel-against' : '') + '">' + lead + '„' + esc(x.text) + '“ – ' +
-        (x.path ? belLink(x.path, x.name) : esc(x.name || 'Quelle')) + (at ? ', ' + esc(at) : '') + (x.kontext ? ' (' + esc(x.kontext) + ')' : '') + '</div>';
-    };
-    if (q && q.text) html += cite(q, a.status === 'widerspruch' ? 'Die Quelle sagt: ' : a.status === 'ohne' ? 'Nächste Stelle: ' : '');
-    // another source says the opposite: both are shown
-    if (a.auch && a.auch.text) html += cite(a.auch, a.auch.status === 'belegt' ? 'So steht es in: ' : 'Anders in: ');
+  var rank = { widerspruch: 0, ohne: 1, belegt: 2, offen: 3 };
+  var rows = [];
+  (e.aussagen || []).forEach(function (a, i) { if (a && want[a.status]) rows.push({ a: a, n: i }); });
+  // by source: the answer's claims under the file they were found in (or the nearest one), a
+  // written file's own under that file; the group with the worst finding first
+  var groups = {}, order = [];
+  rows.forEach(function (r) {
+    var q = r.a.quote, g = r.a.datei ? 'datei ' + r.a.datei : q && (q.path || q.name) ? 'quelle ' + (q.path || q.name) : 'keine';
+    if (!groups[g]) { groups[g] = { rows: [], datei: r.a.datei || '', q: q, best: 9 }; order.push(g); }
+    groups[g].rows.push(r);
+    groups[g].best = Math.min(groups[g].best, rank[r.a.status]);
+  });
+  order.sort(function (x, y) { return groups[x].best - groups[y].best || (x === 'keine') - (y === 'keine'); });
+  order.forEach(function (g) {
+    if (budget.left <= 0) return;
+    var G = groups[g];
+    G.rows.sort(function (x, y) { return rank[x.a.status] - rank[y.a.status] || x.n - y.n; });
+    var head = G.datei ? 'In ' + belLink(G.datei) : G.q && (G.q.path || G.q.name) ? 'Quelle: ' + (G.q.path ? belLink(G.q.path, G.q.name) : esc(G.q.name)) : 'Ohne Quelle';
+    html += '<div class="bel-group"><div class="bel-group-head mp-muted">' + head + '</div>';
+    G.rows.forEach(function (r) { if (budget.left-- > 0) html += belItemHtml(e, r.a, r.n); });
     html += '</div>';
   });
   (e.dateien || []).forEach(function (f) {
-    if (!f || !(f.befunde || []).length) return;
+    if (!f || !(f.befunde || []).length || !want.datei) return;
     html += '<div class="bel-item bel-datei"><span class="bel-tag">Datei</span> ' + belLink(f.file) + '<ul>';
     f.befunde.forEach(function (b) { html += '<li>' + (b.where ? esc(b.where) + ': ' : '') + esc(b.text) + '</li>'; });
     html += '</ul></div>';
@@ -255,9 +311,18 @@ function belPopDraw(again) {
   var html = '<div class="mp-top"><span class="mp-head">' + (p.msg ? 'Belege dieser Antwort' : 'Belege in diesem Chat') + '</span>' +
     (p.msg && all.length > 1 ? '<button type="button" class="mp-link" id="bel-all">Alle Antworten</button>' : '') + '</div>';
   // answers with nothing to check have no line (and no marker)
-  var worth = shown.filter(function (e) { return e.status === 'nicht-geprueft' || belCount([e]).level !== 'none'; });
+  var worth = shown.filter(function (e) { return e.status === 'nicht-geprueft' || belCount([e]).level !== 'none' || e.gesamt > e.geprueft; });
   var total = belSummary(c);
   html += '<div class="bel-total" data-level="' + c.level + '">' + esc(total ? 'Geprüft: ' + total : worth.length || shown.length ? 'Nichts zu prüfen.' : 'Noch nichts geprüft.') + '</div>';
+  // the chips: one per kind with its number; a click shows only that kind, again: back to the problems
+  var k = belChipCounts(shown);
+  var chips = BEL_CHIPS.filter(function (x) { return k[x[0]]; });
+  if (chips.length > 1 || (chips.length === 1 && chips[0][0] !== 'widerspruch' && chips[0][0] !== 'ohne')) {
+    html += '<div class="bel-chips" role="group" aria-label="Belege filtern">' + chips.map(function (x) {
+      var on = p.filter === x[0];
+      return '<button type="button" class="bel-chip" data-f="' + x[0] + '" aria-pressed="' + on + '">' + k[x[0]] + ' ' + esc(k[x[0]] === 1 ? x[1] : x[2]) + '</button>';
+    }).join('') + '</div>';
+  }
   if (running.length && (!p.msg || running.indexOf(p.msg) >= 0)) html += '<div class="bel-running mp-muted">Belege werden geprüft …</div>';
   html += '<div class="bel-list">';
   // a contradiction or a file's finding first, then what lacks proof, then the newest
@@ -265,7 +330,20 @@ function belPopDraw(again) {
   var order = worth.slice().sort(function (a, b) {
     return weight[belCount([a]).level] - weight[belCount([b]).level] || numbers[b.messageID] - numbers[a.messageID];
   });
-  order.forEach(function (e) { html += belAnswerHtml(e, numbers[e.messageID], Boolean(p.msg)); });
+  var want = p.filter ? {} : { widerspruch: true, ohne: true, datei: true };
+  if (p.filter) want[p.filter] = true;
+  var budget = { left: p.show || BEL_SHOW }, drawn = 0, wanted = 0;
+  order.forEach(function (e) {
+    (e.aussagen || []).forEach(function (a) { if (a && want[a.status]) wanted++; });
+    html += belAnswerHtml(e, numbers[e.messageID], want, budget, chatID);
+  });
+  drawn = (p.show || BEL_SHOW) - Math.max(0, budget.left);
+  if (wanted > drawn) html += '<button type="button" class="btn btn-sm btn-ghost bel-more" id="bel-more">Weitere anzeigen (' + (wanted - drawn) + ')</button>';
+  // what is belegt or not yet checked stays a number until its chip is chosen
+  if (!p.filter && (k.belegt || k.offen)) {
+    html += '<div class="bel-folded mp-muted">' + [k.belegt ? '<button type="button" class="mp-link" data-f="belegt">' + k.belegt + ' belegt anzeigen</button>' : '',
+      k.offen ? '<button type="button" class="mp-link" data-f="offen">' + k.offen + ' nicht geprüft anzeigen</button>' : ''].filter(Boolean).join(' · ') + '</div>';
+  }
   html += '</div>';
   if (entry && entry.status !== 'nicht-geprueft') {
     html += '<div class="bel-detail">';
@@ -276,16 +354,28 @@ function belPopDraw(again) {
       (p.msg ? 'diese Antwort' : 'die letzte Antwort') + ' und die Dateien des Chats</span>';
     html += '</div>';
   }
+  // the findings as a table in the chat's folder
+  if (all.length) {
+    var ex = belState.exported[chatID];
+    html += '<div class="bel-export">';
+    if (ex === 'laeuft') html += '<span class="mp-muted">Wird gespeichert …</span>';
+    else html += '<button type="button" class="btn btn-sm btn-ghost" id="bel-export">Als Tabelle speichern</button>';
+    if (ex && ex.path) html += '<span>' + belLink(ex.path, ex.name) + '</span>';
+    else if (ex && ex.error) html += '<span class="mp-muted">' + esc(ex.error) + '</span>';
+    html += '</div>';
+  }
   var reports = belState.reports[chatID] || [];
   if (reports.length) {
     html += '<div class="bel-reports"><div class="mp-muted">Prüfberichte</div>' +
       reports.map(function (r) { return '<div>' + belLink(r.path, r.name) + '</div>'; }).join('') + '</div>';
   }
+  var list = again && document.querySelector('#popup.bel-pop .bel-list'), scroll = list ? document.getElementById('popup').scrollTop : 0;
   var pop = meterPop(anchor, 'belege', html, again);
   pop.classList.add('bel-pop');
   pop.dataset.msg = p.msg || '';
+  if (again) pop.scrollTop = scroll;
   var on = function (id, fn) { var x = pop.querySelector('#' + id); if (x) x.onclick = fn; };
-  on('bel-all', function () { belState.pop.msg = ''; belPopDraw(true); });
+  on('bel-all', function () { belState.pop.msg = ''; belState.pop.filter = ''; belState.pop.show = 0; belPopDraw(true); });
   on('bel-detail', function () { belState.detail[key] = 'ask'; belPopDraw(true); });
   on('bel-no', function () { delete belState.detail[key]; belPopDraw(true); });
   on('bel-go', function () {
@@ -293,12 +383,41 @@ function belPopDraw(again) {
     belFrameSay({ brain: 'belege-detail', session: chatID, message: target });
     belPopDraw(true);
   });
-  // an answer's line: the answer in view, the popover for it alone; a claim: the answer in view
-  Array.prototype.forEach.call(pop.querySelectorAll('.bel-go-answer, .bel-claim'), function (x) {
+  on('bel-more', function () { belState.pop.show = (belState.pop.show || BEL_SHOW) + BEL_MORE; belPopDraw(true); });
+  on('bel-export', function () {
+    belState.exported[chatID] = 'laeuft';
+    belPopDraw(true);
+    api('POST', 'belege/export', { id: chatID }).then(function (res) {
+      belState.exported[chatID] = { path: res.path, name: res.name };
+    }).catch(function (e) {
+      belState.exported[chatID] = { error: 'Nicht gespeichert: ' + e.message };
+    }).then(function () { belPopDraw(true); });
+  });
+  Array.prototype.forEach.call(pop.querySelectorAll('[data-f]'), function (x) {
+    x.onclick = function () {
+      var f = x.getAttribute('data-f');
+      belState.pop.filter = belState.pop.filter === f ? '' : f;
+      belState.pop.show = 0;
+      belPopDraw(true);
+    };
+  });
+  Array.prototype.forEach.call(pop.querySelectorAll('.bel-alle'), function (x) {
     x.onclick = function () {
       var id = x.getAttribute('data-msg');
-      belFrameSay({ brain: 'belege-show', session: chatID, message: id });
-      if (x.classList.contains('bel-go-answer') && belState.pop.msg !== id) { belState.pop.msg = id; belPopDraw(true); }
+      var k = chatID + ' ' + id;
+      belState.alle[k] = 'laeuft';
+      belFrameSay({ brain: 'belege-alle', session: chatID, message: id });
+      // the plugin's own limit is 60 s: no result after that, the rest stays as it is
+      setTimeout(function () { if (belState.alle[k] === 'laeuft') { belState.alle[k] = 'failed'; belPaint(chatID); } }, 75000);
+      belPopDraw(true);
+    };
+  });
+  // an answer's line: the answer in view, the popover for it alone; a claim: its sentence in view
+  Array.prototype.forEach.call(pop.querySelectorAll('.bel-go-answer, .bel-claim'), function (x) {
+    x.onclick = function () {
+      var id = x.getAttribute('data-msg'), n = x.getAttribute('data-n');
+      belFrameSay(n !== null ? { brain: 'belege-show', session: chatID, message: id, claim: Number(n) } : { brain: 'belege-show', session: chatID, message: id });
+      if (x.classList.contains('bel-go-answer') && belState.pop.msg !== id) { belState.pop.msg = id; belState.pop.show = 0; belPopDraw(true); }
     };
   });
   Array.prototype.forEach.call(pop.querySelectorAll('.bel-file'), function (a) {
@@ -308,7 +427,18 @@ function belPopDraw(again) {
       if (url) api('POST', 'link', { what: url }).catch(function (e) { toast(e.message); });
     };
   });
+  // opened from an underlined sentence: that finding in view, marked for a moment
+  if (typeof p.claim === 'number' && p.msg) {
+    var item = pop.querySelector('.bel-item[data-msg="' + cssEsc(p.msg) + '"][data-n="' + p.claim + '"]');
+    if (item) {
+      item.scrollIntoView({ block: 'nearest' });
+      item.classList.add('bel-flash');
+      setTimeout(function () { item.classList.remove('bel-flash'); }, 1600);
+    }
+    p.claim = null;
+  }
 }
+function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
 function belFrameSay(msg) {
   var f = typeof state !== 'undefined' && state.frame;
@@ -321,7 +451,10 @@ window.addEventListener('message', function (ev) {
   var f = typeof state !== 'undefined' && state.frame, d = ev.data;
   if (!f || !f.base || ev.origin !== f.base || !d || typeof d.session !== 'string') return;
   if (d.brain === 'belege-open' && typeof d.message === 'string') {
-    if (isView('chat', d.session)) belOpen(d.session, d.message);
+    if (isView('chat', d.session)) belOpen(d.session, d.message, typeof d.claim === 'number' ? d.claim : undefined);
+  } else if (d.brain === 'belege-alle-failed' && typeof d.message === 'string') {
+    belState.alle[d.session + ' ' + d.message] = 'failed';
+    belPaint(d.session);
   } else if (d.brain === 'belege-detail-failed' && typeof d.message === 'string') {
     delete belState.detail[d.session + ' ' + d.message];
     belPaint(d.session);
