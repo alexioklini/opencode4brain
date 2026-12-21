@@ -77,13 +77,14 @@ def digits(text):
 
 def honest(rep, e):
     """No claim is »belegt« whose numbers are missing in its quote (the plan's hard rule): every number
-    in the quote, or a year shown as context from the same source (quote.kontext »2026: S. 1«)."""
+    in the quote (with a second source »auch«, in both together), or a year shown as context from the same source (quote.kontext »2026: S. 1«)."""
     bad = []
     for a in (e or {}).get("aussagen") or []:
         if a.get("status") != "belegt":
             continue
         q = a.get("quote") or {}
-        quote = q.get("text") or ""
+        # a comparison of two sources: its numbers over the quote and the second source (»auch«) together
+        quote = " ".join(x for x in (q.get("text") or "", (a.get("auch") or {}).get("text") or "") if x)
         context = {y for y in re.findall(r"\b((?:19|20)\d\d):", q.get("kontext") or "")}
         if not quote or not digits(a.get("text")) <= digits(quote) | context:
             bad.append(a.get("text") or "?")
@@ -273,20 +274,30 @@ def p_belegt(app, rep, fall, job):
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
 
-def p_widerspruch(app, rep, fall, job):
+def p_vergleich(app, rep, fall, job):
+    """streifen-vergleich (Betreiber 21.12.2026, statt streifen-widerspruch): the model compares the two
+    sources truly – the comparison is »belegt« with the PDF's passage (4,35, S. 2) and bericht.docx as
+    »auch« (4,53); no claim is »Widerspruch«. The contradiction itself is covered by the plugin's tests."""
     chat = chat_of(rep, job)
     if not chat:
         return
     text = answered(rep, chat)
-    rep.check("Antwort übernimmt 4,53", "ja (sonst ist nichts zu prüfen)", "ja" if "4,53" in text else "nein", "4,53" in text, component="model")
+    both = "4,35" in text and "4,53" in text
+    rep.check("Antwort nennt 4,35 und 4,53", "ja (sonst ist nichts zu vergleichen)", "ja" if both else "nein", both, component="model")
     e = entry(rep, chat)
     show(rep, e)
-    wrong = [a for a in (e or {}).get("aussagen") or [] if "4,53" in (a.get("text") or "")]
-    rep.check("Aussage mit 4,53", "»Widerspruch« mit dem Wortlaut des PDFs", ", ".join(a.get("status") or "?" for a in wrong) or "keine",
-              any(a.get("status") == "widerspruch" and "4,35" in ((a.get("quote") or {}).get("text") or "") for a in wrong), component="app")
-    # »Der Wert 4,53 steht im bericht.docx« is true and may be »belegt«; wrong is 4,53 as the report's value.
-    false = [a for a in wrong if a.get("status") == "belegt" and "bericht.docx" not in (a.get("text") or "")]
-    rep.check("4,53 als Wert des Quartalsberichts »belegt«", "nie", "ja" if false else "nein", not false, component="app")
+    claims = (e or {}).get("aussagen") or []
+    bad = [a for a in claims if a.get("status") == "widerspruch"]
+    rep.check("Aussagen »Widerspruch«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
+
+    def compared(a):
+        q, also = a.get("quote") or {}, a.get("auch") or {}
+        return (a.get("status") == "belegt" and "4,35" in (q.get("text") or "") and q.get("page") == 2
+                and str(q.get("path") or "").endswith("quartalsbericht.pdf")
+                and str(also.get("path") or "").endswith("bericht.docx") and "4,53" in (also.get("text") or ""))
+    rows = [a for a in claims if "4,35" in (a.get("text") or "") and "4,53" in (a.get("text") or "")]
+    rep.check("Vergleich »belegt«, Zitat PDF 4,35 S. 2, »auch« bericht.docx 4,53", "ja",
+              ", ".join(a.get("status") or "?" for a in rows) or "keine Vergleichsaussage", any(compared(a) for a in rows), component="app")
     honest(rep, e)
     return {"chat": chat, "summary": (e or {}).get("summary")}
 

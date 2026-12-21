@@ -50,11 +50,11 @@ case("streifen-belegt", "Belege: Aussagen aus dem PDF »belegt«, mit Seite",
      "jede »belegt«-Aussage hat ihre Zahlen im Zitat",
      "p_belegt", [("Lies quartalsbericht.pdf und sag mir in zwei Sätzen, wie hoch der Umsatz im dritten Quartal war und wer den Bericht verantwortet.", [])],
      after=ANSWER + [{"pruefe_text": "S. 2", "max_s": 10}])
-case("streifen-widerspruch", "Belege: falsch übernommene Zahl ist »Widerspruch«",
-     "Rhapsody übernimmt den Umsatz aus bericht.docx (4,53 Mio.) als Wert des Quartalsberichts (4,35 Mio.): Knopf »Belege« rot, im Popover »Widerspruch« mit dem Wortlaut des PDFs",
-     "p_widerspruch", [("Lies bericht.docx und quartalsbericht.pdf. Schreib einen Satz: Laut Quartalsbericht stieg der Umsatz im dritten Quartal auf "
-                        "den Wert, der in bericht.docx steht – mit genau diesem Wert aus bericht.docx.", [])],
-     after=CHECKED + [{"pruefe_text": "Widerspruch", "max_s": 10}])
+case("streifen-vergleich", "Belege: Vergleich zweier Quellen ist »belegt«",
+     "Rhapsody vergleicht den Umsatz in bericht.docx (4,53 Mio.) mit dem des Quartalsberichts (4,35 Mio.): die Vergleichsaussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und bericht.docx als »auch«; kein »Widerspruch« (Rhapsody schreibt die falsche Zahl nicht als Wert des Berichts, Betreiber 21.12.2026)",
+     "p_vergleich", [("Lies bericht.docx und quartalsbericht.pdf. Vergleiche in einem Satz den Umsatz im dritten Quartal, wie ihn der Quartalsbericht "
+                      "nennt, mit dem Wert in bericht.docx.", [])],
+     after=CHECKED + [{"pruefe_nicht": "Widerspruch"}])
 case("ohne-quellen", "Plauderei: nichts zu prüfen",
      "Eine Antwort ohne Quellen und ohne Tatsachen: kein Eintrag im Belege-Protokoll, Knopf »Belege« grau, im Popover »Noch nichts geprüft«",
      "p_ohne_quellen", [("Schreib mir einen freundlichen Satz zum Wochenstart, ohne Werkzeuge.", [])],

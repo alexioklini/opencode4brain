@@ -664,7 +664,7 @@ Agenten `pruefer` sein, nur mit Lyric 4; die Originale bleiben gleich (Prüfsumm
 | Fall | Kurz | Prüft |
 |---|---|---|
 | `streifen-belegt` | ja | Rhapsody liest das PDF: Streifen »Belege: …«, eine Aussage »belegt« mit Zitat aus `quartalsbericht.pdf`, S. 2 (aufgeklappt sichtbar) |
-| `streifen-widerspruch` | ja | 4,53 aus `bericht.docx` als Wert des Quartalsberichts: »Widerspruch« mit dem Wortlaut 4,35 des PDFs, nie »belegt« |
+| `streifen-vergleich` | ja | Vergleich des Umsatzes in `bericht.docx` (4,53) und im Quartalsbericht (4,35): die Aussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und `bericht.docx` als »auch«, kein »Widerspruch« (seit 21.12.2026 statt `streifen-widerspruch`: Rhapsody schreibt die falsche Zahl nicht; den Widerspruch prüfen die Tests des Plugins) |
 | `ohne-quellen` | ja | Plauderei: kein Eintrag, kein Streifen |
 | `streifen-canto` | ja | Canto 4 (lokal, maskiert geprüft): Streifen, Eintrag »fertig« |
 | `datei-befund` | ja | Tabelle aus `planung.xlsx` in `zusammenfassung.xlsx` kopiert: Befunde Summe 2.600/2.500 und Anteile 101 % |

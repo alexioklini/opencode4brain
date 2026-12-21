@@ -18,7 +18,7 @@ import runner  # noqa: E402
 
 CASES, F = runner.load_area("belege")
 BY_ID = {c["id"]: c for c in CASES}
-PLAN = ["streifen-belegt", "streifen-widerspruch", "ohne-quellen", "streifen-canto", "datei-befund", "knopf-gruendlich"]
+PLAN = ["streifen-belegt", "streifen-vergleich", "ohne-quellen", "streifen-canto", "datei-befund", "knopf-gruendlich"]
 
 
 def done(text, tokens=None):
@@ -159,13 +159,23 @@ class Checks(Base):
         self.log("c1", aussagen=[claim("Der Umsatz stieg auf 4,35 Mio. Euro.", "belegt", "stieg der Umsatz auf 4,35 Mio. Euro")])
         self.assertIn("S. 2", " ".join(self.judge("streifen-belegt").reasons))
 
-    def test_contradiction_needs_the_pdfs_wording(self):
-        self.chats["c1"] = [done("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro.")]
-        self.log("c1", aussagen=[claim("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro.", "widerspruch", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
-        self.assertEqual(self.judge("streifen-widerspruch").reasons, [])
+    def test_comparison_is_belegt_with_both_sources(self):
+        text = "Laut Quartalsbericht stieg der Umsatz auf 4,35 Mio. Euro, in bericht.docx stehen abweichend 4,53 Mio. Euro."
+        self.chats["c1"] = [done(text)]
+        good = claim(text, "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)
+        good["auch"] = {"path": "/abn/belege/arbeit/bericht.docx", "text": "stieg der Umsatz auf 4,53 Mio. Euro", "status": "belegt"}
+        self.log("c1", aussagen=[good])
+        self.assertEqual(self.judge("streifen-vergleich").reasons, [])
+        # the known bug of Beta 258/259: the true comparison as »Widerspruch« quoting bericht.docx
         os.remove(F.log_file("c1"))
-        self.log("c1", aussagen=[claim("Laut Quartalsbericht stieg der Umsatz auf 4,53 Mio. Euro.", "ohne")])
-        self.assertIn("Widerspruch", " ".join(self.judge("streifen-widerspruch").reasons))
+        self.log("c1", aussagen=[claim(text, "widerspruch", "stieg der Umsatz auf 4,53 Mio. Euro", path="/abn/belege/arbeit/bericht.docx")])
+        reasons = " ".join(self.judge("streifen-vergleich").reasons)
+        self.assertIn("Widerspruch", reasons)
+        self.assertIn("Vergleich", reasons)
+        # belegt, but without the docx as »auch«
+        os.remove(F.log_file("c1"))
+        self.log("c1", aussagen=[claim(text, "belegt", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
+        self.assertIn("Vergleich", " ".join(self.judge("streifen-vergleich").reasons))
 
     def test_small_talk_leaves_no_entry(self):
         self.chats["c1"] = [done("Einen schönen Wochenstart!")]
