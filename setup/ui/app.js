@@ -601,7 +601,16 @@ function drawSide() {
   }
   var list = $('side-list'), navBox = $('side-nav'), chatBox = $('side-chats');
   var navScroll = navBox ? navBox.scrollTop : 0, chatScroll = chatBox ? chatBox.scrollTop : 0;
-  list.innerHTML = '<div class="side-nav" id="side-nav">' + nav + '</div><div class="side-chats" id="side-chats">' + html + '</div>';
+  var whole = '<div class="side-nav" id="side-nav">' + nav + '</div><div class="side-chats" id="side-chats">' + html + '</div>';
+  // nothing changed (the list asked anew when the window comes to the front): the elements stay, so a
+  // click that began on one of them still lands (mac-test, Beta 263–265: the first »Neuer Chat« after
+  // the window came to the front did nothing – the side was drawn anew between press and release)
+  if (list.firstChild && drawSide.last === whole) {
+    if (typeof drawHome === 'function' && drawHome.areas != null && drawHome.areas !== homeAreas().map(function (a) { return a.id; }).join()) redrawHome();
+    return;
+  }
+  drawSide.last = whole;
+  list.innerHTML = whole;
   $('side-nav').scrollTop = navScroll;
   $('side-chats').scrollTop = chatScroll;
   bindSide();
