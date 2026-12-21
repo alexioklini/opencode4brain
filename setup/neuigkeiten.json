@@ -2,6 +2,29 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 255,
+      "datum": "2026-12-21",
+      "titel": "Belege unter jeder Antwort",
+      "punkte": [
+        {
+          "titel": "Woher stammt das?",
+          "text": "Unter einer Antwort, die sich auf deine Dateien stützt, steht jetzt »Belege«: welche Aussagen die Unterlagen belegen, welche ohne Beleg sind und wo etwas den Unterlagen widerspricht. Aufgeklappt siehst du die Stelle in der Datei, ein Klick öffnet sie."
+        },
+        {
+          "titel": "Aussagen ohne Quelle",
+          "text": "Nennt der Assistent Zahlen oder Fakten, ohne eine Datei gelesen zu haben, zeigt Brain Agent das als »Aussagen ohne Quelle« – sie stammen nicht aus deinen Unterlagen."
+        },
+        {
+          "titel": "Gründlich prüfen",
+          "text": "Mit »Gründlich prüfen« unter einer Antwort rechnet ein eigener Prüfer Summen, Prozente und Daten nach und schreibt einen Prüfbericht. Vorher siehst du, was die Prüfung etwa kostet. Deine Dateien bleiben unverändert; die Hinweise stehen in einer Kopie mit »(geprüft)« im Namen."
+        },
+        {
+          "titel": "Neue Tabellen und Dokumente",
+          "text": "Legt der Assistent eine Tabelle oder ein Dokument an, prüft Brain Agent Summen, Anteile und Datumsangaben darin und nennt Auffälligkeiten unter der Antwort."
+        }
+      ]
+    },
+    {
       "beta": 254,
       "datum": "2026-12-21",
       "titel": "Dateilinks unter Windows",
