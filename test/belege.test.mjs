@@ -954,3 +954,15 @@ test("belCounts keeps »offen« only when there is one", () => {
   assert.deepEqual(plain(lib.belCounts([{ status: "belegt" }])), { belegt: 1, ohne: 0, widerspruch: 0 })
   assert.deepEqual(plain(lib.belCounts([{ status: "offen" }])), { belegt: 0, ohne: 0, widerspruch: 0, offen: 1 })
 })
+
+test("written files: a file the turn also read is not held against itself", async () => {
+  const seen = []
+  const { belege } = setup({ extra: {
+    files: async () => ["/w/bericht0.md"],
+    fileText: async (_, file) => { seen.push(file); return "Der Zins lag bei 20 %." },
+  } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  assert.deepEqual(seen, [])
+  assert.ok(entry.aussagen.every((c) => !c.datei))
+})

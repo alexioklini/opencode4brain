@@ -1775,6 +1775,15 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   der Antwort, damit ein Name aus dem PDF in beiden denselben Platzhalter hat und nie im Klartext geht
   (Beta 257: die Antwort war nur mit den bekannten Werten gedeckt, der Name aus dem PDF ging im Klartext).
 - **Dateien des Zuges** (`belege.py pruefen`) prüft das Skript auf dem Gerät, ohne Modell und ohne Netz.
+- **Aussagen in geschriebenen Berichten** (Branch `feat/belege-gross`): ein `.docx`, `.md`, `.txt`,
+  `.pptx` oder `.pdf`, das der Zug schrieb, liest das Plugin auf dem Gerät (`doc2md.py`); sein Text war
+  nie in einer gedeckten Anfrage und geht wie ein als Datei gelesenes PDF erst durch die volle Suche
+  des Tresors, im selben Aufruf mit der Antwort. Zum Router gehen nur einzelne gedeckte Sätze daraus.
+- **»Alle prüfen«** (gleicher Branch) schickt die übrigen Aussagen einer Antwort, die das Plugin
+  **gedeckt** im Speicher hält (letzte 20 Antworten, nichts auf der Platte), mit ihren gedeckten
+  Stellen an den Router – wie die Prüfung nach der Antwort.
+- **»Als Tabelle speichern«** schreibt die Prüfungen des Chats mit Klarwerten (wie im Popover, aus
+  dem Belege-Protokoll) als `.xlsx` in den Ordner des Chats; nichts verlässt dabei das Gerät.
 - **Gründlich prüfen (Phase 2, nur auf Wunsch nach Kostenfrage):** Der Unteragent »Prüfer« läuft in
   einer Kind-Sitzung des Chats mit Lyric (Cloud, auch in Canto-Chats). Er teilt den Tresor des Chats:
   was er liest – auch die Auftragsdatei mit Frage, Antwort und Zitaten im Klartext, die das Plugin in

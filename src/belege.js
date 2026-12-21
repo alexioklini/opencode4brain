@@ -941,8 +941,11 @@ function createBelege(deps) {
     const sourceless = !all.length
     // the files the turn wrote (with sources only: there is nothing to hold them against otherwise)
     const blocks = []
+    // a file the turn read as well (the model changed it): its own text would back every sentence
+    const norm = (f) => String(f || "").replace(/\\/g, "/").replace(/^\.\//, "")
+    const readToo = (file) => all.some((x) => x.path && (norm(file) === norm(x.path) || norm(file).endsWith("/" + norm(x.path))))
     if (!sourceless && written && written.length && (deps.fileText || deps.document)) {
-      const texts = await Promise.all(written.slice(0, BEL_FILE_CLAIM_FILES).map(async (file) => {
+      const texts = await Promise.all(written.filter((f) => !readToo(f)).slice(0, BEL_FILE_CLAIM_FILES).map(async (file) => {
         let text = null
         try { text = deps.fileText ? await deps.fileText(sessionID, file, signal) : await deps.document(sessionID, file, signal) } catch { text = null }
         return { file, text }

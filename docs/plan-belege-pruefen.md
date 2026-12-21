@@ -505,3 +505,56 @@ Fall braucht eine Antwort, die das tut, oder er prüft stattdessen, dass der ric
   a − b = c gilt nur das kleinste als errechnet).
 - Test aus den echten Sätzen und Texten beider VMs (doc2md-Ausgabe, Zeilennummern von `read`).
 
+
+## 20. Viele Aussagen, Unterstreichungen, Export (Branch `feat/belege-gross`, 21.12.2026)
+
+Betreiber: »mach alles«. Gebaut:
+
+- **Ehrliche Abdeckung:** bis **30 Aussagen** je Antwort (vorher 8) und je geschriebenem Bericht; die
+  Router-Aufrufe in Paketen von höchstens 8 Einträgen, höchstens 4 gleichzeitig, in den 20 s nach der
+  Antwort (18 s für die Aussagen). Was bis dahin zurück ist, zählt; der Rest ist »nicht geprüft«
+  (Eintrag `geprueft`/`gesamt`, Aussage `offen`). Popover: »N von M Aussagen geprüft« mit **»Alle
+  prüfen«** – ohne Kostenfrage (nur Clef), »wird geprüft …«, eigene 60 s, was bleibt »nicht
+  geprüft«; ein neuer Eintrag derselben Antwort (der neueste zählt). Die offenen Aussagen hält das
+  Plugin maskiert im Speicher (letzte 20 Antworten des laufenden opencode); nach einem Neustart sagt
+  das Popover »Die übrigen Aussagen lassen sich nicht mehr prüfen.«
+- **Unterstreichungen in der Antwort:** Widerspruch rot gewellt, ohne Beleg orange gepunktet, belegt
+  ganz schwach; Tooltip bei Maus oder Fokus (Status, Worte der Quelle, Link), Klick öffnet das
+  Popover an der Stelle. Zuordnung über Buchstaben und Ziffern (Leerraum, Markdown, Groß/klein
+  egal); nicht gefunden → keine Linie. Farben aus den Theme-Tokens (`--err`, `--warn`, `--ok`),
+  Kontrast der Linien in allen 8 Themes hell/dunkel 4,5–11 : 1.
+- **Popover für viele Befunde:** Filter-Chips oben, Probleme offen, »belegt« und »nicht geprüft« nur
+  als Zahl bis zum Chip; Befunde nach Quelldatei gruppiert, Aussagen eines geschriebenen Berichts
+  unter dieser Datei mit Fundstelle; höchstens 60 gezeichnet, »Weitere anzeigen«; Klick bringt den
+  Satz im Chat in Sicht. 500 Befunde: unter 150 ms.
+- **Export:** »Als Tabelle speichern« → »Belege <Chat-Titel> <Datum>.xlsx« im Ordner des Chats (Go,
+  ohne Python): Antwort, Zeit, Aussage, Status, Zitat, Quelle, Fundstelle, auch, Hinweis. Die Werte
+  wie im Popover: das Belege-Protokoll hält Klartext, weil das Plugin die Platzhalter vor dem
+  Schreiben auf dem Gerät zurückverwandelt; die Datei bleibt auf dem Gerät.
+- **Aussagen in geschriebenen Berichten:** `.docx`, `.md`, `.txt`, `.pptx`, `.pdf` der Runde (nicht
+  unter `.opencode`, kein Prüfbericht, keine Datei, die die Runde auch gelesen hat; höchstens 3)
+  werden auf dem Gerät gelesen (doc2md), mit der Antwort in einem Vault-Aufruf maskiert und wie die
+  Antwort gegen die Quellen der Runde geprüft. Fundstelle: Abschnitt (Überschrift) oder Absatz,
+  »S. n« im PDF, »Folie n« im pptx. `.xlsx` bleibt bei den Rechenprüfungen.
+- **Zwei Korrekturen aus Beta 257:** der Punkt neben »Antwort 1 · 16:31« ist wieder ein Punkt
+  (`.popup button span` streckte ihn zum Balken); der Knopf »Belege« zeigt Orange mit Rahmen und
+  hellem Grund wie Rot (vorher nur die Schrift).
+
+**Kosten neu geschätzt** (Grundlage Abschnitt 4: Clef 0,038 $/Mio., ~140 Token je Passage, je
+Router-Aufruf ~300 Token Anweisung):
+
+| | Annahme | je Nutzung | Anteil | Plus im Mittel |
+|---|---|---|---|---|
+| Antwort ≤ 8 Aussagen | wie bisher, 1–2 Aufrufe mehr | ~0,013 ct (+4,6 %) | 85 % der Antworten mit Quellen | |
+| Antwort mit 9–30 Aussagen | ~75 Passagen, ~10 Aufrufe, ~15 k Token | ~0,05 ct (+19 % dieser Antwort) | 15 % | |
+| Standard, Aussagen zusammen | | ~0,016 ct je Antwort mit Quellen | 45 % | **+2,6 %** |
+| Geschriebene Berichte | im Mittel 15 Aussagen, ~7 k Token | ~0,025 ct | ~10 % der Runden | **+0,9 %** |
+| »Alle prüfen« | Rest einer langen Antwort | ~0,03 ct | selten | **+0,2 %** |
+| Dateien (Skript) | unverändert | | | **+0,1 %** |
+| Detailprüfung | unverändert | | | **+1,4–2,9 %** |
+| **Summe** | | | | **+5,2–6,7 %** |
+
+Die Grenze von 10 % hält; die Detailprüfung bleibt der größte Posten.
+
+Abnahme: neuer Fall `bericht-viele` in »kurz« (erfundener `jahresbericht.md` mit 40 Kennzahlen):
+»30 von 40«, »Alle prüfen«, danach ganz geprüft, Tabelle im Ordner des Chats.
