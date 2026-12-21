@@ -1057,7 +1057,7 @@
       (Array.isArray(out.fragen) ? out.fragen : []).forEach(function (f) { frageCard(f, dir || S.dir); });
     }).catch(function () { if (done) done(); /* an older plugin, or the chat's folder still loading: asked again */ });
   }
-  var FRAGE_LABELS = { auftrag: ['Ausführen', 'Nicht ausführen'], inhalt: ['Verwenden', 'Nicht verwenden'] };
+  var FRAGE_LABELS = { auftrag: ['Ausführen', 'Nicht ausführen'], inhalt: ['Verwenden', 'Nicht verwenden'], bild: ['Senden', 'Nicht senden'] };
   function frageCard(f, dir) {
     if (!f || !f.id || frageDone[f.id] || document.querySelector('.cv-card[data-frage="' + cssq(f.id) + '"]')) return;
     var items = Array.isArray(f.items) ? f.items : [];
@@ -1068,15 +1068,17 @@
     card.setAttribute('data-frage', f.id);
     card.setAttribute('role', 'group');
     card.setAttribute('aria-label', 'Rückfrage zur Sicherheit');
-    var html = '<h4>' + (one ? (items[0].art === 'auftrag' ? 'Vor dem Ausführen' : 'Bevor der Assistent das verwendet') : 'Bevor es weitergeht') + '</h4>';
+    var html = '<h4>' + (one ? (items[0].art === 'auftrag' ? 'Vor dem Ausführen' : items[0].art === 'bild' ? 'Bevor das Bild gesendet wird' : 'Bevor der Assistent das verwendet') : 'Bevor es weitergeht') + '</h4>';
     items.forEach(function (it) {
       var labels = FRAGE_LABELS[it.art] || FRAGE_LABELS.inhalt;
       var explain = Array.isArray(it.erklaerung) ? it.erklaerung.slice(0, 3) : [];
       html += '<div class="cv-frage-item" data-i="' + esc(it.id) + '"><div class="cv-why">' + esc(it.frage || '') + '</div>' +
         explain.map(function (t) { return '<div class="cv-explain">' + esc(String(t)) + '</div>'; }).join('') +
         (it.quelle ? '<div class="cv-what">Quelle: ' + esc(it.quelle) + '</div>' : '') +
+        // a picture: its small preview instead of »Mehr zeigen« (nothing was found in it)
+        (it.art === 'bild' ? (/^data:image\/(png|jpeg|gif|webp);base64,/.test(it.vorschau || '') ? '<img class="cv-frage-bild" alt="Vorschau" src="' + esc(it.vorschau) + '">' : '') :
         '<button type="button" class="cv-link" data-more="' + esc(it.id) + '" aria-expanded="false">Mehr zeigen</button>' +
-        '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>' +
+        '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>') +
         '<div class="cv-row"><button type="button" class="cv-btn' + (one ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
         '<button type="button" class="cv-btn" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
     });

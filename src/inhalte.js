@@ -224,7 +224,9 @@ function createInhaltsfragen(deps) {
             questions: (Array.isArray(one.pruef.questions) ? one.pruef.questions : []).filter((q) => typeof q === "string").slice(0, 10) }]))
         const entry = { id, created: Date.now(), sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
           erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
-          quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
+          quelle: one.quelle || "", name: one.name || "",
+          // a picture's small preview for Brain Agent (never sent anywhere)
+          ...(typeof one.vorschau === "string" && /^data:image\/(png|jpeg|gif|webp);base64,/.test(one.vorschau) && one.vorschau.length < 400000 ? { vorschau: one.vorschau } : {}) })), shown: false, done: false }
         const finish = (answers, shown) => {
           if (entry.done) return
           entry.done = true
