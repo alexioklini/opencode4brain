@@ -853,6 +853,21 @@ const PII_DOC_EXT = /\.(pdf|docx|doc|xlsx|xlsm|xls|pptx|odt|ods|odp|rtf|msg)$/i
 
 /** What a file part is: {mime, name, ext, uri, kind: "dokument" | "text" | "bild" | "andere"}. */
 function piiFileOf(part) {
+  // opencode 2.6.4 hands a user's attachment to the hooks as {type: "media", media: {source:
+  // {type: "base64", data, mediaType} | {type: "url", url} | {type: "bytes", data}}, filename}
+  // (Beta 258 mac-test: an attached picture went out without the question – only `file` was seen)
+  if (part && part.type === "media") {
+    const media = part.media || {}
+    const source = media.source || {}
+    const mime = String(media.mediaType || source.mediaType || part.mediaType || "").toLowerCase()
+    let uri = ""
+    try {
+      if (source.type === "base64" && typeof source.data === "string") uri = `data:${mime || "application/octet-stream"};base64,${source.data}`
+      else if (source.type === "url" && typeof source.url === "string") uri = source.url
+      else if (source.type === "bytes" && source.data && typeof source.data.length === "number") uri = `data:${mime || "application/octet-stream"};base64,${Buffer.from(source.data).toString("base64")}`
+    } catch {}
+    return piiFileOf({ type: "file", uri, mime, name: part.filename || part.name || "" })
+  }
   const uri = typeof part.uri === "string" ? part.uri : typeof part.url === "string" ? part.url
     : typeof part.data === "string" && /^(data|file|https?):/i.test(part.data) ? part.data : ""
   const fromUri = (uri.match(/^data:([^;,]+)/i) || [])[1] || ""
@@ -903,7 +918,7 @@ async function piiFileParts(request, convert, images) {
   const pictures = []
   for (const message of messages) {
     for (const part of Array.isArray(message && message.content) ? message.content : []) {
-      if (part && part.type === "file" && piiFileOf(part).kind === "bild") pictures.push(part)
+      if (part && (part.type === "file" || part.type === "media") && piiFileOf(part).kind === "bild") pictures.push(part)
       if (part && part.type === "tool-result" && part.result && part.result.type === "content" && Array.isArray(part.result.value))
         for (const piece of part.result.value) if (piece && piece.type === "file" && piiFileOf(piece).kind === "bild") pictures.push(piece)
     }
@@ -934,7 +949,7 @@ async function piiFileParts(request, convert, images) {
     let changed = false
     const content = []
     for (const part of message.content) {
-      if (part && part.type === "file") {
+      if (part && (part.type === "file" || part.type === "media")) {
         const text = await swap(part)
         if (text !== null) { content.push({ type: "text", text }); changed = true; continue }
       } else if (part && part.type === "tool-result" && part.result && part.result.type === "content" && Array.isArray(part.result.value)) {

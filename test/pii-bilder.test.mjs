@@ -114,3 +114,31 @@ test("a run without a person never sends a picture and asks nothing", async () =
   assert.equal(pieces(input)[1].type, "text")
   assert.match(pieces(input)[1].text, /^Bild »scan\.png«: wurde zum Schutz der Daten nicht mitgeschickt/)
 })
+
+// Beta 258 mac-test: a picture attached with »+« in Brain Agent went out without the question. opencode
+// 2.6.4 hands it to the hook as a `media` part, not as `file` (the class instance as plain fields).
+const attached = (sessionID, data = PNG.split(",")[1]) => ({ sessionID, model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [], messages: [
+  { role: "user", content: [{ type: "text", text: "Was steht auf dem Bild?" },
+    { type: "media", media: { source: { type: "base64", data, mediaType: "image/png" }, mediaType: "image/png" }, filename: "pii-bild.png" }] }] })
+
+test("an attached picture (opencode's `media` part) waits for »Senden«; »Nicht senden« leaves a note", async () => {
+  const h = await host(sessions)
+  const input = attached("ses_bild", OTHER.split(",")[1])
+  const held = h.hooks.context(input)
+  const frage = await question(h)
+  assert.equal(frage.items[0].frage, "Das Bild »pii-bild.png« geht ungeschwärzt an Rhapsody. Senden?")
+  await h.methods.antworten({ id: frage.id, answers: { [frage.items[0].id]: "nein" } })
+  await held
+  assert.deepEqual(input.messages[0].content.map((p) => p.type), ["text", "text"])
+  assert.match(input.messages[0].content[1].text, /^Bild »pii-bild\.png«: wurde zum Schutz der Daten nicht mitgeschickt/)
+  assert.ok(!JSON.stringify(input).includes("iVBOR"))
+  // »Senden«: the part goes as it was
+  h.events.length = 0
+  const again = attached("ses_bild")
+  const held2 = h.hooks.context(again)
+  const f2 = await question(h)
+  await h.methods.antworten({ id: f2.id, answers: { [f2.items[0].id]: "ja" } })
+  await held2
+  assert.equal(again.messages[0].content[1].type, "media")
+})
+

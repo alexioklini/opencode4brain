@@ -332,6 +332,11 @@ von Text: kein lokales Modell), gilt jetzt vor dem Decken (`core.js` `piiFilePar
   Zeitpläne, Unteragenten, `opencode run`) senden nie ein Bild. Nebenanfragen (Titel,
   Zusammenfassung) senden keines.
 - Andere Dateien bleiben, wie sie sind.
+- **Form der Teile (Beta 258, mac-test):** opencode 2.6.4 reicht einen Anhang des Nutzers dem Plugin
+  nicht als `file`, sondern als `media` (`{type: "media", media: {source: {type: "base64" | "url" |
+  "bytes", …}, mediaType}, filename}`); nur Werkzeugergebnisse tragen `file` mit `uri`. Bis
+  Plugin 0.36.2 sah die Prüfung nur `file`: ein über »+« angehängtes Bild ging ohne Rückfrage
+  hinaus. Seitdem gelten beide Formen.
 
 Bei einem lokalen Modell bleibt alles unverändert. Geprüft in `test/server.test.mjs` (echtes PDF
 mit Name, IBAN und Telefonnummer über `read` und als Anhang) und `test/pii-bilder.test.mjs`.

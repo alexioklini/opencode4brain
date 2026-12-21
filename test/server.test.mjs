@@ -1385,3 +1385,19 @@ test("local model: file parts stay as they are (nothing goes to the cloud)", asy
   }, { localModels: ["canto-4"] })
 })
 
+test("protected cloud chat: a PDF attached in Brain Agent (opencode's `media` part) goes as its masked text", async (t) => {
+  await withKunde(t, async (host, pdf) => {
+    const bytes = fs.readFileSync(pdf).toString("base64")
+    const input = { sessionID: "ses_d", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [{ type: "text", text: "System" }], messages: [
+      { role: "user", content: [{ type: "text", text: "Fass die Akte zusammen" },
+        { type: "media", media: { source: { type: "base64", data: bytes, mediaType: "application/pdf" }, mediaType: "application/pdf" }, filename: "kunde.pdf" },
+        { type: "media", media: { source: { type: "bytes", data: new Uint8Array(Buffer.from("Rückruf an +43 664 1234567")), mediaType: "text/plain" } }, filename: "notiz.txt" }] }] }
+    await host.hooks.context(input)
+    assert.deepEqual(leaks(input), [])
+    const parts = input.messages[0].content
+    assert.deepEqual(parts.map((p) => p.type), ["text", "text", "text"])
+    assert.match(parts[1].text, /^Datei »kunde\.pdf« als Text[\s\S]*<!-- Seite 1 -->[\s\S]*IBAN: \[\[IBAN_1\]\]/)
+    assert.equal(parts[2].text, "Datei »notiz.txt«:\n\nRückruf an [[TELEFON_1]]")
+  })
+})
+
