@@ -1331,7 +1331,7 @@ func (d *driver) wheelTo(target, over string) error {
 	if err != nil {
 		return err
 	}
-	for try := 0; try < 12 && d.left() > 0; try++ {
+	for try := 0; try < 24 && d.left() > 0; try++ { // mac-test settings: the PII card is ~46 notches down (beta 263)
 		if _, err := d.o.run(30*time.Second, "vm", "scroll", d.o.vm, strconv.Itoa(h.x), strconv.Itoa(h.y), "--frame", d.frame, "--dy", "4"); err != nil {
 			return err
 		}
