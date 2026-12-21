@@ -76,3 +76,17 @@ func TestBelegeGoWithTheChat(t *testing.T) {
 		t.Error("a chat without a file")
 	}
 }
+
+func TestBelegeViewNamesThePrueferPrices(t *testing.T) {
+	e := &env{home: t.TempDir(), configDirOverride: t.TempDir()}
+	a := &appServer{base: e, token: "tok"}
+	if view, _ := a.belegeView("ses_1"); view["preise"] != nil {
+		t.Errorf("without opencode.json: %v", view["preise"])
+	}
+	os.WriteFile(e.configFile(), []byte(`{"provider":{"llmrouter":{"models":{"lyric-4":{"cost":{"input":0.064,"output":0.386}}}}}}`), 0o600)
+	view, _ := a.belegeView("ses_1")
+	p, _ := view["preise"].(map[string]float64)
+	if p["input"] != 0.064 || p["output"] != 0.386 {
+		t.Errorf("%v", view["preise"])
+	}
+}

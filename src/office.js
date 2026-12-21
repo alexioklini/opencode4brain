@@ -164,6 +164,7 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
     .replaceAll("__RENDER__", quote(path.join(target, "scripts", "render.py")))
+    .replaceAll("__BELEGE__", quote(path.join(target, "scripts", "belege.py")))
     .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
   if (shell === "powershell") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.

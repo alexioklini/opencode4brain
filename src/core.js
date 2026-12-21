@@ -91,6 +91,51 @@ const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { revi
 // Belege of an answer (src/belege.js): {sessionID, entry} – a finished check (entry.kind "pruefung",
 // messageID, status, counts, summary, aussagen, dateien) or one running (entry.kind "laeuft").
 const BEL_EVENT = "rpc.opencode4brain.belege"
+// »Gründlich prüfen« (Belege, phase 2): what a run of the agent »Prüfer« (Lyric) costs about – it
+// reads the material about three times (its rounds) plus its instructions and tools, writes ~3000
+// tokens, plus the second opinion. The same formula as `cents` in skills/belege/scripts/belege.py
+// and belCents in setup/ui/chatview.js. Prices: US dollars per million tokens (opencode.json).
+const BEL_DETAIL = { charsPerToken: 3, rounds: 3, fixedIn: 8000, out: 3000, extraUSD: 0.0002, usdPerEur: 1.17, lyric: { input: 0.064, output: 0.386 } }
+function belDetailCents(chars, prices, rate) {
+  const p = prices && Number(prices.input) >= 0 && Number(prices.output) >= 0 ? prices : BEL_DETAIL.lyric
+  const tokens = Math.ceil(Math.max(0, Number(chars) || 0) / BEL_DETAIL.charsPerToken)
+  const usd = ((tokens * BEL_DETAIL.rounds + BEL_DETAIL.fixedIn) * Number(p.input) + BEL_DETAIL.out * Number(p.output)) / 1e6 + BEL_DETAIL.extraUSD
+  return usd / (Number(rate) > 0 ? Number(rate) : BEL_DETAIL.usdPerEur) * 100
+}
+/** »etwa 0,4 ct« – as the question before the run puts it. */
+function belCentText(value) {
+  if (value < 0.1) return "weniger als 0,1 ct"
+  if (value < 10) return "etwa " + value.toFixed(1).replace(".", ",") + " ct"
+  if (value < 100) return "etwa " + Math.round(value) + " ct"
+  return "etwa " + (value / 100).toFixed(2).replace(".", ",") + " €"
+}
+/** The chat's newest answer as the standard check names it (belAnswer in belege.js): the closing
+ *  text after the user's last message. → {messageID, chars} or null. */
+function belNewestAnswer(messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const role = (m) => (m && (m.type || m.role || (m.info && m.info.role))) || ""
+  let last = -1
+  list.forEach((m, i) => { if (role(m) === "user") last = i })
+  let found = null
+  for (let i = last + 1; i < list.length; i++) {
+    const m = list[i]
+    if (role(m) !== "assistant") continue
+    const parts = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : []
+    const text = parts.filter((p) => p && p.type === "text" && typeof p.text === "string" && !p.synthetic && !p.ignored).map((p) => p.text).join("\n")
+    if (text.trim()) found = { messageID: String(m.id || (m.info && m.info.id) || ""), chars: text.length }
+  }
+  return found
+}
+/** Lyric's prices from the opencode configuration (the manifest writes them), else the defaults. */
+function belLyricPrices(readFile, files) {
+  for (const file of files || []) {
+    try {
+      const cost = JSON.parse(readFile(file)).provider.llmrouter.models["lyric-4"].cost
+      if (Number(cost.input) >= 0 && Number(cost.output) >= 0) return { input: Number(cost.input), output: Number(cost.output) }
+    } catch {}
+  }
+  return { ...BEL_DETAIL.lyric }
+}
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
 const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"

@@ -780,6 +780,41 @@ const plugin = {
       return ctx.ui.dialog.alert({ title: "PII-Status", message: piiStatusReport(currentSession(), info) })
     }
 
+    // ---- Gründlich prüfen (Belege, phase 2): the cost first, then the agent »Prüfer« ------------
+    // /pruefen [Datei …]: the chat's newest answer (and the named files) – the estimate from the size
+    // of what the standard check read for it, at Lyric's prices; »Prüfen« starts the command
+    // belege-pruefer (a child session of the chat, the chat's own requests stay as they were).
+    const belConfig = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode") : path.join(os.homedir(), ".config", "opencode")
+    function belEntries(sessionID) {
+      try {
+        return fs.readFileSync(path.join(belConfig, "opencode4brain", "belege", String(sessionID).replace(/[^A-Za-z0-9_-]/g, "_") + ".jsonl"), "utf8")
+          .split("\n").filter((l) => l.trim()).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+      } catch { return [] }
+    }
+    const belWords = (text) => (String(text || "").match(/"[^"]+"|'[^']+'|\S+/g) || []).map((w) => w.replace(/^["']|["']$/g, ""))
+    async function pruefenPanel(sessionID, input) {
+      const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "Gründlich prüfen", message })
+      if (!sessionID) return say("Kein Chat geöffnet.")
+      let newest = null
+      try { newest = belNewestAnswer(((await ctx.client.experimental.session.export({ sessionID })) || {}).messages) } catch {}
+      if (!newest) return say("In diesem Chat gibt es noch keine Antwort zum Prüfen.")
+      const entry = belEntries(sessionID).reverse().find((e) => e.kind === "pruefung" && e.messageID === newest.messageID)
+      const files = belWords(input)
+      let chars = (entry && Number(entry.umfang)) || newest.chars
+      for (const file of files) { try { chars += fs.statSync(path.resolve(file)).size } catch {} }
+      for (const f of (entry && entry.dateien) || []) { try { chars += fs.statSync(f.file).size } catch {} }
+      const prices = belLyricPrices((file) => fs.readFileSync(file, "utf8"), piiConfigFiles(process.env, os.homedir()))
+      const ok = await ctx.ui.dialog.confirm({ title: "Gründlich prüfen",
+        message: `Gründlich prüfen kostet ${belCentText(belDetailCents(chars, prices))}. Starten?`, label: { confirm: "Prüfen", cancel: "Abbrechen" } })
+      if (!ok) return
+      try {
+        await ctx.client.session.command({ sessionID, name: "belege-pruefer", text: ["Prüfauftrag " + newest.messageID, ...files].join("\n") })
+        say("Die gründliche Prüfung läuft. Der Bericht erscheint im Chat.")
+      } catch (error) {
+        say("Die gründliche Prüfung konnte nicht starten: " + String((error && error.message) || error), "error")
+      }
+    }
+
     ctx.keymap.layer(() => ({
       // Reachable from the prompt as well, so /pii shows in slash completion.
       mode: "global",
@@ -831,6 +866,14 @@ const plugin = {
         palette: true,
         slash: { name: "moa" },
         run: () => void moaPanel(currentSession()),
+      }, {
+        id: "opencode4brain.pruefen",
+        title: "Gründlich prüfen",
+        description: "Die letzte Antwort und ihre Dateien gründlich prüfen lassen (zeigt zuerst die Kosten): /pruefen [Dateien]",
+        group: "Belege",
+        palette: true,
+        slash: { name: "pruefen", arguments: true },
+        run: (input) => void pruefenPanel(currentSession(), input),
       }],
     }))
 

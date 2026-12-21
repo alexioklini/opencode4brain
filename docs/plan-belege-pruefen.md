@@ -285,5 +285,27 @@ Ergänzt (Betreiber 21.12.2026):
   Kandidaten (neueste zuerst, höchstens 40.000 Zeichen, weiter höchstens 2 Stellen je Aussage); das
   Zitat verweist auf die Datei, wo sie gelesen wurde.
 
+## 12. Stand Phase 2 (gleicher Branch, 21.12.2026)
+
+Gebaut: Knopf »Gründlich prüfen« im Streifen (Kostenschätzung, »Prüfen«/»Abbrechen«), `/pruefen
+[Dateien]` im Terminal, Skill `belege` für »prüfe das gründlich« (Kosten über `belege.py schaetzung`,
+Rückfrage mit dem question-Werkzeug, dann `subagent` mit `pruefer`); Agent `pruefer` (versteckt, Lyric,
+Rechte deny-all + lesen + nur belege.py + Schreiben nur `.opencode/work/belege`, dazu Sperre im Plugin);
+Auftragsdatei vor der ersten Anfrage des Prüfers; zweite Meinung Microsoft Decision 1.1 über
+`/v1/belege-check` mit `model` (Router: nur freigegebene System-One-Modelle, ohne Ersatzmodelle);
+`belege.py annotieren` (xlsx Kommentar + Farbe, docx Word-Kommentare mit python-docx 1.2.0, sonst
+markierter Hinweis; md/csv Hinweisdatei), `belege.py bericht` (»Prüfbericht <Datum>.md«).
+
+Abweichungen:
+- Der Knopf sitzt an jeder Antwort mit Streifen (also jeder Antwort mit Quellen, Tatsachen oder
+  Dateien), nicht an Antworten ohne prüfbaren Inhalt.
+- Agent, Befehl und Skill schreibt das Plugin selbst in opencodes Konfiguration (wie die Office-Skills),
+  nicht das Manifest; wirksam nach dem nächsten Start von opencode. Der Skill `belege` ändert die
+  Skill-Liste der Chats einmal (wie jeder neue Skill).
+- Der Befehl `belege-pruefer` ist auch ohne Kostenfrage tippbar (opencode kennt keine versteckten
+  Befehle); seine Beschreibung verweist auf `/pruefen`.
+- Kosten: Lyric und die zweite Meinung rechnet der Router unter dem Key/Nutzer ab, sie erscheinen so in
+  »Meine Kosten«; kein eigener Posten.
+
 Offen für Phase 1: Messung 60–80 Paare, Abnahme-Bereich `belege` mit Testdaten, Eintrag in
 `setup/neuigkeiten.json`, Prüfung im echten Fenster und auf den VMs.

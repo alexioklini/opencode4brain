@@ -21,7 +21,7 @@ const REVIEW = { id: "r1", session_id: "ses_1", items: [
   { index: 3, entity_type: "PERSON", text: "Anna Berger", context: "", source: "", masked: true },
 ] }
 
-function start({ findings = [], decisions = [], paged = false, rules = [], sessions = {}, model = null } = {}) {
+function start({ findings = [], decisions = [], paged = false, rules = [], sessions = {}, model = null, client } = {}) {
   const calls = []
   const state = { findings, decisions, rules }
   globalThis.fetch = async (url, init) => {
@@ -110,6 +110,7 @@ function start({ findings = [], decisions = [], paged = false, rules = [], sessi
       session: { get: (id) => (id === "ses_1" || sessions[id] ? { id, title: sessions[id], location: { directory: "/work/kredit" }, ...(model ? { model } : {}) } : undefined),
         sync: async () => {} } },
     attention: { notify: async () => {} },
+    ...(client ? { client } : {}),
   }
   plugin.setup(ctx)
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
@@ -130,7 +131,7 @@ function start({ findings = [], decisions = [], paged = false, rules = [], sessi
   const titles = async () => (await dialog()).options.options.map((option) => option.title)
   // The rows of values, without those on top that stand for a key (Suchen …, Treffer markieren …).
   const values = (d) => d.options.options.filter((option) => !/^(do|find):/.test(String(option.value)))
-  return { calls, state, toasts, listeners, dialog, choose, press, titles, values, run: (id) => commands.find((c) => c.id === id).run() }
+  return { calls, state, toasts, listeners, dialog, choose, press, titles, values, run: (id, input) => commands.find((c) => c.id === id).run(input) }
 }
 
 test("review: Tab and alt+a mark, ctrl+f rates what is marked, which stays in its place; Enter decides", async () => {
@@ -686,4 +687,29 @@ test("Belege: one short line after the answer, only in its chat and only when th
   on({ data: { sessionID: "ses_1", entry: { kind: "pruefung", summary: "3 belegt · 1 ohne Beleg · 1 Widerspruch", counts: { belegt: 3, ohne: 1, widerspruch: 1 } } } })
   const shown = app.toasts.filter((t) => t.title === "Belege")
   assert.deepEqual(shown.map((t) => [t.message, t.variant]), [["3 belegt · 1 ohne Beleg · 1 Widerspruch", "warning"]])
+  on({ data: { sessionID: "ses_1", entry: { kind: "pruefung", quellenlos: true, summary: "2 Aussagen ohne Quelle", counts: { ohne: 2 } } } })
+  assert.equal(app.toasts.filter((t) => t.title === "Belege").at(-1).message, "2 Aussagen ohne Quelle – stammen nicht aus gelesenen Unterlagen")
+})
+
+test("/pruefen: the cost first; »Prüfen« starts the Prüfer on the chat's newest answer, »Abbrechen« nothing", async () => {
+  const sent = []
+  const client = {
+    experimental: { session: { export: async () => ({ messages: [{ type: "user", id: "u1" }, { type: "assistant", id: "m9", content: [{ type: "text", text: "x".repeat(300) }] }] }) } },
+    session: { command: async (args) => { sent.push(args) } },
+  }
+  const app = start({ client })
+  app.run("opencode4brain.pruefen", "")
+  let d = await app.dialog()
+  assert.equal(d.kind, "confirm")
+  assert.match(d.options.message, /^Gründlich prüfen kostet (etwa \d+,\d ct|weniger als 0,1 ct)\. Starten\?$/)
+  assert.deepEqual(d.options.label, { confirm: "Prüfen", cancel: "Abbrechen" })
+  d.resolve(false)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(sent.length, 0)
+  app.run("opencode4brain.pruefen", '"Bericht Q1.xlsx"')
+  d = await app.dialog()
+  d.resolve(true)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(sent, [{ sessionID: "ses_1", name: "belege-pruefer", text: "Prüfauftrag m9\nBericht Q1.xlsx" }])
+  assert.ok(app.toasts.some((t) => t.title === "Gründlich prüfen" && /läuft/.test(t.message)))
 })

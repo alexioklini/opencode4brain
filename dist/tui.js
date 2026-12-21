@@ -98,6 +98,51 @@ const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { revi
 // Belege of an answer (src/belege.js): {sessionID, entry} – a finished check (entry.kind "pruefung",
 // messageID, status, counts, summary, aussagen, dateien) or one running (entry.kind "laeuft").
 const BEL_EVENT = "rpc.opencode4brain.belege"
+// »Gründlich prüfen« (Belege, phase 2): what a run of the agent »Prüfer« (Lyric) costs about – it
+// reads the material about three times (its rounds) plus its instructions and tools, writes ~3000
+// tokens, plus the second opinion. The same formula as `cents` in skills/belege/scripts/belege.py
+// and belCents in setup/ui/chatview.js. Prices: US dollars per million tokens (opencode.json).
+const BEL_DETAIL = { charsPerToken: 3, rounds: 3, fixedIn: 8000, out: 3000, extraUSD: 0.0002, usdPerEur: 1.17, lyric: { input: 0.064, output: 0.386 } }
+function belDetailCents(chars, prices, rate) {
+  const p = prices && Number(prices.input) >= 0 && Number(prices.output) >= 0 ? prices : BEL_DETAIL.lyric
+  const tokens = Math.ceil(Math.max(0, Number(chars) || 0) / BEL_DETAIL.charsPerToken)
+  const usd = ((tokens * BEL_DETAIL.rounds + BEL_DETAIL.fixedIn) * Number(p.input) + BEL_DETAIL.out * Number(p.output)) / 1e6 + BEL_DETAIL.extraUSD
+  return usd / (Number(rate) > 0 ? Number(rate) : BEL_DETAIL.usdPerEur) * 100
+}
+/** »etwa 0,4 ct« – as the question before the run puts it. */
+function belCentText(value) {
+  if (value < 0.1) return "weniger als 0,1 ct"
+  if (value < 10) return "etwa " + value.toFixed(1).replace(".", ",") + " ct"
+  if (value < 100) return "etwa " + Math.round(value) + " ct"
+  return "etwa " + (value / 100).toFixed(2).replace(".", ",") + " €"
+}
+/** The chat's newest answer as the standard check names it (belAnswer in belege.js): the closing
+ *  text after the user's last message. → {messageID, chars} or null. */
+function belNewestAnswer(messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const role = (m) => (m && (m.type || m.role || (m.info && m.info.role))) || ""
+  let last = -1
+  list.forEach((m, i) => { if (role(m) === "user") last = i })
+  let found = null
+  for (let i = last + 1; i < list.length; i++) {
+    const m = list[i]
+    if (role(m) !== "assistant") continue
+    const parts = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : []
+    const text = parts.filter((p) => p && p.type === "text" && typeof p.text === "string" && !p.synthetic && !p.ignored).map((p) => p.text).join("\n")
+    if (text.trim()) found = { messageID: String(m.id || (m.info && m.info.id) || ""), chars: text.length }
+  }
+  return found
+}
+/** Lyric's prices from the opencode configuration (the manifest writes them), else the defaults. */
+function belLyricPrices(readFile, files) {
+  for (const file of files || []) {
+    try {
+      const cost = JSON.parse(readFile(file)).provider.llmrouter.models["lyric-4"].cost
+      if (Number(cost.input) >= 0 && Number(cost.output) >= 0) return { input: Number(cost.input), output: Number(cost.output) }
+    } catch {}
+  }
+  return { ...BEL_DETAIL.lyric }
+}
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
 const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"
@@ -3593,6 +3638,41 @@ const plugin = {
       return ctx.ui.dialog.alert({ title: "PII-Status", message: piiStatusReport(currentSession(), info) })
     }
 
+    // ---- Gründlich prüfen (Belege, phase 2): the cost first, then the agent »Prüfer« ------------
+    // /pruefen [Datei …]: the chat's newest answer (and the named files) – the estimate from the size
+    // of what the standard check read for it, at Lyric's prices; »Prüfen« starts the command
+    // belege-pruefer (a child session of the chat, the chat's own requests stay as they were).
+    const belConfig = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode") : path.join(os.homedir(), ".config", "opencode")
+    function belEntries(sessionID) {
+      try {
+        return fs.readFileSync(path.join(belConfig, "opencode4brain", "belege", String(sessionID).replace(/[^A-Za-z0-9_-]/g, "_") + ".jsonl"), "utf8")
+          .split("\n").filter((l) => l.trim()).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+      } catch { return [] }
+    }
+    const belWords = (text) => (String(text || "").match(/"[^"]+"|'[^']+'|\S+/g) || []).map((w) => w.replace(/^["']|["']$/g, ""))
+    async function pruefenPanel(sessionID, input) {
+      const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "Gründlich prüfen", message })
+      if (!sessionID) return say("Kein Chat geöffnet.")
+      let newest = null
+      try { newest = belNewestAnswer(((await ctx.client.experimental.session.export({ sessionID })) || {}).messages) } catch {}
+      if (!newest) return say("In diesem Chat gibt es noch keine Antwort zum Prüfen.")
+      const entry = belEntries(sessionID).reverse().find((e) => e.kind === "pruefung" && e.messageID === newest.messageID)
+      const files = belWords(input)
+      let chars = (entry && Number(entry.umfang)) || newest.chars
+      for (const file of files) { try { chars += fs.statSync(path.resolve(file)).size } catch {} }
+      for (const f of (entry && entry.dateien) || []) { try { chars += fs.statSync(f.file).size } catch {} }
+      const prices = belLyricPrices((file) => fs.readFileSync(file, "utf8"), piiConfigFiles(process.env, os.homedir()))
+      const ok = await ctx.ui.dialog.confirm({ title: "Gründlich prüfen",
+        message: `Gründlich prüfen kostet ${belCentText(belDetailCents(chars, prices))}. Starten?`, label: { confirm: "Prüfen", cancel: "Abbrechen" } })
+      if (!ok) return
+      try {
+        await ctx.client.session.command({ sessionID, name: "belege-pruefer", text: ["Prüfauftrag " + newest.messageID, ...files].join("\n") })
+        say("Die gründliche Prüfung läuft. Der Bericht erscheint im Chat.")
+      } catch (error) {
+        say("Die gründliche Prüfung konnte nicht starten: " + String((error && error.message) || error), "error")
+      }
+    }
+
     ctx.keymap.layer(() => ({
       // Reachable from the prompt as well, so /pii shows in slash completion.
       mode: "global",
@@ -3644,6 +3724,14 @@ const plugin = {
         palette: true,
         slash: { name: "moa" },
         run: () => void moaPanel(currentSession()),
+      }, {
+        id: "opencode4brain.pruefen",
+        title: "Gründlich prüfen",
+        description: "Die letzte Antwort und ihre Dateien gründlich prüfen lassen (zeigt zuerst die Kosten): /pruefen [Dateien]",
+        group: "Belege",
+        palette: true,
+        slash: { name: "pruefen", arguments: true },
+        run: (input) => void pruefenPanel(currentSession(), input),
       }],
     }))
 

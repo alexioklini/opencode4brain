@@ -703,6 +703,30 @@ Where the model puts files, told to it with every request, also to a local model
   files; `setup/belege.go`, `GET /api/belege?id=`, `setup/ui/belege.js`); the terminal a toast with
   the same line. The file goes with its chat like »Sicherheit«. Option `belege: false` switches it
   off; per key it is off when the router has no check model (`shell_check_model`).
+- **Gründlich prüfen** (detailed check, phase 2, same branch, not released): on request per answer –
+  the button »Gründlich prüfen« in the strip (Brain Agent), `/pruefen [Dateien]` in the terminal, or
+  the skill `belege` when the user says »prüfe das gründlich«. Each shows the estimate first
+  (»Gründlich prüfen kostet etwa 0,4 ct. Starten?« – »Prüfen« / »Abbrechen«; Lyric's prices from
+  `opencode.json`, size of the answer, its sources and files; one formula in `belDetailCents`
+  (core.js), `belCents` (chatview.js) and `belege.py schaetzung`). »Prüfen« runs the command
+  `belege-pruefer` (`POST /api/session/<id>/command`, terminal `client.session.command`), which
+  starts the agent `pruefer` as a subtask like `/gremium`: **hidden** (opencode lists only visible
+  subagents in the chat's subagent tool, so the chat's requests and cache stay the same), model
+  `llmrouter/lyric-4` also in Canto chats, permissions deny-all then read/glob/grep/list, shell only
+  `<office python> <belege.py> *`, write/edit only `.opencode/work/belege/*`; the plugin's lock refuses
+  anything else (`belPrueferCommandOk`: no `; & | < > $ \``, no `../`). Before its first request the
+  plugin writes `.opencode/work/belege/pruefauftrag-<message>.md` into the chat's folder (question,
+  answer, the standard check's claims with quotes, findings, files) and asks a second model for the
+  claims Clef judged between 0.5 and 0.8 (`/v1/belege-check` with `model: "microsoft-decision-1.1"`,
+  option `belegeZweitmodell`; only the stored masked claim and passages) – a different verdict is
+  »STRITTIG«. The Prüfer runs `belege.py pruefen`, writes findings JSON, and `belege.py annotieren`
+  makes `<Name> (geprüft).xlsx` (cell comments + fill) / `.docx` (Word comments, python-docx 1.2; else a
+  highlighted note) / `<Name> (Prüfhinweise).md` for md/csv, never touching the original;
+  `belege.py bericht` puts `Prüfbericht <Datum>.md` into the chat's folder; its answer (»Nachgerechnet«,
+  »Geprüft«, »Einschätzung«) flows back into the chat. Costs are the router's under the user's key
+  (»Meine Kosten«). The plugin writes `agents/pruefer.md`, `commands/belege-pruefer.md` and the skill
+  `belege` into opencode's configuration (only files with its mark; `belege: false`,
+  `belegeDetail: false` or `office: false` remove them).
 - **No question for the chat's own work folder** (since 0.26.2): the agent Chat asks before deleting
   or moving (manifest, beta 166); the plugin's opencode hook `permission` `evaluate` lets such a
   command through when every path it names lies in `<chat>/.opencode/work` (`progWorkAllowed`) – a

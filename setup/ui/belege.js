@@ -7,13 +7,13 @@
 'use strict';
 
 // per chat the entries as known (oldest first); loading: the request running for a chat
-var belState = { entries: {}, loading: {} };
+var belState = { entries: {}, loading: {}, prices: null };
 
 function belPost(chatID, entries) {
   var f = typeof state !== 'undefined' && state.frame;
   var frame = typeof document !== 'undefined' && document.getElementById('chat-frame');
   if (!f || !f.base || !f.ready || !frame || !frame.contentWindow) return false;
-  frame.contentWindow.postMessage({ brain: 'belege', session: chatID, entries: entries || belState.entries[chatID] || [] }, f.base);
+  frame.contentWindow.postMessage({ brain: 'belege', session: chatID, entries: entries || belState.entries[chatID] || [], prices: belState.prices }, f.base);
   return true;
 }
 
@@ -21,6 +21,7 @@ function belLoad(chatID) {
   if (!chatID || belState.loading[chatID]) return belState.loading[chatID] || null;
   belState.loading[chatID] = api('GET', 'belege?id=' + encodeURIComponent(chatID)).then(function (res) {
     belState.entries[chatID] = (res && res.entries) || [];
+    if (res && res.preise) belState.prices = res.preise;
     belPost(chatID);
     return belState.entries[chatID];
   }).catch(function () { return null; }).then(function (entries) {

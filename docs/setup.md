@@ -1051,7 +1051,11 @@ bei Ausfall »Belege: nicht geprüft«; ein Klick klappt auf: je Aussage »beleg
 im Chat) und Seite, Blatt oder Zeile, bei einem Widerspruch »Die Quelle sagt: …« in Rot, darunter die
 Befunde erzeugter Dateien (»planung.xlsx – Blatt Q1, B11: Summe 1.250, gerechnet 1.200«). Keine
 Modellnamen, keine Wahrscheinlichkeiten. Rechts im Streifen ist Platz für Aktionen derselben Antwort
-(`.cv-bel-actions`, für »Gründlich prüfen« in Phase 2). Die Datei geht mit dem Chat wie »Sicherheit«
+(`.cv-bel-actions`): dort sitzt seit Phase 2 der Knopf »Gründlich prüfen«. Ein Klick zeigt
+»Gründlich prüfen kostet etwa X ct. Starten?« mit »Prüfen« / »Abbrechen« (Preise des Prüfers Lyric aus
+`opencode.json`, die die App mit `GET /api/belege` als `preise` mitschickt; Umfang aus dem Eintrag);
+»Prüfen« schickt `POST /api/session/<chat>/command {name: "belege-pruefer", text: "Prüfauftrag <id>"}`
+und zeigt »Gründliche Prüfung läuft – der Bericht erscheint im Chat.« Die Datei geht mit dem Chat wie »Sicherheit«
 (Papierkorb, Löschen, Datenschutz-Suche und -Löschung, `nutzer-loeschen`, tägliches Aufräumen). Tests:
 `belege_test.go`, `test/chatview-browser.test.mjs` (Streifen im echten Browser, mit playwright-core).
 

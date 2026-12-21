@@ -558,19 +558,20 @@ const plugin = {
     const belScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "belege", "scripts", "belege.py")
     // every plugin instance (one per folder) hears the end of a turn: one entry per answer
     const belDone = globalThis.__brainBelegeDone || (globalThis.__brainBelegeDone = new Map())
+    const belRequest = async (body, signal) => {
+      const answer = await fetch(webRouter + "/v1/belege-check", {
+        method: "POST",
+        headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+        body: JSON.stringify(body),
+        signal,
+      })
+      let json = null
+      try { json = await answer.json() } catch {}
+      return { status: answer.status, body: json }
+    }
     const belege = createBelege({
       active: async () => belegeOn,
-      request: async (body, signal) => {
-        const answer = await fetch(webRouter + "/v1/belege-check", {
-          method: "POST",
-          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
-          body: JSON.stringify(body),
-          signal,
-        })
-        let json = null
-        try { json = await answer.json() } catch {}
-        return { status: answer.status, body: json }
-      },
+      request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),
       mailCall: (command) => postProgramIn(command),
       clear: (input) => options.protect === false || !belVault || piiLocalModel(input.model, options),
@@ -611,6 +612,7 @@ const plugin = {
           resolve(result)
         })
       }),
+      size: (file) => fs.statSync(file).size,
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
         const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
@@ -629,6 +631,49 @@ const plugin = {
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
     })
+    // »Gründlich prüfen« (phase 2): the agent »Prüfer«, its command and the skill route are written into
+    // opencode's configuration (gone again with `belege: false`); the child session of the Prüfer
+    // gets its task file before its first request (createBelegeDetail). Python and script as the
+    // skill names them: the Prüfer may run exactly that and nothing else (belPrueferCommandOk).
+    const belConfig = officeConfigDir()
+    const belPython = officeShellPath(officeInterpreter(officeEnvDir()))
+    const belSkillScript = officeShellPath(path.join(belConfig, "skills", "belege", "scripts", "belege.py"))
+    const belPrefix = belPython + " " + belSkillScript
+    try {
+      // the office Python's platform (OPENCODE4BRAIN_OFFICE=off only stops its setup, not this)
+      const office = options.office === false ? false : officePlatform()
+      const on = belegeOn && options.belegeDetail !== false && Boolean(office)
+      belInstallAgent({ fs, path, config: belConfig, python: belPython, script: belSkillScript, on })
+      if (on) officeInstallOneSkill("belege", { root: path.dirname(fileURLToPath(import.meta.url)), config: belConfig, envDir: officeEnvDir() })
+      else if (fs.existsSync(path.join(belConfig, "skills", "belege", ".opencode4brain-version"))) fs.rmSync(path.join(belConfig, "skills", "belege"), OFFICE_REMOVE)
+    } catch {}
+    const belDetail = createBelegeDetail({
+      session: (sessionID) => ctx.session.get({ sessionID }),
+      messages: (sessionID) => ctx.session.context({ sessionID }),
+      entries: (sessionID) => belLog.read(sessionID),
+      request: belRequest,
+      secondModel: typeof options.belegeZweitmodell === "string" && options.belegeZweitmodell ? options.belegeZweitmodell : undefined,
+      write: async (sessionID, relative, text) => {
+        let place = null
+        try { place = await folders(sessionID) } catch {}
+        const dir = (place && place.directory) || (await chatDirectory(sessionID)) || ""
+        if (!dir) throw new Error("no folder")
+        const file = path.join(dir, relative)
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, text)
+      },
+    })
+    // the agent of a session (the Prüfer's lock), asked once
+    const belAgents = new Map()
+    async function belAgentOf(sessionID) {
+      if (!sessionID) return ""
+      if (belAgents.has(sessionID)) return belAgents.get(sessionID)
+      let agent = ""
+      try { const session = await ctx.session.get({ sessionID }); agent = String((session && session.agent) || "") } catch {}
+      if (belAgents.size > 300) belAgents.clear()
+      belAgents.set(sessionID, agent)
+      return agent
+    }
     if (belegeOn && ctx.event && typeof ctx.event.subscribe === "function") {
       // the end of a turn: opencode 2.6 says it as »session.execution.succeeded« and »session.idle«
       const seen = new Map()
@@ -752,6 +797,18 @@ const plugin = {
         ["web", () => webLock.check(name, args)],
         ["ordner", () => ordnerLock.check(name, args, sessionID)],
         ["postfach", () => mailLock.check(name, args, directory, sessionID)],
+        // the agent »Prüfer« (Belege, phase 2): belege.py only, writing only into .opencode/work/belege
+        ["pruefer", async () => {
+          if (!belegeOn || (await belAgentOf(sessionID)) !== BEL_AGENT) return null
+          const lower = name.toLowerCase()
+          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, belPrefix)) return SEC_LOCK_REASON.pruefer
+          if (["write", "edit", "patch", "apply_patch", "multiedit"].includes(lower)) {
+            const target = String((args && (args.path || args.filePath || args.file_path)) || "").replace(/\\/g, "/")
+            if (!/(^|\/)\.opencode\/work\/belege\/[^/]+$/.test(target) || /\.\.\//.test(target)) return SEC_LOCK_REASON.pruefer
+          }
+          if (["webfetch", "websearch", "subagent", "task"].includes(lower)) return SEC_LOCK_REASON.pruefer
+          return null
+        }],
       ]
       for (const [kind, check] of checks) {
         const why = await check()
@@ -811,7 +868,7 @@ const plugin = {
           hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
           // Belege: the turn's sources are noted (nothing in the request changes)
-          if (belegeOn) void belege.remember(input)
+          if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
@@ -1231,7 +1288,7 @@ const plugin = {
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)
       // Belege: the turn's sources as masked above are noted (nothing in the request changes)
-      if (belegeOn) void belege.remember(input)
+      if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {

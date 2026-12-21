@@ -101,6 +101,51 @@ const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { revi
 // Belege of an answer (src/belege.js): {sessionID, entry} – a finished check (entry.kind "pruefung",
 // messageID, status, counts, summary, aussagen, dateien) or one running (entry.kind "laeuft").
 const BEL_EVENT = "rpc.opencode4brain.belege"
+// »Gründlich prüfen« (Belege, phase 2): what a run of the agent »Prüfer« (Lyric) costs about – it
+// reads the material about three times (its rounds) plus its instructions and tools, writes ~3000
+// tokens, plus the second opinion. The same formula as `cents` in skills/belege/scripts/belege.py
+// and belCents in setup/ui/chatview.js. Prices: US dollars per million tokens (opencode.json).
+const BEL_DETAIL = { charsPerToken: 3, rounds: 3, fixedIn: 8000, out: 3000, extraUSD: 0.0002, usdPerEur: 1.17, lyric: { input: 0.064, output: 0.386 } }
+function belDetailCents(chars, prices, rate) {
+  const p = prices && Number(prices.input) >= 0 && Number(prices.output) >= 0 ? prices : BEL_DETAIL.lyric
+  const tokens = Math.ceil(Math.max(0, Number(chars) || 0) / BEL_DETAIL.charsPerToken)
+  const usd = ((tokens * BEL_DETAIL.rounds + BEL_DETAIL.fixedIn) * Number(p.input) + BEL_DETAIL.out * Number(p.output)) / 1e6 + BEL_DETAIL.extraUSD
+  return usd / (Number(rate) > 0 ? Number(rate) : BEL_DETAIL.usdPerEur) * 100
+}
+/** »etwa 0,4 ct« – as the question before the run puts it. */
+function belCentText(value) {
+  if (value < 0.1) return "weniger als 0,1 ct"
+  if (value < 10) return "etwa " + value.toFixed(1).replace(".", ",") + " ct"
+  if (value < 100) return "etwa " + Math.round(value) + " ct"
+  return "etwa " + (value / 100).toFixed(2).replace(".", ",") + " €"
+}
+/** The chat's newest answer as the standard check names it (belAnswer in belege.js): the closing
+ *  text after the user's last message. → {messageID, chars} or null. */
+function belNewestAnswer(messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const role = (m) => (m && (m.type || m.role || (m.info && m.info.role))) || ""
+  let last = -1
+  list.forEach((m, i) => { if (role(m) === "user") last = i })
+  let found = null
+  for (let i = last + 1; i < list.length; i++) {
+    const m = list[i]
+    if (role(m) !== "assistant") continue
+    const parts = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : []
+    const text = parts.filter((p) => p && p.type === "text" && typeof p.text === "string" && !p.synthetic && !p.ignored).map((p) => p.text).join("\n")
+    if (text.trim()) found = { messageID: String(m.id || (m.info && m.info.id) || ""), chars: text.length }
+  }
+  return found
+}
+/** Lyric's prices from the opencode configuration (the manifest writes them), else the defaults. */
+function belLyricPrices(readFile, files) {
+  for (const file of files || []) {
+    try {
+      const cost = JSON.parse(readFile(file)).provider.llmrouter.models["lyric-4"].cost
+      if (Number(cost.input) >= 0 && Number(cost.output) >= 0) return { input: Number(cost.input), output: Number(cost.output) }
+    } catch {}
+  }
+  return { ...BEL_DETAIL.lyric }
+}
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
 const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"
@@ -2849,6 +2894,7 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
     .replaceAll("__RENDER__", quote(path.join(target, "scripts", "render.py")))
+    .replaceAll("__BELEGE__", quote(path.join(target, "scripts", "belege.py")))
     .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
   if (shell === "powershell") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
@@ -6041,6 +6087,7 @@ const BEL_CONTRA_P = 0.7          // »widersprochen« from here → Widerspruch
 const BEL_NEAR = 0.92             // near-literal quote (operator default 2026-12-21: all figures equal)
 const BEL_MAX = 200               // lines per chat file
 const BEL_EARLIER_CHARS = 40000   // sources of earlier turns of the chat: at most this much text, newest first
+const BEL_DOUBT = [0.5, 0.8]      // Clef that unsure: the detailed check asks a second model (Decision 1.1)
 const BEL_WRITE_TOOLS = new Set(["write", "edit", "patch", "multiedit", "apply_patch"])
 
 // ---------- sentences ----------
@@ -6614,18 +6661,22 @@ function createBelege(deps) {
     }
     const out = claims.map((c) => {
       const result = support[c.id]
-      let status = "ohne", where = null, passage = null
+      let status = "ohne", where = null, passage = null, doubt = null
       if (result) {
         // the passage that carries it: the first that passes the guard, else the first
         passage = c.passages.find((p) => belGuard(c.text, p.text)) || c.passages[0]
         status = belVerdict(result, belGuard(c.text, passage.text))
+        // unsure (the chosen class between 0.5 and 0.8): kept masked for the second opinion of the
+        // detailed check; never shown
+        const chosen = Number((result.p || {})[result.choice]) || 0
+        if (chosen >= BEL_DOUBT[0] && chosen < BEL_DOUBT[1]) doubt = { claim: c.text, passages: c.passages.map((p) => p.text), choice: String(result.choice || "") }
         const source = sources.find((s) => s.id === passage.source)
         if (status !== "ohne" && source) {
           where = belQuote(c.text, source.text, passage)
           if (where) where = { ...where, name: source.name, path: source.path, source: source.source }
         }
       }
-      return { text: c.text, status, ...(where ? { quote: where } : {}) }
+      return { text: c.text, status, ...(where ? { quote: where } : {}), ...(doubt ? { zweifel: doubt } : {}) }
     })
     return { claims: out, off: false, sourceless }
   }
@@ -6725,6 +6776,11 @@ function createBelege(deps) {
           : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}) }
       }
       entry.summary = belSummary(entry)
+      // the size of the material for the cost of »Gründlich prüfen« (the files the Prüfer will read)
+      entry.umfang = answer.text.length + [...turn.sources, ...(turn.earlier || [])].reduce((n, s) => n + String(s.text || "").length, 0)
+      for (const f of entry.dateien || []) { try { entry.umfang += Number(deps.size && deps.size(f.file)) || 0 } catch {} }
+      const read = [...new Set([...turn.sources, ...(turn.earlier || [])].map((s) => s.path).filter(Boolean))]
+      if (read.length) entry.quellen = read.slice(0, 20).map((file) => { try { return (deps.original && deps.original(file)) || file } catch { return file } })
       try { deps.log(id, entry) } catch {}
       return entry
     } finally {
@@ -6779,6 +6835,255 @@ function createBelegelog(deps) {
       }
     },
   }
+}
+
+// ---------- Gründlich prüfen (phase 2): the agent »Prüfer« ----------
+//
+// The user asks for it per answer (button in Brain Agent, /pruefen in the terminal, the skill route
+// »prüfe das gründlich«), always after the cost. opencode starts the hidden subagent `pruefer`
+// (Lyric, also in Canto chats) in a child session of the chat: the chat's own requests stay as they
+// were (a hidden agent is not listed in the subagent tool), only its result comes back. The child
+// gets one line, »Prüfauftrag <message id> [files]«; before its first request the plugin writes
+// what it needs into the chat's helper folder (createBelegeDetail): the question, the answer, the
+// standard check's results with their quotes, the second opinion for the unsure claims and the
+// files of the turn. The Prüfer reads that file (masked like every read), runs belege.py and writes
+// only into .opencode/work/belege; belege.py puts the report and the annotated copies into the chat.
+
+const BEL_AGENT = "pruefer"
+const BEL_COMMAND = "belege-pruefer"
+const BEL_MARK = "<!-- opencode4brain: belege -->"
+const BEL_SECOND_MODEL = "microsoft-decision-1.1"
+const BEL_SECOND_MS = 12000
+const BEL_TASK = /Prüfauftrag\s+([A-Za-z0-9_-]{1,80})([^\n]*(?:\n[\s\S]*)?)$/
+
+/** The line the child session gets: »Prüfauftrag <id>« (id: the answer's message id or »letzte«). */
+function belTaskLine(messageID, files) {
+  const id = /^[A-Za-z0-9_-]{1,80}$/.test(String(messageID || "")) ? String(messageID) : "letzte"
+  return ["Prüfauftrag " + id, ...(files || []).map((f) => String(f)).filter(Boolean)].join("\n")
+}
+
+/** Where the plugin writes the task for the Prüfer, relative to the chat's folder. */
+function belTaskFile(id) {
+  return ".opencode/work/belege/pruefauftrag-" + String(id).replace(/[^A-Za-z0-9_-]/g, "_") + ".md"
+}
+
+/** The text of a message of opencode's stored chat (v2 and v1 shapes). */
+function belMessageText(m) {
+  if (!m) return ""
+  if (typeof m.text === "string") return m.text
+  const parts = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : []
+  if (typeof m.content === "string") return m.content
+  return parts.filter((p) => p && p.type === "text" && typeof p.text === "string").map((p) => p.text).join("\n")
+}
+
+/** The answer to check in the stored chat: the message with that id, or (»letzte«, the skill route
+ *  »prüfe das gründlich« runs inside a new turn) the newest answer before the user's latest message.
+ *  → {messageID, text (the turn's texts up to it), question} or null. */
+function belFindAnswer(messages, id) {
+  const list = Array.isArray(messages) ? messages : []
+  const role = (m) => (m && (m.type || m.role || (m.info && m.info.role))) || ""
+  const mid = (m) => (m && (m.id || (m.info && m.info.id))) || ""
+  const hasText = (m) => role(m) === "assistant" && belMessageText(m).trim()
+  let at = id && id !== "letzte" ? list.findIndex((m) => mid(m) === id) : -1
+  if (at < 0) {
+    let lastUser = list.length
+    for (let i = list.length - 1; i >= 0; i--) if (role(list[i]) === "user") { lastUser = i; break }
+    for (let i = lastUser - 1; i >= 0 && at < 0; i--) if (hasText(list[i])) at = i
+    for (let i = list.length - 1; i >= 0 && at < 0; i--) if (hasText(list[i])) at = i
+  }
+  if (at < 0 || role(list[at]) !== "assistant") return null
+  let start = at
+  while (start > 0 && role(list[start - 1]) !== "user") start--
+  const text = list.slice(start, at + 1).filter(hasText).map(belMessageText).join("\n\n")
+  const question = start > 0 ? belMessageText(list[start - 1]) : ""
+  return { messageID: mid(list[at]), text, question }
+}
+
+/** The Markdown the Prüfer reads first. */
+function belTaskText({ question, answer, entry, second, files, secondFailed }) {
+  const out = ["# Prüfauftrag", ""]
+  if (question) out.push("## Frage des Nutzers", "", question.trim(), "")
+  out.push("## Antwort, die du prüfst", "", (answer || "").trim() || "(keine Antwort gefunden)", "")
+  const claims = (entry && entry.aussagen) || []
+  if (entry) {
+    out.push("## Ergebnis der Standard-Prüfung", "")
+    if (entry.quellenlos) out.push("Im Chat wurde nichts gelesen: diese Aussagen stammen nicht aus Unterlagen.", "")
+    if (!claims.length) out.push("Keine prüfbaren Aussagen gefunden.", "")
+    claims.forEach((c, n) => {
+      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.quellenlos ? "ohne Quelle" : "ohne Beleg" }[c.status] || c.status
+      out.push(`${n + 1}. [${label}] ${c.text}`)
+      if (c.quote) out.push(`   Quelle: ${c.quote.path || c.quote.name || ""}${c.quote.page ? ", S. " + c.quote.page : ""}${c.quote.sheet ? ", Blatt " + c.quote.sheet : ""}${c.quote.line ? ", Zeile " + c.quote.line : ""}: „${c.quote.text}“`)
+      const s = second && second[n]
+      if (s) out.push(`   Zweite Meinung: ${s.agrees ? "stimmt zu" : "STRITTIG"} (${{ gestuetzt: "gestützt", widersprochen: "widersprochen", nicht_erwaehnt: "nicht erwähnt" }[s.choice] || s.choice})`)
+    })
+    if (secondFailed) out.push("", "Zweite Meinung für unsichere Aussagen: nicht verfügbar.")
+    out.push("")
+    for (const f of entry.dateien || []) {
+      if (!f || !(f.befunde || []).length) continue
+      out.push(`Befunde in ${f.file}:`, ...f.befunde.map((b) => `- ${b.where ? b.where + ": " : ""}${b.text}`), "")
+    }
+  } else {
+    out.push("## Ergebnis der Standard-Prüfung", "", "Für diese Antwort gibt es keine Standard-Prüfung.", "")
+  }
+  if (files.length) out.push("## Dateien", "", ...files.map((f) => "- " + f), "")
+  return out.join("\n")
+}
+
+function createBelegeDetail(deps) {
+  const done = new Map()   // child session → Promise of the task file (once per child)
+  const model = deps.secondModel || BEL_SECOND_MODEL
+
+  async function second(claims) {
+    const unsure = claims.map((c, n) => ({ c, n })).filter((x) => x.c.zweifel && x.c.zweifel.claim && Array.isArray(x.c.zweifel.passages) && x.c.zweifel.passages.length)
+    if (!unsure.length) return { second: {}, failed: false }
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), deps.secondMs || BEL_SECOND_MS)
+      let answer
+      try {
+        answer = await deps.request({ kind: "stuetzt", model, items: unsure.map((x) => ({ id: "z" + x.n, claim: x.c.zweifel.claim, passages: x.c.zweifel.passages.slice(0, BEL_PASSAGES) })) }, controller.signal)
+      } finally { clearTimeout(timer) }
+      const results = answer && answer.status === 200 && answer.body && answer.body.results
+      if (!results) return { second: {}, failed: true }
+      const out = {}
+      for (const x of unsure) {
+        const r = results["z" + x.n]
+        if (r && r.choice) out[x.n] = { choice: String(r.choice), agrees: r.choice === x.c.zweifel.choice }
+      }
+      return { second: out, failed: false }
+    } catch {
+      return { second: {}, failed: true }
+    }
+  }
+
+  async function build(sessionID, parentID, id, named) {
+    let messages = null
+    try { messages = await deps.messages(parentID) } catch {}
+    const found = belFindAnswer(messages, id)
+    const entries = (() => { try { return deps.entries(parentID) || [] } catch { return [] } })()
+    const want = found ? found.messageID : ""
+    const entry = [...entries].reverse().find((e) => e && e.kind === "pruefung" && (want ? e.messageID === want : true)) || null
+    const { second: opinions, failed } = entry ? await second(entry.aussagen || []) : { second: {}, failed: false }
+    const files = [...new Set([...(named || []), ...((entry && entry.quellen) || []),
+      ...((entry && entry.dateien) || []).map((f) => f && f.file).filter(Boolean)])]
+    const text = belTaskText({ question: found && found.question, answer: found && found.text, entry, second: opinions, files, secondFailed: failed })
+    const target = belTaskFile(id)
+    await deps.write(parentID, target, text)
+    return target
+  }
+
+  return {
+    /** opencode's `context` hook: a child session of the agent »Prüfer« gets its task file first. */
+    async prepare(input) {
+      try {
+        if (!input || !input.sessionID || !Array.isArray(input.messages)) return null
+        const sessionID = String(input.sessionID)
+        if (done.has(sessionID)) return await done.get(sessionID)
+        const session = await deps.session(sessionID)
+        if (!session || session.agent !== BEL_AGENT) { done.set(sessionID, Promise.resolve(null)); if (done.size > 300) done.delete(done.keys().next().value); return null }
+        const parentID = session.parentID || (session.parent && session.parent.id)
+        if (!parentID) return null
+        const first = input.messages.find((m) => m && m.role === "user")
+        const text = first ? (typeof first.content === "string" ? first.content : (first.content || []).filter((p) => p && p.type === "text").map((p) => p.text).join("\n")) : ""
+        const m = text.match(BEL_TASK)
+        const id = m ? m[1] : "letzte"
+        const named = m ? m[2].split(/\n/).map((l) => l.trim().replace(/^[-*]\s+/, "")).filter(Boolean) : []
+        const job = build(sessionID, String(parentID), id, named).catch(() => null)
+        done.set(sessionID, job)
+        if (done.size > 300) done.delete(done.keys().next().value)
+        return await job
+      } catch {
+        return null
+      }
+    },
+  }
+}
+
+/** The Prüfer may run belege.py and nothing else: no second command, no redirection, no variable. */
+function belPrueferCommandOk(command, prefix) {
+  const c = String(command || "").trim()
+  if (!prefix || !c.startsWith(prefix + " ")) return false
+  return !/[;&|<>`$\n\r]|\.\.[\\/]/.test(c.slice(prefix.length))
+}
+
+/** The agent »Prüfer« and the command that starts it, written into opencode's configuration
+ *  (agents/pruefer.md, commands/belege-pruefer.md) – only files carrying BEL_MARK are touched;
+ *  `on: false` removes them. → true when something changed. */
+function belInstallAgent({ fs, path, config, python, script, on }) {
+  const agentFile = path.join(config, "agents", BEL_AGENT + ".md")
+  const commandFile = path.join(config, "commands", BEL_COMMAND + ".md")
+  const ours = (file) => { try { return fs.readFileSync(file, "utf8").includes(BEL_MARK) } catch { return null } }
+  let changed = false
+  if (!on) {
+    for (const file of [agentFile, commandFile]) if (ours(file)) { try { fs.rmSync(file, { force: true }); changed = true } catch {} }
+    return changed
+  }
+  const prefix = `${python} ${script}`
+  const yamlQ = (s) => JSON.stringify(s)
+  const agent = `---
+description: Prüfer – prüft eine Antwort und ihre Dateien gründlich (Belege, Rechnungen, Einschätzung)
+mode: subagent
+hidden: true
+model: llmrouter/lyric-4
+color: "#0f766e"
+permissions:
+  - action: "*"
+    resource: "*"
+    effect: deny
+  - { action: read, resource: "*", effect: allow }
+  - { action: glob, resource: "*", effect: allow }
+  - { action: grep, resource: "*", effect: allow }
+  - { action: list, resource: "*", effect: allow }
+  - { action: shell, resource: ${yamlQ(prefix + " *")}, effect: allow }
+  - { action: write, resource: "*.opencode/work/belege/*", effect: allow }
+  - { action: edit, resource: "*.opencode/work/belege/*", effect: allow }
+---
+${BEL_MARK}
+Du bist der Prüfer. Du prüfst eine Antwort des Assistenten und die Dateien dazu gründlich und
+schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
+
+1. Dein Auftrag ist eine Zeile »Prüfauftrag <Kennung>«, darunter vielleicht Dateien. Lies zuerst
+   \`.opencode/work/belege/pruefauftrag-<Kennung>.md\` im Ordner des Chats: Frage, Antwort, Ergebnis
+   der Standard-Prüfung (mit Zitaten und zweiter Meinung) und die Dateien.
+2. Rechne nach: für jede Datei (.xlsx .xlsm .docx .md .csv)
+   \`${prefix} pruefen "<Datei>" --json ".opencode/work/belege/<Name>.json"\`.
+   Lies Quellen mit \`read\`, \`grep\`, \`glob\`, wo eine Aussage ohne Beleg ist.
+3. Prüfe selbst: Ist eine Aussage ohne Quelle plausibel (z. B. »Zinssatz 45 %«)? Fehlt etwas, wonach
+   gefragt war? Passen Text und Zahlen über mehrere Dokumente zusammen? Was als »STRITTIG« markiert
+   ist, entscheidest du anhand der Quelle.
+4. Kommentierte Kopie je geprüfter Datei mit Befunden: schreibe die Befunde (die des Skripts und
+   deine) als JSON \`{"befunde": [{"art", "text", "where", "blatt", "zelle", "suche"}]}\` nach
+   \`.opencode/work/belege/befunde-<Name>.json\` und rufe
+   \`${prefix} annotieren "<Datei>" --befunde ".opencode/work/belege/befunde-<Name>.json"\`.
+   Das Original bleibt unverändert.
+5. Schreibe den Bericht nach \`.opencode/work/belege/bericht.md\` und lege ihn ab mit
+   \`${prefix} bericht ".opencode/work/belege/bericht.md"\`.
+   Aufbau, auf Deutsch, ohne Modellnamen und ohne Wahrscheinlichkeiten:
+   - **Nachgerechnet** – je Stelle Soll und Ist
+   - **Geprüft** – je Aussage belegt / ohne Beleg / Widerspruch, mit Fundstelle
+   - **Einschätzung** – deine Bewertung in wenigen Sätzen
+6. Antworte mit demselben Bericht, gefolgt von den Namen der angelegten Dateien.
+
+Nur diese Befehle sind erlaubt; jeder andere Befehl, jede Umleitung und jedes Schreiben außerhalb
+von \`.opencode/work/belege\` wird abgelehnt. Kein Internet.
+`
+  const command = `---
+description: Gründlich prüfen (ohne Kostenfrage – im Terminal /pruefen, in Brain Agent »Gründlich prüfen«)
+agent: ${BEL_AGENT}
+subtask: true
+---
+${BEL_MARK}
+$ARGUMENTS
+`
+  for (const [file, text] of [[agentFile, agent], [commandFile, command]]) {
+    const mine = ours(file)
+    if (mine === false) continue          // the user's own file of that name stays
+    let old = null
+    try { old = fs.readFileSync(file, "utf8") } catch {}
+    if (old === text) continue
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); changed = true } catch {}
+  }
+  return changed
 }
 
 // The folders of a chat (operator's decision 2026-12-17): the model's own tools work in the chat's
@@ -7379,6 +7684,7 @@ const SEC_LOCK_REASON = {
   konfig: "Die Einstellungen von Brain Agent ändert nur der Nutzer.",
   web: "Diese Webadresse ist gesperrt.",
   ordner: "Liegt außerhalb der Ordner dieses Chats.",
+  pruefer: "Der Prüfer darf nur belege.py ausführen und nur in seinen Hilfsordner schreiben.",
 }
 
 /** `text` without what looks like a password or key (router keys, bearer tokens, password=…, user:password@). */
@@ -8095,19 +8401,20 @@ const plugin = {
     const belScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "belege", "scripts", "belege.py")
     // every plugin instance (one per folder) hears the end of a turn: one entry per answer
     const belDone = globalThis.__brainBelegeDone || (globalThis.__brainBelegeDone = new Map())
+    const belRequest = async (body, signal) => {
+      const answer = await fetch(webRouter + "/v1/belege-check", {
+        method: "POST",
+        headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+        body: JSON.stringify(body),
+        signal,
+      })
+      let json = null
+      try { json = await answer.json() } catch {}
+      return { status: answer.status, body: json }
+    }
     const belege = createBelege({
       active: async () => belegeOn,
-      request: async (body, signal) => {
-        const answer = await fetch(webRouter + "/v1/belege-check", {
-          method: "POST",
-          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
-          body: JSON.stringify(body),
-          signal,
-        })
-        let json = null
-        try { json = await answer.json() } catch {}
-        return { status: answer.status, body: json }
-      },
+      request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),
       mailCall: (command) => postProgramIn(command),
       clear: (input) => options.protect === false || !belVault || piiLocalModel(input.model, options),
@@ -8148,6 +8455,7 @@ const plugin = {
           resolve(result)
         })
       }),
+      size: (file) => fs.statSync(file).size,
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
         const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
@@ -8166,6 +8474,49 @@ const plugin = {
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
     })
+    // »Gründlich prüfen« (phase 2): the agent »Prüfer«, its command and the skill route are written into
+    // opencode's configuration (gone again with `belege: false`); the child session of the Prüfer
+    // gets its task file before its first request (createBelegeDetail). Python and script as the
+    // skill names them: the Prüfer may run exactly that and nothing else (belPrueferCommandOk).
+    const belConfig = officeConfigDir()
+    const belPython = officeShellPath(officeInterpreter(officeEnvDir()))
+    const belSkillScript = officeShellPath(path.join(belConfig, "skills", "belege", "scripts", "belege.py"))
+    const belPrefix = belPython + " " + belSkillScript
+    try {
+      // the office Python's platform (OPENCODE4BRAIN_OFFICE=off only stops its setup, not this)
+      const office = options.office === false ? false : officePlatform()
+      const on = belegeOn && options.belegeDetail !== false && Boolean(office)
+      belInstallAgent({ fs, path, config: belConfig, python: belPython, script: belSkillScript, on })
+      if (on) officeInstallOneSkill("belege", { root: path.dirname(fileURLToPath(import.meta.url)), config: belConfig, envDir: officeEnvDir() })
+      else if (fs.existsSync(path.join(belConfig, "skills", "belege", ".opencode4brain-version"))) fs.rmSync(path.join(belConfig, "skills", "belege"), OFFICE_REMOVE)
+    } catch {}
+    const belDetail = createBelegeDetail({
+      session: (sessionID) => ctx.session.get({ sessionID }),
+      messages: (sessionID) => ctx.session.context({ sessionID }),
+      entries: (sessionID) => belLog.read(sessionID),
+      request: belRequest,
+      secondModel: typeof options.belegeZweitmodell === "string" && options.belegeZweitmodell ? options.belegeZweitmodell : undefined,
+      write: async (sessionID, relative, text) => {
+        let place = null
+        try { place = await folders(sessionID) } catch {}
+        const dir = (place && place.directory) || (await chatDirectory(sessionID)) || ""
+        if (!dir) throw new Error("no folder")
+        const file = path.join(dir, relative)
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, text)
+      },
+    })
+    // the agent of a session (the Prüfer's lock), asked once
+    const belAgents = new Map()
+    async function belAgentOf(sessionID) {
+      if (!sessionID) return ""
+      if (belAgents.has(sessionID)) return belAgents.get(sessionID)
+      let agent = ""
+      try { const session = await ctx.session.get({ sessionID }); agent = String((session && session.agent) || "") } catch {}
+      if (belAgents.size > 300) belAgents.clear()
+      belAgents.set(sessionID, agent)
+      return agent
+    }
     if (belegeOn && ctx.event && typeof ctx.event.subscribe === "function") {
       // the end of a turn: opencode 2.6 says it as »session.execution.succeeded« and »session.idle«
       const seen = new Map()
@@ -8289,6 +8640,18 @@ const plugin = {
         ["web", () => webLock.check(name, args)],
         ["ordner", () => ordnerLock.check(name, args, sessionID)],
         ["postfach", () => mailLock.check(name, args, directory, sessionID)],
+        // the agent »Prüfer« (Belege, phase 2): belege.py only, writing only into .opencode/work/belege
+        ["pruefer", async () => {
+          if (!belegeOn || (await belAgentOf(sessionID)) !== BEL_AGENT) return null
+          const lower = name.toLowerCase()
+          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, belPrefix)) return SEC_LOCK_REASON.pruefer
+          if (["write", "edit", "patch", "apply_patch", "multiedit"].includes(lower)) {
+            const target = String((args && (args.path || args.filePath || args.file_path)) || "").replace(/\\/g, "/")
+            if (!/(^|\/)\.opencode\/work\/belege\/[^/]+$/.test(target) || /\.\.\//.test(target)) return SEC_LOCK_REASON.pruefer
+          }
+          if (["webfetch", "websearch", "subagent", "task"].includes(lower)) return SEC_LOCK_REASON.pruefer
+          return null
+        }],
       ]
       for (const [kind, check] of checks) {
         const why = await check()
@@ -8348,7 +8711,7 @@ const plugin = {
           hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
           // Belege: the turn's sources are noted (nothing in the request changes)
-          if (belegeOn) void belege.remember(input)
+          if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
@@ -8768,7 +9131,7 @@ const plugin = {
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)
       // Belege: the turn's sources as masked above are noted (nothing in the request changes)
-      if (belegeOn) void belege.remember(input)
+      if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {

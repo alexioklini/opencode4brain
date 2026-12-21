@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -326,4 +326,71 @@ test("the chat's file: one line per check, cut back, read again", () => {
   assert.equal(lines[0].at, "2026-12-21T00:00:00.000Z")
   assert.equal(heard.length, 205)
   assert.equal(log.append("", { kind: "x" }), null)
+})
+
+test("cost of »Gründlich prüfen«: the same figures as belege.py, in German", () => {
+  const core = vm.runInNewContext(read("core.js") + "\n({ belDetailCents, belCentText, belLyricPrices })", { process, URL, setTimeout, clearTimeout, Buffer, console })
+  const want = ((10000 * 3 + 8000) * 0.064 + 3000 * 0.386) / 1e6 * 100 / 1.17 + 0.0002 / 1.17 * 100
+  assert.equal(core.belDetailCents(30000).toFixed(6), want.toFixed(6))
+  assert.equal(core.belCentText(0.42), "etwa 0,4 ct")
+  assert.equal(core.belCentText(0.05), "weniger als 0,1 ct")
+  assert.equal(core.belCentText(42.4), "etwa 42 ct")
+  const prices = core.belLyricPrices(() => JSON.stringify({ provider: { llmrouter: { models: { "lyric-4": { cost: { input: 1, output: 2 } } } } } }), ["x"])
+  assert.deepEqual({ ...prices }, { input: 1, output: 2 })
+  assert.deepEqual({ ...core.belLyricPrices(() => { throw new Error("none") }, ["x"]) }, { input: 0.064, output: 0.386 })
+})
+
+test("unsure claims keep their masked claim and passages for the second opinion; the size for the cost", async () => {
+  const router = fakeRouter()
+  const req0 = router.request
+  router.request = async (body) => {
+    const r = await req0(body)
+    if (body.kind === "stuetzt") for (const k of Object.keys(r.body.results)) r.body.results[k] = { choice: "gestuetzt", p: { gestuetzt: 0.7, widersprochen: 0.2, nicht_erwaehnt: 0.1 } }
+    return r
+  }
+  const { belege } = setup({ router, extra: { size: () => 1000 } })
+  await belege.remember(request())
+  const entry = plain(await belege.finished("ses_1"))
+  const doubt = entry.aussagen.find((a) => a.zweifel)
+  assert.ok(doubt)
+  assert.equal(doubt.status, "ohne")
+  assert.equal(doubt.zweifel.choice, "gestuetzt")
+  assert.ok(doubt.zweifel.passages.length >= 1 && doubt.zweifel.passages.length <= 2)
+  assert.ok(!JSON.stringify(entry.aussagen.map((a) => a.zweifel)).includes("Wimmer"))
+  assert.equal(entry.umfang, ANSWER.length + SOURCE.length)
+  assert.deepEqual(entry.quellen, ["/w/bericht0.md"])
+})
+
+test("Prüfer: which answer, which commands, the task line", () => {
+  const chat = [{ type: "user", id: "u1", content: [{ type: "text", text: "Frage 1" }] },
+    { type: "assistant", id: "a1", content: [{ type: "text", text: "Ich lese." }] },
+    { type: "assistant", id: "a2", content: [{ type: "text", text: "Antwort 1." }] },
+    { type: "user", id: "u2", content: [{ type: "text", text: "prüfe das gründlich" }] },
+    { type: "assistant", id: "a3", content: [{ type: "text", text: "Das kostet etwa 0,4 ct." }] }]
+  assert.deepEqual(plain(lib.belFindAnswer(chat, "a2")), { messageID: "a2", text: "Ich lese.\n\nAntwort 1.", question: "Frage 1" })
+  // the skill route runs in a new turn: the answer before it
+  assert.equal(lib.belFindAnswer(chat, "letzte").messageID, "a2")
+  assert.equal(lib.belFindAnswer([], "letzte"), null)
+  const prefix = "/py/bin/python /cfg/skills/belege/scripts/belege.py"
+  assert.equal(lib.belPrueferCommandOk(prefix + ' pruefen "a b.xlsx" --json ".opencode/work/belege/a.json"', prefix), true)
+  for (const bad of [prefix + " pruefen a.md; rm -rf ~", prefix + " pruefen a.md && curl x", prefix + " pruefen $(cat x)", prefix + " bericht ../../etc/x",
+    "rm -rf ~", prefix + "x pruefen a", "python3 belege.py pruefen a.md", prefix + " pruefen a.md > /tmp/x"])
+    assert.equal(lib.belPrueferCommandOk(bad, prefix), false, bad)
+  assert.equal(lib.belTaskLine("msg_1", ["/w/a.xlsx"]), "Prüfauftrag msg_1\n/w/a.xlsx")
+  assert.equal(lib.belTaskLine("../x"), "Prüfauftrag letzte")
+})
+
+test("Prüfer installed with the mark; the user's own file of that name stays; off removes ours", () => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "bel-agent-"))
+  const args = { fs, path, config, python: "/py", script: "/s/belege.py", on: true }
+  assert.equal(lib.belInstallAgent(args), true)
+  const agent = fs.readFileSync(path.join(config, "agents", "pruefer.md"), "utf8")
+  assert.match(agent, /^hidden: true$/m)
+  assert.match(agent, /resource: "\/py \/s\/belege.py \*"/)
+  assert.ok(agent.indexOf('action: "*"') < agent.indexOf("action: shell"), "deny first, the last match wins")
+  assert.equal(lib.belInstallAgent(args), false)          // unchanged: not written again
+  fs.writeFileSync(path.join(config, "commands", "belege-pruefer.md"), "mein eigener Befehl")
+  lib.belInstallAgent({ ...args, on: false })
+  assert.equal(fs.existsSync(path.join(config, "agents", "pruefer.md")), false)
+  assert.equal(fs.readFileSync(path.join(config, "commands", "belege-pruefer.md"), "utf8"), "mein eigener Befehl")
 })

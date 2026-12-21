@@ -151,5 +151,84 @@ class Files(unittest.TestCase):
         self.assertEqual(subprocess.run([sys.executable, str(SCRIPT), "pruefen", str(self.write("a.txt", "x"))]).returncode, 4)
 
 
+
+class Detail(unittest.TestCase):
+    """The detailed check: annotated copies (original untouched), the report, the cost."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+
+    def test_xlsx_copy_with_comments_and_fill_original_untouched(self):
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Q1"
+        ws.append(["Posten", "Betrag"])
+        for name, v in [("A", 100), ("B", 200), ("C", 300), ("D", 400)]:
+            ws.append([name, v])
+        ws.append(["Summe", "=SUM(B2:B4)"])
+        p = self.dir / "Planung.xlsx"
+        wb.save(p)
+        before = p.read_bytes()
+        found = belege.pruefen(p)["befunde"] + [{"art": "einschaetzung", "text": "Plan wirkt knapp", "where": ""}]
+        done = belege.annotieren(p, found, folder=self.dir)
+        self.assertEqual(Path(done["kopie"]).name, "Planung (geprüft).xlsx")
+        self.assertEqual(p.read_bytes(), before)
+        copy = openpyxl.load_workbook(done["kopie"])
+        cell = copy["Q1"]["B6"]
+        self.assertIn("lässt B5 aus", cell.comment.text)
+        self.assertEqual(cell.fill.start_color.rgb[-6:], belege.FILL_BAD)
+        self.assertEqual(copy["Prüfhinweise"]["B2"].value, "Plan wirkt knapp")
+        # again: a second copy, never over the first
+        self.assertEqual(Path(belege.annotieren(p, found, folder=self.dir)["kopie"]).name, "Planung (geprüft) 2.xlsx")
+
+    def test_docx_copy_with_word_comments(self):
+        import docx
+        d = docx.Document()
+        d.add_paragraph("Die Sitzung ist am Montag, 15.12.2026.")
+        t = d.add_table(rows=4, cols=2)
+        for r, (a, b) in enumerate([("Posten", "Betrag"), ("A", "10"), ("B", "20"), ("Summe", "40")]):
+            t.cell(r, 0).text, t.cell(r, 1).text = a, b
+        p = self.dir / "Bericht.docx"
+        d.save(p)
+        found = belege.pruefen(p)["befunde"]
+        self.assertTrue(all("suche" in b or "tabelle" in b for b in found))
+        done = belege.annotieren(p, found, folder=self.dir)
+        self.assertEqual(done["angebracht"], len(found))
+        copy = docx.Document(done["kopie"])
+        texts = [c.text for c in copy.comments] if hasattr(copy, "comments") else []
+        self.assertTrue(any("Wochentag" in t or "Montag" in t or "Dienstag" in t for t in texts), texts)
+        self.assertTrue(any("gerechnet 30" in t for t in texts), texts)
+        # without comment support: a highlighted note in the text
+        out = self.dir / "alt.docx"
+        belege.annotate_docx(str(p), found, str(out), comments=False)
+        self.assertIn("[Prüfung:", "\n".join(x.text for x in docx.Document(out).paragraphs))
+
+    def test_md_and_csv_get_a_side_file(self):
+        p = self.dir / "zahlen.csv"
+        p.write_text("Posten;Betrag\nA;1\nB;2\nSumme;4\n", encoding="utf-8")
+        done = belege.annotieren(p, belege.pruefen(p)["befunde"], folder=self.dir)
+        self.assertEqual(Path(done["kopie"]).name, "zahlen (Prüfhinweise).md")
+        self.assertIn("gerechnet 3", Path(done["kopie"]).read_text(encoding="utf-8"))
+        self.assertEqual(p.read_text(encoding="utf-8"), "Posten;Betrag\nA;1\nB;2\nSumme;4\n")
+
+    def test_report_and_cost(self):
+        import datetime as dt
+        draft = self.dir / "entwurf.md"
+        draft.write_text("## Nachgerechnet\n", encoding="utf-8")
+        day = dt.date(2026, 12, 21)
+        self.assertEqual(belege.bericht(draft, self.dir, day).name, "Prüfbericht 21.12.2026.md")
+        self.assertEqual(belege.bericht(draft, self.dir, day).name, "Prüfbericht 21.12.2026 (2).md")
+        # the same figures as belDetailCents in src/core.js (test/belege.test.mjs)
+        self.assertAlmostEqual(belege.cents(30000), 0.0, delta=10)
+        self.assertEqual(round(belege.cents(30000), 4), round(((10000 * 3 + 8000) * 0.064 + 3000 * 0.386) / 1e6 * 100 / 1.17 + 0.0002 / 1.17 * 100, 4))
+        self.assertEqual(belege.cent_text(0.42), "etwa 0,4 ct")
+        self.assertEqual(belege.cent_text(0.05), "weniger als 0,1 ct")
+        run = subprocess.run([sys.executable, str(SCRIPT), "schaetzung", "--zeichen", "3000"], capture_output=True, text=True,
+                             env={"XDG_CONFIG_HOME": str(self.dir), "HOME": str(self.dir)})
+        self.assertEqual(run.returncode, 0)
+        self.assertRegex(run.stdout, r"^Gründlich prüfen kostet (etwa|weniger als) .* ct\.")
+
+
 if __name__ == "__main__":
     unittest.main()

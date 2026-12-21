@@ -1151,3 +1151,62 @@ test("Belege: after the turn the router judges masked text only, the chat's file
     off.restore()
   }
 })
+
+test("Gründlich prüfen: agent and command written (hidden), the Prüfer's child gets its task file with the second opinion, other commands are refused", async (t) => {
+  if (!["darwin", "win32"].includes(process.platform)) return t.skip("no office Python on this platform")
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-detail-cfg-"))
+  const chat = fs.mkdtempSync(path.join(os.tmpdir(), "belege-detail-chat-"))
+  const routerCalls = []
+  const script = {
+    "POST /v1/belege-check": (body) => {
+      routerCalls.push(body)
+      const results = {}
+      for (const it of body.items) results[it.id] = { choice: "widersprochen", p: { gestuetzt: 0.02, widersprochen: 0.97, nicht_erwaehnt: 0.01 } }
+      return { decision: "ok", model: body.model || "clef", cached: false, results }
+    },
+  }
+  const stored = [{ type: "user", id: "m1", content: [{ type: "text", text: "Wie hoch war der Umsatz?" }] },
+    { type: "assistant", id: "msg_answer", content: [{ type: "text", text: BEL_ANSWER }] }]
+  fs.mkdirSync(path.join(config, "opencode", "opencode4brain", "belege"), { recursive: true })
+  fs.writeFileSync(path.join(config, "opencode", "opencode4brain", "belege", "ses_bel.jsonl"), JSON.stringify({
+    kind: "pruefung", messageID: "msg_answer", status: "fertig", counts: { belegt: 0, ohne: 1, widerspruch: 0 }, umfang: 120,
+    aussagen: [{ text: "Der Umsatz stieg 2026 auf 4,53 Mio. Euro.", status: "ohne",
+      zweifel: { claim: "Der Umsatz stieg 2026 auf 4,53 Mio. Euro.", passages: ["Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro."], choice: "gestuetzt" } }],
+    dateien: [], quellen: ["/work/bericht.md"] }) + "\n")
+  const sessions = {
+    ses_bel: { id: "ses_bel", location: { directory: chat } },
+    ses_pruefer: { id: "ses_pruefer", agent: "pruefer", parentID: "ses_bel", location: { directory: chat } },
+  }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const host = await load(options, { script, config, sessions, context: () => stored })
+  try {
+    // installed: hidden (never in the chat's list of subagents), Lyric, deny first
+    const agent = fs.readFileSync(path.join(config, "opencode", "agents", "pruefer.md"), "utf8")
+    assert.match(agent, /^hidden: true$/m)
+    assert.match(agent, /^model: llmrouter\/lyric-4$/m)
+    assert.match(agent, /belege\.py/)
+    assert.match(fs.readFileSync(path.join(config, "opencode", "commands", "belege-pruefer.md"), "utf8"), /^agent: pruefer$/m)
+    assert.match(fs.readFileSync(path.join(config, "opencode", "skills", "belege", "SKILL.md"), "utf8"), /belege\.py" schaetzung|belege\.py schaetzung/)
+    // the Prüfer's first request: the task file is there before it
+    await host.hooks.context({ sessionID: "ses_pruefer", model: { providerID: "llmrouter", modelID: "lyric-4" }, system: [],
+      messages: [{ role: "user", content: [{ type: "text", text: "You are a subagent spawned by another session.\nPrüfauftrag msg_answer" }] }] })
+    const task = fs.readFileSync(path.join(chat, ".opencode", "work", "belege", "pruefauftrag-msg_answer.md"), "utf8")
+    assert.match(task, /## Frage des Nutzers\n\nWie hoch war der Umsatz\?/)
+    assert.match(task, /4,53 Mio\. Euro\. Verantwortlich ist Lukas Maier\./)
+    assert.match(task, /Zweite Meinung: STRITTIG \(widersprochen\)/)
+    assert.match(task, /- \/work\/bericht\.md/)
+    // the second opinion: the other model, only the stored (masked) claim and passage
+    const second = routerCalls.find((c) => c.model)
+    assert.equal(second.model, "microsoft-decision-1.1")
+    assert.deepEqual(second.items, [{ id: "z0", claim: "Der Umsatz stieg 2026 auf 4,53 Mio. Euro.", passages: ["Im Jahr 2026 stieg der Umsatz auf 4,35 Mio. Euro."] }])
+    // the Prüfer runs belege.py only, writes only into its helper folder
+    const before = host.hooks["execute.before"]
+    await assert.rejects(before({ sessionID: "ses_pruefer", tool: "bash", input: { command: "rm -rf /tmp/x" } }), /Prüfer/)
+    await assert.rejects(before({ sessionID: "ses_pruefer", tool: "write", input: { filePath: path.join(chat, "bericht.md") } }), /Prüfer/)
+    await before({ sessionID: "ses_pruefer", tool: "write", input: { filePath: path.join(chat, ".opencode", "work", "belege", "bericht.md") } })
+    // the chat itself is not affected
+    await before({ sessionID: "ses_bel", tool: "bash", input: { command: "ls" } })
+  } finally {
+    host.restore()
+  }
+})

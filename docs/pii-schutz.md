@@ -1713,6 +1713,13 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   `nutzer-loeschen`, tägliches Aufräumen verwaister Dateien; die Datenschutz-Suche liest sie mit dem
   Chat, eine Datei ohne Chat ist ein eigener löschbarer Fund (»Belege eines gelöschten Chats«).
 - **Dateien des Zuges** (`belege.py pruefen`) prüft das Skript auf dem Gerät, ohne Modell und ohne Netz.
+- **Gründlich prüfen (Phase 2, nur auf Wunsch nach Kostenfrage):** Der Unteragent »Prüfer« läuft in
+  einer Kind-Sitzung des Chats mit Lyric (Cloud, auch in Canto-Chats). Er teilt den Tresor des Chats:
+  was er liest – auch die Auftragsdatei mit Frage, Antwort und Zitaten im Klartext, die das Plugin in
+  `.opencode/work/belege/` des Chats legt –, geht wie jede Modellanfrage gedeckt hinaus (mit Prüfdialog
+  für neue Werte). Die zweite Meinung (`/v1/belege-check` mit anderem Prüfmodell) bekommt nur die bei
+  der Standard-Prüfung gespeicherte gedeckte Aussage und ihre Stellen. Bericht und kommentierte Kopien
+  entstehen auf dem Gerät im Ordner des Chats; das Original bleibt unverändert.
 - Abschalten: Plugin-Option `belege: false`; je Key im Router kein Prüfmodell (dann »off«, nichts
   wird gezeigt). Die Modellanfrage des Chats bleibt unverändert (kein Text, kein Eingriff in den Anfang).
 

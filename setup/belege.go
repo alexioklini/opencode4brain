@@ -67,12 +67,21 @@ func (e *env) readBelege(id string) []json.RawMessage {
 	return out
 }
 
-// belegeView answers GET /api/belege?id=<chat>: {entries} oldest first.
+// belPrueferModel: the model of the agent »Prüfer« (»Gründlich prüfen«, src/belege.js), whose prices
+// the chat view uses for the estimate before a run.
+const belPrueferModel = "llmrouter/lyric-4"
+
+// belegeView answers GET /api/belege?id=<chat>: {entries} oldest first, and the Prüfer's prices
+// (US dollars per million tokens, from opencode.json as the manifest wrote them; none: absent).
 func (a *appServer) belegeView(id string) (map[string]any, bool) {
 	if !chatIDPattern.MatchString(id) {
 		return nil, false
 	}
-	return map[string]any{"entries": a.base.readBelege(id)}, true
+	out := map[string]any{"entries": a.base.readBelege(id)}
+	if p := a.base.modelPrices(belPrueferModel); p.Input > 0 || p.Output > 0 {
+		out["preise"] = map[string]float64{"input": p.Input, "output": p.Output}
+	}
+	return out, true
 }
 
 // belToBin copies the chat's file into its wastebasket entry (none: nothing to do).

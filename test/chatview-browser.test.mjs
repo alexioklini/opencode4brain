@@ -117,6 +117,21 @@ test("chat view: the strip »Belege« under its answer, collapsed with the count
     // in red: the contradiction's quote takes the error colour
     const colors = await page.$eval(".cv-bel-widerspruch .cv-bel-quote", (e) => [getComputedStyle(e).color, getComputedStyle(document.querySelector(".cv-bel-belegt .cv-bel-quote")).color])
     assert.notEqual(colors[0], colors[1])
+    // »Gründlich prüfen«: the cost first (the Prüfer's prices from the window), then the command
+    const sentCommands = []
+    await page.route("**/api/session/*/command", async (route) => { sentCommands.push(JSON.parse(route.request().postData())); await route.fulfill({ status: 200, contentType: "application/json", body: "{}" }) })
+    await page.evaluate(() => window.postMessage({ brain: "belege", session: "ses_custom", entries: [], prices: { input: 0.064, output: 0.386 } }, "*"))
+    await page.click(".cv-bel-detail")
+    await page.waitForSelector(".cv-bel-ask", { timeout: 4000 })
+    assert.match(await page.$eval(".cv-bel-ask", (e) => e.textContent), /^Gründlich prüfen kostet etwa 0,\d ct\. Starten\?PrüfenAbbrechen$/)
+    await page.click(".cv-bel-no")
+    await page.waitForSelector(".cv-bel-detail", { timeout: 4000 })
+    assert.equal(sentCommands.length, 0, "»Abbrechen« starts nothing")
+    await page.click(".cv-bel-detail")
+    await page.click(".cv-bel-go")
+    await page.waitForSelector(".cv-bel-state", { timeout: 4000 })
+    for (let i = 0; i < 50 && !sentCommands.length; i++) await page.waitForTimeout(50)
+    assert.deepEqual(sentCommands, [{ name: "belege-pruefer", text: "Prüfauftrag msg_2" }])
     // an answer without any source: »ohne Quelle« with the note
     await send([{ kind: "pruefung", at: new Date(Date.now() + 1000).toISOString(), messageID: "msg_2", status: "fertig", quellenlos: true, counts: { belegt: 0, ohne: 1, widerspruch: 0 },
       summary: "1 Aussage ohne Quelle", aussagen: [{ text: "Der Leitzins liegt bei 4,5 %.", status: "ohne" }], dateien: [] }])

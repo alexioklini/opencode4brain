@@ -34,6 +34,7 @@ const SEC_LOCK_REASON = {
   konfig: "Die Einstellungen von Brain Agent ändert nur der Nutzer.",
   web: "Diese Webadresse ist gesperrt.",
   ordner: "Liegt außerhalb der Ordner dieses Chats.",
+  pruefer: "Der Prüfer darf nur belege.py ausführen und nur in seinen Hilfsordner schreiben.",
 }
 
 /** `text` without what looks like a password or key (router keys, bearer tokens, password=…, user:password@). */

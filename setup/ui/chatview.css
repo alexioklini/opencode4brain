@@ -191,3 +191,7 @@ button { font: inherit; color: inherit; }
 .cv-bel-quote { margin: 2px 0 0 12px; color: var(--muted); }
 .cv-bel-datei ul { margin: 2px 0 0 12px; padding: 0 0 0 14px; color: var(--muted); }
 .cv-bel-note { flex-basis: 100%; margin: 4px 0 0; color: var(--muted); }
+.cv-bel-btn { font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1px 9px; color: var(--text); cursor: pointer; }
+.cv-bel-btn:hover { border-color: var(--muted); }
+.cv-bel-go { background: var(--text); color: var(--bg); border-color: var(--text); }
+.cv-bel-ask, .cv-bel-state { display: flex; gap: 6px; align-items: center; color: var(--text); }

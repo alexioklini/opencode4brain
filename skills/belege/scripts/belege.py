@@ -2,6 +2,9 @@
 """Checks a report the assistant produced for figures that do not add up (Belege, standard check).
 
     <python of the office environment> belege.py pruefen <file> [--json <out.json>]
+    … belege.py annotieren <file> --befunde <findings.json> [--ausgabe <copy>]
+    … belege.py bericht <draft.md> [--ordner <chat folder>]
+    … belege.py schaetzung --zeichen <n> [<file> …]
 
 Formats: .xlsx/.xlsm (openpyxl), .docx (python-docx), .md, .csv. Prints a short German summary
 to stdout; with --json the findings go to that file as {"datei", "befunde": [{art, text, where}]}.
@@ -18,6 +21,17 @@ What is checked, all by plain arithmetic (no model):
   kennzahl  the same figure named twice in a text with different values
 Rounding: one unit of the last shown digit (operator's default, 21.12.2026). Only the standard
 library is imported at the top: the plugin runs this with the office Python.
+
+The detailed check (agent »Prüfer«, docs/plan-belege-pruefen.md phase 2) adds:
+  annotieren  a copy »<Name> (geprüft).xlsx/.docx« beside the original (in the chat's folder when
+              the original lies elsewhere) with the findings as cell comments and a fill colour
+              (xlsx) or Word comments (docx; python-docx ≥ 1.2, else a highlighted note); for .md and
+              .csv a side file »<Name> (Prüfhinweise).md«. The original is never written.
+  bericht     the report drafted in .opencode/work/belege as »Prüfbericht <date>.md« in the chat's folder
+  schaetzung  what a detailed check costs about (prices of Lyric in opencode.json; same formula as
+              belDetailCents in src/core.js)
+A finding may carry a place for the copy: blatt + zelle (xlsx), tabelle + zeile + spalte (docx,
+0-based), suche (a text of the document to put the note on).
 """
 
 from __future__ import annotations
@@ -109,6 +123,12 @@ def check_table(rows, where, sheet=None, cell=None):
     grid = [list(r) + [None] * (width - len(r)) for r in rows]
     label = lambda r: next((str(v) for v in grid[r] if isinstance(v, str) and v.strip() and parse_number(v) is None), "")
     place = lambda r, c: (cell(r, c) if cell else f"Zeile {r + 1}, Spalte {c + 1}")
+
+    def at(r, c):
+        # the place of a finding for the annotated copy (annotieren)
+        if cell:
+            return {"blatt": sheet, "zelle": cell(r, c)} if sheet else {"zelle": cell(r, c)}
+        return {"zeile": r, "spalte": c}
     header = 0 if any(isinstance(v, str) and parse_number(v) is None and v.strip() for v in grid[0]) else -1
     # total rows: the values above, back to the header or the previous total
     start = header + 1
@@ -133,7 +153,7 @@ def check_table(rows, where, sheet=None, cell=None):
             if SHARE.search(head) or (sheet is not None and False):
                 continue  # shares: see below
             if not close_sum(got[0], want, got[1]):
-                out.append({"art": "summe", "where": _where(where, sheet, place(r, c)),
+                out.append({"art": "summe", "where": _where(where, sheet, place(r, c)), **at(r, c),
                             "text": f"{label(r) or 'Summe'} {fmt(got[0], got[1])}, gerechnet {fmt(want, dec)}"})
         start = r + 1
     # shares: a column headed »Anteil«/»%« should make 100 (or 1,0) over its rows without the total
@@ -155,7 +175,7 @@ def check_table(rows, where, sheet=None, cell=None):
                 unit = 0.005
             if abs(total - whole) > unit + 1e-9:
                 shown = fmt(total * (100 if whole == 1.0 else 1), max(0, dec - (2 if whole == 1.0 else 0)))
-                out.append({"art": "anteile", "where": _where(where, sheet, f"Spalte »{head.strip()}«"),
+                out.append({"art": "anteile", "where": _where(where, sheet, f"Spalte »{head.strip()}«"), **at(header, c),
                             "text": f"Anteile ergeben zusammen {shown} %, nicht 100 %"})
     return out
 
@@ -267,20 +287,20 @@ def check_xlsx(path):
                     want = sum(n[0] for n in nums)
                     dec = max([stored[1]] + [n[1] for n in nums])
                     if abs(stored[0] - want) > 1e-6 * max(1.0, abs(want)):
-                        out.append({"art": "formel", "where": _where("", ws.title, name),
+                        out.append({"art": "formel", "where": _where("", ws.title, name), "blatt": ws.title, "zelle": name,
                                     "text": f"gespeicherter Wert {fmt(stored[0], stored[1])}, die Formel ergibt {fmt(want, dec)}"})
                 # a column range that stops short: numbers right below its end and above the formula
                 if min_col == max_col and cell.column == min_col and cell.row > max_row + 1:
                     gap = [rr for rr in range(max_row + 1, cell.row) if parse_number(wv.cell(rr, min_col).value) is not None
                            or (isinstance(ws.cell(rr, min_col).value, (int, float)))]
                     if gap:
-                        out.append({"art": "bereich", "where": _where("", ws.title, name),
+                        out.append({"art": "bereich", "where": _where("", ws.title, name), "blatt": ws.title, "zelle": name,
                                     "text": f"die Summe {f} lässt {', '.join(f'{cell.column_letter}{g}' for g in gap[:5])} aus"})
                 if min_col == max_col and cell.column == min_col and min_row > 1 and cell.row > max_row:
                     above = [rr for rr in range(max(1, min_row - 3), min_row) if parse_number(wv.cell(rr, min_col).value) is not None
                              and not isinstance(ws.cell(rr, 1).value, str)]
                     if above and not any(isinstance(ws.cell(rr, min_col).value, str) for rr in range(above[-1], min_row)):
-                        out.append({"art": "bereich", "where": _where("", ws.title, name),
+                        out.append({"art": "bereich", "where": _where("", ws.title, name), "blatt": ws.title, "zelle": name,
                                     "text": f"die Summe {f} beginnt nach {cell.column_letter}{above[-1]}"})
         # text cells: percent changes, weekdays
         for row in rows:
@@ -341,8 +361,10 @@ def check_docx(path):
     out = []
     for n, table in enumerate(d.tables):
         rows = [[c.text.strip() for c in row.cells] for row in table.rows]
-        out += check_table(rows, f"Tabelle {n + 1}")
-    out += check_text("\n".join(p.text for p in d.paragraphs))
+        out += [dict(f, tabelle=n) if "zeile" in f else f for f in check_table(rows, f"Tabelle {n + 1}")]
+    for f in check_text("\n".join(p.text for p in d.paragraphs)):
+        quoted = re.search(r"»([^«]{4,})«", f["text"])
+        out.append(dict(f, suche=quoted.group(1)) if quoted else f)
     return out
 
 
@@ -375,13 +397,272 @@ def summary(result):
     return "\n".join(lines)
 
 
+# ---------- detailed check: annotated copy, report, cost ----------
+
+FILL_WARN = "FFF2CC"     # light yellow
+FILL_BAD = "F8CBAD"      # light red: sums and formulas
+BAD = {"summe", "formel", "bereich", "anteile", "prozent", "kennzahl", "widerspruch"}
+
+
+def copy_name(path, folder=None):
+    """»Bericht.xlsx« → »Bericht (geprüft).xlsx« beside it (or in `folder`); .md/.csv → a side file
+    »Bericht (Prüfhinweise).md«; a number is added rather than overwrite anything."""
+    p = Path(path)
+    where = Path(folder) if folder else p.parent
+    if p.suffix.lower() in (".md", ".csv"):
+        stem, suffix = f"{p.stem} (Prüfhinweise)", ".md"
+    else:
+        stem, suffix = f"{p.stem} (geprüft)", p.suffix
+    out = where / f"{stem}{suffix}"
+    n = 2
+    while out.exists():
+        out = where / f"{stem} {n}{suffix}"
+        n += 1
+    return out
+
+
+def _note(b):
+    return f"Prüfung: {b.get('text', '')}".strip()
+
+
+def annotate_xlsx(path, findings, out):
+    try:
+        import openpyxl
+        from openpyxl.comments import Comment
+        from openpyxl.styles import PatternFill
+    except ImportError:
+        raise SystemExit(3)
+    keep_vba = Path(path).suffix.lower() == ".xlsm"
+    wb = openpyxl.load_workbook(path, keep_vba=keep_vba)
+    placed, rest = 0, []
+    for b in findings:
+        sheet = b.get("blatt") or (wb.worksheets[0].title if wb.worksheets else None)
+        zelle = str(b.get("zelle") or "")
+        if sheet not in wb.sheetnames or not re.fullmatch(r"[A-Z]{1,3}\d+", zelle):
+            rest.append(b)
+            continue
+        c = wb[sheet][zelle]
+        old = c.comment.text + "\n" if c.comment else ""
+        c.comment = Comment(old + _note(b), "Brain Agent")
+        color = FILL_BAD if b.get("art") in BAD else FILL_WARN
+        c.fill = PatternFill(start_color=color, end_color=color, fill_type="solid")
+        placed += 1
+    if rest:
+        # findings without a cell: a sheet of their own at the end
+        ws = wb.create_sheet("Prüfhinweise")
+        ws.append(["Stelle", "Hinweis"])
+        for b in rest:
+            ws.append([b.get("where", ""), b.get("text", "")])
+    wb.save(out)
+    return placed, len(rest)
+
+
+def _docx_has_comments():
+    try:
+        from docx.document import Document
+        return hasattr(Document, "add_comment")
+    except ImportError:
+        return False
+
+
+def annotate_docx(path, findings, out, comments=None):
+    try:
+        import docx
+        from docx.enum.text import WD_COLOR_INDEX
+    except ImportError:
+        raise SystemExit(3)
+    d = docx.Document(path)
+    comments = _docx_has_comments() if comments is None else comments
+    placed, rest = 0, []
+
+    def paragraph_for(b):
+        if "tabelle" in b and "zeile" in b and "spalte" in b:
+            try:
+                cell = d.tables[int(b["tabelle"])].rows[int(b["zeile"])].cells[int(b["spalte"])]
+                return cell.paragraphs[0] if cell.paragraphs else None
+            except (IndexError, ValueError, TypeError):
+                return None
+        needle = str(b.get("suche") or "").strip()
+        if needle:
+            for p in d.paragraphs:
+                if needle in p.text:
+                    return p
+            for t in d.tables:
+                for row in t.rows:
+                    for cell in row.cells:
+                        for p in cell.paragraphs:
+                            if needle in p.text:
+                                return p
+        return None
+
+    for b in findings:
+        p = paragraph_for(b)
+        if p is None:
+            rest.append(b)
+            continue
+        if not p.runs:
+            p.add_run("")
+        if comments:
+            d.add_comment(p.runs, text=_note(b), author="Brain Agent", initials="BA")
+        else:
+            note = p.add_run(f" [{_note(b)}]")
+            note.font.highlight_color = WD_COLOR_INDEX.YELLOW
+        placed += 1
+    if rest:
+        d.add_heading("Prüfhinweise", level=2)
+        for b in rest:
+            line = d.add_paragraph(f"{b.get('where') + ': ' if b.get('where') else ''}{b.get('text', '')}")
+            for r in line.runs:
+                r.font.highlight_color = WD_COLOR_INDEX.YELLOW
+    d.save(out)
+    return placed, len(rest)
+
+
+def annotate_text(path, findings, out):
+    lines = [f"# Prüfhinweise zu {Path(path).name}", "",
+             f"Die Datei selbst ist unverändert. {len(findings)} " + ("Hinweis" if len(findings) == 1 else "Hinweise") + ":", ""]
+    for b in findings:
+        lines.append(f"- {b.get('where') + ': ' if b.get('where') else ''}{b.get('text', '')}")
+    Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 0, len(findings)
+
+
+def annotieren(path, findings, out=None, folder=None):
+    p = Path(path)
+    if not p.is_file():
+        raise SystemExit(2)
+    kind = p.suffix.lower()
+    if kind not in (".xlsx", ".xlsm", ".docx", ".md", ".csv"):
+        raise SystemExit(4)
+    if folder is None:
+        here = Path.cwd().resolve()
+        # beside the original inside the chat's folder; an original elsewhere: the copy in the chat's folder
+        folder = p.parent if here == p.resolve().parent or here in p.resolve().parents else here
+    target = Path(out) if out else copy_name(p, folder)
+    if target.resolve() == p.resolve():
+        raise SystemExit(5)  # never the original
+    findings = [b for b in findings if isinstance(b, dict) and b.get("text")]
+    if kind in (".xlsx", ".xlsm"):
+        placed, rest = annotate_xlsx(str(p), findings, str(target))
+    elif kind == ".docx":
+        placed, rest = annotate_docx(str(p), findings, str(target))
+    else:
+        placed, rest = annotate_text(str(p), findings, str(target))
+    return {"kopie": str(target), "angebracht": placed, "ohne_stelle": rest}
+
+
+def bericht(draft, folder=None, today=None):
+    text = Path(draft).read_text(encoding="utf-8")
+    where = Path(folder) if folder else Path.cwd()
+    day = (today or dt.date.today()).strftime("%d.%m.%Y")
+    out = where / f"Prüfbericht {day}.md"
+    n = 2
+    while out.exists():
+        out = where / f"Prüfbericht {day} ({n}).md"
+        n += 1
+    out.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+    return out
+
+
+# The cost of a detailed check, the same formula as belDetailCents (src/core.js): the Prüfer reads
+# the material about three times (its rounds), plus its instructions and tools; it writes ~3000 tokens.
+CHARS_PER_TOKEN = 3
+DETAIL_ROUNDS = 3
+DETAIL_FIXED_IN = 8000
+DETAIL_OUT = 3000
+DETAIL_EXTRA_USD = 0.0002      # Clef/Decision for the second opinion
+USD_PER_EUR = 1.17             # the router's default rate (key_budget.py)
+LYRIC = {"input": 0.064, "output": 0.386}   # US dollars per million, the manifest's (stable 105)
+
+
+def cents(chars, prices=None, rate=USD_PER_EUR):
+    prices = prices or LYRIC
+    tokens = -(-max(0, int(chars)) // CHARS_PER_TOKEN)
+    usd = ((tokens * DETAIL_ROUNDS + DETAIL_FIXED_IN) * float(prices.get("input", 0))
+           + DETAIL_OUT * float(prices.get("output", 0))) / 1e6 + DETAIL_EXTRA_USD
+    return usd / (rate or USD_PER_EUR) * 100
+
+
+def cent_text(value):
+    if value < 0.1:
+        return "weniger als 0,1 ct"
+    if value < 10:
+        return f"etwa {value:.1f} ct".replace(".", ",")
+    if value < 100:
+        return f"etwa {round(value)} ct"
+    return f"etwa {value / 100:.2f} €".replace(".", ",")
+
+
+def lyric_prices(config=None):
+    """Lyric's prices from opencode.json (the manifest writes them); none → the defaults."""
+    import os
+    folders = [Path(config)] if config else []
+    if os.environ.get("XDG_CONFIG_HOME"):
+        folders.append(Path(os.environ["XDG_CONFIG_HOME"]) / "opencode")
+    if os.environ.get("APPDATA"):
+        folders.append(Path(os.environ["APPDATA"]) / "opencode")
+    folders.append(Path.home() / ".config" / "opencode")
+    for folder in folders:
+        try:
+            data = json.loads((folder / "opencode.json").read_text(encoding="utf-8"))
+            cost = data["provider"]["llmrouter"]["models"]["lyric-4"]["cost"]
+            return {"input": float(cost["input"]), "output": float(cost["output"])}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return dict(LYRIC)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="belege.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     pp = sub.add_parser("pruefen", help="Summen, Anteile, Prozente, Daten und Kennzahlen einer Datei prüfen")
     pp.add_argument("datei")
     pp.add_argument("--json", dest="out")
+    pa = sub.add_parser("annotieren", help="Kopie mit den Befunden als Kommentare (xlsx, docx) oder Hinweisdatei (md, csv)")
+    pa.add_argument("datei")
+    pa.add_argument("--befunde", required=True, help="JSON: {\"befunde\": [...]} oder eine Liste")
+    pa.add_argument("--ausgabe")
+    pb = sub.add_parser("bericht", help="den Entwurf als »Prüfbericht <Datum>.md« in den Ordner des Chats legen")
+    pb.add_argument("entwurf")
+    pb.add_argument("--ordner")
+    ps = sub.add_parser("schaetzung", help="was eine gründliche Prüfung etwa kostet")
+    ps.add_argument("--zeichen", type=int, default=0, help="Länge der Antwort")
+    ps.add_argument("dateien", nargs="*")
     args = ap.parse_args(argv)
+    if args.cmd == "annotieren":
+        try:
+            data = json.loads(Path(args.befunde).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            print("Befunde nicht lesbar", file=sys.stderr)
+            return 2
+        findings = data.get("befunde", []) if isinstance(data, dict) else data
+        try:
+            done = annotieren(args.datei, findings if isinstance(findings, list) else [], args.ausgabe)
+        except SystemExit:
+            raise
+        except Exception as error:
+            print(f"{Path(args.datei).name}: nicht lesbar ({type(error).__name__})", file=sys.stderr)
+            return 2
+        print(f"Kopie: {done['kopie']} ({done['angebracht']} an ihrer Stelle, {done['ohne_stelle']} gesammelt)")
+        return 0
+    if args.cmd == "bericht":
+        try:
+            out = bericht(args.entwurf, args.ordner)
+        except OSError as error:
+            print(f"Bericht nicht geschrieben ({type(error).__name__})", file=sys.stderr)
+            return 2
+        print(f"Bericht: {out}")
+        return 0
+    if args.cmd == "schaetzung":
+        chars = args.zeichen
+        for f in args.dateien:
+            try:
+                chars += Path(f).stat().st_size
+            except OSError:
+                pass
+        value = cents(chars, lyric_prices())
+        print(f"Gründlich prüfen kostet {cent_text(value)}.")
+        return 0
     try:
         result = pruefen(args.datei)
     except SystemExit:
