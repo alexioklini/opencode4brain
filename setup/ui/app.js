@@ -319,6 +319,16 @@ function render() {
   if ($('thinking-seg')) bindThinking();
   if ($('frontend-seg')) bindFrontend();
   if ($('piichat-seg')) bindPiiChat();
+  else if (isView('settings') && !piiState.mode && !state.piiAsked) {
+    // the card needs the PII state; a settings page drawn before it came (mac-test 257–263:
+    // »Automatisch schützen« missing) is drawn again once it is there – asked once per window
+    state.piiAsked = true;
+    api('GET', 'pii').then(function (res) {
+      piiState.mode = Boolean(res.mode);
+      piiState.chatAuto = Boolean(res.chatAuto);
+      if (piiState.mode && isView('settings')) render();
+    }).catch(function () { /* no card */ });
+  }
   if ($('cl-period')) bindCleanup();
 }
 
