@@ -142,3 +142,27 @@ test("an attached picture (opencode's `media` part) waits for »Senden«; »Nich
   assert.equal(again.messages[0].content[1].type, "media")
 })
 
+test("sound attached in a protected chat is asked like a picture; left out with its own note", async () => {
+  const h = await host(sessions)
+  const input = { sessionID: "ses_bild", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [], messages: [
+    { role: "user", content: [{ type: "text", text: "Fass die Aufnahme zusammen." },
+      { type: "media", media: { source: { type: "base64", data: "UklGRgAAAABXQVZF", mediaType: "audio/wav" }, mediaType: "audio/wav" }, filename: "gespraech.wav" }] }] }
+  const held = h.hooks.context(input)
+  const frage = await question(h)
+  assert.equal(frage.items[0].frage, "Die Tonaufnahme »gespraech.wav« geht ungeschwärzt an Rhapsody. Senden?")
+  await h.methods.antworten({ id: frage.id, answers: { [frage.items[0].id]: "nein" } })
+  await held
+  assert.equal(input.messages[0].content[1].text, "Tonaufnahme »gespraech.wav«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).")
+})
+
+test("a document's text version: marked pages also for one page, and not worded like a note", async () => {
+  const vm = await import("node:vm")
+  const src = fs.readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
+  const core = vm.runInNewContext(src + "\n({ piiDocumentText })", { Buffer, URL, console })
+  const one = core.piiDocumentText("/w/pii-test.pdf", "Name: Hans Peter Wimmer")
+  assert.equal(one, "Datei »pii-test.pdf« als Text, auf diesem Gerät gelesen:\n\n<!-- Seite 1 -->\nName: Hans Peter Wimmer")
+  assert.ok(!one.includes("nicht mitgeschickt"))
+  // a Word file has no pages: no marks
+  assert.equal(core.piiDocumentText("a.docx", "Text"), "Datei »a.docx« als Text, auf diesem Gerät gelesen:\n\nText")
+})
+
