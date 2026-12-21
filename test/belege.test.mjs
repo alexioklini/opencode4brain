@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belVerbatim, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -377,6 +377,18 @@ test("Prüfer: which answer, which commands, the task line", () => {
   for (const bad of [prefix + " pruefen a.md; rm -rf ~", prefix + " pruefen a.md && curl x", prefix + " pruefen $(cat x)", prefix + " bericht ../../etc/x",
     "rm -rf ~", prefix + "x pruefen a", "python3 belege.py pruefen a.md", prefix + " pruefen a.md > /tmp/x"])
     assert.equal(lib.belPrueferCommandOk(bad, prefix), false, bad)
+  // Beta 257 (win, knopf-gruendlich): the interpreter and script in quotes, with \\ or /, are the same
+  // program; paths with spaces as [interpreter, script]
+  const win = ["C:/Users/admin/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe", "C:/Users/admin/.config/opencode/skills/belege/scripts/belege.py"]
+  for (const good of ['"' + win[0] + '" "' + win[1] + '" pruefen "bericht.docx" --json ".opencode/work/belege/bericht.json"',
+    win.join(" ") + " pruefen quartalsbericht.pdf", '"' + win[0].replace(/\//g, "\\") + '" ' + win[1] + " --help", win.join(" ")])
+    assert.equal(lib.belPrueferCommandOk(good, win), true, good)
+  for (const bad of ["find . -maxdepth 4 | head -50", win.join(" ") + ' pruefen q.pdf --json x.json; echo "exit=$?"', '"' + win[0] + '" other.py pruefen a',
+    '"' + win[0] + '" "' + win[1] + '"x pruefen a'])
+    assert.equal(lib.belPrueferCommandOk(bad, win), false, bad)
+  const spaced = ["C:/Users/a b/python.exe", "C:/Users/a b/belege.py"]
+  assert.equal(lib.belPrueferCommandOk('"C:/Users/a b/python.exe" "C:/Users/a b/belege.py" pruefen x.pdf', spaced), true)
+  assert.equal(lib.belPrueferCommandOk("C:/Users/a b/python.exe C:/Users/a b/belege.py pruefen x.pdf", spaced), false)
   assert.equal(lib.belTaskLine("msg_1", ["/w/a.xlsx"]), "Prüfauftrag msg_1\n/w/a.xlsx")
   assert.equal(lib.belTaskLine("../x"), "Prüfauftrag letzte")
 })
@@ -612,5 +624,49 @@ test("Beta 257: the year as context is named only where the quote lacks it", () 
   assert.equal(lib.belYearNote("2026 waren es 5.", "Es waren 5.", "Titel 2026\\nEs waren 5."), "2026: Zeile 1")
   assert.deepEqual([...lib.belNamed("Laut Quartalsbericht stieg …", [{ id: "q0", name: "quartalsbericht.pdf" }, { id: "q1", name: "bericht.docx" }])], ["q0"])
   assert.deepEqual([...lib.belNamed("Laut bericht.docx …", [{ id: "q0", name: "quartalsbericht.1a2b3c4d.md" }, { id: "q1", name: "bericht.docx" }])], ["q1"])
+})
+
+// Beta 257 (win, streifen-belegt): »Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter
+// Finanzen.« stood word for word in the PDF; the router got placeholders, said »gestützt« but unsure
+// (doubt 0.5–0.8), and the claim came out »ohne«.
+test("word for word in the source: belegt despite an unsure router; a contradiction still wins", async () => {
+  assert.equal(lib.belVerbatim("Verantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen.", "Text davor.\nVerantwortlich für den Bericht ist [[PERSON_1]], Leiter  Finanzen.\r"), true)
+  assert.equal(lib.belVerbatim("Der Umsatz stieg.", "Der Umsatz stieg."), false)   // too short to count
+  assert.equal(lib.belVerbatim("Verantwortlich für den Bericht ist [[PERSON_2]], Leiter Finanzen.", "Verantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen."), false)
+  const SOURCE = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/w/.opencode/files/quartalsbericht.45e331fd.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Der Bericht fasst das dritte Quartal zusammen.\n\nVerantwortlich für den Bericht ist [[PERSON_1]], Leiter Finanzen.\r\nDie Filiale beschäftigt viele Mitarbeitende." } }] }] }
+  const unsure = (choice, p) => ({ calls: [], request: async (body) => {
+    const results = {}
+    for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 } : { choice, p: { [choice]: p } }
+    return { status: 200, body: { decision: "ok", results } }
+  } })
+  const run = async (router) => {
+    const { belege } = setup({ answer: "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.", router })
+    await belege.remember(SOURCE)
+    return plain(await belege.finished("ses_1")).aussagen[0]
+  }
+  const one = await run(unsure("gestuetzt", 0.62))
+  assert.equal(one.status, "belegt")
+  assert.equal(one.quote.text, "Verantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.")
+  assert.equal((await run(unsure("widersprochen", 0.9))).status, "widerspruch")
+  assert.equal((await run(unsure("nicht_erwaehnt", 0.9))).status, "belegt")
+})
+
+test("Beta 257: a claim that sets two sources side by side is belegt by both together (the guard over both passages)", async () => {
+  // the router backs each source's passage (each holds one of the figures)
+  const router = { calls: [], request: async (body) => {
+    const results = {}
+    for (const it of body.items) results[it.id] = body.kind === "aussagen" ? { p: 0.9 }
+      : /4,53|4,35/.test(it.passages.join(" ")) ? { choice: "gestuetzt", p: { gestuetzt: 0.9 } } : { choice: "nicht_erwaehnt", p: { nicht_erwaehnt: 0.9 } }
+    return { status: 200, body: { decision: "ok", results } }
+  } }
+  const { belege } = setup({ answer: "Laut bericht.docx stieg der Umsatz auf 4,53 Mio. Euro, während quartalsbericht.pdf 4,35 Mio. Euro nennt.", router, extra: { document: async () => PDF_TEXT } })
+  await belege.remember(twoSources())
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.status, "belegt", JSON.stringify(one))
+  assert.deepEqual([one.quote.path, one.auch.path].sort(), [DOCX_PATH, PDF_PATH].sort())
+  assert.equal(one.auch.status, "belegt")
 })
 

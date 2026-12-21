@@ -429,6 +429,22 @@ Der aufklappbare Streifen unter der Antwort ist ersetzt:
   Wimmer« nicht – die Antwort ging mit dem Namen im Klartext zum Router, die Textfassung des PDFs mit
   Platzhalter: keine Stelle konnte stützen. Jetzt gehen Antwort und das auf dem Gerät gelesene PDF in
   einem Aufruf durch die volle Suche (gleiche Platzhalter, kein Name im Klartext).
+- **Name im PDF »ohne«, Beweislauf (win, 16:17):** Rhapsody las das PDF über doc2md und `read` der
+  Fassung, der Name war in Antwort und Quelle derselbe Platzhalter; die Stelle stand Wort für Wort im
+  PDF, Clef sagte »gestützt«, aber unsicher (Zweifel 0,5–0,8) – unter 0,8 hieß das »ohne«. Mit
+  Klartext (Canto) war es »belegt«. Jetzt: steht die Aussage Wort für Wort (ab 25 Zeichen; Groß-/
+  Kleinschreibung, Leerraum, Anführungszeichen egal) in der Stelle und besteht die Wache, ist sie
+  belegt, solange Clef keinen Widerspruch sieht (`belVerbatim`).
+- **Zwei Quellen in einer Aussage** (»laut bericht.docx 4,53, während quartalsbericht.pdf 4,35 nennt«,
+  knopf-gruendlich und streifen-widerspruch): keine einzelne Stelle hatte beide Zahlen, die Wache fiel
+  für jede. Stützen Stellen zweier Quellen (je ≥ 0,8) und besteht die Wache über beide zusammen, ist
+  die Aussage belegt, die zweite Stelle steht als `auch` daneben. Grenze: sieht Clef bei einer der
+  Stellen einen Widerspruch (die andere Zahl), bleibt es beim Widerspruch.
+- **knopf-gruendlich (win), »6 gesperrt«:** alle Sperren kamen von der Prüfer-Sperre. Richtig: `find .
+  | head` und `…; echo "exit=$?"`. Falsch: vier Aufrufe von belege.py, nur weil Interpreter und Skript
+  in Anführungszeichen standen (der Vergleich verlangte die Zeichenfolge ohne). Jetzt werden die ersten
+  beiden Wörter als Pfade verglichen (Anführungszeichen, `\` und `/`, Groß-/Kleinschreibung egal;
+  Leerzeichen im Pfad über `[Interpreter, Skript]`); `belege.py` ohne Argumente ist erlaubt.
 - **Was ein Skript über die Shell ausgibt** (Text eines Dokuments, z. B. doc2md) ist eine Quelle der
   Belegprüfung (ab 80 Zeichen, Name aus dem Dokument im Befehl); nur für diese Prüfung, nicht für die
   Inhaltsprüfung.

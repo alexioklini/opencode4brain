@@ -702,7 +702,7 @@ Where the model puts files, told to it with every request, also to a local model
   Each passage is judged on its own; a claim that names its source (»Laut Quartalsbericht«, »laut
   bericht.docx«) is decided by that source, else a contradiction outweighs a backing source, and the
   other side is kept as `auch` (»So steht es in: …« / »Anders in: …«). A bare year of the claim found
-  only elsewhere in the source is named beside the quote (`kontext`, »2026: S. 1«). Read results lose their line numbers and a PDF's line breaks before the router sees
+  only elsewhere in the source is named beside the quote (`kontext`, »2026: S. 1«). A claim that stands word for word in a passage (≥ 25 characters) is belegt unless the router sees a contradiction; a claim setting two sources side by side is belegt when passages of both back it and the figure guard holds over both together (the second shown as `auch`). The agent »Prüfer« may run belege.py also with the interpreter and script quoted or with `\` paths. Read results lose their line numbers and a PDF's line breaks before the router sees
   them. 15 s for the claims, 20 s for the whole check after the answer (stored chat, PDF text, vault,
   router, files); after that, or on any failure, »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
   per check in `<opencode config>/opencode4brain/belege/<chat>.jsonl` (≤ 200, placeholders turned back

@@ -6282,6 +6282,16 @@ function belSameDate(a, b) {
 }
 
 /** The guard: every figure, date and unit of the claim stands in the passage. */
+/** The claim stands word for word in the passage (case, spaces and end marks aside; at least 25
+ *  characters): the router's backing then needs no certainty (Beta 257: »Verantwortlich für den
+ *  Bericht ist [[PERSON_1]], Leiter Finanzen.« stood so in the PDF, the router was unsure with the
+ *  placeholder and the claim came out »ohne«). */
+function belVerbatim(claim, passage) {
+  const norm = (t) => String(t || "").toLowerCase().replace(/[\u00ad]/g, "").replace(/[„“”"»«‚‘’'*_]/g, "").replace(/\s+/g, " ").trim()
+  const c = norm(claim).replace(/[.!?;:,\s]+$/, "")
+  return c.length >= 25 && norm(passage).includes(c)
+}
+
 function belGuard(claim, passage, context) {
   const want = belFacts(claim)
   if (!want.length) return true
@@ -6826,13 +6836,31 @@ function createBelege(deps) {
     const out = claims.map((c) => {
       const judged = c.passages.map((p, j) => {
         const result = support[c.id + "p" + j]
-        return { p, result, status: result ? belVerdict(result, belGuard(c.text, p.text, whole(p))) : "ohne" }
+        const guard = belGuard(c.text, p.text, whole(p))
+        // word for word in the source: backed unless the router sees a contradiction
+        const status = result && guard && result.choice !== "widersprochen" && belVerbatim(c.text, p.text) ? "belegt"
+          : result ? belVerdict(result, guard) : "ohne"
+        return { p, result, status }
       }).filter((x) => x.result)
       if (!judged.length) return { text: c.text, status: "ohne" }
       // a named source decides; else a contradiction outweighs a backing source (both are shown)
       const named = judged.filter((x) => c.named.has(x.p.source))
       const deciding = named.length ? named : judged
-      const pick = deciding.find((x) => x.status === "widerspruch") || deciding.find((x) => x.status === "belegt") || deciding[0]
+      let pick = deciding.find((x) => x.status === "widerspruch") || deciding.find((x) => x.status === "belegt") || deciding[0]
+      // a claim that sets two sources side by side (»laut bericht.docx 4,53, während quartalsbericht.pdf
+      // 4,35 nennt«, Beta 257 knopf-gruendlich and streifen-widerspruch): no single passage holds every
+      // figure, so the guard failed for each. Backed by passages of two sources together, it is belegt;
+      // the second one is shown beside it.
+      let pair = null
+      if (pick.status === "ohne") {
+        const backing = judged.filter((x) => x.result.choice === "gestuetzt" && (Number((x.result.p || {}).gestuetzt) || 0) >= BEL_SUPPORT_P)
+        const bySource = []
+        for (const x of backing) if (!bySource.some((y) => y.p.source === x.p.source)) bySource.push(x)
+        if (bySource.length >= 2 && belFacts(c.text).length && belGuard(c.text, bySource.map((x) => x.p.text).join("\n"), bySource.map((x) => whole(x.p)).join("\n"))) {
+          pick = { ...bySource[0], status: "belegt" }
+          pair = { ...bySource[1], status: "belegt" }
+        }
+      }
       const status = pick.status
       // unsure (the chosen class between 0.5 and 0.8): kept masked for the second opinion of the
       // detailed check; never shown
@@ -6841,7 +6869,7 @@ function createBelege(deps) {
       if (chosen >= BEL_DOUBT[0] && chosen < BEL_DOUBT[1]) doubt = { claim: c.text, passages: c.passages.map((p) => p.text), choice: String(pick.result.choice || "") }
       const quote = status !== "ohne" ? quoteOf(c, pick.p, status) : null
       // the other side: what another source says (backs it where one contradicts, or the reverse)
-      const other = status === "ohne" ? null : judged.find((x) => x !== pick && x.status !== "ohne" && x.status !== status && x.p.source !== pick.p.source)
+      const other = pair || (status === "ohne" ? null : judged.find((x) => x !== pick && x.status !== "ohne" && x.status !== status && x.p.source !== pick.p.source))
       const also = other ? quoteOf(c, other.p, other.status) : null
       return { text: c.text, status, ...(quote ? { quote } : {}), ...(also ? { auch: { ...also, status: other.status } } : {}), ...(doubt ? { zweifel: doubt } : {}) }
     })
@@ -7187,9 +7215,21 @@ function createBelegeDetail(deps) {
 
 /** The Prüfer may run belege.py and nothing else: no second command, no redirection, no variable. */
 function belPrueferCommandOk(command, prefix) {
+  // the interpreter and the script may stand in quotes, with \ or / (Beta 257 on Windows: the model
+  // wrote »"C:/…/python.exe" "C:/…/belege.py" pruefen …« and four calls were locked for that alone)
+  const words = (text) => [...String(text || "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)]
+  const same = (a, b) => String(a).replace(/\\/g, "/").toLowerCase() === String(b).replace(/\\/g, "/").toLowerCase()
   const c = String(command || "").trim()
-  if (!prefix || !c.startsWith(prefix + " ")) return false
-  return !/[;&|<>`$\n\r]|\.\.[\\/]/.test(c.slice(prefix.length))
+  const clean = (rest) => !/[;&|<>`$\n\r]|\.\.[\\/]/.test(rest)
+  // `prefix`: [interpreter, script] (paths may hold spaces), or the two in one line as before
+  const want = Array.isArray(prefix) ? prefix.map(String) : words(prefix).map((m) => m[1] ?? m[2] ?? m[3])
+  if (!Array.isArray(prefix) && prefix && c.startsWith(prefix + " ")) return clean(c.slice(prefix.length))
+  if (!prefix || want.length !== 2 || !want[0] || !want[1]) return false
+  const got = words(c).slice(0, 2)
+  if (got.length < 2 || !same(got[0][1] ?? got[0][2] ?? got[0][3], want[0]) || !same(got[1][1] ?? got[1][2] ?? got[1][3], want[1])) return false
+  const rest = c.slice(got[1].index + got[1][0].length)
+  if (rest && !/^\s/.test(rest)) return false
+  return clean(rest)
 }
 
 /** The agent »Prüfer« and the command that starts it, written into opencode's configuration
@@ -8867,7 +8907,7 @@ const plugin = {
         ["pruefer", async () => {
           if (!belegeOn || (await belAgentOf(sessionID)) !== BEL_AGENT) return null
           const lower = name.toLowerCase()
-          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, belPrefix)) return SEC_LOCK_REASON.pruefer
+          if ((lower === "shell" || lower === "bash") && !belPrueferCommandOk(args && args.command, [belPython, belSkillScript])) return SEC_LOCK_REASON.pruefer
           if (["write", "edit", "patch", "apply_patch", "multiedit"].includes(lower)) {
             const target = String((args && (args.path || args.filePath || args.file_path)) || "").replace(/\\/g, "/")
             if (!/(^|\/)\.opencode\/work\/belege\/[^/]+$/.test(target) || /\.\.\//.test(target)) return SEC_LOCK_REASON.pruefer
