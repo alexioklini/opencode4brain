@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 260,
+  "serial": 261,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.40.4",
+    "version": "0.40.5",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.4-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.4/brain-setup-darwin-arm64",
-        "sha256": "253ff3a6961a2ff1f6dcc48a2583c7a38b1412a2d23cbee4354c89bb576d9cea",
+        "file": "brain-setup-0.40.5-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.5/brain-setup-darwin-arm64",
+        "sha256": "2fe830346e12ca37cd7c52b59918960095d80a7f332780bd6117b90f5538fa15",
         "size": 14125760
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.4-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.4/brain-setup-darwin-x64",
-        "sha256": "15a300b3bdaf677216b23d2971e29999f89b4704bb592ba3ae55cbc439582c4f",
+        "file": "brain-setup-0.40.5-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.5/brain-setup-darwin-x64",
+        "sha256": "f78b98a5b2baad258ecbccea72276e07022fcd219d840a146032bdc887690f3d",
         "size": 15189360
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.4/brain-setup-cli-windows-x64.zip",
-        "sha256": "62535707da7a7c3094f6bc7d8b3e102f601266732fc75c5bbda54c58ab7d4f28",
-        "size": 7049831
+        "file": "brain-setup-cli-0.40.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.5/brain-setup-cli-windows-x64.zip",
+        "sha256": "b1f782b7df302d6cb4840e69bd4cf008499fa5f4ea36fc95f6b2bb5a89185d4e",
+        "size": 7049840
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.4/brain-setup-cli-windows-arm64.zip",
-        "sha256": "95b7df72aaa49480fd253187f0ed57f74feb2a5ba069c7fe228435fa92d1bea3",
-        "size": 6503936
+        "file": "brain-setup-cli-0.40.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.5/brain-setup-cli-windows-arm64.zip",
+        "sha256": "7e9d9899bd6f1ef09a37c50fc0b03774cc2ff545a96419e9993aae16af3e0913",
+        "size": 6503948
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.4/brain-setup-app-windows-x64.zip",
-        "sha256": "ef0286e5f8e4915c93775cbbc2a5fd11090d4c22443ea88e56465fadd86cb208",
-        "size": 7049795
+        "file": "brain-setup-app-0.40.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.5/brain-setup-app-windows-x64.zip",
+        "sha256": "304f74dd754186e7080a8ae58473f43608b9f45d2c017231c9e757c17cb279b3",
+        "size": 7049793
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.4/brain-setup-app-windows-arm64.zip",
-        "sha256": "b85e25be5794926d79906fc54dbec99412289593aac727bd956b06e38902b71f",
+        "file": "brain-setup-app-0.40.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.5/brain-setup-app-windows-arm64.zip",
+        "sha256": "692612efc5105e8aa5b8d3d6ed93775fccdb2c688a25d1d18626d181ae92fe2c",
         "size": 6503965
       }
     }
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.4",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.5",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.4": {
-        "file": "opencode4brain-0.36.4.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.4/opencode4brain-0.36.4.zip",
-        "sha256": "99412a62fc4d2ecf9ff49546fb3ba93c5a442178bfd2f180056f1835de770861",
-        "size": 1226015
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.5": {
+        "file": "opencode4brain-0.36.5.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.5/opencode4brain-0.36.5.zip",
+        "sha256": "7ea45f2021207e6550b81c97bd0a969a3f27760c909935cefc061814253e7a08",
+        "size": 1226968
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -517,6 +517,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 261,
+      "datum": "2026-12-21",
+      "titel": "Belege bei Vergleichen",
+      "punkte": [
+        {
+          "titel": "Vergleiche richtig belegt",
+          "text": "Vergleicht eine Antwort zwei Dokumente und rechnet die Differenz aus, gilt der Satz als belegt, wenn beide Werte in ihren Quellen stehen."
+        },
+        {
+          "titel": "Installation unter AppLocker",
+          "text": "Die Erstinstallation unter Windows funktioniert jetzt auch auf Rechnern mit AppLocker."
+        }
+      ]
+    },
     {
       "beta": 260,
       "datum": "2026-12-21",
@@ -1103,29 +1118,6 @@
         {
           "titel": "Prüfung persönlicher Daten",
           "text": "Der Terminal Agent zeigt die Prüfung persönlicher Daten wieder selbst an, statt still zu warten."
-        }
-      ]
-    },
-    {
-      "beta": 217,
-      "datum": "2026-12-18",
-      "titel": "Neue Grundlage für den Chat",
-      "punkte": [
-        {
-          "titel": "Neue Version",
-          "text": "Brain Agent und der Terminal Agent laufen auf einer neuen, schnelleren Grundlage."
-        },
-        {
-          "titel": "Desktop-App entfernt",
-          "text": "Die separate Desktop-App wird nicht mehr gebraucht und entfernt. Ihre Chats bleiben in Brain Agent."
-        },
-        {
-          "titel": "Windows",
-          "text": "Brain Agent liegt jetzt auf dem Desktop und im Startmenü."
-        },
-        {
-          "titel": "Mail und Kalender",
-          "text": "Suchergebnisse aus dem Postfach lassen sich wieder lesen, wenn der Chat auf seine Ordner beschränkt ist."
         }
       ]
     }
