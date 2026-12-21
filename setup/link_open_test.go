@@ -1,25 +1,52 @@
 package main
 
 import (
-	"runtime"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
-func TestOpenTargetDecodesFileLinksOnWindows(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		got := openTarget("file:///C:/Users/admin/Brain%20Agent/Chats/2026-12-21%2013.22.10/Anh%C3%A4nge/kunden-test%20(2).csv", true)
-		if got != `C:\Users\admin\Brain Agent\Chats\2026-12-21 13.22.10\Anhänge\kunden-test (2).csv` {
-			t.Fatalf("got %q", got)
+func TestOpenTargetOnlyEncodedFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Brain Agent", "Anhänge")
+	_ = os.MkdirAll(dir, 0o755)
+	file := filepath.Join(dir, "kunden-test (2).csv")
+	_ = os.WriteFile(file, []byte("x"), 0o644)
+	encoded := "file://" + filepath.ToSlash(filepath.Dir(dir))
+	// a folder, as the app opens it (»file://C:/…« unencoded): unchanged
+	if got := openTarget(encoded, true); got != encoded {
+		t.Fatalf("folder changed: %s", got)
+	}
+	// an encoded folder: unchanged too (only files become paths)
+	encDir := "file://" + filepath.ToSlash(dir)
+	encDir = encDir[:len("file://")] + encodePath(encDir[len("file://"):])
+	if got := openTarget(encDir, true); got != encDir {
+		t.Fatalf("encoded folder changed: %s", got)
+	}
+	// an encoded file: its path
+	encFile := "file://" + encodePath(filepath.ToSlash(file))
+	if got := openTarget(encFile, true); filepath.Clean(got) != filepath.Clean(file) {
+		t.Fatalf("file: %s", got)
+	}
+	// other systems and other addresses: unchanged
+	if got := openTarget(encFile, false); got != encFile {
+		t.Fatal("other system changed")
+	}
+	if got := openTarget("https://www.oenb.at/a%20b", true); got != "https://www.oenb.at/a%20b" {
+		t.Fatal("web address changed")
+	}
+}
+
+func encodePath(p string) string {
+	out := ""
+	for _, r := range p {
+		switch {
+		case r == ' ':
+			out += "%20"
+		case r == 'ä':
+			out += "%C3%A4"
+		default:
+			out += string(r)
 		}
-	} else if got := openTarget("file:///Users/a/Anh%C3%A4nge/x%20(2).csv", true); got != "/Users/a/Anhänge/x (2).csv" {
-		t.Fatalf("got %q", got)
 	}
-	for _, a := range []string{"https://www.oenb.at/a%20b", "mailto:x@y.de"} {
-		if got := openTarget(a, true); got != a {
-			t.Fatalf("%s → %s", a, got)
-		}
-	}
-	if got := openTarget("file:///x%20y", false); got != "file:///x%20y" {
-		t.Fatalf("other systems keep the address: %s", got)
-	}
+	return out
 }
