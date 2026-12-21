@@ -1117,7 +1117,14 @@ func (d *driver) do(s map[string]any) error {
 	case "klicke":
 		alts := others(s)
 		if len(alts) == 0 {
-			return d.clickText(d.fill(str(s, k)), str(s, "rolle"), s)
+			target := d.fill(str(s, k))
+			if err := d.clickText(target, str(s, "rolle"), s); err != nil {
+				return err
+			}
+			if target == "Neuer Chat" && d.plat == "mac" {
+				d.newChatAgain(s)
+			}
+			return nil
 		}
 		// »oder«: what the window shows instead (text left from an earlier case, the model
 		// already chosen); each is looked for briefly, the last one with the full lookup time.
@@ -1544,6 +1551,20 @@ func (d *driver) focusInput() error {
 			return fmt.Errorf("Eingabe des Chats nicht gefunden (%s)", strings.Join(inputHints, " | "))
 		}
 		time.Sleep(d.poll)
+	}
+}
+
+// newChatAgain: a new chat shows today's date as its folder. mac-test lost the click on »Neuer Chat«
+// after the API block even after the title click (streifen-belegt, beta 260–265: the window stayed on
+// »Übersetzungen«); without the date after a few seconds the click is repeated once.
+func (d *driver) newChatAgain(s map[string]any) {
+	today := time.Now().Format("2006-01-02")
+	if d.waitText(today, true, 6) == nil {
+		return
+	}
+	d.say("  kein neuer Chat nach dem Klick – »Neuer Chat« noch einmal")
+	if err := d.clickText("Neuer Chat", str(s, "rolle"), s); err != nil {
+		d.say("  zweiter Klick: %v", err)
 	}
 }
 
