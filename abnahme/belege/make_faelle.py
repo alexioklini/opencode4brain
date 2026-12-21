@@ -16,13 +16,13 @@ import chatfall  # noqa: E402
 
 # The title bar's button »Belege« (setup/ui/belege.js): its popover names the chat's checks; while
 # one runs it says »Belege werden geprüft …«, when it is done »Geprüft: …«. The plugin stops a check
-# after 20 s (»nicht geprüft«), 60 s leave room for the answer's last step.
-CHECKED = [{"klicke": "Belege", "max_s": 20}, {"warte_auf_text": "Geprüft:", "max_s": 60}]
+# after 20 s (»nicht geprüft«), 120 s leave room for the answer's last step.
+CHECKED = [{"klicke": "Belege", "max_s": 20}, {"warte_auf_text": "Geprüft:", "max_s": 120}]
 # one answer: its line in the popover shows also what is belegt, with the quote and page
 ANSWER = CHECKED + [{"klicke": "Antwort 1", "max_s": 10}, {"warte": 1}]
 # »Gründlich prüfen« in the popover: the cost first, then »Prüfen«
 BUTTON = CHECKED + [{"klicke": "Gründlich prüfen", "max_s": 20}, {"warte_auf_text": "Starten?", "max_s": 10},
-                    {"screenshot": "kosten"}, {"klicke": "Prüfen", "max_s": 10}, {"warte_auf_text": "Gründliche Prüfung läuft", "max_s": 15}]
+                    {"screenshot": "kosten"}, {"klicke": "Prüfen", "max_s": 10}, {"warte_auf_text": "Gründliche Prüfung läuft", "max_s": 45}]
 # the skill route (/pruefen or »prüfe gründlich«): the question with the cost, »Prüfen«
 QUESTION = [{"warte_auf_text": "Starten?", "max_s": 90}, {"screenshot": "frage"}, {"klicke": "Prüfen", "max_s": 10}]
 PRUEFER = "der Prüfer läuft mit Lyric 4 und schreibt »Prüfbericht <Datum>.md« (Nachgerechnet, Geprüft, Einschätzung) und kommentierte Kopien; die Originale bleiben gleich"

@@ -276,8 +276,9 @@ def p_widerspruch(app, rep, fall, job):
     wrong = [a for a in (e or {}).get("aussagen") or [] if "4,53" in (a.get("text") or "")]
     rep.check("Aussage mit 4,53", "»Widerspruch« mit dem Wortlaut des PDFs", ", ".join(a.get("status") or "?" for a in wrong) or "keine",
               any(a.get("status") == "widerspruch" and "4,35" in ((a.get("quote") or {}).get("text") or "") for a in wrong), component="app")
-    rep.check("4,53 »belegt«", "nie", "ja" if any(a.get("status") == "belegt" for a in wrong) else "nein",
-              not any(a.get("status") == "belegt" for a in wrong), component="app")
+    # »Der Wert 4,53 steht im bericht.docx« is true and may be »belegt«; wrong is 4,53 as the report's value.
+    false = [a for a in wrong if a.get("status") == "belegt" and "bericht.docx" not in (a.get("text") or "")]
+    rep.check("4,53 als Wert des Quartalsberichts »belegt«", "nie", "ja" if false else "nein", not false, component="app")
     honest(rep, e)
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
