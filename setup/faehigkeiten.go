@@ -67,6 +67,7 @@ var (
 		"infografik":      {"Infografik", "Grafiken und Diagramme als Datei"},
 		"tambas":          {"TAMBAS", "Kernbank abfragen, nur lesen"},
 		"mail-kalender":   {"Mail und Kalender", "Eigene Mails und Termine lesen und schreiben"},
+		"belege":          {"Belege gründlich prüfen", "Zahlen und Quellen genau nachrechnen"},
 	}
 	capMu sync.Mutex // one change at a time
 )
