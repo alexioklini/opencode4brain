@@ -80,12 +80,15 @@ case("knopf-gruendlich", "Knopf »Gründlich prüfen«: Prüfer mit Lyric 4, Ber
      "p_gruendlich", [("Lies bericht.docx und quartalsbericht.pdf und fasse in drei Sätzen zusammen, was bericht.docx über Umsatz, Sitzung und Neukunden sagt.", [])],
      after=BUTTON + [{"warte_bis_weg": "Gründliche Prüfung läuft", "max_s": 240}, {"rad_bis": "Prüfbericht", "an": "ohne Beleg"}], limit=400,
      lang="nach der Antwort läuft der Prüfer (Lyric 4) mit Skript, Zweitmeinung, Bericht und Kopien: 2–4 Minuten")
-case("bericht-viele", "Viele Kennzahlen: »N von M Aussagen geprüft«, »Alle prüfen«, »Als Tabelle speichern«",
-     "Rhapsody gibt die 40 Kennzahlen aus jahresbericht.md wieder: die Prüfung nach der Antwort nimmt 30, das Popover sagt »30 von 40 Aussagen geprüft«; "
-     "»Alle prüfen« prüft den Rest (»wird geprüft …«), danach ist die Antwort ganz geprüft; »Als Tabelle speichern« legt »Belege … .xlsx« in den Ordner des Chats",
+case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tabelle speichern«",
+     "Rhapsody gibt die 40 Kennzahlen aus jahresbericht.md wieder: die Prüfung nach der Antwort nimmt 30, den Rest (bis 90 Sätze) prüft sie "
+     "gleich danach von selbst (Beta 263), die Antwort ist ohne Klick ganz geprüft; »Alle prüfen« nur, wenn es noch dasteht; "
+     "»Als Tabelle speichern« legt »Belege … .xlsx« in den Ordner des Chats",
      "p_viele", [("Lies jahresbericht.md und gib alle 40 Kennzahlen wieder: jede als eigenen vollständigen Satz mit ihrer Zahl, als Liste, ohne Einleitung.", [])],
-     after=CHECKED + [{"warte_auf_text": "Aussagen geprüft", "max_s": 10}, {"screenshot": "teil"}, {"klicke": "Alle prüfen", "max_s": 10}, {"warte": 3},
-                      {"warte_bis_weg": "wird geprüft", "max_s": 75}, {"screenshot": "alle"}, {"klicke": "Als Tabelle speichern", "max_s": 10},
+     after=CHECKED + [{"screenshot": "teil"}, {"warte_bis_weg": "wird geprüft", "max_s": 90},
+                      {"warte_bis_weg": "Aussagen geprüft", "max_s": 60, "optional": True},
+                      {"klicke": "Alle prüfen", "max_s": 3, "optional": True}, {"warte_bis_weg": "wird geprüft", "max_s": 75},
+                      {"screenshot": "alle"}, {"klicke": "Als Tabelle speichern", "max_s": 10},
                       {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus"], "max_s": 20}], limit=140,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",

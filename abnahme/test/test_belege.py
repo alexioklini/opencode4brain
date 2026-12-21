@@ -252,14 +252,18 @@ class Checks(Base):
         many = [claim("Die Position %d beträgt %d Euro." % (i, 1000 + i), "belegt", "Position %d: %d Euro" % (i, 1000 + i)) for i in range(30)]
         rest = [{"text": "Die Position %d beträgt %d Euro." % (i, 1000 + i), "status": "offen"} for i in range(30, 40)]
         self.log("c1", messageID="m1", status="fertig", aussagen=many + rest, geprueft=30, gesamt=40, counts={"belegt": 30, "offen": 10})
-        # »Alle prüfen« not run, no table: FEHLER
+        # the rest not checked, no table: FEHLER
         reasons = " ".join(self.judge("bericht-viele").reasons)
-        self.assertIn("»Alle prüfen«", reasons)
+        self.assertIn("danach geprüft", reasons)
         self.assertIn("Tabelle im Ordner des Chats", reasons)
         done_all = many + [claim(r["text"], "belegt", r["text"].replace("Die ", "").replace(" beträgt", ":")) for r in rest]
-        self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40}, alle=True)
+        # beta 263: the rest by itself, a newer entry of the same answer without »alle«
+        self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40})
         open(os.path.join(F.M.work(), "Belege Jahresbericht 2026-12-21.xlsx"), "wb").close()
         self.assertEqual(self.judge("bericht-viele").reasons, [])
+        # only with »Alle prüfen«: the rest did not come by itself
+        self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40}, alle=True)
+        self.assertIn("Rest geprüft", " ".join(self.judge("bericht-viele").reasons))
 
 
 if __name__ == "__main__":

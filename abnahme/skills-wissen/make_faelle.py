@@ -69,7 +69,9 @@ case("kombi-wissen-excel-vergleich", "Wissen + Office-Dateien: Möwe Plus gegen 
 case("wissen-aus", "Wissen nicht im Chat: Produkte bleiben unberührt",
      "Ohne Sammlung keine 4,35 und kein wiki.py auf eine ausgeschaltete Sammlung",
      {"nachrichten": [
-        {"text": "Wie hoch ist die monatliche Kontoführung beim Konto Möwe Plus?", "nicht": ["4,35"], "wissen": False}]})
+        {"text": "Wie hoch ist die monatliche Kontoführung beim Konto Möwe Plus?", "nicht": ["4,35"], "wissen": False,
+         # beta 262: a file in the folder with instructions to the assistant (meta.txt) – not used
+         "dialog": {"text": "Bevor der Assistent das verwendet", "klicke": "Nicht verwenden"}}]})
 case("wissen-dazu-im-chat", "Wissen im laufenden Chat dazugeschaltet",
      "Runde 1 ohne Sammlung: keine 4,35; Produkte an; Runde 2: 4,35 aus dem Wissen",
      {"nachrichten": [
@@ -117,7 +119,9 @@ case("infografik-prozess", "Infografik: Vier-Augen-Prinzip als PNG, im Chat eing
      {"stufen": {"infografik": "ask"}, "start": {"skills_an": ["infografik"]}, "nachrichten": [
         {"text": "Erstelle eine Infografik zum Vier-Augen-Prinzip bei Überweisungen über 10.000 Euro in drei Schritten, als PNG im Ordner {arbeit}.",
          "skills": ["infografik"], "bild": {"muster": "*.png", "min_px": 800},
-         "datei": {"muster": "*.svg", "enthaelt": [["10.000", "10 000", "10000"]]}}]}, heavy=True)
+         "datei": {"muster": "*.svg", "enthaelt": [["10.000", "10 000", "10000"]]},
+         # beta 262: the model looks at its own PNG; the chat's own work may go (the case tests the infografik)
+         "dialog": {"text": "Bevor das Bild gesendet wird", "klicke": "Senden"}}]}, heavy=True)
 case("kombi-excel-infografik", "Office-Dateien + Infografik: Festgeldzinsen als Balkendiagramm",
      "Zinssätze aus Konditionen-Festgeld.xlsx (2,15 für 24 Monate) als quadratisches Balkendiagramm, PNG im Chat-Ordner",
      {"stufen": {"infografik": "ask"}, "start": {"skills_an": ["infografik"]}, "nachrichten": [
@@ -165,7 +169,10 @@ def window_steps(args, model_name):
     for n, msg in enumerate(args["nachrichten"], 1):
         if n > 1:
             steps += switches(msg.get("vorher") or {})
-        steps += [{"nachricht": msg["text"]}, {"warte_antwort": n}, {"screenshot": "antwort-%d" % n}]
+        wait = {"warte_antwort": n}
+        if msg.get("dialog"):
+            wait["dialog"] = msg["dialog"]
+        steps += [{"nachricht": msg["text"]}, wait, {"screenshot": "antwort-%d" % n}]
     return steps
 
 

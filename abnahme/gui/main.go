@@ -1256,7 +1256,12 @@ func (d *driver) do(s map[string]any) error {
 	case "warte_antwort":
 		// the window cannot tell when a model is done with its tools: the guest waits on the
 		// chat the window opened (abnahme.py --warte, skills-wissen gui_warte)
-		return d.guestRun("--warte", d.area+"/"+d.id, "--runde", strconv.Itoa(int(num(s, k, 1))))
+		args := []string{"--warte", d.area + "/" + d.id, "--runde", strconv.Itoa(int(num(s, k, 1)))}
+		dlg, _ := s["dialog"].(map[string]any)
+		if dlg == nil {
+			return d.guestRun(args...)
+		}
+		return d.waitAnswering(args, d.fill(str(dlg, "text")), d.fill(str(dlg, "klicke")))
 	case "menue_am_chat":
 		return d.chatMenu(d.fill(str(s, k)))
 	case "scrolle_zu":
@@ -1265,6 +1270,39 @@ func (d *driver) do(s map[string]any) error {
 		return d.wheelTo(d.fill(str(s, k)), d.fill(str(s, "an")))
 	}
 	return fmt.Errorf("unbekannter Schritt %v", s)
+}
+
+// waitAnswering: the guest waits for the answer while the window looks for a question the chat
+// asks on its way (beta 262: »Bevor das Bild gesendet wird«, »Bevor der Assistent das verwendet«)
+// and answers it with the case's button, each time it shows (at most 5).
+func (d *driver) waitAnswering(args []string, text, button string) error {
+	res := make(chan error, 1)
+	go func() { res <- d.guestRun(args...) }()
+	clicks := 0
+	for {
+		select {
+		case err := <-res:
+			if clicks == 0 {
+				d.say("  Rückfrage „%s“ kam nicht", text)
+			}
+			return err
+		case <-time.After(3 * time.Second):
+		}
+		if clicks >= 5 {
+			continue
+		}
+		boxes, err := d.o.text()
+		if err != nil || !screenHas(boxes, text) {
+			continue
+		}
+		if err := d.clickText(button, "Knopf", map[string]any{"max_s": 5.0}); err != nil {
+			d.say("  Rückfrage „%s“ da, „%s“ nicht geklickt: %v", text, button, err)
+			continue
+		}
+		clicks++
+		d.say("  Rückfrage „%s“ beantwortet: „%s“", text, button)
+		time.Sleep(2 * time.Second)
+	}
 }
 
 // wheelTo: the mouse wheel over a text that stands in a scrolling part (the popover »Belege« of beta

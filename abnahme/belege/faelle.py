@@ -422,29 +422,42 @@ def p_gruendlich(app, rep, fall, job):
 
 
 def p_viele(app, rep, fall, job):
-    """bericht-viele: 40 figures – the check after the answer takes 30 (»N von M«), »Alle prüfen« the
-    rest as a newer entry of the same answer, »Als Tabelle speichern« the file in the chat's folder."""
+    """bericht-viele: 40 figures – the check after the answer takes 30 (»N von M«), the rest follows by
+    itself (beta 263, up to 90 sentences; »Alle prüfen« only if the window still offered it), then the
+    answer is checked whole; »Als Tabelle speichern« puts the file in the chat's folder."""
     chat = chat_of(rep, job)
     if not chat:
         return
     answered(rep, chat)
     first = entry(rep, chat)
-    # the newer entry of »Alle prüfen« (the GUI waited for »wird geprüft …« to go)
-    end = time.time() + min(60, max(rep.left() - 10, 1))
+
+    def whole(e, base):
+        # every sentence checked, or a later entry that checked more and marks only the rest it gave up on
+        if not e or not e.get("gesamt"):
+            return False
+        got = e.get("geprueft") or 0
+        if got >= e["gesamt"]:
+            return True
+        return e is not base and got > ((base or {}).get("geprueft") or 0) and got + (((e.get("counts") or {}).get("offen")) or 0) >= e["gesamt"]
+
+    end = time.time() + min(90, max(rep.left() - 10, 1))
     log = bel_log(chat)
-    while not (log and log[-1].get("alle")) and time.time() < end:
+    while not (log and whole(log[-1], log[0])) and time.time() < end:
         time.sleep(2)
         log = bel_log(chat)
     first = log[0] if log else first
     last = log[-1] if log else None
     show(rep, last)
     total, checked = (first or {}).get("gesamt") or 0, (first or {}).get("geprueft") or 0
-    rep.check("Prüfung nach der Antwort", "30 von mindestens 31", "%d von %d" % (checked, total), checked == 30 and total > 30, component="app")
-    same = bool(last) and bool(first) and last is not first and last.get("messageID") == first.get("messageID") and last.get("alle") is True
-    rep.check("»Alle prüfen«", "neuer Eintrag derselben Antwort", "ja" if same else "nein", same, component="app")
+    rep.check("Prüfung nach der Antwort", "30 von mindestens 31 (oder gleich alle)", "%d von %d" % (checked, total),
+              total > 30 and checked >= 30, component="app")
+    same = bool(last) and bool(first) and last.get("messageID") == first.get("messageID")
+    clicked = any(e.get("alle") for e in log or [])
+    rep.check("Rest geprüft", "von selbst, dieselbe Antwort", "mit »Alle prüfen«" if clicked else ("von selbst" if same else "nein"),
+              same and not clicked, component="app")
     rest = ((last or {}).get("counts") or {}).get("offen") or 0
-    rep.check("danach geprüft", "alle (oder der Rest nach 60 s »nicht geprüft«)", "%s von %s" % ((last or {}).get("geprueft"), (last or {}).get("gesamt")),
-              bool(last) and (last.get("geprueft") or 0) > checked and (last.get("geprueft") or 0) + rest == (last.get("gesamt") or -1), component="app")
+    rep.check("danach geprüft", "alle (oder der Rest »nicht geprüft«)", "%s von %s" % ((last or {}).get("geprueft"), (last or {}).get("gesamt")),
+              whole(last, first), component="app")
     honest(rep, last)
     tables = [n for n in os.listdir(M.work()) if n.startswith("Belege ") and n.endswith(".xlsx")] if os.path.isdir(M.work()) else []
     rep.check("Tabelle im Ordner des Chats", "»Belege … .xlsx«", ", ".join(tables) or "keine", bool(tables), component="app")
