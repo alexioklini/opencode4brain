@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belVerbatim, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belVerbatim, belPageBreaks, belHelperOrigin, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -386,6 +386,9 @@ test("Prüfer: which answer, which commands, the task line", () => {
   for (const bad of ["find . -maxdepth 4 | head -50", win.join(" ") + ' pruefen q.pdf --json x.json; echo "exit=$?"', '"' + win[0] + '" other.py pruefen a',
     '"' + win[0] + '" "' + win[1] + '"x pruefen a'])
     assert.equal(lib.belPrueferCommandOk(bad, win), false, bad)
+  assert.equal(lib.belPrueferCommandOk(win.join(" ") + ' pruefen "q.pdf" --json "C:/w/.opencode/work/belege/q.json" 2>&1', win), true)
+  for (const bad of [win.join(" ") + " pruefen q.pdf 2>&1; echo x", win.join(" ") + ' pruefen q.pdf 2>".opencode/work/belege/q.err"', "cd x && " + win.join(" ") + " pruefen q.pdf", "echo hello"])
+    assert.equal(lib.belPrueferCommandOk(bad, win), false, bad)
   const spaced = ["C:/Users/a b/python.exe", "C:/Users/a b/belege.py"]
   assert.equal(lib.belPrueferCommandOk('"C:/Users/a b/python.exe" "C:/Users/a b/belege.py" pruefen x.pdf', spaced), true)
   assert.equal(lib.belPrueferCommandOk("C:/Users/a b/python.exe C:/Users/a b/belege.py pruefen x.pdf", spaced), false)
@@ -400,6 +403,9 @@ test("Prüfer installed with the mark; the user's own file of that name stays; o
   const agent = fs.readFileSync(path.join(config, "agents", "pruefer.md"), "utf8")
   assert.match(agent, /^hidden: true$/m)
   assert.match(agent, /resource: "\/py \/s\/belege.py \*"/)
+  // the same with the program and script in quotes (Beta 257 win: the model quoted them)
+  assert.ok(agent.includes('resource: "\\"/py\\" \\"/s/belege.py\\" *"'), agent.split("\n").filter((l) => l.includes("shell")).join("\n"))
+  assert.match(agent, /kein `find`/)
   assert.ok(agent.indexOf('action: "*"') < agent.indexOf("action: shell"), "deny first, the last match wins")
   assert.equal(lib.belInstallAgent(args), false)          // unchanged: not written again
   fs.writeFileSync(path.join(config, "commands", "belege-pruefer.md"), "mein eigener Befehl")
@@ -668,5 +674,76 @@ test("Beta 257: a claim that sets two sources side by side is belegt by both tog
   assert.equal(one.status, "belegt", JSON.stringify(one))
   assert.deepEqual([one.quote.path, one.auch.path].sort(), [DOCX_PATH, PDF_PATH].sort())
   assert.equal(one.auch.status, "belegt")
+})
+
+// ---- Beta 258: the hand check on win-test ----
+const HELPER_TEXT = "Musterbank Nord AG\n===== SEITE 1 =====\nDer Bericht fasst das dritte Quartal 2026 zusammen. Grundlage sind die Zahlen der Finanzabteilung vom 6. Oktober 2026.\n\n===== SEITE 2 =====\n1. Ergebnis\nIm dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro, nach 3,90 Mio. Euro im Vorjahresquartal.\nVerantwortlich für den Bericht ist Hans Peter Wimmer, Leiter Finanzen.\n"
+
+test("page markers of helper files are page breaks, never part of a quote", () => {
+  for (const [mark, two] of [["===== SEITE 1 =====", "===== SEITE 2 ====="], ["--- Page 1 ---", "--- Page 2 ---"], ["<!-- Seite 1 -->", "<!-- Seite 2 -->"], ["[Seite 1]", "[Seite 2]"]]) {
+    const text = "Kopf\n" + mark + "\nGrundlage sind die Zahlen vom 6. Oktober 2026.\n" + two + "\nIm dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.\n"
+    const broken = lib.belPageBreaks(text)
+    assert.equal(broken.split("\f").length, 2, mark)
+    const q = lib.belQuote("Im dritten Quartal betrug der Umsatz 4,35 Mio. Euro.", broken, null)
+    assert.equal(q.page, 2, mark)
+    assert.ok(!/SEITE|Page|Seite|=====|---/.test(q.text), q.text)
+  }
+  // with line numbers of `read` in front; a text with \f stays as it is
+  assert.equal(lib.belPageBreaks("1: a\n2: ===== SEITE 2 =====\n3: b"), "1: a\n2: \f\n3: b")
+  assert.equal(lib.belPageBreaks("a\fb\n--- Page 3 ---"), "a\fb\n--- Page 3 ---")
+  // a marker inside a flattened passage is cut from the quote
+  const q = lib.belQuote("Der Umsatz stieg auf 4,35 Mio. Euro.", "Oktober 2026. ===== SEITE 2 ===== 1. Ergebnis Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.", null)
+  assert.ok(!/SEITE|=====/.test(q.text), q.text)
+})
+
+test("a helper file of the chat stands for its document: by the command, by the script, by the one document of the turn", () => {
+  const call = (id, name, input) => ({ role: "assistant", content: [{ type: "tool-call", id, name, input }] })
+  const helper = "C:/w/arbeit/.opencode/work/ses_1/pdf_text.txt"
+  // the command names helper and document
+  assert.equal(lib.belHelperOrigin([call("c1", "shell", { command: 'python extract.py "C:/w/arbeit/quartalsbericht.pdf" ' + helper })], helper, []), "C:/w/arbeit/quartalsbericht.pdf")
+  // the command runs the chat's own script; the script names the document
+  const script = call("c0", "write", { filePath: "C:/w/arbeit/.opencode/work/ses_1/extract_pdf.py", content: "import pymupdf\nd = pymupdf.open('quartalsbericht.pdf')\nopen('pdf_text.txt','w').write(...)" })
+  assert.equal(lib.belHelperOrigin([script, call("c1", "shell", { command: "python .opencode/work/ses_1/extract_pdf.py" })], helper, []), "quartalsbericht.pdf")
+  // two documents in the turn, nothing ties the helper to one: none
+  assert.equal(lib.belHelperOrigin([call("c1", "glob", { pattern: "*.pdf" }), call("c2", "read", { filePath: "bericht.docx" }), call("c3", "read", { filePath: "quartalsbericht.pdf" })], helper, []), "")
+  // only one document named in the turn
+  assert.equal(lib.belHelperOrigin([call("c3", "read", { filePath: "C:\\w\\arbeit\\quartalsbericht.pdf" })], helper, []), "C:\\w\\arbeit\\quartalsbericht.pdf")
+  // not a helper: a file of the user's
+  assert.equal(lib.belHelperOrigin([call("c3", "read", { filePath: "quartalsbericht.pdf" })], "C:/w/arbeit/notiz.txt", []), "")
+  assert.equal(lib.belHelperOrigin([call("c3", "read", { filePath: "quartalsbericht.pdf" })], "C:/w/arbeit/notiz.txt", ["C:/w/arbeit/notiz.txt"]), "quartalsbericht.pdf")
+})
+
+test("Beta 258 A: the quote from the chat's pdf_text.txt shows quartalsbericht.pdf, S. 2, without markers", async () => {
+  const helper = "C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\work\\ses_1\\pdf_text.txt"
+  const input = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf und sag mir, wie hoch der Umsatz war." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "write", input: { filePath: "C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\work\\ses_1\\extract_pdf.py", content: "import pymupdf\ndoc = pymupdf.open(r'C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf')\n" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "write", result: { type: "text", value: "Wrote file" } }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "shell", input: { command: "python .opencode\\work\\ses_1\\extract_pdf.py > .opencode\\work\\ses_1\\pdf_text.txt" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "shell", result: { type: "text", value: "" } }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c2", name: "read", input: { filePath: helper } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c2", name: "read", result: { type: "text", value: HELPER_TEXT.split("\n").map((l, i) => (i + 1) + ": " + l).join("\n") } }] }] }
+  const { belege } = setup({ answer: "Der Umsatz stieg im dritten Quartal auf 4,35 Mio. Euro.", router: passageRouter() })
+  await belege.remember(input)
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.status, "belegt")
+  assert.equal(one.quote.path, "C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf")
+  assert.equal(one.quote.name, "quartalsbericht.pdf")
+  assert.equal(one.quote.page, 2)
+  assert.ok(!/SEITE|=====/.test(one.quote.text), one.quote.text)
+})
+
+test("Beta 258 B: a doc2md text version's quote is named and linked as the original", async () => {
+  const md = "C:\\Users\\Public\\abn\\belege\\arbeit\\.opencode\\files\\quartalsbericht.45e331fd.md"
+  const input = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u1", content: [{ type: "text", text: "Lies quartalsbericht.pdf." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c2", name: "read", input: { filePath: md } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c2", name: "read", result: { type: "text", value: "1: Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro.\f\n2: Ende." } }] }] }
+  const { belege } = setup({ answer: "Der Umsatz stieg im dritten Quartal auf 4,35 Mio. Euro.", router: passageRouter(),
+    extra: { original: (file) => file.replace(/\\\.opencode\\files\\quartalsbericht\.45e331fd\.md$/, "\\quartalsbericht.pdf") } })
+  await belege.remember(input)
+  const [one] = plain(await belege.finished("ses_1")).aussagen
+  assert.equal(one.quote.path, "C:\\Users\\Public\\abn\\belege\\arbeit\\quartalsbericht.pdf")
+  assert.equal(one.quote.name, "quartalsbericht.pdf")
 })
 

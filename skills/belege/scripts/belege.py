@@ -665,7 +665,16 @@ def main(argv=None):
         return 0
     try:
         result = pruefen(args.datei)
-    except SystemExit:
+    except SystemExit as stop:
+        # said in words: a silent exit code made the Prüfer try ls, echo and 2>&1 (Beta 257 win)
+        name = Path(args.datei).name
+        if stop.code == 4:
+            print(f"{name}: wird nicht nachgerechnet (nur .xlsx, .xlsm, .docx, .md, .csv). "
+                  "Ein PDF oder eine andere Datei liest du mit read und prüfst sie selbst.")
+            return 4
+        if stop.code == 2:
+            print(f"{name}: nicht gefunden – den Pfad mit glob suchen.")
+            return 2
         raise
     except Exception as error:  # unreadable file: no traceback with content
         print(f"{Path(args.datei).name}: nicht lesbar ({type(error).__name__})", file=sys.stderr)
