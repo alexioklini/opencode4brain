@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 260,
+      "datum": "2026-12-21",
+      "titel": "Vergleiche richtig belegt",
+      "punkte": [
+        {
+          "titel": "Vergleiche zweier Quellen",
+          "text": "Nennt eine Antwort zwei Quellen mit unterschiedlichen Werten, gilt sie als belegt, wenn jede Zahl in ihrer Quelle steht – kein falscher Widerspruch mehr."
+        },
+        {
+          "titel": "Ton und Video nur mit Zustimmung",
+          "text": "Angehängte Ton- und Videodateien gehen wie Bilder erst nach »Senden« an ein Cloud-Modell."
+        },
+        {
+          "titel": "Seitenangaben",
+          "text": "Auch einseitige PDFs werden mit »S. 1« belegt."
+        }
+      ]
+    },
+    {
       "beta": 259,
       "datum": "2026-12-21",
       "titel": "Anhänge geschützt",
