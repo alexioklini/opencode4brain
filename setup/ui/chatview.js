@@ -119,6 +119,8 @@
     if (f.uri) return String(f.uri);
     return f.data && f.mime ? 'data:' + f.mime + ';base64,' + f.data : '';
   }
+  // the note on the saved attachments is for the model only (chat_anhaenge.go)
+  function userShown(text) { return String(text).replace(/\s*<brain-anhaenge>[\s\S]*?<\/brain-anhaenge>\s*$/, ''); }
   function isPicture(uri) { return /^data:image\/(png|jpe?g|gif|webp);/i.test(String(uri || '')); }
   function pictureHtml(uri, name) {
     return '<img class="cv-img" src="' + esc(uri) + '" alt="' + esc(base(name || 'Bild')) + '" title="' + esc(base(name || '')) + '">';
@@ -224,7 +226,7 @@
         var u = fileUri(f);
         return isPicture(u) ? pictureHtml(u, f.name) : '<span class="cv-file">' + esc(base(f.name) || 'Anhang') + '</span>';
       }).join('');
-      return '<div><div class="cv-bubble">' + esc(m.text || (m.payload && m.payload.text) || '') + '</div>' +
+      return '<div><div class="cv-bubble">' + esc(userShown(m.text || (m.payload && m.payload.text) || '')) + '</div>' +
         (files ? '<div class="cv-files">' + files + '</div>' : '') + '</div>';
     }
     if (m.type === 'synthetic') {

@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 252,
+      "datum": "2026-12-21",
+      "titel": "Anhänge im Arbeitsordner",
+      "punkte": [
+        {
+          "titel": "Angehängte Dateien kann der Assistent bearbeiten",
+          "text": "Dateien, die du im Chat anhängst, legt Brain Agent im Ordner des Chats unter »Anhänge« ab. Der Assistent kann sie dort auswerten, ohne dass die Ordnersperre ihn aufhält."
+        }
+      ]
+    },
+    {
       "beta": 251,
       "datum": "2026-12-20",
       "titel": "Eingabe bleibt im eigenen Chat",

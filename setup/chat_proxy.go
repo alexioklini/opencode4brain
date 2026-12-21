@@ -115,6 +115,8 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.a.boardFile(w, r2)
 		return
 	}
+	// attachments into the chat's folder, so the model can work on them there (chat_anhaenge.go)
+	p.keepAttachments(r)
 	service, err := p.a.base.opencodeService()
 	if err != nil {
 		p.page(w, 502, err.Error())

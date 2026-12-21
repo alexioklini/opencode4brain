@@ -1017,7 +1017,7 @@ Zeilen aus `inhFrageRows` in `src/core.js`).
 Ansichten (`brain-ansicht`) an ihrer Stelle über `/__brain/board`, »Senden« geht wie bei `embed.js`
 als `brain-board-submit` ans Fenster. Bilder: Anhänge (eigene Nachricht, auch nach dem Neuladen –
 gespeichert als `data`+`mime`) und Bilder, die ein Schritt gelesen hat, klein im Chat, groß per Klick;
-in der Eingabe als kleines Bild am Anhang. Ein Unter-Agent zeigt aufgeklappt seinen Auftrag und sein
+in der Eingabe als kleines Bild am Anhang. Jeder Anhang wird beim Senden zusätzlich im Ordner des Chats unter `Anhänge/` gespeichert (`chat_anhaenge.go`, im Chat-Proxy vor `POST /api/session/<id>/prompt`; gleicher Name → »Name (2).ext«); das Modell bekommt die Pfade in einem Block `<brain-anhaenge>…</brain-anhaenge>` am Ende des Textes, den die Chat-Ansicht nicht zeigt – so kann es die Datei im erlaubten Ordner bearbeiten, statt sie außerhalb zu suchen (Ordnersperre, Fehlerbericht 21.12.2026). Ein Unter-Agent zeigt aufgeklappt seinen Auftrag und sein
 Ergebnis (aus seiner Rückmeldung `synthetic`/`childID`), nicht die Notiz des Dienstes ans Modell;
 seine Rückmeldung steht als Zeile »Unter-Agent fertig · …« im Verlauf. Unten: Eingabe (Enter sendet, Umschalt+Enter neue Zeile,
 Esc hält an), Anhänge (bis 20 MB je Datei, auch per Ziehen und Einfügen), Agent und Modell (in der
