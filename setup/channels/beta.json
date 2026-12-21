@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 258,
+  "serial": 259,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.40.2",
+    "version": "0.40.3",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.2-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.2/brain-setup-darwin-arm64",
-        "sha256": "cb1cdcf0629c839f20c610a9bbabd64dd3237e8a82940d7a439d61d029144aeb",
+        "file": "brain-setup-0.40.3-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.3/brain-setup-darwin-arm64",
+        "sha256": "a0920c52cfb71b45de1737ae0a9fcad775b1e1862f671e9c8c53c0c076adc313",
         "size": 14125760
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.2-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.2/brain-setup-darwin-x64",
-        "sha256": "2ad516d45ec672243dde061f7e356b6d8e4d6dbea441521a0a0d4ab8c2889ede",
+        "file": "brain-setup-0.40.3-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.3/brain-setup-darwin-x64",
+        "sha256": "1ec7a4bcf8ee27652a9ca56372c5f8205753fb3c509180ebeacccabdfda6a96e",
         "size": 15185232
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.2-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.2/brain-setup-cli-windows-x64.zip",
-        "sha256": "99e9bf63f9471a9599d47392ac4a8dddab98bc8b3ccfecd566b732590babc50c",
-        "size": 7047793
+        "file": "brain-setup-cli-0.40.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.3/brain-setup-cli-windows-x64.zip",
+        "sha256": "5229e18a843b12d00b71d10b6a4855e2a3b06c69923b3e3451abdcd2b46677cd",
+        "size": 7047166
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.2-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.2/brain-setup-cli-windows-arm64.zip",
-        "sha256": "900e2150f5462a7971ecf2b088d1e4f49769390c5a045c0f14f87e2f167ce439",
-        "size": 6504739
+        "file": "brain-setup-cli-0.40.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.3/brain-setup-cli-windows-arm64.zip",
+        "sha256": "53b312341e558eb736f622b6c50434f0bb56ec9a5c9a8bd987d4a62b9bf26191",
+        "size": 6505315
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.2-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.2/brain-setup-app-windows-x64.zip",
-        "sha256": "1950c6c5f921c6a45a69bb9eaa8514e92739bb274455cee2a70d0bb3912a1bb9",
-        "size": 7047136
+        "file": "brain-setup-app-0.40.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.3/brain-setup-app-windows-x64.zip",
+        "sha256": "c7c0dc4d82552e24989f6ebae8bc2e6570482ac36f49573cd2f9f0b6cfbfb27b",
+        "size": 7047654
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.2-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.2/brain-setup-app-windows-arm64.zip",
-        "sha256": "aa7182723e49e01d74d2f8a5dcf87a10b55c302e6ee82af9e2374ac5d67121c1",
-        "size": 6504734
+        "file": "brain-setup-app-0.40.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.3/brain-setup-app-windows-arm64.zip",
+        "sha256": "db052f13a1224f749d258babb426673ff77a913247116a1be242d4904576f7e4",
+        "size": 6504426
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.2",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.3",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.2": {
-        "file": "opencode4brain-0.36.2.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.2/opencode4brain-0.36.2.zip",
-        "sha256": "ee7be7add41a2ccf99846815150bc65306a742efe314143bef4c02f00bf57e84",
-        "size": 1221804
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.3": {
+        "file": "opencode4brain-0.36.3.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.3/opencode4brain-0.36.3.zip",
+        "sha256": "b75ac7fef07ea79dfcb869bfe7cd286e3d0ad5450934556c62412a85bd479937",
+        "size": 1224400
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
         "file": "opencode-wiki-2.0.14.zip",
@@ -517,6 +517,25 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 259,
+      "datum": "2026-12-21",
+      "titel": "Anhänge geschützt",
+      "punkte": [
+        {
+          "titel": "Bilder nur nach Rückfrage",
+          "text": "Auch ein angehängtes Bild geht erst an ein Cloud-Modell, wenn du »Senden« wählst."
+        },
+        {
+          "titel": "Angehängte Dokumente geschwärzt",
+          "text": "Angehängte PDF-, Word-, Excel- und PowerPoint-Dateien gehen gleich als geschwärzter Text an das Modell."
+        },
+        {
+          "titel": "Belege mit dem richtigen Namen",
+          "text": "Belege nennen die Originaldatei mit Seite, auch wenn das Modell sie über eine Hilfsdatei gelesen hat."
+        }
+      ]
+    },
     {
       "beta": 258,
       "datum": "2026-12-21",
@@ -1107,17 +1126,6 @@
         {
           "titel": "Windows",
           "text": "Ordner, Dateien und Links, die Brain Agent öffnet, erscheinen jetzt vor dem Fenster."
-        }
-      ]
-    },
-    {
-      "beta": 215,
-      "datum": "2026-12-18",
-      "titel": "Sperrmeldung im Chat",
-      "punkte": [
-        {
-          "titel": "Gesperrter Auftrag",
-          "text": "Der Grund einer Sperre steht jetzt wirklich im Chat, direkt unter Ihrer Nachricht."
         }
       ]
     }
