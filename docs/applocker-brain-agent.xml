@@ -20,6 +20,9 @@
     <FilePathRule Id="d01c6e10-9b36-4f21-840a-0389fa0286c0" Name="Brain Agent: Python der Übersetzungen" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\AppData\Roaming\opencode\python-env\*" /></Conditions>
     </FilePathRule>
+    <FilePathRule Id="ffc5dd53-6f14-4a67-866d-f1cf2bfb7c84" Name="Brain Agent: Hilfsprogramme von opencode (Terminal, Suche)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.cache\opencode\*" /></Conditions>
+    </FilePathRule>
   </RuleCollection>
   <RuleCollection Type="Dll" EnforcementMode="NotConfigured">
     <FilePathRule Id="08209303-2a79-4096-b9e9-d5f63de51738" Name="Brain Agent: Brain Setup, Hex, PortableGit, Probestart der Updates" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
@@ -33,6 +36,12 @@
     </FilePathRule>
     <FilePathRule Id="c047b555-b4b7-4850-b215-afbe15ad9393" Name="Brain Agent: Python der Übersetzungen" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\AppData\Roaming\opencode\python-env\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="f3803a30-dc8a-4459-83e9-7c8964763815" Name="Brain Agent: Hilfsprogramme von opencode (Terminal, Suche)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\.cache\opencode\*" /></Conditions>
+    </FilePathRule>
+    <FilePathRule Id="85761ac4-7f85-4b22-9c7e-7077b5b0aecc" Name="Brain Agent: Laufzeit-DLL von opencode (entpackt beim Start)" Description="" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="%OSDRIVE%\Users\*\AppData\Local\Temp\.bun-*.dll" /></Conditions>
     </FilePathRule>
   </RuleCollection>
 </AppLockerPolicy>
