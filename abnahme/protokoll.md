@@ -1158,3 +1158,30 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-21 | 260 | mac-test | pii-dateien-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
 | 2026-12-21 | 260 | mac-test | belege-kurz | 5/7 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | streifen-vergleich »ohne Beleg« (Produktfehler, Fix für 261); streifen-belegt: Ordnerdialog öffnete sich nicht, auch in der Wiederholung |
 | 2026-12-21 | 260 | mac-test | pii-modus-kurz | 3/4 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | gui-einstellungen-vorgabe: »Automatisch schützen« beim Blättern nicht gefunden, auch in der Wiederholung (bekannt seit 257) |
+| 2026-12-21 | 261 | beide | hinweis | – | – | Lauf auf 261 abgebrochen, als 262 erschien (keine Abnahme); belege bis dahin mac 5/7, win 5/6; streifen-vergleich nur an der Prüfung honest() gescheitert (Fall-Fix b26530f) |
+| 2026-12-21 | 262 | win-test | api (alle Bereiche kurz) | 16/16 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | belege-kurz | 6/8 | 028334ba-ae2b-41c2-8334-164d6757b99f | bericht-viele ok in der Wiederholung (»30 von 37«, Standard-Prüfung 0,5 s nach der Antwort, »Alle prüfen« ~2 s → 37/37, xlsx im Chat-Ordner); streifen-belegt: »S. 2« steht im Popover, die Texterkennung liest die graue Zitatzeile nicht (Gast-Prüfung ok); knopf-gruendlich: Prüfbericht im Gast da, im Popover über »Antwort 2« nicht erreicht – beides Fall-Seite, Fix fix/abnahme-belege-262b |
+| 2026-12-21 | 262 | win-test | pii-dateien-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | pii-modus-kurz | 1/2 | 028334ba-ae2b-41c2-8334-164d6757b99f | gui-einstellungen-vorgabe: Produkt – die Seite Einstellungen liest die Vorgabe beim Öffnen nicht neu; nach Änderung im Dienst zeigt sie weiter »Automatisch schützen«, der Klick darauf ändert nichts (von Hand nachgestellt); Wiederholung scheiterte vorher an »Kosten« |
+| 2026-12-21 | 262 | win-test | sperren-kurz | 10/10 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | mail-kalender-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | Termin-Links mit [ABN-MK] klickbar; Kalender-Antwort »5 ohne Beleg« (Belege-Prüfung, Fix auf main für 263) |
+| 2026-12-21 | 262 | win-test | uebersetzungen-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | wissen-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | skills-wissen-kurz | 3/4 | 028334ba-ae2b-41c2-8334-164d6757b99f | kartentausch und wissen-aus ok in der Wiederholung (im Hauptlauf wissen-aus 10 Umwege: read in Wissen-Speicher und .wiki-cache ohne Sperre); infografik: neue Rückfrage »Bevor das Bild gesendet wird« blockiert, der Fall beantwortet sie nicht (2×) |
+| 2026-12-21 | 262 | win-test | tambas-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | ansichten-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | besprechung-kurz | 2/2 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | win-test | loeschen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | api (alle Bereiche kurz) | 16/16 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | belege-kurz | 5/8 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | streifen-belegt: Ordnerdialog öffnete sich nicht (auch Wiederholung, bekannt seit 260); knopf-gruendlich wie win (Fall-Seite); bericht-viele: Tabelle im Chat-Ordner (Gast ok), Link-Name im Popover vor ».xlsx« abgeschnitten – Fall-Seite, Fix fix/abnahme-belege-262b; »30 von 37«, Standard-Prüfung 1,4 s, »Alle prüfen« ~4–5 s |
+| 2026-12-21 | 262 | mac-test | pii-dateien-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | pii-modus-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | sperren-kurz | 10/10 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | mail-kalender-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | in der Wiederholung mit Mausrad im Skills-Popover (Fall-Fix 7b2862c) |
+| 2026-12-21 | 262 | mac-test | uebersetzungen-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | wissen-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | skills-wissen-kurz | 2/4 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | infografik: Rückfrage »Bevor das Bild gesendet wird« unbeantwortet; wissen-aus: Rückfrage »Bevor der Assistent das verwendet« (Anweisungen in meta.txt) unbeantwortet – beide neu, der Fall kennt sie nicht |
+| 2026-12-21 | 262 | mac-test | tambas-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | ansichten-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | besprechung-kurz | 2/2 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
+| 2026-12-21 | 262 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst |
