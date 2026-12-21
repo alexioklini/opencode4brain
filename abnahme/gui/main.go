@@ -1257,11 +1257,21 @@ func (d *driver) do(s map[string]any) error {
 		// the window cannot tell when a model is done with its tools: the guest waits on the
 		// chat the window opened (abnahme.py --warte, skills-wissen gui_warte)
 		args := []string{"--warte", d.area + "/" + d.id, "--runde", strconv.Itoa(int(num(s, k, 1)))}
-		dlg, _ := s["dialog"].(map[string]any)
-		if dlg == nil {
+		var asks [][2]string
+		if dlg, ok := s["dialog"].(map[string]any); ok {
+			asks = append(asks, [2]string{d.fill(str(dlg, "text")), d.fill(str(dlg, "klicke"))})
+		}
+		if list, ok := s["dialoge"].([]any); ok {
+			for _, x := range list {
+				if dlg, ok := x.(map[string]any); ok {
+					asks = append(asks, [2]string{d.fill(str(dlg, "text")), d.fill(str(dlg, "klicke"))})
+				}
+			}
+		}
+		if len(asks) == 0 {
 			return d.guestRun(args...)
 		}
-		return d.waitAnswering(args, d.fill(str(dlg, "text")), d.fill(str(dlg, "klicke")))
+		return d.waitAnswering(args, asks)
 	case "menue_am_chat":
 		return d.chatMenu(d.fill(str(s, k)))
 	case "scrolle_zu":
@@ -1275,7 +1285,7 @@ func (d *driver) do(s map[string]any) error {
 // waitAnswering: the guest waits for the answer while the window looks for a question the chat
 // asks on its way (beta 262: »Bevor das Bild gesendet wird«, »Bevor der Assistent das verwendet«)
 // and answers it with the case's button, each time it shows (at most 5).
-func (d *driver) waitAnswering(args []string, text, button string) error {
+func (d *driver) waitAnswering(args []string, asks [][2]string) error {
 	res := make(chan error, 1)
 	go func() { res <- d.guestRun(args...) }()
 	clicks := 0
@@ -1283,25 +1293,31 @@ func (d *driver) waitAnswering(args []string, text, button string) error {
 		select {
 		case err := <-res:
 			if clicks == 0 {
-				d.say("  Rückfrage „%s“ kam nicht", text)
+				d.say("  keine Rückfrage unterwegs")
 			}
 			return err
 		case <-time.After(3 * time.Second):
 		}
-		if clicks >= 5 {
+		if clicks >= 8 {
 			continue
 		}
 		boxes, err := d.o.text()
-		if err != nil || !screenHas(boxes, text) {
+		if err != nil {
 			continue
 		}
-		if err := d.clickText(button, "Knopf", map[string]any{"max_s": 5.0}); err != nil {
-			d.say("  Rückfrage „%s“ da, „%s“ nicht geklickt: %v", text, button, err)
-			continue
+		for _, ask := range asks {
+			if !screenHas(boxes, ask[0]) {
+				continue
+			}
+			if err := d.clickText(ask[1], "Knopf", map[string]any{"max_s": 5.0}); err != nil {
+				d.say("  Rückfrage „%s“ da, „%s“ nicht geklickt: %v", ask[0], ask[1], err)
+				continue
+			}
+			clicks++
+			d.say("  Rückfrage „%s“ beantwortet: „%s“", ask[0], ask[1])
+			time.Sleep(2 * time.Second)
+			break
 		}
-		clicks++
-		d.say("  Rückfrage „%s“ beantwortet: „%s“", text, button)
-		time.Sleep(2 * time.Second)
 	}
 }
 
@@ -1315,7 +1331,7 @@ func (d *driver) wheelTo(target, over string) error {
 	if err != nil {
 		return err
 	}
-	for try := 0; try < 12 && d.left() > 0; try++ {
+	for try := 0; try < 24 && d.left() > 0; try++ { // mac-test settings: the PII card is ~46 notches down (beta 263)
 		if _, err := d.o.run(30*time.Second, "vm", "scroll", d.o.vm, strconv.Itoa(h.x), strconv.Itoa(h.y), "--frame", d.frame, "--dy", "4"); err != nil {
 			return err
 		}
