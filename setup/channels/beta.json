@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 262,
+  "serial": 263,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-21",
   "setup": {
-    "version": "0.40.6",
+    "version": "0.40.7",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.6-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-darwin-arm64",
-        "sha256": "b4a50c8ca2a8f1164104f8a91dcb10e4e765e1e460bf69b09e2e8405d2daba11",
+        "file": "brain-setup-0.40.7-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.7/brain-setup-darwin-arm64",
+        "sha256": "ebf1345db2d595b8f4fac0258a2d0de1d97b2e092f3546e004278f011cf1493f",
         "size": 14158608
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.6-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-darwin-x64",
-        "sha256": "ac2e09eff6cc65d57ce8a994facc582833aaa04888432585c7be931e18bbe34b",
+        "file": "brain-setup-0.40.7-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.7/brain-setup-darwin-x64",
+        "sha256": "b71eb3af97aed37e03506366f79f29d372e5e1b83a8e1fad738e62ff9e194b68",
         "size": 15226544
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-cli-windows-x64.zip",
-        "sha256": "68d4fc52fb10b6e684ddd721012c1978a6f2f29bfd8e2c9b8e743c27ca74b60b",
-        "size": 7062981
+        "file": "brain-setup-cli-0.40.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.7/brain-setup-cli-windows-x64.zip",
+        "sha256": "4725fdec3888c8d22f932067b699dfb45f1309f5bcdef6d0cdf1c1c6930b0a5d",
+        "size": 7064708
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-cli-windows-arm64.zip",
-        "sha256": "9f3e523b44113f06e9289a653d1ac193ba8f4d534b61b8150b66cb2f6203e4a9",
-        "size": 6520974
+        "file": "brain-setup-cli-0.40.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.7/brain-setup-cli-windows-arm64.zip",
+        "sha256": "f155454b97499283ee81bba9bb35c9eabbd1d3e46592260db5bfbccf10eacbf0",
+        "size": 6520227
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-app-windows-x64.zip",
-        "sha256": "8a8f9a83c2e094c82a8eb2b22b666ae7e12cc9db3d8e909c01d9b77c65b4a604",
-        "size": 7063097
+        "file": "brain-setup-app-0.40.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.7/brain-setup-app-windows-x64.zip",
+        "sha256": "a4730b7284b32278ab8523da1e5a079159de15aac0688f0b51755fc83a42473b",
+        "size": 7064856
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.6/brain-setup-app-windows-arm64.zip",
-        "sha256": "acf9a249dd3b9e1a79e9f8c4f6b566c090460378ed18af9cf2bb0b83debdeed0",
-        "size": 6520426
+        "file": "brain-setup-app-0.40.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.7/brain-setup-app-windows-arm64.zip",
+        "sha256": "208452e46655cd0f9dc2533873d4097f9806735f1c614c40d85f997714054c3d",
+        "size": 6520134
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.6",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.7",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -344,7 +344,7 @@
           }
         }
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki",
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.1::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
@@ -374,17 +374,17 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.6": {
-        "file": "opencode4brain-0.36.6.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.6/opencode4brain-0.36.6.zip",
-        "sha256": "8e65419830a54f351d1d9557c98e47c1617d9eb2e1161fc6a7ef0ad823fedf84",
-        "size": 1232423
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.7": {
+        "file": "opencode4brain-0.36.7.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.7/opencode4brain-0.36.7.zip",
+        "sha256": "66cb9c013993ab423b1a564fea78144676cbd572b9a52bf3b3e8ddc0703f2067",
+        "size": 1233256
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.14::path:wiki": {
-        "file": "opencode-wiki-2.0.14.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.14/opencode-wiki-2.0.14.zip",
-        "sha256": "7b6f575c1878f8e063341eab402b07b4e08a32921ee5c2404391c08156fc42ee",
-        "size": 102465
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
+        "file": "opencode-wiki-2.0.15.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.15/opencode-wiki-2.0.15.zip",
+        "sha256": "1e609a93d221d8ba53098a72f9ca7fa872704b21b0f526dd120618814fe50f1c",
+        "size": 102761
       },
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click": {
         "file": "opencode-make-it-click-1.0.3.zip",
@@ -517,6 +517,33 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 263,
+      "datum": "2026-12-21",
+      "titel": "Belege ohne Nachklicken",
+      "punkte": [
+        {
+          "titel": "Lange Berichte ganz geprüft",
+          "text": "Nach den ersten 30 Aussagen prüft Brain Agent den Rest von selbst; »Alle prüfen« braucht es nur noch, wenn etwas offen bleibt."
+        },
+        {
+          "titel": "Termine belegt",
+          "text": "Termine aus dem eigenen Kalender gelten als belegt, wenn Tag und Uhrzeit stimmen."
+        },
+        {
+          "titel": "Überschriften",
+          "text": "Einleitende Zeilen wie »Was der Bericht sagt:« zählen nicht mehr als Aussage."
+        },
+        {
+          "titel": "Einstellungen",
+          "text": "Die Vorgabe für neue personenbezogene Daten zeigt immer den gespeicherten Stand."
+        },
+        {
+          "titel": "Ausgeschaltetes Wissen",
+          "text": "Eine ausgeschaltete Wissenssammlung bleibt auch direkt nach dem Start eines Chats gesperrt."
+        }
+      ]
+    },
     {
       "beta": 262,
       "datum": "2026-12-21",
@@ -1115,25 +1142,6 @@
         {
           "titel": "Themes",
           "text": "Die Wahl des Themes wirkt in den Einstellungen sofort und bleibt beim Umschalten zwischen Hell und Dunkel erhalten."
-        }
-      ]
-    },
-    {
-      "beta": 219,
-      "datum": "2026-12-18",
-      "titel": "Eigenes Erscheinungsbild",
-      "punkte": [
-        {
-          "titel": "Themes",
-          "text": "Unter Einstellungen → Darstellung → Theme lässt sich das Aussehen von Brain Agent wählen: Brain, Warm, Klar, Fluent, Violett, Petrol, Rund oder Graphit, jeweils hell und dunkel. Die Wahl gilt sofort."
-        },
-        {
-          "titel": "Ansichten im Dunkelmodus",
-          "text": "Tabellen und Ansichten im Chat erscheinen im Dunkelmodus jetzt auch dunkel."
-        },
-        {
-          "titel": "Kosten im Menü",
-          "text": "Das Menü in der Menüleiste bzw. im Infobereich zeigt die Kosten in Euro, wie unter »Meine Kosten«."
         }
       ]
     }
