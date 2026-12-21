@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBelegeEventIsPassedOn(t *testing.T) {
@@ -88,5 +90,23 @@ func TestBelegeViewNamesThePrueferPrices(t *testing.T) {
 	p, _ := view["preise"].(map[string]float64)
 	if p["input"] != 0.064 || p["output"] != 0.386 {
 		t.Errorf("%v", view["preise"])
+	}
+}
+
+func TestBelReportsNewestFirstOnlyTheirs(t *testing.T) {
+	dir := t.TempDir()
+	if got := belReports(""); len(got) != 0 {
+		t.Errorf("no folder: %v", got)
+	}
+	now := time.Now()
+	for i, n := range []string{"Prüfbericht 20.12.2026.md", "Prüfbericht 21.12.2026.md", "Prüfbericht 21.12.2026 (2).md", "Bericht.md", "Prüfbericht.txt"} {
+		f := filepath.Join(dir, n)
+		os.WriteFile(f, []byte("x"), 0o600)
+		os.Chtimes(f, now, now.Add(time.Duration(i)*time.Minute))
+	}
+	os.Mkdir(filepath.Join(dir, "Prüfbericht alt.md"), 0o700)
+	got := belReports(dir)
+	if len(got) != 3 || got[0]["name"] != "Prüfbericht 21.12.2026 (2)" || got[2]["name"] != "Prüfbericht 20.12.2026" || got[0]["path"] != filepath.Join(dir, "Prüfbericht 21.12.2026 (2).md") {
+		t.Errorf("%v", got)
 	}
 }

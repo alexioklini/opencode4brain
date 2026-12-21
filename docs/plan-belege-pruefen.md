@@ -230,7 +230,7 @@ Daten: `quartalsbericht.pdf` (3 Seiten, Silbentrennung, erfundene Person »Hans 
 
 | Fall | Modell | Erwartet | kurz |
 |---|---|---|---|
-| `streifen-belegt` | Rhapsody 4.1 | Fenster: Streifen »n belegt«, aufgeklappt Zitat mit »S. 2«, Klick öffnet das PDF | ja |
+| `streifen-belegt` | Rhapsody 4.1 | Fenster: Popover »Belege« »Geprüft: n belegt«, bei der Antwort Zitat mit »S. 2«, Klick öffnet das PDF | ja |
 | `streifen-widerspruch` | Rhapsody 4.1 | Frage, die zum Fehlzitat verleitet (Wert aus `bericht.docx` vs. PDF): »Widerspruch« rot mit Wortlaut | ja |
 | `ohne-quellen` | Rhapsody 4.1 | Plauderfrage: kein Streifen, kein `belege-check` im Router-Log | ja |
 | `streifen-canto` | Canto 4 | Streifen erscheint; Router-Log zeigt nur maskierten Text (Person als Platzhalter) | ja |
@@ -390,3 +390,21 @@ Gefunden und behoben:
   Dateien: `pruefer` jedes Mal in der Liste). Die Dateien entstehen 1–2 s nach `opencode serve`, weil
   opencode die Instanz eines Ordners erst bei der ersten Anfrage startet – das Plugin schreibt sie
   synchron beim Laden, vor der Agentenliste dieser Instanz.
+
+## 15. Knopf »Belege« in der Titelleiste (Betreiber-Entscheidung 21.12.2026, Branch `fix/belege-255`)
+
+Der aufklappbare Streifen unter der Antwort ist ersetzt:
+
+- **Titelleiste:** Knopf »Belege« neben »DSGVO« und »Sicherheit«, mit denselben Klassen und demselben
+  Verhalten (grün / orange / rot, grau bei nichts geprüft oder »nicht geprüft«, Symbol pulsiert während
+  der Prüfung, danach Ergebnisfarbe); daneben die Zahl der offenen Punkte; faltet im schmalen Fenster.
+  Weder »DSGVO« noch »Sicherheit« haben einen eigenen Fehlerzustand im Knopf – »nicht geprüft« ist
+  darum grau wie »nichts geprüft« und steht im Popover als »n nicht geprüft«.
+- **Popover:** »Geprüft: …« für den Chat, je Antwort die Befunde (Widersprüche zuerst) mit Zitat und
+  Quellenlink, Befunde von Dateien mit Dateilink und Stelle; Klick auf eine Antwort holt sie ins Bild
+  und zeigt nur sie (mit dem Belegten); »Gründlich prüfen« mit Kostenfrage für die letzte bzw. gewählte
+  Antwort; Links auf vorhandene Prüfberichte.
+- **Unter der Antwort:** nur ein kleiner Marker (Punkt in der Farbe, Zahl), pulsierend während der
+  Prüfung; Klick öffnet das Popover für diese Antwort. Keine Marker an Antworten ohne Prüfbares.
+- Abnahme `belege`: die Fenster-Schritte klicken »Belege« in der Titelleiste und warten auf
+  »Geprüft:« (höchstens 60 s, die Prüfung selbst endet nach 20 s); Fallgrenze wieder 180 s.

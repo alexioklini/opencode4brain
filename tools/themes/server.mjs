@@ -12,6 +12,8 @@
 //   no event comes; set({ messages: [...] }): the messages of ses_custom
 //   /__set?ctx=30&budget=21   the context of the chat in % of 128.000 and the budget used today in %
 //   (title bar, kontext.js); set({ usage, costs }) for other numbers
+//   set({ belege: {entries, berichte} }): what GET /api/belege answers (title bar »Belege«, belege.js);
+//   windowEvent(kind, data): one event of the service to the window (/api/events), e.g. "belege"
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -100,6 +102,7 @@ export function start(ui, port = 0) {
   }
   let base = ""
   const listeners = new Set()   // the chat views' event streams: event() sends them one (live tests)
+  const windows = new Set()     // the window's event streams: windowEvent() sends them one
   const api = {
     status: () => ({ ...status, costs: st.costs }),
     "chat/usage": () => st.usage,
@@ -108,6 +111,7 @@ export function start(ui, port = 0) {
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({ ...status, costs: st.costs }), cleanup: () => ({ period: "30d", source: "manifest" }),
     hello: () => ({ name: st.name }),
+    belege: () => st.belege || { entries: [] },
     // the areas that appear only on some devices (start page and left list); set({ areas: false }) hides them
     besprechung: () => (st.areas ? { available: true, ready: true, state: "idle" } : { available: false }),
     uebersetzungen: () => (st.areas ? { installed: true, jobs: [], languages: [] } : { installed: false }),
@@ -159,7 +163,8 @@ export function start(ui, port = 0) {
         const tick = () => res.write(`data: ${JSON.stringify({ kind: "status", data: { ...status, costs: st.costs } })}\n\n`)
         tick()
         const t = setInterval(tick, st.statusEvery)
-        return req.on("close", () => clearInterval(t))
+        windows.add(res)
+        return res.on("close", () => { clearInterval(t); windows.delete(res) })
       }
       if (p.startsWith("/api/")) {
         const k = p.slice(5)
@@ -218,12 +223,14 @@ export function start(ui, port = 0) {
         if ("fundstellen" in o) st.fundstellen = o.fundstellen
         if ("fragenFrom" in o) st.fragenFrom = o.fragenFrom
         if (Array.isArray(o.messages)) st.messages = o.messages
+        if (o.belege) st.belege = o.belege
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },
       // what the window saved, in the order the service finished it
       // one event of the service to every open chat view, as /api/event sends it: event("session.tool.called", {...})
       event: (type, data) => { for (const r of listeners) r.write(`data: ${JSON.stringify({ type, data })}\n\n`) },
+      windowEvent: (kind, data) => { for (const r of windows) r.write(`data: ${JSON.stringify({ kind, data })}\n\n`) },
       saved: () => ({ look: st.look, scheme: st.scheme, posts: st.posts.slice() }),
       close: () => { server.closeAllConnections(); server.close() },
     })

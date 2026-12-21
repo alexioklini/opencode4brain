@@ -702,13 +702,20 @@ Where the model puts files, told to it with every request, also to a local model
   router, files); after that, or on any failure, »nicht geprüft«; the router without a check model answers »off« and nothing is shown. One JSON line
   per check in `<opencode config>/opencode4brain/belege/<chat>.jsonl` (≤ 200, placeholders turned back
   on the device for the display), event `rpc.opencode4brain.belege` (also `laeuft` while it runs).
-  Brain Agent draws a strip under the answer (»Belege: 3 belegt · 1 ohne Beleg · 1 Widerspruch«,
-  open: claims, quotes as file links with page/sheet/line, contradictions in red, findings of the
-  files; `setup/belege.go`, `GET /api/belege?id=`, `setup/ui/belege.js`); the terminal a toast with
+  Brain Agent shows a button »Belege« in the chat's title bar beside »DSGVO« and »Sicherheit«, with
+  their classes and behaviour: green all belegt, orange ohne Beleg / ohne Quelle, red a contradiction
+  or a finding in a file, grey nothing checked or »nicht geprüft«; its symbol pulses while a check
+  runs; the number beside it counts the open points; it folds to its symbol in a narrow window. Its
+  popover: »Geprüft: …« for the chat, the answers (contradictions first) with their findings, quotes
+  as file links with page/sheet/line, the files' findings, »Gründlich prüfen« with the cost first,
+  links to the Prüfberichte in the chat's folder. Under each answer only a small marker (dot in that
+  colour and the number, pulsing while checked); a click opens the popover for that answer, where
+  also the belegt claims are listed (`setup/belege.go`, `GET /api/belege?id=` with `berichte`,
+  `setup/ui/belege.js`, `setup/ui/chatview.js`); the terminal a toast with
   the same line. The file goes with its chat like »Sicherheit«. Option `belege: false` switches it
   off; per key it is off when the router has no check model (`shell_check_model`).
 - **Gründlich prüfen** (detailed check, phase 2, same branch, not released): on request per answer –
-  the button »Gründlich prüfen« in the strip (Brain Agent), `/pruefen [Dateien]` in the terminal, or
+  the button »Gründlich prüfen« in the popover »Belege« (Brain Agent), `/pruefen [Dateien]` in the terminal, or
   the skill `belege` when the user says »prüfe das gründlich«. Each shows the estimate first
   (»Gründlich prüfen kostet etwa 0,4 ct. Starten?« – »Prüfen« / »Abbrechen«; Lyric's prices from
   `opencode.json`, size of the answer, its sources and files; one formula in `belDetailCents`

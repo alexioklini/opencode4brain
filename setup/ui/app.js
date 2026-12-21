@@ -1268,8 +1268,8 @@ function drawChatBar(id) {
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
   secBarButton(bar, c.id);
-  // the strips »Belege« under the answers of this chat (belege.js)
-  if (typeof belLoad === 'function') belLoad(c.id);
+  // »Belege« beside them, and the markers under the answers of this chat (belege.js)
+  belBarButton(bar, c.id);
   capBarButtons(bar, c);
   wissenBarButton(bar, c);
   feedbackBarButton(bar, c.id);

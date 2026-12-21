@@ -1043,21 +1043,32 @@ Aussagen in den gelesenen Quellen stehen (README, »Belege«), und schreibt je P
 »Sicherheit« (`belege.go`, `GET /api/belege?id=<chat>`, älteste zuerst, höchstens 200) und reicht das
 Ereignis `rpc.opencode4brain.belege` als App-Ereignis `belege` weiter; `ui/belege.js` lädt die
 Einträge, sobald die Chat-Leiste gezeichnet wird, und schickt sie der Chat-Ansicht
-(`postMessage {brain: 'belege', session, entries}`, erneut bei `ready`). `chatview.js` zeichnet unter
-der Antwort mit derselben Nachrichten-ID einen schmalen Streifen, zugeklappt »Belege: 3 belegt · 1 ohne
-Beleg · 1 Widerspruch« (rot bei einem Widerspruch), während der Prüfung »Belege werden geprüft …«,
-bei Ausfall »Belege: nicht geprüft«; ein Klick klappt auf: je Aussage »belegt« / »ohne Beleg« /
-»Widerspruch«, das Zitat der Quelle in Anführungszeichen mit Link auf die Datei (wie andere Dateilinks
-im Chat) und Seite, Blatt oder Zeile, bei einem Widerspruch »Die Quelle sagt: …« in Rot, darunter die
-Befunde erzeugter Dateien (»planung.xlsx – Blatt Q1, B11: Summe 1.250, gerechnet 1.200«). Keine
-Modellnamen, keine Wahrscheinlichkeiten. Rechts im Streifen ist Platz für Aktionen derselben Antwort
-(`.cv-bel-actions`): dort sitzt seit Phase 2 der Knopf »Gründlich prüfen«. Ein Klick zeigt
-»Gründlich prüfen kostet etwa X ct. Starten?« mit »Prüfen« / »Abbrechen« (Preise des Prüfers Lyric aus
-`opencode.json`, die die App mit `GET /api/belege` als `preise` mitschickt; Umfang aus dem Eintrag);
-»Prüfen« schickt `POST /api/session/<chat>/command {name: "belege-pruefer", text: "Prüfauftrag <id>"}`
-und zeigt »Gründliche Prüfung läuft – der Bericht erscheint im Chat.« Die Datei geht mit dem Chat wie »Sicherheit«
-(Papierkorb, Löschen, Datenschutz-Suche und -Löschung, `nutzer-loeschen`, tägliches Aufräumen). Tests:
-`belege_test.go`, `test/chatview-browser.test.mjs` (Streifen im echten Browser, mit playwright-core).
+(`postMessage {brain: 'belege', session, entries}`, erneut bei `ready`).
+
+In der Titelleiste des Chats sitzt neben »DSGVO« und »Sicherheit« der Knopf **»Belege«** (`ui/belege.js`,
+`belBarButton`). Er nimmt deren Klassen und Verhalten: grün (`sec-ok`) alles belegt, orange
+(`sec-asked`) etwas ohne Beleg oder ohne Quelle, rot (`sec-locked`) ein Widerspruch oder ein Befund in
+einer Datei, grau nichts geprüft oder »nicht geprüft«; während eine Antwort geprüft wird, pulsiert das
+Symbol (`working`, Tooltip »Prüft gerade die Belege …«), danach die Ergebnisfarbe. Daneben die Zahl der
+offenen Punkte (ohne Beleg + Widersprüche + Befunde). Im schmalen Fenster faltet er wie die anderen zum
+Symbol (`leiste.js`, zwischen »Wissen« und »Sicherheit«). Sein Popover (an der Stelle der Menüs wie
+»Kontext«): »Geprüft: 3 belegt · 1 ohne Beleg · 1 Widerspruch«, während einer Prüfung »Belege werden
+geprüft …«, dann je Antwort eine Zeile (rot zuerst) mit ihren Befunden – Widerspruch mit »Die Quelle
+sagt: …«, ohne Beleg, Befunde erzeugter Dateien mit Dateilink und Stelle; ein Klick auf eine Antwort
+holt sie im Chat ins Bild und zeigt nur sie (dann auch das Belegte mit Zitat, Seite, Blatt oder
+Zeile). Darunter »Gründlich prüfen« für die letzte bzw. die gewählte Antwort: zuerst »Gründlich prüfen
+kostet etwa X ct. Starten?« mit »Prüfen« / »Abbrechen« (Preise des Prüfers Lyric aus `opencode.json`,
+die die App mit `GET /api/belege` als `preise` mitschickt; Umfang aus dem Eintrag); »Prüfen« lässt die
+Chat-Ansicht `POST /api/session/<chat>/command {name: "belege-pruefer", text: "Prüfauftrag <id>"}`
+schicken (`{brain: 'belege-detail'}`) und zeigt »Gründliche Prüfung läuft – der Bericht erscheint im Chat.« Die Datei geht mit dem Chat wie »Sicherheit«
+(Papierkorb, Löschen, Datenschutz-Suche und -Löschung, `nutzer-loeschen`, tägliches Aufräumen). Zuletzt
+im Popover die Prüfberichte im Ordner des Chats (`GET /api/belege` → `berichte`, »Prüfbericht
+<Datum>.md«, neueste zuerst, höchstens 10). Unter jeder Antwort zeichnet `chatview.js` nur noch einen
+kleinen Marker: Punkt in der Farbe des Knopfs und die Zahl der offenen Punkte, pulsierend während der
+Prüfung; ein Klick öffnet das Popover für diese Antwort (`{brain: 'belege-open'}`). Antworten ohne
+etwas zu prüfen haben keinen. Keine Modellnamen, keine Wahrscheinlichkeiten. Tests: `belege_test.go`,
+`test/chatview-browser.test.mjs` (Marker und Knopf im echten Browser: läuft → Ergebnis für alle Farben,
+Popover, »Gründlich prüfen«, schmales Fenster; mit playwright-core).
 
 **Themes (Plan `docs/plan-themes.md`, Schritte 1–2; noch nicht veröffentlicht).** Das Aussehen von
 Fenster und Chat-Ansicht hängt nur noch an Variablen (»Tokens«): Farben, Schriften, Rundungen,

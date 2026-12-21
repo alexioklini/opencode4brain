@@ -255,91 +255,45 @@
   }
 
   // ---- Belege (src/belege.js) -------------------------------------------------------------------
-  // The window reads the chat's checks (belege.go) and sends them ({brain: 'belege'}): a strip under
-  // the answer they belong to (by message id), collapsed: »Belege: 3 belegt · 1 ohne Beleg · 1
-  // Widerspruch«; open: each claim with the source's own words as a link to the file and where it
-  // stands, a contradiction in red with the source's wording, the files' findings below. While the
-  // check runs: »Belege werden geprüft …«. Answers without sources have none. The strip keeps a place
-  // for actions on the same answer (`.cv-bel-actions`).
+  // The window reads the chat's checks (belege.go) and sends them ({brain: 'belege'}). Under the
+  // answer they belong to (by message id) only a small marker: a dot in the colour of the button
+  // »Belege« in the title bar (green all belegt, orange ohne Beleg, red a contradiction or a file's
+  // finding, grey not checked) with the number of open points; it pulses while the check runs. A
+  // click opens the window's popover for this answer ({brain: 'belege-open'}). Answers with nothing
+  // to check have none. »Gründlich prüfen« comes from the popover ({brain: 'belege-detail'}): the
+  // command starts the agent »Prüfer« in a child session of this chat.
   var belege = {};        // chat → {message id → entry | {running: true}}
-  var belOpen = {};       // message id → true while open
-  // »Gründlich prüfen« (phase 2): per answer 'ask' (the cost shown, waiting for »Prüfen«), 'started'
-  var belDetail = {};
-  var belPrices = null;   // the Prüfer's prices from the window (US dollars per million tokens)
-  // what a run costs about: the same formula as belDetailCents (src/core.js) and belege.py
-  function belCents(chars) {
-    var p = belPrices && belPrices.input >= 0 && belPrices.output >= 0 ? belPrices : { input: 0.064, output: 0.386 };
-    var tokens = Math.ceil(Math.max(0, Number(chars) || 0) / 3);
-    var usd = ((tokens * 3 + 8000) * p.input + 3000 * p.output) / 1e6 + 0.0002;
-    return usd / 1.17 * 100;
+  function belCount(e) {
+    var c = e.counts || {}, files = 0;
+    (e.dateien || []).forEach(function (f) { files += f && f.befunde ? f.befunde.length : 0; });
+    var open = (c.ohne || 0) + (c.widerspruch || 0) + files;
+    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || files ? 'bad' : c.ohne ? 'warn' : c.belegt ? 'ok' : '';
+    return { open: open, level: level, files: files };
   }
-  function belCentText(v) {
-    if (v < 0.1) return 'weniger als 0,1 ct';
-    if (v < 10) return 'etwa ' + v.toFixed(1).replace('.', ',') + ' ct';
-    if (v < 100) return 'etwa ' + Math.round(v) + ' ct';
-    return 'etwa ' + (v / 100).toFixed(2).replace('.', ',') + ' €';
-  }
-  function belActions(id, e) {
-    var d = belDetail[id];
-    if (d === 'started') return '<span class="cv-bel-actions"><span class="cv-bel-state">Gründliche Prüfung läuft – der Bericht erscheint im Chat.</span></span>';
-    if (d === 'ask') {
-      var chars = (e && e.umfang) || 0;
-      return '<span class="cv-bel-actions cv-bel-ask"><span>Gründlich prüfen kostet ' + esc(belCentText(belCents(chars))) + '. Starten?</span>' +
-        '<button type="button" class="cv-bel-btn cv-bel-go" data-msg="' + esc(id) + '">Prüfen</button>' +
-        '<button type="button" class="cv-bel-btn cv-bel-no" data-msg="' + esc(id) + '">Abbrechen</button></span>';
-    }
-    return '<span class="cv-bel-actions"><button type="button" class="cv-bel-btn cv-bel-detail" data-msg="' + esc(id) + '">Gründlich prüfen</button></span>';
-  }
-  var BEL_STATUS = { belegt: 'belegt', ohne: 'ohne Beleg', widerspruch: 'Widerspruch' };
-  function belPlace(q) {
-    var parts = [];
-    if (q.page) parts.push('S. ' + q.page);
-    if (q.sheet) parts.push('Blatt ' + q.sheet);
-    if (q.line && !q.page) parts.push('Zeile ' + q.line);
-    return parts.join(', ');
-  }
-  function belSummaryText(e) {
-    if (e.status === 'nicht-geprueft') return 'nicht geprüft';
-    if (typeof e.summary === 'string' && e.summary) return e.summary;
-    if (e.quellenlos) { var n = (e.counts || {}).ohne || 0; return n + (n === 1 ? ' Aussage ohne Quelle' : ' Aussagen ohne Quelle'); }
-    var c = e.counts || {}, parts = [];
-    if (c.belegt) parts.push(c.belegt + ' belegt');
-    if (c.ohne) parts.push(c.ohne + ' ohne Beleg');
-    if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? ' Widerspruch' : ' Widersprüche'));
-    return parts.join(' · ') || 'keine prüfbaren Aussagen';
+  function belWords(e, k) {
+    if (e.status === 'nicht-geprueft') return 'Belege: nicht geprüft';
+    if (typeof e.summary === 'string' && e.summary) return 'Belege: ' + e.summary + (k.files ? ' · ' + k.files + (k.files === 1 ? ' Befund in Dateien' : ' Befunde in Dateien') : '');
+    return 'Belege: ' + k.open + ' offen';
   }
   function belegeHtml(id) {
     var e = S && belege[S.id] && belege[S.id][id];
     if (!e) return '';
-    if (e.running) return '<div class="cv-bel cv-bel-running" data-msg="' + esc(id) + '"><span class="cv-bel-head">Belege werden geprüft …</span></div>';
-    var c = e.counts || {}, open = !!belOpen[id] && e.status !== 'nicht-geprueft';
-    var cls = 'cv-bel' + (c.widerspruch ? ' cv-bel-bad' : '') + (e.status === 'nicht-geprueft' ? ' cv-bel-off' : '') + (open ? ' cv-bel-open' : '');
-    var html = '<div class="' + cls + '" data-msg="' + esc(id) + '"><button type="button" class="cv-bel-head" aria-expanded="' + open + '">' +
-      '<span>Belege: ' + esc(belSummaryText(e)) + '</span></button>' + belActions(id, e);
-    if (open) {
-      // nothing was read in the chat: the claims come from the model itself
-      if (e.quellenlos) html += '<div class="cv-bel-note">Diese Aussagen stammen nicht aus gelesenen Unterlagen.</div>';
-      html += '<ul class="cv-bel-list">';
-      (e.aussagen || []).forEach(function (a) {
-        var q = a.quote, where = q ? belPlace(q) : '';
-        html += '<li class="cv-bel-' + esc(a.status) + '"><span class="cv-bel-tag">' + esc(e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : (BEL_STATUS[a.status] || '')) + '</span> ' +
-          '<span class="cv-bel-claim">' + esc(a.text) + '</span>';
-        if (q) {
-          var name = q.name || base(q.path || '') || 'Quelle';
-          html += '<div class="cv-bel-quote">' + (a.status === 'widerspruch' ? 'Die Quelle sagt: ' : '') + '„' + esc(q.text) + '“ – ' +
-            (q.path ? '<a data-href="' + esc(q.path) + '" href="#">' + esc(name) + '</a>' : esc(name)) + (where ? ', ' + esc(where) : '') + '</div>';
-        }
-        html += '</li>';
-      });
-      (e.dateien || []).forEach(function (f) {
-        if (!f || !(f.befunde || []).length) return;
-        html += '<li class="cv-bel-datei"><a data-href="' + esc(f.file) + '" href="#">' + esc(base(f.file)) + '</a><ul>';
-        f.befunde.forEach(function (b) { html += '<li>' + (b.where ? esc(b.where) + ': ' : '') + esc(b.text) + '</li>'; });
-        html += '</ul></li>';
-      });
-      html += '</ul>';
-    }
-    return html + '</div>';
+    if (e.running) return '<div class="cv-bel"><button type="button" class="cv-bel-mark cv-bel-running" data-msg="' + esc(id) + '" data-level="' + esc(e.was || 'none') +
+      '" title="Belege werden geprüft …" aria-label="Belege werden geprüft …"><span class="cv-bel-dot"></span></button></div>';
+    var k = belCount(e);
+    // nothing to check in this answer: no marker
+    if (!k.level) return '';
+    var words = belWords(e, k);
+    return '<div class="cv-bel"><button type="button" class="cv-bel-mark" data-msg="' + esc(id) + '" data-level="' + k.level + '" title="' + esc(words) +
+      '" aria-label="' + esc(words) + '" aria-haspopup="dialog"><span class="cv-bel-dot"></span>' + (k.open ? '<span class="cv-bel-n">' + k.open + '</span>' : '') + '</button></div>';
+  }
+  // from the popover: the answer into view, marked for a moment
+  function belShow(id) {
+    var m = S && S.msgs[id], el = m && (S.els[id] || place(m));
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('cv-bel-flash');
+    setTimeout(function () { el.classList.remove('cv-bel-flash'); }, 1600);
   }
   function belRedraw(sid, id) {
     if (!S || S.id !== sid) return;
@@ -347,13 +301,14 @@
     if (m && S.els[id]) place(m);
   }
   function belTake(d) {
-    if (d.prices && typeof d.prices === 'object') belPrices = { input: Number(d.prices.input), output: Number(d.prices.output) };
     var sid = String(d.session), mine = belege[sid] || (belege[sid] = {});
     var changed = {};
     (Array.isArray(d.entries) ? d.entries : []).forEach(function (e) {
       if (!e || !e.messageID) return;
-      if (e.kind === 'laeuft') { if (!mine[e.messageID] || mine[e.messageID].running) mine[e.messageID] = { running: true }; }
+      // while a check runs the marker keeps the colour it had and pulses
+      if (e.kind === 'laeuft') { var was = mine[e.messageID]; if (!was || !was.running) mine[e.messageID] = { running: true, was: was ? belCount(was).level : '' }; }
       else if (e.kind === 'aus') { if (mine[e.messageID] && mine[e.messageID].running) delete mine[e.messageID]; }
+      // a check running while the frame was away: still running when it comes back
       else if (e.kind === 'pruefung') { var had = mine[e.messageID]; if (!had || had.running || String(had.at || '') <= String(e.at || '')) mine[e.messageID] = e; }
       changed[e.messageID] = true;
     });
@@ -1270,25 +1225,9 @@
     return null;
   }
   document.addEventListener('click', function (ev) {
-    var bb = ev.target.closest && ev.target.closest('.cv-bel-btn');
-    if (bb && S) {
-      var mid = bb.getAttribute('data-msg');
-      if (bb.classList.contains('cv-bel-detail')) belDetail[mid] = 'ask';
-      else if (bb.classList.contains('cv-bel-no')) delete belDetail[mid];
-      else if (bb.classList.contains('cv-bel-go')) {
-        belDetail[mid] = 'started';
-        // the command starts the agent »Prüfer« in a child session of this chat (src/belege.js)
-        call('POST', sp('/command'), { name: 'belege-pruefer', text: 'Prüfauftrag ' + mid }).catch(function (e) {
-          delete belDetail[mid]; belRedraw(S.id, mid); banner('Die gründliche Prüfung konnte nicht starten: ' + e.message);
-        });
-      }
-      belRedraw(S.id, mid);
-      return;
-    }
-    var head = ev.target.closest && ev.target.closest('.cv-bel-head');
-    if (head && head.tagName === 'BUTTON') {
-      var box = head.closest('.cv-bel'), id = box && box.getAttribute('data-msg');
-      if (id) { belOpen[id] = !belOpen[id]; if (S) belRedraw(S.id, id); }
+    var mark = ev.target.closest && ev.target.closest('.cv-bel-mark');
+    if (mark && S) {
+      post({ brain: 'belege-open', session: S.id, message: mark.getAttribute('data-msg') });
       return;
     }
     var a = ev.target.closest && ev.target.closest('a');
@@ -1631,6 +1570,16 @@
       if (!had || had.at <= at) { blocked[sid] = { text: d.text, at: at }; refreshNotes(sid); }
     } else if (d.brain === 'belege' && d.session) {
       belTake(d);
+    } else if (d.brain === 'belege-detail' && S && d.session === S.id && typeof d.message === 'string') {
+      // »Gründlich prüfen« from the window's popover: the command starts the agent »Prüfer« in a
+      // child session of this chat (src/belege.js)
+      var mid = d.message;
+      call('POST', sp('/command'), { name: 'belege-pruefer', text: 'Prüfauftrag ' + mid }).catch(function (e) {
+        post({ brain: 'belege-detail-failed', session: d.session, message: mid });
+        banner('Die gründliche Prüfung konnte nicht starten: ' + e.message);
+      });
+    } else if (d.brain === 'belege-show' && S && d.session === S.id && typeof d.message === 'string') {
+      belShow(d.message);
     } else if (d.brain === 'board-unlock') {
       Array.prototype.forEach.call(document.querySelectorAll('.cv-bv[data-sig="' + cssq(d.message + '#' + d.index) + '"]'), function (b) { bvLock(b, false); });
     }

@@ -94,7 +94,7 @@ function meterDraw() {
   [$('meter-cost'), $('meter-ring')].forEach(function (x) { if (x) x.onclick = function () { meterCostPop(x); }; });
   // an open popover follows the numbers
   var pop = $('popup');
-  if (pop && pop.classList.contains('meter-pop')) {
+  if (pop && pop.classList.contains('meter-pop') && pop.dataset.of !== 'belege') {
     var anchor = pop.dataset.of === 'ctx' ? $('meter-ctx') : $('meter-ring') || $('meter-cost');
     if (anchor) (pop.dataset.of === 'ctx' ? meterContextPop : meterCostPop)(anchor, true);
   }
@@ -112,7 +112,7 @@ function meterPop(anchor, kind, html, again) {
   m.id = 'popup';
   m.dataset.of = kind;
   m.setAttribute('role', 'dialog');
-  m.setAttribute('aria-label', kind === 'ctx' ? 'Kontext' : 'Deine Kosten');
+  m.setAttribute('aria-label', kind === 'ctx' ? 'Kontext' : kind === 'belege' ? 'Belege' : 'Deine Kosten');
   m.innerHTML = html;
   if (!m.isConnected) {
     document.body.appendChild(m);

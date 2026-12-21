@@ -79,7 +79,15 @@ test("chat view: a task the check held back ends with the plugin's sentence, cal
   }
 })
 
-test("chat view: the strip »Belege« under its answer, collapsed with the counts, open with quotes and a red contradiction", async (t) => {
+const BEL_FULL = (at, extra = {}) => ({ kind: "pruefung", at: new Date(at).toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 0, widerspruch: 1 },
+  summary: "1 belegt · 1 Widerspruch",
+  aussagen: [
+    { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 } },
+    { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3 } },
+  ],
+  dateien: [{ file: "/work/planung.xlsx", status: "fertig", befunde: [{ art: "summe", where: "Blatt Q1, B11", text: "Summe 1.250, gerechnet 1.200" }] }], ...extra })
+
+test("chat view: under an answer only a marker »Belege« – it pulses while the check runs, then takes the result's colour and the open points; a click asks the window", async (t) => {
   const b = await browser()
   if (!b) return t.skip("no playwright-core or browser")
   const { start } = await import("../tools/themes/server.mjs")
@@ -93,51 +101,185 @@ test("chat view: the strip »Belege« under its answer, collapsed with the count
     const page = await b.newPage()
     await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
     await page.waitForSelector(".cv-text", { timeout: 8000 })
+    // what the view says to the window
+    await page.evaluate(() => { window.saidToWindow = []; window.addEventListener("message", (ev) => window.saidToWindow.push(ev.data)) })
     const send = (entries) => page.evaluate((entries) => window.postMessage({ brain: "belege", session: "ses_custom", entries }, "*"), entries)
+    const mark = () => page.$eval(".cv-bel-mark", (e) => ({ level: e.getAttribute("data-level"), running: e.classList.contains("cv-bel-running"), text: e.textContent,
+      label: e.getAttribute("aria-label"), pulse: getComputedStyle(e.querySelector(".cv-bel-dot")).animationName, dot: getComputedStyle(e.querySelector(".cv-bel-dot")).backgroundColor }))
+    const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 4000 })
     await send([{ kind: "laeuft", messageID: "msg_2" }])
-    await page.waitForSelector(".cv-bel-running", { timeout: 4000 })
-    assert.equal(await page.$eval(".cv-bel", (e) => e.textContent), "Belege werden geprüft …")
-    await send([{ kind: "pruefung", at: new Date().toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 0, widerspruch: 1 },
-      summary: "1 belegt · 1 Widerspruch",
-      aussagen: [
-        { text: "Der Umsatz stieg auf 4,53 Mio. Euro.", status: "widerspruch", quote: { text: "Der Umsatz stieg auf 4,35 Mio. Euro.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 2, line: 14 } },
-        { text: "Verantwortlich ist Lukas Maier.", status: "belegt", quote: { text: "Verantwortlich ist Lukas Maier.", path: "/work/bericht.pdf", name: "bericht.pdf", page: 3 } },
-      ],
-      dateien: [{ file: "/work/planung.xlsx", status: "fertig", befunde: [{ art: "summe", where: "Blatt Q1, B11", text: "Summe 1.250, gerechnet 1.200" }] }] }])
-    await page.waitForFunction(() => document.querySelector(".cv-bel-head") && /Widerspruch/.test(document.querySelector(".cv-bel-head").textContent), null, { timeout: 4000 })
-    assert.equal(await page.$eval(".cv-bel-head", (e) => e.textContent), "Belege: 1 belegt · 1 Widerspruch")
-    assert.equal(await page.$$eval(".cv-bel-list", (x) => x.length), 0, "collapsed")
-    await page.click(".cv-bel-head")
-    await page.waitForSelector(".cv-bel-list", { timeout: 4000 })
-    const items = await page.$$eval(".cv-bel-list > li", (x) => x.map((e) => e.className + " | " + e.textContent))
-    assert.match(items[0], /cv-bel-widerspruch \| Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2/)
-    assert.match(items[1], /cv-bel-belegt \| belegt Verantwortlich ist Lukas Maier\..*S\. 3/)
-    assert.match(items[2], /planung\.xlsx.*Blatt Q1, B11: Summe 1\.250, gerechnet 1\.200/)
-    assert.deepEqual(await page.$$eval(".cv-bel-list a", (x) => x.map((a) => a.getAttribute("data-href"))), ["/work/bericht.pdf", "/work/bericht.pdf", "/work/planung.xlsx"])
-    // in red: the contradiction's quote takes the error colour
-    const colors = await page.$eval(".cv-bel-widerspruch .cv-bel-quote", (e) => [getComputedStyle(e).color, getComputedStyle(document.querySelector(".cv-bel-belegt .cv-bel-quote")).color])
-    assert.notEqual(colors[0], colors[1])
-    // »Gründlich prüfen«: the cost first (the Prüfer's prices from the window), then the command
+    await page.waitForSelector(".cv-bel-mark.cv-bel-running", { timeout: 4000 })
+    let m = await mark()
+    assert.equal(m.label, "Belege werden geprüft …")
+    assert.equal(m.pulse, "cv-bel-pulse")
+    assert.equal(await page.$$eval(".cv-bel-list, .cv-bel-head", (x) => x.length), 0, "no strip any more")
+    // each colour after its run
+    const dots = {}
+    const cases = [
+      ["ok", { counts: { belegt: 2, ohne: 0, widerspruch: 0 }, summary: "2 belegt", aussagen: [], dateien: [] }, ""],
+      ["warn", { counts: { belegt: 1, ohne: 2, widerspruch: 0 }, summary: "1 belegt · 2 ohne Beleg", aussagen: [], dateien: [] }, "2"],
+      ["bad", {}, "2"],
+      ["bad", { counts: { belegt: 1, ohne: 0, widerspruch: 0 }, summary: "1 belegt", aussagen: [] }, "1"],   // a file's finding alone is red
+      ["none", { status: "nicht-geprueft", counts: {}, summary: "", aussagen: [], dateien: [] }, ""],
+    ]
+    let at = now
+    for (const [level, extra, n] of cases) {
+      await send([{ kind: "laeuft", messageID: "msg_2" }])
+      await until(() => document.querySelector(".cv-bel-mark.cv-bel-running"))
+      await send([BEL_FULL(at += 1000, extra)])
+      await until((l) => { const e = document.querySelector(".cv-bel-mark"); return e && !e.classList.contains("cv-bel-running") && e.getAttribute("data-level") === l }, level)
+      m = await mark()
+      assert.equal(m.text, n, level)
+      assert.equal(m.pulse, "none", level)
+      dots[level] = m.dot
+    }
+    assert.equal(new Set(Object.values(dots)).size, 4, "four colours: " + JSON.stringify(dots))
+    assert.equal(m.label, "Belege: nicht geprüft")
+    // while a new run goes the marker keeps its colour and pulses
+    await send([BEL_FULL(at += 1000)])
+    await send([{ kind: "laeuft", messageID: "msg_2" }])
+    await until(() => document.querySelector(".cv-bel-mark.cv-bel-running"))
+    assert.equal((await mark()).level, "bad")
+    await send([BEL_FULL(at += 1000)])
+    await until(() => !document.querySelector(".cv-bel-running"))
+    assert.equal((await mark()).label, "Belege: 1 belegt · 1 Widerspruch · 1 Befund in Dateien")
+    // a click: the window opens its popover for this answer
+    await page.click(".cv-bel-mark")
+    await until(() => window.saidToWindow.some((x) => x && x.brain === "belege-open"))
+    assert.deepEqual(await page.evaluate(() => window.saidToWindow.filter((x) => x.brain === "belege-open")), [{ brain: "belege-open", session: "ses_custom", message: "msg_2" }])
+    // »Gründlich prüfen« from the window's popover: the command
     const sentCommands = []
     await page.route("**/api/session/*/command", async (route) => { sentCommands.push(JSON.parse(route.request().postData())); await route.fulfill({ status: 200, contentType: "application/json", body: "{}" }) })
-    await page.evaluate(() => window.postMessage({ brain: "belege", session: "ses_custom", entries: [], prices: { input: 0.064, output: 0.386 } }, "*"))
-    await page.click(".cv-bel-detail")
-    await page.waitForSelector(".cv-bel-ask", { timeout: 4000 })
-    assert.match(await page.$eval(".cv-bel-ask", (e) => e.textContent), /^Gründlich prüfen kostet etwa 0,\d ct\. Starten\?PrüfenAbbrechen$/)
-    await page.click(".cv-bel-no")
-    await page.waitForSelector(".cv-bel-detail", { timeout: 4000 })
-    assert.equal(sentCommands.length, 0, "»Abbrechen« starts nothing")
-    await page.click(".cv-bel-detail")
-    await page.click(".cv-bel-go")
-    await page.waitForSelector(".cv-bel-state", { timeout: 4000 })
+    await page.evaluate(() => window.postMessage({ brain: "belege-detail", session: "ses_custom", message: "msg_2" }, "*"))
     for (let i = 0; i < 50 && !sentCommands.length; i++) await page.waitForTimeout(50)
     assert.deepEqual(sentCommands, [{ name: "belege-pruefer", text: "Prüfauftrag msg_2" }])
-    // an answer without any source: »ohne Quelle« with the note
-    await send([{ kind: "pruefung", at: new Date(Date.now() + 1000).toISOString(), messageID: "msg_2", status: "fertig", quellenlos: true, counts: { belegt: 0, ohne: 1, widerspruch: 0 },
-      summary: "1 Aussage ohne Quelle", aussagen: [{ text: "Der Leitzins liegt bei 4,5 %.", status: "ohne" }], dateien: [] }])
-    await page.waitForFunction(() => /ohne Quelle/.test(document.querySelector(".cv-bel-head").textContent), null, { timeout: 4000 })
-    assert.equal(await page.$eval(".cv-bel-note", (e) => e.textContent), "Diese Aussagen stammen nicht aus gelesenen Unterlagen.")
-    assert.equal(await page.$eval(".cv-bel-ohne .cv-bel-tag", (e) => e.textContent), "ohne Quelle")
+    // an answer with nothing to check: no marker
+    await send([BEL_FULL(at += 1000, { counts: { belegt: 0, ohne: 0, widerspruch: 0 }, summary: "", aussagen: [], dateien: [] })])
+    await until(() => !document.querySelector(".cv-bel-mark"))
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
+test("window: the button »Belege« in the title bar runs like »Sicherheit« – pulse while checking, then green/orange/red/grey with the open points; popover with findings, »Gründlich prüfen« and reports", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    srv.set({ belege: { entries: [], berichte: [{ path: "/Users/x/Brain/Chats/2026-12-18/Prüfbericht 21.12.2026.md", name: "Prüfbericht 21.12.2026" }] } })
+    const page = await b.newPage({ viewport: { width: 1400, height: 900 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.evaluate(() => go({ kind: "chat", id: "ses_a1" }))
+    await page.waitForFunction(() => state.frame && state.frame.ready && document.querySelector("#chat-belege"), null, { timeout: 8000 })
+    const button = () => page.$eval("#chat-belege", (e) => ({ cls: ["sec-ok", "sec-asked", "sec-locked", "working"].filter((k) => e.classList.contains(k)),
+      n: (e.querySelector(".w-n") || {}).textContent || "", color: getComputedStyle(e).color, pulse: getComputedStyle(e.querySelector(".i")).animationName,
+      title: e.getAttribute("title") }))
+    const sec = await page.$eval("#chat-sicherheit", (e) => ({ ok: getComputedStyle(e).color }))
+    // nothing checked yet: grey, no number
+    let got = await button()
+    assert.deepEqual(got.cls, [])
+    assert.equal(got.n, "")
+    const grey = got.color
+    const ev = (entry) => srv.windowEvent("belege", { sessionID: "ses_a1", entry })
+    const frame = page.frames().find((f) => /__brain\/chat/.test(f.url()))
+    assert.ok(frame, "the chat view's frame")
+    let at = Date.now()
+    const entry = (extra) => ({ ...BEL_FULL(at += 1000), messageID: "msg_002", ...extra })
+    const states = [
+      [{ counts: { belegt: 3, ohne: 0, widerspruch: 0 }, summary: "3 belegt", aussagen: [], dateien: [] }, ["sec-ok"], "", "ok"],
+      [{ counts: { belegt: 1, ohne: 2, widerspruch: 0 }, summary: "1 belegt · 2 ohne Beleg", aussagen: [
+        { text: "Die Quote liegt bei 12 %.", status: "ohne" }, { text: "Der Bestand wuchs.", status: "ohne" }], dateien: [] }, ["sec-asked"], "2", "warn"],
+      [{}, ["sec-locked"], "2", "bad"],
+      [{ status: "nicht-geprueft", counts: {}, summary: "", aussagen: [], dateien: [] }, [], "", "none"],
+    ]
+    const colors = new Set([grey])
+    for (const [extra, cls, n, level] of states) {
+      ev({ kind: "laeuft", messageID: "msg_002" })
+      await page.waitForFunction(() => document.querySelector("#chat-belege.working"), null, { timeout: 4000 })
+      got = await button()
+      assert.equal(got.pulse, "sec-pulse", "the same pulse as »Sicherheit«")
+      assert.equal(got.title, "Prüft gerade die Belege …")
+      await frame.waitForSelector(".cv-bel-mark.cv-bel-running", { timeout: 4000 })
+      ev(entry(extra))
+      await page.waitForFunction(() => !document.querySelector("#chat-belege.working"), null, { timeout: 4000 })
+      got = await button()
+      assert.deepEqual(got.cls, cls, level)
+      assert.equal(got.n, n, level)
+      if (level !== "none") colors.add(got.color)
+      else assert.equal(got.color, grey, "»nicht geprüft« grey")
+      await frame.waitForFunction((l) => { const e = document.querySelector(".cv-bel-mark"); return e && !e.classList.contains("cv-bel-running") && e.getAttribute("data-level") === l }, level, { timeout: 4000 })
+    }
+    assert.equal(colors.size, 4, "grey, green, orange, red")
+    // green is the green of »Sicherheit« (nothing stood out there either)
+    ev(entry({ counts: { belegt: 3, ohne: 0, widerspruch: 0 }, summary: "3 belegt", aussagen: [], dateien: [] }))
+    await page.waitForFunction(() => document.querySelector("#chat-belege.sec-ok"), null, { timeout: 4000 })
+    assert.equal((await button()).color, sec.ok)
+    // two answers: one with a contradiction, one only without proof
+    ev(entry({}))
+    ev({ ...entry({ counts: { belegt: 0, ohne: 1, widerspruch: 0 }, summary: "1 ohne Beleg", aussagen: [{ text: "Der Bestand wuchs.", status: "ohne" }], dateien: [] }), messageID: "msg_x" })
+    await page.waitForFunction(() => document.querySelector("#chat-belege .w-n") && document.querySelector("#chat-belege .w-n").textContent === "3", null, { timeout: 4000 })
+    await page.click("#chat-belege")
+    await page.waitForSelector("#popup.bel-pop", { timeout: 4000 })
+    const pop = await page.$eval("#popup", (e) => ({ head: e.querySelector(".mp-head").textContent, total: e.querySelector(".bel-total").textContent,
+      answers: Array.from(e.querySelectorAll(".bel-answer")).map((a) => a.querySelector(".bel-go-answer").textContent),
+      items: Array.from(e.querySelectorAll(".bel-item")).map((i) => i.textContent), reports: Array.from(e.querySelectorAll(".bel-reports a")).map((a) => a.textContent),
+      detail: e.querySelector(".bel-detail").textContent }))
+    assert.equal(pop.head, "Belege in diesem Chat")
+    assert.equal(pop.total, "Geprüft: 1 belegt · 1 ohne Beleg · 1 Widerspruch · 1 Befund in Dateien")
+    assert.match(pop.answers[0], /^Antwort 1.*1 belegt · 1 Widerspruch/, "the contradiction first")
+    assert.match(pop.items[0], /^Widerspruch Der Umsatz stieg auf 4,53 Mio\. Euro\.Die Quelle sagt: „Der Umsatz stieg auf 4,35 Mio\. Euro\.“ – bericht\.pdf, S\. 2$/)
+    assert.match(pop.items[1], /^Datei planung\.xlsxBlatt Q1, B11: Summe 1\.250, gerechnet 1\.200$/)
+    assert.match(pop.items[2], /^ohne Beleg Der Bestand wuchs\./)
+    assert.match(pop.answers[1], /^Antwort 2.*1 ohne Beleg/)
+    assert.equal(pop.items.length, 3, "the chat: only what is open, nothing belegt")
+    assert.deepEqual(pop.reports, ["Prüfbericht 21.12.2026"])
+    assert.match(pop.detail, /^Gründlich prüfen/)
+    // a source opens through the system; an answer comes into view in the chat
+    await page.click("#popup .bel-quote a")
+    await page.waitForTimeout(200)
+    assert.ok(srv.saved().posts.some((p) => p.k === "link" && p.what === "file:///work/bericht.pdf"))
+    // »Gründlich prüfen«: the cost first, then the chat view starts the command
+    await page.click("#bel-detail")
+    await page.waitForSelector("#bel-go", { timeout: 4000 })
+    assert.match(await page.$eval(".bel-detail", (e) => e.textContent), /^Gründlich prüfen kostet etwa .+ ct\. Starten\?PrüfenAbbrechen$/)
+    await page.click("#bel-no")
+    await page.waitForSelector("#bel-detail", { timeout: 4000 })
+    const sent = []
+    await page.context().route("**/api/session/*/command", async (route) => { sent.push(JSON.parse(route.request().postData())); await route.fulfill({ status: 200, contentType: "application/json", body: "{}" }) })
+    await page.click("#bel-detail")
+    await page.click("#bel-go")
+    await page.waitForFunction(() => /Gründliche Prüfung läuft/.test(document.querySelector(".bel-detail").textContent), null, { timeout: 4000 })
+    for (let i = 0; i < 50 && !sent.length; i++) await page.waitForTimeout(50)
+    assert.deepEqual(sent, [{ name: "belege-pruefer", text: "Prüfauftrag msg_x" }], "the last answer")
+    // the marker under an answer: the popover for that answer only
+    await page.evaluate(() => closePopup())
+    await frame.click('.cv-bel-mark[data-msg="msg_002"]')
+    await page.waitForSelector("#popup.bel-pop", { timeout: 4000 })
+    assert.equal(await page.$eval("#popup .mp-head", (e) => e.textContent), "Belege dieser Antwort")
+    assert.equal(await page.$$eval("#popup .bel-answer", (x) => x.length), 1)
+    assert.equal(await page.$eval("#popup .bel-detail", (e) => e.textContent), "Gründlich prüfendiese Antwort und die Dateien des Chats")
+    // one answer: also what is belegt, with its quote and page
+    assert.match(await page.$eval("#popup .bel-belegt", (e) => e.textContent), /^belegt Verantwortlich ist Lukas Maier\.„Verantwortlich ist Lukas Maier\.“ – bericht\.pdf, S\. 3$/)
+    // a click on the answer's line brings it into view in the chat
+    await page.click("#popup .bel-go-answer")
+    await frame.waitForSelector('.cv-msg.cv-bel-flash', { timeout: 4000 })
+    // from the whole chat: an answer's line narrows the popover to it
+    await page.click("#popup #bel-all")
+    await page.waitForFunction(() => document.querySelector("#popup .mp-head").textContent === "Belege in diesem Chat", null, { timeout: 4000 })
+    await page.click('#popup .bel-go-answer[data-msg="msg_x"]')
+    await page.waitForFunction(() => document.querySelector("#popup .mp-head").textContent === "Belege dieser Antwort", null, { timeout: 4000 })
+    assert.equal(await page.$$eval("#popup .bel-answer", (x) => x.length), 1)
+    // a narrow window: the button folds to its symbol and keeps its number and words
+    await page.evaluate(() => closePopup())
+    await page.setViewportSize({ width: 640, height: 800 })
+    await page.waitForFunction(() => document.querySelector("#chat-belege.icon-only"), null, { timeout: 4000 })
+    const folded = await page.$eval("#chat-belege", (e) => ({ n: e.querySelector(".w-n").textContent, title: e.title, label: getComputedStyle(e.querySelector(":scope > span:not(.i):not(.w-n)")).display }))
+    assert.equal(folded.n, "3")
+    assert.equal(folded.label, "none")
+    assert.match(folded.title, /^Belege/)
     await page.close()
   } finally {
     srv.close()

@@ -13,7 +13,7 @@
    fitted again whenever its content or its width changes – at the next frame, once. */
 
 // Least needed first. A selector each.
-var BAR_FOLD = ['#chat-feedback', '#chat-bchat', '#chat-connectors', '#chat-skills', '#chat-wissen', '#chat-sicherheit', '.chat-pii', '#chat-dir'];
+var BAR_FOLD = ['#chat-feedback', '#chat-bchat', '#chat-connectors', '#chat-skills', '#chat-wissen', '#chat-belege', '#chat-sicherheit', '.chat-pii', '#chat-dir'];
 // the area on the right (kontext.js) may take at most this share of a bar in two lines with its amount
 var BAR_METER_SHARE = 0.5;
 var barFit = { frame: 0, watching: null };
