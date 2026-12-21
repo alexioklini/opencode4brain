@@ -161,7 +161,10 @@ def window_steps(args, model_name):
     """The case as a person does it in the window (rule of 11.12.2026: in the VMs the window, not
     the API): a new chat, its folder »arbeit« through »Anderer Ordner …«, the model, Wissen and
     Skills in the bar, each message typed and sent; the guest waits for each answer."""
+    # the new chat's folder button can take longer than the 6 s (mac-test, beta 263/264, infografik:
+    # the skill level was just changed) – wait for it before the click
     steps = [{"fenster": True}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 6},
+             {"warte_auf_text": "{heute}", "oder": ["Persönlicher Ordner"], "max_s": 30},
              {"klicke": "{heute}", "nr": 1, "rechtes": True, "oder": ["Persönlicher Ordner"]}, {"klicke": "Anderer Ordner"},
              {"ordner_waehlen": "{arbeit}"}, {"pruefe_text": "arbeit", "max_s": 10},
              {"modell": model_name}]
