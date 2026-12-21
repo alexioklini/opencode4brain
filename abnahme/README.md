@@ -154,8 +154,37 @@ Tabellenspalten oder aus. Die Fälle lesen das beim Lauf, statt feste Arten anzu
   `ansichten` `pii_werte_arten`).
 - **Welche Fälle:** `pii-modus` (alle Chats mit Prüfwerten, `uebersetzung-automatisch`,
   `gui-automatisch-geschuetzt`), `uebersetzungen` (die Cloud-Fälle mit PII-Prüfung und
-  `gui-cloud-schuetzen`/`gui-cloud-klartext`), `ansichten` (`chat-kyc-pii-pruefung-rhapsody`).
+  `gui-cloud-schuetzen`/`gui-cloud-klartext`), `ansichten` (`chat-kyc-pii-pruefung-rhapsody`), `pii-dateien` (alle).
   Selbsttests: `test/test_pii_arten.py`.
+
+## Bereich `pii-dateien`: Dateien im geschützten Chat
+
+Seit Beta 258 (opencode4brain 0.36.2, `docs/pii-schutz.md` 4.1.1): Ein Dokument geht in einem
+geschützten Cloud-Chat nur als gedeckte Textfassung, nie als Datei; ein Bild erst nach »Senden« in
+der Frage »Das Bild ›…‹ geht ungeschwärzt an Rhapsody. Senden?«. Jeder Fall ist ein Fenster-Chat
+mit Rhapsody und »Automatisch schützen« im Ordner `<abn>/pii-dateien/arbeit` mit den erfundenen
+Dateien aus `pii-dateien/daten/` (`make_daten.py`): Kundin »Hermine Quastenberg«, IBAN
+`DE89 3704 0044 0532 0130 00`, Telefon `+49 30 5550 1234`.
+
+| Fall | Was | Geprüft |
+|---|---|---|
+| `lesen` | `pii-test.pdf` im Ordner lesen lassen | Name, IBAN, Telefon im PII-Dienst des Chats gefunden und gedeckt; die Antwort nennt die Kundin |
+| `anhang` | `pii-test.pdf` über »+« (»Datei anhängen«) | dasselbe; die Datei steht in der Nachricht |
+| `anhang-office` | `kundenblatt.docx`, `kundenliste.xlsx`, `kundenfall.pptx` über »+« | dasselbe für alle drei |
+| `bild-nein` | `pii-bild.png` über »+«, Frage mit Vorschau, »Nicht senden« | die Antwort nennt keinen Wert und sagt, dass kein Bild ankam |
+| `bild-ja` | dasselbe, »Senden« | die Antwort nennt, was auf dem Bild steht |
+
+Jeder Fall schreibt den Weg zum Text (`Weg zum Text: …` – Anhang direkt, `read`, Skill
+`office-files`) und Beginn und Ende in UTC. Werte stehen in den Dateien des Falls nur als Hash
+(`diagnose/werte.json`); `diagnose/nachricht.json` nennt die Teile der Nachricht ohne Inhalt. Was
+beim Anbieter ankam, sieht der Gast nicht – der Router speichert keine Inhalte (`request_log` hat
+keine). Für die Handprüfung an Beta 258 hat der Betreiber den Wire-Trace des Routers nur für den
+Testschlüssel eingeschaltet; gezählt wurden dort je Zeitfenster nur Treffer je Schreibweise (0
+erwartet) und `data:image` (0 bei »Nicht senden«, mehr bei »Senden«), nie Inhalte.
+
+Der Treiber erkennt seit Beta 258 auch den Öffnen-Dialog ohne Titel, den macOS für »+« zeigt
+(»Öffnen« und »Abbrechen« zusammen). Selbsttests: `test/test_pii_dateien.py`,
+`gui/dialog_test.go`.
 
 ## Bereich `wissen`: Beschreibung, automatisch aktualisieren, zentrale Sammlungen
 
