@@ -1099,7 +1099,16 @@ func (d *driver) startState() error {
 func (d *driver) do(s map[string]any) error {
 	switch k := stepKind(s); k {
 	case "fenster":
-		return d.guestRun("--zeigen")
+		if err := d.guestRun("--zeigen"); err != nil {
+			return err
+		}
+		// mac: the first click into a window that was just brought to the front can be swallowed
+		// (WKWebView, no acceptsFirstMouse) – streifen-belegt after the API block clicked »Neuer
+		// Chat« without effect since beta 260; give the activation a moment before the first click
+		if d.plat == "mac" {
+			time.Sleep(3 * time.Second)
+		}
+		return nil
 	case "vorn":
 		// Brain Agent in front again without changing the page: Mail, which brain-mail or the
 		// preparation starts, lay over it on mac-test (beta 119, vor-zugriff-erlauben)
