@@ -1150,3 +1150,9 @@ tr.w-r:hover td { background: var(--hover); }
 .bel-pop .bel-offen .bel-tag { border-style: dashed; }
 /* the button »Belege« shows its state as plainly as »DSGVO« and »Sicherheit«: orange with its frame */
 .chat-belege.sec-asked { border-color: var(--warn); background: var(--warn-soft); }
+.popup.bel-pop button.btn, .popup.bel-pop button.bel-chip { display: inline-flex; width: auto; }
+.popup.bel-pop button.bel-chip { padding: 1px 10px; border-radius: 99px; }
+.popup.bel-pop button.bel-chip:hover { background: var(--hover); }
+.bel-pop a.bel-file { color: var(--link); }
+.popup.bel-pop { max-width: min(440px, calc(100vw - 16px)); }
+.popup.bel-pop button.btn { border: 1px solid var(--line); padding: 3px 10px; border-radius: var(--r-btn, 7px); font-size: 12.5px; }

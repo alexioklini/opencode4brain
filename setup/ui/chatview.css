@@ -209,3 +209,4 @@ button { font: inherit; color: inherit; }
 .cv-bel-tip-head[data-status="ohne"] { color: var(--warn); }
 .cv-bel-tip-head[data-status="belegt"] { color: var(--ok); }
 .cv-bel-tip-src, .cv-bel-tip-more { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.cv-bel-tip a { color: var(--link); text-decoration: var(--link-line); text-underline-offset: 2px; }
