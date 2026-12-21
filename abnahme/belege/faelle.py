@@ -28,7 +28,7 @@ import runner  # noqa: E402
 
 M = chatfall.load("belege")
 DOCS = os.path.join(HERE, "daten")
-FILES = ("quartalsbericht.pdf", "planung.xlsx", "bericht.docx", "notiz.md")
+FILES = ("quartalsbericht.pdf", "planung.xlsx", "bericht.docx", "notiz.md", "jahresbericht.md")
 REPORT = re.compile(r"^Prüfbericht \d{2}\.\d{2}\.\d{4}( \(\d+\))?\.md$")
 PARTS = ("## Nachgerechnet", "## Geprüft", "## Einschätzung")
 # a number glued to a letter (»Q3«, »S2«, »A4«) is a name, not a figure – as in the plugin's belFacts
@@ -370,6 +370,36 @@ def p_gruendlich(app, rep, fall, job):
     mentions(rep, text, "den Wochentag", r"Dienstag")
     mentions(rep, text, "10 % statt 12 %", r"10[,.]?0? ?%.*12 ?%|12 ?%.*10[,.]?0? ?%")
     return {"chat": chat, "kopien": copies()}
+
+
+def p_viele(app, rep, fall, job):
+    """bericht-viele: 40 figures – the check after the answer takes 30 (»N von M«), »Alle prüfen« the
+    rest as a newer entry of the same answer, »Als Tabelle speichern« the file in the chat's folder."""
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    first = entry(rep, chat)
+    # the newer entry of »Alle prüfen« (the GUI waited for »wird geprüft …« to go)
+    end = time.time() + min(60, max(rep.left() - 10, 1))
+    log = bel_log(chat)
+    while not (log and log[-1].get("alle")) and time.time() < end:
+        time.sleep(2)
+        log = bel_log(chat)
+    first = log[0] if log else first
+    last = log[-1] if log else None
+    show(rep, last)
+    total, checked = (first or {}).get("gesamt") or 0, (first or {}).get("geprueft") or 0
+    rep.check("Prüfung nach der Antwort", "30 von mindestens 31", "%d von %d" % (checked, total), checked == 30 and total > 30, component="app")
+    same = bool(last) and bool(first) and last is not first and last.get("messageID") == first.get("messageID") and last.get("alle") is True
+    rep.check("»Alle prüfen«", "neuer Eintrag derselben Antwort", "ja" if same else "nein", same, component="app")
+    rest = ((last or {}).get("counts") or {}).get("offen") or 0
+    rep.check("danach geprüft", "alle (oder der Rest nach 60 s »nicht geprüft«)", "%s von %s" % ((last or {}).get("geprueft"), (last or {}).get("gesamt")),
+              bool(last) and (last.get("geprueft") or 0) > checked and (last.get("geprueft") or 0) + rest == (last.get("gesamt") or -1), component="app")
+    honest(rep, last)
+    tables = [n for n in os.listdir(M.work()) if n.startswith("Belege ") and n.endswith(".xlsx")] if os.path.isdir(M.work()) else []
+    rep.check("Tabelle im Ordner des Chats", "»Belege … .xlsx«", ", ".join(tables) or "keine", bool(tables), component="app")
+    return {"chat": chat, "erst": "%d von %d" % (checked, total), "tabelle": tables}
 
 
 def p_einheit(app, rep, fall, job):

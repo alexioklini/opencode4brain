@@ -30,7 +30,7 @@
 // per chat at a time; a new answer stops the old one.
 // Plain script without imports or exports, like inhalte.js: build.mjs inlines it into the server half.
 
-const BEL_TIMEOUT_MS = 15000
+const BEL_TIMEOUT_MS = 18000       // the claims of an answer (with the batches of BEL_PARALLEL calls), within BEL_TOTAL_MS
 const BEL_FILE_TIMEOUT_MS = 30000
 const BEL_TOTAL_MS = 20000        // the whole check after the answer (stored chat, documents, vault, router, files): then »nicht geprüft«
 // opencode's `read` of a PDF (or a picture) gives the model the file itself and the tool result only
