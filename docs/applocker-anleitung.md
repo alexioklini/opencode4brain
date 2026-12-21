@@ -155,4 +155,10 @@ Befehle für den Assistenten (Programm-Sperre, Ordnersperre, Sicherheitsprotokol
 
 ## 8. Rückgängig machen
 
-Die fünf (bzw. sechs) Regeln mit Namen »Brain Agent …« in der GPO löschen, `gpupdate /force`.
+Die Regeln mit Namen »Brain Agent …« in der GPO löschen, `gpupdate /force`.
+
+Hinweis aus dem Test: Windows behält erzwungene Regeln in Cache-Dateien unter
+`C:\Windows\System32\AppLocker\` (z. B. `Script.AppLocker`, `Appx.AppLocker`) auch dann,
+wenn die Richtlinie schon leer ist – PowerShell blieb im eingeschränkten Sprachmodus. Wer eine
+Regelsammlung ganz entfernt, startet das Gerät neu oder hält den Dienst »Anwendungsidentität«
+an, löscht die betreffende Datei und startet den Dienst wieder.
