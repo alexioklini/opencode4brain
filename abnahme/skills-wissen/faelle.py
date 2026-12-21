@@ -226,6 +226,13 @@ def ensure(app, rep):
     for name in COLLECTIONS:
         if (wikis(app).get(name) or {}).get("search") != "on-demand":
             w(app, "wissen/mode", {"name": name, "search": "on-demand"})
+    # Another area's collection the test user keeps »always« is on in every new chat: the model
+    # reads it rightly, and »Wissen nicht im Chat« counts that as detours (beta 263, win-test:
+    # »Abnahme Handbuch« of the area wissen, preset, search always). Here every collection is on-demand.
+    for name, x in wikis(app).items():
+        if name not in COLLECTIONS and (x or {}).get("search") == "always":
+            w(app, "wissen/mode", {"name": name, "search": "on-demand"})
+            rep.step("Sammlung %s (anderer Bereich) von »immer« auf »auf Anfrage«" % name)
     if os.path.isdir(work()):
         shutil.rmtree(work(), ignore_errors=True)
     shutil.copytree(os.path.join(DOCS, "arbeit"), work())
