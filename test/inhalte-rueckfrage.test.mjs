@@ -338,7 +338,10 @@ test("the questions wait for a screen: taken (fragen), answered (antworten); els
 })
 
 test("terminal rows: one question with its two answers; several with »Übernehmen« and the safe preset", () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(core.INH_ANSWER_LABELS)), { auftrag: ["Ausführen", "Nicht ausführen"], inhalt: ["Verwenden", "Nicht verwenden"] })
+  assert.deepEqual(JSON.parse(JSON.stringify(core.INH_ANSWER_LABELS)), { auftrag: ["Ausführen", "Nicht ausführen"], inhalt: ["Verwenden", "Nicht verwenden"], bild: ["Senden", "Nicht senden"] })
+  // a picture: its two answers, nothing to look up
+  assert.deepEqual(plain(core.inhFrageRows([{ id: "b", art: "bild", frage: "Das Bild »scan.png« geht ungeschwärzt an Rhapsody. Senden?" }], {}).map((r) => [r.title, r.value])),
+    [["Senden", "ja"], ["Nicht senden", "nein"]])
   const one = core.inhFrageRows([{ id: "0", art: "auftrag", frage: "Dein Auftrag wirkt riskant: … Trotzdem ausführen?" }], {})
   assert.deepEqual(plain(one.map((r) => [r.title, r.value])), [["Ausführen", "ja"], ["Nicht ausführen", "nein"], ["Fundstellen ansehen", "mehr:0"]])
   assert.equal(one[0].category, "Dein Auftrag wirkt riskant: … Trotzdem ausführen?")
@@ -362,7 +365,7 @@ test("the answer reaches the router's finding: erlaubt, abgelehnt, keine-antwort
 
 test("Brain Agent's chat view and the terminal use the same answers and texts", () => {
   const view = fs.readFileSync(new URL("../setup/ui/chatview.js", import.meta.url), "utf8")
-  assert.match(view, /FRAGE_LABELS = \{ auftrag: \['Ausführen', 'Nicht ausführen'\], inhalt: \['Verwenden', 'Nicht verwenden'\] \}/)
+  assert.match(view, /FRAGE_LABELS = \{ auftrag: \['Ausführen', 'Nicht ausführen'\], inhalt: \['Verwenden', 'Nicht verwenden'\], bild: \['Senden', 'Nicht senden'\] \}/)
   assert.match(view, /case 'rpc\.opencode4brain\.frage'/)
   assert.match(view, /\/api\/rpc\/opencode4brain\//)
   assert.match(view, /'Übernehmen'|>Übernehmen</)

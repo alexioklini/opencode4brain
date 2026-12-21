@@ -51,6 +51,27 @@ test("chat view: the question comes within about a second once the plugin answer
   }
 })
 
+test("chat view: a picture's question shows its preview and »Senden« / »Nicht senden«, no »Mehr zeigen«", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    srv.set({ fragen: [{ id: "inh-b1", items: [{ id: "abc", art: "bild", quelle: "", erklaerung: [], vorschau: PNG,
+      frage: "Das Bild »scan.png« geht ungeschwärzt an Rhapsody. Senden?" }] }], fragenFrom: Date.now() })
+    const page = await b.newPage()
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_empty`)
+    await page.waitForSelector(".cv-frage", { timeout: 8000 })
+    const card = await page.$eval(".cv-frage", (c) => ({ h: c.querySelector("h4").textContent, img: (c.querySelector("img.cv-frage-bild") || {}).src || "",
+      buttons: [...c.querySelectorAll("button.cv-btn")].map((x) => x.textContent), more: c.querySelectorAll("[data-more]").length }))
+    assert.deepEqual(card, { h: "Bevor das Bild gesendet wird", img: PNG, buttons: ["Senden", "Nicht senden"], more: 0 })
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
 test("chat view: a task the check held back ends with the plugin's sentence, calm for »Nicht ausführen«", async (t) => {
   const b = await browser()
   if (!b) return t.skip("no playwright-core or browser")

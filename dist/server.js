@@ -150,7 +150,7 @@ const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // A question of the content check waits in a chat: {sessionID, frageID, count, directory}.
 const INH_QUESTION_EVENT = "rpc.opencode4brain.frage"
 // The two answers of such a question, as the terminal and Brain Agent's chat view show them.
-const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt: ["Verwenden", "Nicht verwenden"] }
+const INH_ANSWER_LABELS = { auftrag: ["Ausführen", "Nicht ausführen"], inhalt: ["Verwenden", "Nicht verwenden"], bild: ["Senden", "Nicht senden"] }
 
 /**
  * The terminal's rows for the questions of one held request: one question, its two answers; several,
@@ -167,11 +167,13 @@ function inhFrageRows(items, answers) {
   }
   // »Fundstellen ansehen«: only on the user's choice (the router is asked then, not before)
   const more = (item, category) => ({ title: "Fundstellen ansehen", value: "mehr:" + item.id, category })
+  // a picture has no finding to show: its question names it, its preview is in Brain Agent
+  const hasMore = (item) => !(item && item.art === "bild")
   if (list.length === 1) {
     const [yes, no] = labels(list[0])
     return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
       { title: no, value: "nein", category: list[0].frage, description: where(list[0]) },
-      more(list[0], list[0].frage)]
+      ...(hasMore(list[0]) ? [more(list[0], list[0].frage)] : [])]
   }
   const chosen = answers || {}
   const rows = [{ title: "✔ Übernehmen", value: "send", description: list.filter((item) => chosen[item.id] === "ja").length + " von " + list.length + " zugelassen" }]
@@ -180,7 +182,7 @@ function inhFrageRows(items, answers) {
     rows.push({ title: item.frage, value: "item:" + item.id, category: "Rückfragen (" + list.length + ")", description: where(item),
       footer: chosen[item.id] === "ja" ? yes : chosen[item.id] === "nein" ? no : "(" + no + ")" })
   }
-  for (const item of list) rows.push({ ...more(item, "Fundstellen ansehen"), title: item.frage })
+  for (const item of list) if (hasMore(item)) rows.push({ ...more(item, "Fundstellen ansehen"), title: item.frage })
   return rows
 }
 
@@ -826,6 +828,132 @@ function piiCollect(request, options, kinds, files) {
       return texts.some((text) => typeof text === "string" && text.includes("[["))
     },
   }
+}
+
+// ---- file parts of a request ------------------------------------------------------
+// A document or picture can reach the model as a file of its own, beside the text: `read` of a PDF
+// for a model that takes attachments (opencode 2.6.4: »PDF read successfully« + the file), a user's
+// attachment, a tool's attachment (MCP, webfetch). The masking sees only text. In a chat protected
+// on its way to the cloud a document therefore goes as its text version, made on the device and
+// then masked like any read content; a document without text goes not at all, with a note.
+const PII_DOC_TYPES = {
+  "application/pdf": ".pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/vnd.oasis.opendocument.text": ".odt",
+  "application/vnd.oasis.opendocument.spreadsheet": ".ods",
+  "application/vnd.oasis.opendocument.presentation": ".odp",
+  "application/rtf": ".rtf", "text/rtf": ".rtf",
+  "application/vnd.ms-outlook": ".msg",
+  "application/msword": ".doc",
+}
+const PII_DOC_EXT = /\.(pdf|docx|doc|xlsx|xlsm|xls|pptx|odt|ods|odp|rtf|msg)$/i
+
+/** What a file part is: {mime, name, ext, uri, kind: "dokument" | "text" | "bild" | "andere"}. */
+function piiFileOf(part) {
+  const uri = typeof part.uri === "string" ? part.uri : typeof part.url === "string" ? part.url
+    : typeof part.data === "string" && /^(data|file|https?):/i.test(part.data) ? part.data : ""
+  const fromUri = (uri.match(/^data:([^;,]+)/i) || [])[1] || ""
+  const mime = String(part.mime || part.mediaType || part.mimeType || fromUri || "").toLowerCase()
+  const name = String(part.name || part.filename || part.path || "")
+  const byName = (name.match(PII_DOC_EXT) || [])[0] || ""
+  const ext = PII_DOC_TYPES[mime] || byName.toLowerCase()
+  const kind = ext ? "dokument" : mime.startsWith("image/") ? "bild" : mime.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(name) ? "text" : "andere"
+  return { mime, name, ext, uri, kind, data: typeof part.data === "string" && !uri ? part.data : "" }
+}
+
+/** The text of a text file part (data: URI or plain base64), "" when there is none. */
+function piiFileText(file) {
+  try {
+    const m = /^data:[^,]*?(;base64)?,(.*)$/is.exec(file.uri)
+    if (m) return m[1] ? Buffer.from(m[2], "base64").toString("utf8") : decodeURIComponent(m[2])
+    if (file.data) return Buffer.from(file.data, "base64").toString("utf8")
+  } catch {}
+  return ""
+}
+
+/** A document's text version for the model: its name, its pages marked (»<!-- Seite 2 -->«). */
+function piiDocumentText(name, text) {
+  const pages = String(text).split("\f")
+  const body = pages.length > 1 ? pages.map((page, n) => `<!-- Seite ${n + 1} -->\n${page.trim()}`).join("\n\n") : String(text).trim()
+  return `Datei »${piiShortName(name)}« als Text (die Datei selbst wird zum Schutz der Daten nicht mitgeschickt):\n\n${body}`
+}
+function piiShortName(name) { return String(name || "Datei").replace(/\\/g, "/").split("/").pop() || "Datei" }
+function piiDocumentNote(name) {
+  return `Datei »${piiShortName(name)}«: wird zum Schutz der Daten nicht mitgeschickt, und ihr Text ließ sich nicht lesen. Lies sie mit dem Skill office-files.`
+}
+
+function piiImageNote(name) {
+  return `Bild »${piiShortName(name)}«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).`
+}
+
+/**
+ * Turns the document file parts of a request into text parts (in place): `convert(file)` →
+ * its text version or null (then a note; the original never stays). Pictures go only where
+ * `images(files)` (all pictures of the request at once) answers true for them, else a note
+ * (operator 2026-12-21: »Senden« / »Nicht senden«); without `images` they all stay out. Other
+ * files stay as they are. → {dokumente, ohneText, bilder, bilderRaus, andere}.
+ */
+async function piiFileParts(request, convert, images) {
+  const out = { dokumente: 0, ohneText: 0, bilder: 0, bilderRaus: 0, andere: 0 }
+  const messages = request && Array.isArray(request.messages) ? request.messages : []
+  // the pictures first, asked together
+  const pictures = []
+  for (const message of messages) {
+    for (const part of Array.isArray(message && message.content) ? message.content : []) {
+      if (part && part.type === "file" && piiFileOf(part).kind === "bild") pictures.push(part)
+      if (part && part.type === "tool-result" && part.result && part.result.type === "content" && Array.isArray(part.result.value))
+        for (const piece of part.result.value) if (piece && piece.type === "file" && piiFileOf(piece).kind === "bild") pictures.push(piece)
+    }
+  }
+  let allowed = []
+  if (pictures.length && images) { try { allowed = await images(pictures.map(piiFileOf)) } catch { allowed = [] } }
+  const keep = new Set(pictures.filter((_, n) => Array.isArray(allowed) && allowed[n] === true))
+  const swap = async (part) => {
+    const file = piiFileOf(part)
+    if (file.kind === "bild") {
+      if (keep.has(part)) { out.bilder++; return null }
+      out.bilderRaus++
+      return piiImageNote(file.name)
+    }
+    if (file.kind === "andere") { out.andere++; return null }
+    let text = null
+    if (file.kind === "text") text = piiFileText(file)
+    else {
+      try { text = await convert(file) } catch { text = null }
+    }
+    if (typeof text === "string" && text.trim()) { out.dokumente++; return file.kind === "text" ? `Datei »${piiShortName(file.name)}«:\n\n${text}` : piiDocumentText(file.name, text) }
+    out.ohneText++
+    return piiDocumentNote(file.name)
+  }
+  for (let n = 0; n < messages.length; n++) {
+    const message = messages[n]
+    if (!message || !Array.isArray(message.content)) continue
+    let changed = false
+    const content = []
+    for (const part of message.content) {
+      if (part && part.type === "file") {
+        const text = await swap(part)
+        if (text !== null) { content.push({ type: "text", text }); changed = true; continue }
+      } else if (part && part.type === "tool-result" && part.result && part.result.type === "content" && Array.isArray(part.result.value)) {
+        let inner = false
+        const value = []
+        for (const piece of part.result.value) {
+          if (piece && piece.type === "file") {
+            const text = await swap(piece)
+            if (text !== null) { value.push({ type: "text", text }); inner = true; continue }
+          }
+          value.push(piece)
+        }
+        if (inner) { content.push({ ...part, result: { ...part.result, value } }); changed = true; continue }
+      }
+      content.push(part)
+    }
+    if (changed) messages[n] = { ...message, content }
+  }
+  return out
 }
 
 // ---- placeholders back to values --------------------------------------------------
@@ -5560,7 +5688,9 @@ function createInhaltsfragen(deps) {
             questions: (Array.isArray(one.pruef.questions) ? one.pruef.questions : []).filter((q) => typeof q === "string").slice(0, 10) }]))
         const entry = { id, created: Date.now(), sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
           erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
-          quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
+          quelle: one.quelle || "", name: one.name || "",
+          // a picture's small preview for Brain Agent (never sent anywhere)
+          ...(typeof one.vorschau === "string" && /^data:image\/(png|jpeg|gif|webp);base64,/.test(one.vorschau) && one.vorschau.length < 400000 ? { vorschau: one.vorschau } : {}) })), shown: false, done: false }
         const finish = (answers, shown) => {
           if (entry.done) return
           entry.done = true
@@ -9163,12 +9293,115 @@ const plugin = {
       chatLocal.set(sessionID, local)
       Promise.resolve(announceModel({ sessionID, local })).catch(() => {})
     }
+    // A document that would go to the model as a file of its own (core.js piiFileParts): its text
+    // version from the office skill's doc2md.py on this device, cached, at most 20 s. A file of
+    // the device (`read`) is converted where it lies; a sent one (data: URI) from a copy in the
+    // temporary folder.
+    const docTexts = new Map()   // key → text (null: none)
+    const docScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "doc2md.py")
+    const doc2md = (file) => new Promise((resolve) => {
+      execFile(officeInterpreter(officeEnvDir()), [docScript, "--json", file], { timeout: 20000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+        if (error) return resolve(null)
+        try {
+          const version = JSON.parse(String(stdout).trim().split(/\r?\n/).pop()).markdown
+          resolve(version ? fs.readFileSync(version, "utf8") : null)
+        } catch { resolve(null) }
+      })
+    })
+    async function documentText(sessionID, file) {
+      let local = ""
+      const named = file.name && !/^data:/i.test(file.name) ? file.name : ""
+      if (/^file:/i.test(file.uri)) { try { local = fileURLToPath(file.uri) } catch {} }
+      else if (named) {
+        const dir = (await chatDirectory(sessionID).catch(() => "")) || process.cwd()
+        local = path.resolve(dir, named.replace(/^~(?=[\\/]|$)/, os.homedir()))
+      }
+      let stat = null
+      if (local) { try { stat = fs.statSync(local) } catch { stat = null } }
+      let bytes = null
+      if (!stat || !stat.isFile()) {
+        const m = /^data:[^,]*?;base64,(.*)$/is.exec(file.uri || "")
+        if (m) bytes = Buffer.from(m[1], "base64")
+        else if (file.data) bytes = Buffer.from(file.data, "base64")
+        else return null
+      }
+      const key = bytes ? crypto.createHash("sha256").update(bytes).digest("hex") : local + "|" + stat.mtimeMs + "|" + stat.size
+      if (docTexts.has(key)) return docTexts.get(key)
+      let text = null
+      if (bytes) {
+        // a sent file: a copy of its own in the temporary folder, named like it (its type by the name)
+        const dir = path.join(os.tmpdir(), "opencode4brain-dateien", key.slice(0, 32))
+        const base = (piiShortName(file.name).replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/\.[^.]*$/, "") || "datei") + file.ext
+        try {
+          fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+          const copy = path.join(dir, base)
+          fs.writeFileSync(copy, bytes, { mode: 0o600 })
+          text = await doc2md(copy)
+        } catch { text = null }
+        try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+      } else text = await doc2md(local)
+      docTexts.set(key, text)
+      if (docTexts.size > 100) docTexts.delete(docTexts.keys().next().value)
+      return text
+    }
+
+    // Pictures in a protected cloud chat (operator 2026-12-21): only after »Senden« of the person in
+    // the chat – the question of the content check (inhalte.js createInhaltsfragen, shown by the
+    // terminal and by Brain Agent), with the file's name and a small preview. The answer »Senden« /
+    // »Nicht senden« is kept per chat and per picture (its hash) for this chat only; no answer
+    // (nobody looked, two hours) keeps nothing and the picture stays out. A run without a person
+    // never sends one.
+    const imageAnswers = new Map()   // root chat → Map(hash → true | false)
+    const imageKey = (file) => crypto.createHash("sha256").update(String(file.uri || file.data || "")).digest("hex")
+    const modelShown = (model) => {
+      const id = String((model && (model.modelID || model.id)) || "").split("/").pop()
+      const family = id.split("-")[0]
+      return family ? family.charAt(0).toUpperCase() + family.slice(1) : "das Modell"
+    }
+    const preview = (file) => new Promise((resolve) => {
+      const m = /^data:(image\/[a-z+.-]+);base64,(.*)$/is.exec(file.uri || "")
+      if (!m) return resolve("")
+      // small enough: as it is; else a thumbnail made by the office Python (Pillow), at most 5 s
+      if (m[2].length < 200000 && /^image\/(png|jpeg|gif|webp)$/.test(m[1])) return resolve(file.uri)
+      const code = "import sys,io,base64\nfrom PIL import Image\nim=Image.open(io.BytesIO(base64.b64decode(sys.stdin.read())))\nim.thumbnail((240,180))\nb=io.BytesIO()\nim.convert('RGB').save(b,'JPEG',quality=70)\nprint(base64.b64encode(b.getvalue()).decode())"
+      const child = execFile(officeInterpreter(officeEnvDir()), ["-c", code], { timeout: 5000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+        resolve(error ? "" : "data:image/jpeg;base64," + String(stdout).trim())
+      })
+      try { child.stdin.end(m[2]) } catch { resolve("") }
+    })
+    async function imagesAllowed(input, files) {
+      if (!(await chatAttended(input).catch(() => false))) return files.map(() => false)
+      const root = await secRoot(input.sessionID).catch(() => input.sessionID)
+      let known = imageAnswers.get(root)
+      if (!known) { known = new Map(); imageAnswers.set(root, known); if (imageAnswers.size > 300) imageAnswers.delete(imageAnswers.keys().next().value) }
+      const keys = files.map(imageKey)
+      const open = [...new Set(keys.filter((k) => !known.has(k)))]
+      if (open.length) {
+        const items = await Promise.all(open.map(async (k) => {
+          const file = files[keys.indexOf(k)]
+          const name = piiShortName(file.name || "Bild")
+          return { id: k.slice(0, 16), art: "bild", name, quelle: "", vorschau: await preview(file),
+            frage: `Das Bild »${name}« geht ungeschwärzt an ${modelShown(input.model)}. Senden?` }
+        }))
+        const got = await inhQuestions.ask(input.sessionID, items)
+        for (const k of open) {
+          const answer = got && got.answers ? got.answers[k.slice(0, 16)] : undefined
+          // only what the person chose is kept; no answer is asked again next time
+          if (answer === "ja" || answer === "nein") known.set(k, answer === "ja")
+        }
+      }
+      return keys.map((k) => known.get(k) === true)
+    }
+
     const protect = (interactive, onConfidential) => (input) => {
       const local = piiLocalModel(input.model, options)
       // Only the chat's own requests say which model it runs on, not its title or summary.
       if (interactive) noteModel(input && input.sessionID, local)
       if (local) return
       return guarded(async () => {
+        // documents as files of their own: their text versions, masked below like read content
+        // (pictures: asked only in the chat's own requests; a side request – title, summary – sends none)
+        await piiFileParts(input, (file) => documentText(input.sessionID, file), interactive ? (files) => imagesAllowed(input, files) : null)
         const place = await folders(input.sessionID)
         const batch = piiCollect(input, options, await messageKinds(input.sessionID), { ...(place ? place.files : {}), mailData })
         if (!batch.items.length) return

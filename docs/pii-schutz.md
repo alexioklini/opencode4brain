@@ -295,6 +295,47 @@ Geprüft in `test/e2e.mjs` (Schritt 8) am echten opencode: Fassung neben der Dat
 Hilfsskript gibt nur den Pfad aus, kein Klarwert erreicht das Modell, die geschriebene
 Word-Datei enthält die echten Werte.
 
+### 4.1.1 Dateien als eigener Teil der Anfrage (Branch `fix/pii-dateiteile`, 2026-12-21)
+
+Neben Text kann eine Anfrage **Dateien** tragen. Der Dienst prüft nur Text; eine Datei ging bis
+hierher ungeprüft mit:
+
+- `read` eines PDF oder Bilds bei einem Modell mit `attachment: true` (opencode 2.6.4: Text
+  »PDF read successfully« plus die Datei als `data:`-Adresse; ohne `attachment` lehnt opencode ab,
+  das Modell nimmt dann den Skill `office-files`);
+- ein Anhang des Nutzers (Brain Agent: `+`, Ziehen, Einfügen; Terminal: `@Datei`). brain-setup legt
+  ihn in `Anhänge/` ab (`setup/chat_anhaenge.go`), lässt ihn aber in der Nachricht;
+- Anhänge von Werkzeugen: Bilder und Binärressourcen eines MCP-Servers, Bilder des Browsers.
+
+In einem Chat, dessen Modell geschützt in die Cloud geht (dieselbe Bedingung wie für das Decken
+von Text: kein lokales Modell), gilt jetzt vor dem Decken (`core.js` `piiFileParts`, aufgerufen in
+`server.js` `protect`):
+
+- **Dokumente** (PDF, Word, Excel, PowerPoint, OpenDocument, RTF, Outlook-Nachricht): an Stelle der
+  Datei geht ihre Textfassung, gemacht auf dem Rechner mit `doc2md.py` (zwischengespeichert je
+  Datei, höchstens 20 s), mit Dateinamen und Seitenmarken (`<!-- Seite 2 -->`). Diese Fassung wird
+  danach geprüft wie jeder gelesene Inhalt – `read` voll, ein Anhang wie die Eingabe voll – samt
+  Prüfdialog. Ein gesendeter Anhang wird dazu kurz als Kopie im temporären Ordner abgelegt und
+  gleich wieder gelöscht. Lässt sich kein Text gewinnen, geht die Datei **nicht** mit, sondern ein
+  Hinweis, sie mit dem Skill `office-files` zu lesen. Das Original geht nie mit.
+- **Textdateien** (`text/*`, `.txt`, `.md`, `.csv`, `.json`) gehen als ihr Text und werden ebenso
+  geprüft.
+- **Bilder** (Entscheidung des Betreibers 2026-12-21): ein Bild verlässt den Rechner erst nach
+  einer Rückfrage im Chat: »Das Bild ›scan.png‹ geht ungeschwärzt an Rhapsody. Senden?« mit kleiner
+  Vorschau (Brain Agent), Antworten »Senden« / »Nicht senden«. Gefragt wird über die Rückfrage der
+  Inhaltsprüfung (`inhalte.js` `createInhaltsfragen`, Art `bild`), die das Terminal
+  (`tui.js`, Auswahl) und Brain Agent (`chatview.js`, Karte) schon zeigen. Die Antwort gilt je Chat
+  und je Bild (Prüfsumme), nur für diesen Chat, nur im Speicher; nichts Automatisches wird gemerkt.
+  »Nicht senden« oder keine Antwort (kein Fenster nimmt die Frage binnen 5 s, oder zwei Stunden):
+  das Bild bleibt weg, das Modell bekommt »Bild ›…‹: wurde zum Schutz der Daten nicht mitgeschickt«.
+  Ohne Antwort wird beim nächsten Mal wieder gefragt. Läufe ohne Person (KI-Applikationen,
+  Zeitpläne, Unteragenten, `opencode run`) senden nie ein Bild. Nebenanfragen (Titel,
+  Zusammenfassung) senden keines.
+- Andere Dateien bleiben, wie sie sind.
+
+Bei einem lokalen Modell bleibt alles unverändert. Geprüft in `test/server.test.mjs` (echtes PDF
+mit Name, IBAN und Telefonnummer über `read` und als Anhang) und `test/pii-bilder.test.mjs`.
+
 ### 4.2 Ausnahmen: Quellcode und eigene Regeln (ab Plugin 0.9.0)
 
 Ein ausgenommener Text wird **nicht an den Dienst geschickt**: Es wird nichts gesucht und nichts

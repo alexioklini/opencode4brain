@@ -190,4 +190,5 @@ button { font: inherit; color: inherit; }
 @keyframes cv-bel-pulse { from { opacity: 1; } to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .cv-bel-running .cv-bel-dot { animation: none; opacity: .5; } }
 .cv-msg.cv-bel-flash { outline: 2px solid var(--brand, var(--text)); outline-offset: 4px; border-radius: 8px; transition: outline-color .4s; }
-
+/* a picture's question: its small preview */
+.cv-frage-bild { display: block; max-width: 160px; max-height: 120px; margin: 6px 0; border: 1px solid var(--line); border-radius: 6px; object-fit: contain; }

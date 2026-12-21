@@ -1301,3 +1301,87 @@ test("Gründlich prüfen without PII protection: the task file is written, and r
     host.restore()
   }
 })
+
+// ---- documents as files of their own (fix/pii-dateiteile, Beta 257) ----
+// A PDF that `read` hands to a model with attachments, or that the user attaches, went to the cloud
+// as it was: the masking saw only text. Now its text version (doc2md on this device) goes, masked.
+const KUNDE = ["Hans Peter Wimmer", "AT61 1904 3002 3457 3201", "+43 664 1234567"]
+const kundeVault = () => ({
+  "POST /v1/anonymize": (body) => ({ review: null, texts: body.items.map((item) => item.text
+    .replace(/Hans Peter Wimmer/g, "[[PERSON_1]]").replace(/AT61 1904 3002 3457 3201/g, "[[IBAN_1]]").replace(/\+43 664 1234567/g, "[[TELEFON_1]]")) }),
+})
+function officePython() {
+  const env = process.env.OPENCODE_PYTHON_ENV || path.join(os.homedir(), ".config", "opencode", "python-env")
+  return fs.existsSync(path.join(env, process.platform === "win32" ? "venv/Scripts/python.exe" : "venv/bin/python")) ? env : ""
+}
+async function withKunde(t, run, options = {}) {
+  const env = officePython()
+  if (!env) return t.skip("no office Python on this device")
+  const saved = process.env.OPENCODE_PYTHON_ENV
+  process.env.OPENCODE_PYTHON_ENV = env
+  const chat = fs.mkdtempSync(path.join(os.tmpdir(), "pii-datei-"))
+  const pdf = path.join(chat, "kunde.pdf")
+  fs.copyFileSync(new URL("./fixtures/kunde.pdf", import.meta.url), pdf)
+  const host = await load({ ...OPTIONS, ...options }, { script: kundeVault(), sessions: { ses_d: { id: "ses_d", location: { directory: chat } } } })
+  try { await run(host, pdf) } finally {
+    host.restore()
+    if (saved === undefined) delete process.env.OPENCODE_PYTHON_ENV
+    else process.env.OPENCODE_PYTHON_ENV = saved
+  }
+}
+const leaks = (input) => {
+  const sent = JSON.stringify(input)
+  return [...KUNDE.filter((v) => sent.includes(v)), ...(/data:application\/pdf|JVBER/.test(sent) ? ["PDF-Datei"] : [])]
+}
+
+test("protected cloud chat: a PDF that `read` hands over as a file goes as its masked text, with pages, never as the file", async (t) => {
+  await withKunde(t, async (host, pdf) => {
+    const bytes = fs.readFileSync(pdf).toString("base64")
+    const input = { sessionID: "ses_d", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [{ type: "text", text: "System" }], messages: [
+      { role: "user", content: [{ type: "text", text: "Lies kunde.pdf" }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "r1", name: "read", input: { filePath: pdf } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "r1", name: "read", result: { type: "content", value: [
+        { type: "text", text: "PDF read successfully: " + pdf + " [application/pdf]" },
+        { type: "file", uri: "data:application/pdf;base64," + bytes, mime: "application/pdf", name: pdf }] } }] }] }
+    await host.hooks.context(input)
+    assert.deepEqual(leaks(input), [])
+    const value = input.messages[2].content[0].result.value
+    assert.deepEqual(value.map((p) => p.type), ["text", "text"])
+    assert.match(value[1].text, /^Datei »kunde\.pdf« als Text/)
+    assert.match(value[1].text, /<!-- Seite 1 -->[\s\S]*Kunde: \[\[PERSON_1\]\][\s\S]*IBAN: \[\[IBAN_1\]\][\s\S]*\[\[TELEFON_1\]\][\s\S]*<!-- Seite 2 -->[\s\S]*Kreditrahmen/)
+    // the text went through the vault as read content (full search)
+    const sent = host.calls.filter((c) => c.path === "/v1/anonymize").flatMap((c) => c.body.items)
+    assert.ok(sent.some((item) => /Kunde: Hans Peter Wimmer/.test(item.text) && item.mode === "full"), JSON.stringify(sent.map((i) => [i.mode, i.text.slice(0, 40)])))
+  })
+})
+
+test("protected cloud chat: a PDF the user attaches goes as its masked text; one without text is left out with a note", async (t) => {
+  await withKunde(t, async (host, pdf) => {
+    const bytes = fs.readFileSync(pdf).toString("base64")
+    const input = { sessionID: "ses_d", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [{ type: "text", text: "System" }], messages: [
+      { role: "user", content: [{ type: "text", text: "Fass die Akte zusammen" },
+        { type: "file", uri: "data:application/pdf;base64," + bytes, mime: "application/pdf", name: "Akte Wimmer.pdf" },
+        { type: "file", uri: "data:application/pdf;base64," + Buffer.from("kein pdf").toString("base64"), mime: "application/pdf", name: "kaputt.pdf" },
+        { type: "file", mediaType: "text/plain", data: Buffer.from("Rückruf an +43 664 1234567").toString("base64"), filename: "notiz.txt" }] }] }
+    await host.hooks.context(input)
+    assert.deepEqual(leaks(input), [])
+    const parts = input.messages[0].content
+    assert.deepEqual(parts.map((p) => p.type), ["text", "text", "text", "text"])
+    assert.match(parts[1].text, /^Datei »Akte \[\[PERSON_1\]\]\.pdf« als Text|^Datei »Akte Wimmer\.pdf« als Text/)
+    assert.match(parts[1].text, /IBAN: \[\[IBAN_1\]\]/)
+    assert.match(parts[2].text, /^Datei »kaputt\.pdf«: wird zum Schutz der Daten nicht mitgeschickt.*office-files/)
+    assert.equal(parts[3].text, "Datei »notiz.txt«:\n\nRückruf an [[TELEFON_1]]")
+    // the copy in the temporary folder is gone again
+    assert.equal(fs.readdirSync(path.join(os.tmpdir(), "opencode4brain-dateien")).length, 0)
+  })
+})
+
+test("local model: file parts stay as they are (nothing goes to the cloud)", async (t) => {
+  await withKunde(t, async (host, pdf) => {
+    const part = { type: "file", uri: "data:application/pdf;base64,JVBERi0=", mime: "application/pdf", name: "kunde.pdf" }
+    const input = { sessionID: "ses_d", model: { providerID: "llmrouter", modelID: "canto-4" }, system: [], messages: [{ role: "user", content: [{ type: "text", text: "x" }, part] }] }
+    await host.hooks.context(input)
+    assert.equal(input.messages[0].content[1], part)
+  }, { localModels: ["canto-4"] })
+})
+
