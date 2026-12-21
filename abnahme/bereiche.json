@@ -27,6 +27,17 @@
         "gui-chat-menue"
       ]
     },
+    "pii-dateien": {
+      "titel": "Dateien im geschützten Chat: PDF lesen und anhängen, Word/Excel/PowerPoint anhängen (gedeckte Textfassung, nie die Datei), Bild nur nach »Senden«",
+      "kurz": [
+        "lesen",
+        "anhang",
+        "anhang-office",
+        "bild-nein",
+        "bild-ja"
+      ],
+      "hinweis_kurz": "Neu seit Beta 258 (21.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »pii-dateien-kurz« dort angehakt ist. Was beim Anbieter ankam, sieht der Gast nicht (request_log hat keine Inhalte); der Bericht nennt Beginn und Ende (UTC) für einen späteren Abgleich auf der Router-Seite."
+    },
     "wissen": {
       "titel": "Wissen: Beschreibung, automatisch abgleichen und zusammenfassen (Modell, unbeaufsichtigt), zentrale Sammlungen nur für ihre Verantwortlichen, Fenster",
       "kurz": [

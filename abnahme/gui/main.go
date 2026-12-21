@@ -795,8 +795,11 @@ func (d *driver) waitCount(want int) error {
 }
 
 // fileDialogMarks: what else shows the system's file dialog when its title is read wrongly – its
-// name field and its cancel button (German and English Windows)
+// name field and its cancel button (German and English Windows). openPanelMarks: the macOS open
+// panel of the chat's »+« (a web page's file input, Beta 258) has no title, only »Öffnen« and
+// »Abbrechen«.
 var fileDialogMarks = [][]string{{"Dateiname", "File name"}, {"Abbrechen", "Cancel"}}
+var openPanelMarks = [][]string{{"Öffnen", "Open"}, {"Abbrechen", "Cancel"}}
 
 // waitDialog: until the dialog with this title is open – by its title (also as the recognition
 // may read it), or by the name field and the cancel button of a file dialog together.
@@ -822,12 +825,15 @@ func dialogOpen(boxes []textBox, title string) bool {
 	if screenHas(boxes, title) {
 		return true
 	}
-	for _, marks := range fileDialogMarks {
-		if !slices.ContainsFunc(marks, func(m string) bool { return screenHasExact(boxes, m) }) {
-			return false
+	all := func(groups [][]string) bool {
+		for _, marks := range groups {
+			if !slices.ContainsFunc(marks, func(m string) bool { return screenHasExact(boxes, m) }) {
+				return false
+			}
 		}
+		return true
 	}
-	return true
+	return all(fileDialogMarks) || (title == fileDialog && all(openPanelMarks))
 }
 
 // waitText: until target (or, when it should appear, one of alts – the step's »oder«, for a
@@ -1173,7 +1179,7 @@ func (d *driver) do(s map[string]any) error {
 			for try := 0; try < 6 && seen < 2; try++ {
 				time.Sleep(d.pause)
 				boxes, err := d.o.text()
-				if err != nil || !screenHas(boxes, title) {
+				if err != nil || !dialogOpen(boxes, title) {
 					return nil
 				}
 				seen++
