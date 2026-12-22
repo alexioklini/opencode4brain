@@ -2643,3 +2643,14 @@ echten Werten (Grundsatz oben). Die PII-Prüfung kommt vor der Suche (bei »Ich 
 Prüfkarte), maskiert wird aber nur, was das Modell sieht. Der Betreiber hat das am 18.12.2026 nach
 dem Test auf win-test (»Hans Peter Wimmer Graz« ging im Klartext an den Suchanbieter) so
 bestätigt (»Klartext lassen«). Die Treffer prüft der Router wie andere gelesene Inhalte.
+
+## Tiefenrecherche und Expertengremium (ab Plugin 0.36.26)
+
+Beide laufen als Unter-Agenten des Chats (`rechercheur`, `gremium-<Modell>`), also als eigene
+opencode-Sitzungen mit demselben Schutz wie der Chat: Was sie lesen, geht gedeckt an ihr Modell,
+ihre Antworten kommen über den Vault zurück, die Prüfung vor dem Senden gilt wie im Chat. Die
+Experten des Gremiums sind Cloud-Modelle (Rhapsody, Epos, Saga); sie sehen nur gedeckte Werte.
+Die Suchbegriffe der Tiefenrecherche gehen wie jede Websuche im Klartext an den Suchanbieter
+(Abschnitt »Websuche«); der Rechercheur ist angewiesen, keine Kundennamen und Konto- oder
+Kundennummern in Suchbegriffe zu schreiben. Die Ergebnisdateien (`.opencode/work/tiefe/*.json`)
+liegen im Ordner des Chats und werden wie andere Arbeitsdateien des Chats behandelt.

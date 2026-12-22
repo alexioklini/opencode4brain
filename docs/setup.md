@@ -2073,6 +2073,18 @@ und gültig ist, entscheidet weiter die App (Ereignisstrom, oben), nicht das DOM
   MCP-Ereignis der Demo-Bank, Teilen): Aufbau und Zahlen gegen die eigene Nachrechnung, keine erfundenen Zahlen.
   Noch keine Freigabe-Sperre, bis der Bereich zweimal auf beiden VMs bestanden hat.
 
+### 14.5a Unter-Agenten eines Chats (seit 0.40.26)
+
+Über dem Chat steht der Knopf **»Unter-Agenten«**, sobald der Chat einen Helfer gestartet hat (Rechercheur
+der Tiefenrecherche, Experten des Gremiums, Prüfer, allgemeine Unter-Agenten). Er zeigt wie »PII« und
+»Sicherheit« den Zustand: Das Symbol pulsiert, solange einer läuft, »· n aktiv«; nach einem Fehler rot mit
+»· n Fehler«; sonst grün. Der Dialog listet je Helfer Name, Auftrag, Zustand (läuft, fertig, Fehler, beendet)
+und Dauer, dazu »Beenden« für einen laufenden (opencode `…/interrupt`) und »Beendete entfernen (n)«. Das
+Ergebnis eines Helfers steht im Chat und bleibt, auch wenn seine Sitzung entfernt wird. Hat ein Chat mehr als
+20 beendete, entfernt brain-setup beim nächsten Abruf die ältesten, die seit mindestens 10 Minuten fertig sind.
+Server: `POST /api/chat/subagents|subagents/stop|subagents/tidy` (`unteragenten.go`), Fenster:
+`ui/unteragenten.js`; die Liste wird nur für den offenen Chat abgefragt, alle 3 s, solange einer läuft.
+
 ### 14.6 Fähigkeiten eines Agenten, KI-Applikationen als Ort zum Benutzen (seit 0.20.0, Router ≥ 0.1.290)
 
 Ein Agent hat eine **Eingabe** (die Felder vor dem Start, bisher „Formular“), einen **Auftrag**, seine

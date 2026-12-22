@@ -9368,7 +9368,8 @@ const tiefKey = (key) => /^[a-z0-9][a-z0-9._-]{0,60}$/.test(String(key || ""))
 // the list that the configuration knows (opencode.json), as »llmrouter/<key>«.
 function tiefInstall({ fs, path, config, on, experts = TIEF_EXPERTS, models = {} }) {
   const dir = (kind) => path.join(config, kind)
-  const ours = (file) => { try { return fs.readFileSync(file, "utf8").includes(TIEF_MARK) } catch { return null } }
+  // ours: with the mark, or the old MoA and Deep-Research files of the release zip (before Beta 281)
+  const ours = (file) => { try { const t = fs.readFileSync(file, "utf8"); return t.includes(TIEF_MARK) || /^agent: (moa|deep-research)$/m.test(t) || /^model: llmrouter\/epos-5\.3-moa$/m.test(t) } catch { return null } }
   const files = {}
   if (on) {
     files[path.join(dir("agents"), TIEF_AGENT + ".md")] = `---
@@ -9448,7 +9449,8 @@ Lade den Skill »gremium« und folge ihm für diese Frage: $ARGUMENTS
     try { names = fs.readdirSync(dir(kind)) } catch {}
     for (const n of names) {
       const file = path.join(dir(kind), n)
-      const mine = kind === "agents" ? (n === TIEF_AGENT + ".md" || n.startsWith(TIEF_EXPERT_PREFIX)) : (n === "tiefenrecherche.md" || n === "gremium.md")
+      const mine = kind === "agents" ? (n === TIEF_AGENT + ".md" || n.startsWith(TIEF_EXPERT_PREFIX) || n === "moa.md" || n === "deep-research.md")
+        : (n === "tiefenrecherche.md" || n === "gremium.md" || n === "recherche.md")
       if (mine && !files[file] && ours(file)) { try { fs.rmSync(file, { force: true }); changed = true } catch {} }
     }
   }

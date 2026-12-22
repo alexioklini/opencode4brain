@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 281,
+      "datum": "2026-12-23",
+      "titel": "Tiefenrecherche und Expertengremium",
+      "punkte": [
+        {
+          "titel": "Tiefenrecherche",
+          "text": "Mit /tiefenrecherche und deiner Frage recherchiert Brain Agent gründlich in deinen Unterlagen, im Wissen und bei öffentlichen Fragen im Web. Vorher siehst du den Plan und wählst Kompakt oder Ausführlich mit dem Höchstbetrag. Das Ergebnis kommt als übersichtliche Ansicht mit Quellen."
+        },
+        {
+          "titel": "Expertengremium",
+          "text": "Mit /gremium beantworten mehrere starke Modelle deine Frage unabhängig voneinander. Dein Chatmodell fasst zusammen: Empfehlung, wo sie sich einig sind, wo nicht, und jede Einzelmeinung zum Nachlesen. Die bisherige Auswahl »Epos Expertengremium« in der Modellliste entfällt."
+        },
+        {
+          "titel": "Unter-Agenten im Blick",
+          "text": "Über dem Chat zeigt der Knopf »Unter-Agenten«, welche Helfer gerade arbeiten oder fertig sind, wie lange sie brauchten und ob etwas schiefging. Du kannst einen laufenden beenden und erledigte entfernen."
+        }
+      ]
+    },
+    {
       "beta": 280,
       "datum": "2026-12-22",
       "titel": "Recherchen mit Quellen",

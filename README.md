@@ -18,8 +18,8 @@ machine of your own (here: the M4) and is reached by this plugin only.
 The whole construct — what is detected, how each kind of value is treated, the review, storage
 and caching — is described in German in [docs/pii-schutz.md](docs/pii-schutz.md).
 
-It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
-(see [Agents](#agents)), and since 0.8.0 what the model needs to **read, create and change
+It also ships **Tiefenrecherche** and the **Expertengremium** on request
+(see [Agents](#agents-tiefenrecherche-and-expertengremium)), and since 0.8.0 what the model needs to **read, create and change
 Office and PDF files**: a Python environment with the libraries, set up on the machine, and a
 skill that says how to use it (see [Office and PDF files](#office-and-pdf-files)).
 
@@ -178,8 +178,7 @@ Optional plugin options:
 
 Copy the files from [`agents/`](agents) into `~/.config/opencode/agents/` and from
 [`commands/`](commands) into `~/.config/opencode/commands/`. Both folders are also in the
-release zip. MoA needs the model entry `epos-5.3-moa` from
-[`opencode.example.json`](opencode.example.json). See [Agents](#agents).
+release zip (since Beta 281 empty: Tiefenrecherche and Gremium come with the plugin). See [Agents](#agents-tiefenrecherche-and-expertengremium).
 
 ### 5. Restart
 
@@ -878,8 +877,6 @@ provider (since beta serial 157): the router picks the offer the device's API ke
 "canto-4":      { "id": "qwen3.6-35b-a3b",              "name": "Canto 4" },
 "rhapsody-4.1": { "id": "deepseek-v4.1-flash",          "name": "Rhapsody 4.1" },
 "epos-5.3":     { "id": "glm-5.3",                      "name": "Epos 5.3" },
-"epos-5.3-moa": { "id": "glm-5.3",                      "name": "Epos 5.3 Expertengremium",
-                  "options": { "metadata": { "llmrouter_moa": true } } },
 "elegy-5.3":    { "id": "glm-5.3-flash",                "name": "Elegy 5.3" },
 "saga-3.5":     { "id": "mistral-medium-3.5",           "name": "Saga 3.5" },
 "ballad-4":     { "id": "mistral-small-latest",         "name": "Ballad 4" },
@@ -910,41 +907,31 @@ Since brain-setup 0.23.0 the names carry no addition in brackets ("Rhapsody 4.1"
   prices, not what a flat or credit plan actually bills. Restart the service after
   changing them (`opencode service restart`); older messages keep their stored cost.
 
-## Agents
+## Agents: Tiefenrecherche and Expertengremium
 
-opencode has Build and Plan built in. Agent files in `~/.config/opencode/agents/` add
-more, command files in `~/.config/opencode/commands/` add slash commands; both work in
-the CLI and in Brain Agent.
+Since Beta 281 (plugin 0.36.26) both come with the plugin as skills **on request** (manifest
+level »Nachfragen«, page »Skills«: »Tiefenrecherche«, »Expertengremium«); the old agents `moa`
+and `deep-research` of the release zip and the model »Epos Expertengremium« (`epos-5.3-moa`) are
+gone (the plugin removes the old files from a device). Plan: [docs/plan-tiefenrecherche-gremium.md](docs/plan-tiefenrecherche-gremium.md).
 
-| | File | What it does |
-|---|---|---|
-| **`/gremium <Frage>`** | [`commands/gremium.md`](commands/gremium.md) + [`agents/moa.md`](agents/moa.md) | Asks the expert panel **once**: the router lets several models draft an answer independently, condenses the drafts, and Epos 5.3 answers. The answer flows back into the chat; the next turn runs normally in your agent (e.g. Build) again. |
-| **`/recherche <Frage>`** | [`commands/recherche.md`](commands/recherche.md) + [`agents/deep-research.md`](agents/deep-research.md) | Thorough research **once**: splits the question, searches several times, reads primary sources, cross-checks and returns a report with a numbered source list into the chat. Web search, web fetch, reading local files and the `general` subagent; writing a report file asks first. |
+| | What it does |
+|---|---|
+| **`/tiefenrecherche <Frage>`** | The chat model splits the question into 3–6 Teilfragen and shows a **cost card** (`question`): »Kompakt« (~10 sources, ~3 min) or »Ausführlich« (~30 sources, ~10 min), each with »etwa … · höchstens …«, or »Abbrechen«. Then the hidden subagent **`rechercheur`** (the chat's model) reads files, knowledge, connectors and – for public facts – the web, and returns JSON; `tiefe.py ansicht recherche` turns it into a **view** (key figures, Kurzfassung, Teilfragen with Stand, Quellen), below it the core answer and »Quellen«. |
+| **`/gremium <Frage>`** | Cost card with the experts, then one `task` per expert **in parallel**: hidden subagents **`gremium-<model>`** (default Rhapsody, Epos, Saga without the chat's model; plugin option `gremium`), read-only. The **chat model writes the synthesis** and carries out what follows; `tiefe.py ansicht gremium` draws Empfehlung, Einig/Strittig, a position table (per Kernpunkt and expert, with »einig«) and the Einzelmeinungen as tabs. |
 
-Both are one-offs on purpose: as chat agents every turn would start a new panel or a
-new research run, and follow-ups ("ok, do that") would be researched or debated again
-instead of carried out. `moa` and `deep-research` are therefore subagents, not in the
-Tab list; the chat stays in your agent (e.g. Build). Build can also hand them a question
-itself when you ask it to consult the panel or to research something.
-
-**MoA requirements**
-
-- The router API key needs MoA enabled (router GUI → API keys → "MoA · Expertengremium":
-  enabled, at least two expert models). Otherwise the router answers 403.
-- The model entry `epos-5.3-moa` must be in `opencode.json`. opencode 2.4 does **not**
-  send an agent's `request.body`, but it does send a model's `options`, so the switch
-  `metadata.llmrouter_moa` lives on the model.
-- MoA runs on every request of that model, so the subagent has no tools: each tool round
-  would start a new panel. Don't pick "Epos 5.3 MoA" in the model picker.
-- The cost display counts only the final answer; the drafts and the synthesis are billed
-  by the router separately.
-
-**Which models contributed** (llm-router ≥ 0.1.271): after each panel the plugin
-shows a short line, e.g. `MoA ✓ 9,0 s · Rhapsody 4.1 ✓ 2,4 s · Elegy 5.3 ✓ 4,0 s ·
-Synthese Epos 5.3 ✓ 4,5 s`. `/moa` lists the
-runs of the chat with status, duration, tokens and list cost per model; failed experts
-show their HTTP status. The router keeps only this metadata, never the drafts, in memory
-for one hour.
+- **Budget:** `tiefe.py kosten` estimates from the manifest prices (USD, rate 1,17) of the chat's
+  model (the plugin adds `--modell`); »höchstens« becomes the helper's first line »Budget: x,xx €«.
+  `src/tiefe.js` reads the helper session's cost before each of its tools: from 80 % the tool result
+  ends with »Budget fast erreicht … Jetzt abschließen«, at 100 % its tools are refused and it writes
+  its report. The chat reads »[Kosten des Unter-Agenten: … · Dauer: …]« under the helper's answer.
+- Web search terms go out unmasked (PII covers only the way to and from the LLM); the rechercheur
+  is told to keep customer names and numbers out of them.
+- **Window:** the button **»Unter-Agenten«** above the chat (since setup 0.40.26, `setup/ui/unteragenten.js`,
+  `setup/unteragenten.go`) lists the chat's subagents with state (läuft, fertig, Fehler, beendet),
+  duration, »Beenden« and »Beendete entfernen«; its symbol pulses while one runs, red after an error.
+  Beyond 20 finished ones the oldest (finished for 10 min) go by themselves; their answers stay in the chat.
+- The router's MoA prelude (`metadata.llmrouter_moa`) still exists in the router; Brain Agent no longer
+  uses it. `/moa` in the terminal lists old runs.
 
 ## Office and PDF files
 
