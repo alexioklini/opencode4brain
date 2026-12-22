@@ -1,7 +1,7 @@
 // Tiefenrecherche and Expertengremium (src/tiefe.js, skills/tiefenrecherche, skills/gremium):
 // helpers and commands, the budget guard, the chat's model for the cost card, and the views.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -66,7 +66,7 @@ test("budget line", () => {
 test("a helper reads »fast erreicht« from 80 %, its tools are refused at the budget; the chat's model goes to the cost card", async () => {
   const sessions = {
     chat: { id: "chat", agent: "Chat", cost: 5 },
-    kind: { id: "kind", agent: "rechercheur", parentID: "chat", cost: 0, time: { created: 1000, updated: 181000 } },
+    kind: { id: "kind", agent: "rechercheur", parentID: "chat", cost: 0, time: { created: 1000, updated: 181000, idle: 181000 } },
   }
   const t = lib.createTiefe({
     session: async (id) => sessions[id],
@@ -85,6 +85,15 @@ test("a helper reads »fast erreicht« from 80 %, its tools are refused at the b
   const back = { sessionID: "chat", tool: "task", status: "completed", result: "{…}", metadata: { sessionID: "kind" } }
   await t.after(back)
   assert.match(back.result, /\[Kosten des Unter-Agenten: 1,20 € · Dauer: 3 Min\.\]/)
+  // opencode 2.6 calls the tool »subagent« (Beta 281); a helper still running gets no figures yet
+  const sub = { sessionID: "chat", tool: "subagent", status: "completed", result: "{…}", metadata: { sessionId: "kind" } }
+  await t.after(sub)
+  assert.match(sub.result, /\[Kosten des Unter-Agenten: 1,20 €/)
+  delete sessions.kind.time.idle
+  const early = { sessionID: "chat", tool: "subagent", status: "completed", result: "gestartet", metadata: { sessionID: "kind" } }
+  await t.after(early)
+  assert.equal(early.result, "gestartet")
+  sessions.kind.time.idle = 181000
   // the cost card learns the chat's model
   t.model({ sessionID: "chat", model: { providerID: "llmrouter", modelID: "saga-3.5" } })
   const call = { sessionID: "chat", tool: "bash", input: { command: '"/py" "/s/tiefe.py" kosten recherche --zeichen 100' } }
@@ -151,4 +160,10 @@ test("both skills are on request, name the program and the helpers", () => {
   const s = JSON.stringify(beta)
   assert.ok(!s.includes("epos-5.3-moa"), "the old model entry is gone")
   assert.ok(s.includes('"tiefenrecherche":{"mode":"ask"}') && s.includes('"gremium":{"mode":"ask"}'))
+})
+
+test("tiefe.py writes UTF-8 also where the console is cp1252 (win-test Beta 281)", () => {
+  const r = spawnSync(py, [script, "kosten", "recherche"], { env: { ...process.env, PYTHONIOENCODING: "cp1252" }, encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /→/)
 })

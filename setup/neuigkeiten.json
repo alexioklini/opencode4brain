@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 282,
+      "datum": "2026-12-23",
+      "titel": "Tiefenrecherche und Gremium: Ergebnisse kommen an",
+      "punkte": [
+        {
+          "titel": "Ergebnisse der Helfer",
+          "text": "Die Antworten der Experten und des Rechercheurs werden nicht mehr als fremde Inhalte angehalten. Die Ansicht kommt ohne Rückfrage."
+        },
+        {
+          "titel": "Kostenkarte unter Windows",
+          "text": "Die Kostenkarte rechnet jetzt auch unter Windows ohne Fehler."
+        }
+      ]
+    },
+    {
       "beta": 281,
       "datum": "2026-12-23",
       "titel": "Tiefenrecherche und Expertengremium",

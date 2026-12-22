@@ -214,12 +214,15 @@ function createTiefe(deps) {
       const sessionID = String(input.sessionID)
       // a helper of ours came back: the chat model reads what it cost and how long it took
       const tool = String(input.tool || input.name || "").toLowerCase()
-      const child = input.metadata && (input.metadata.sessionID || input.metadata.sessionId)
-      if (tool === "task" && child) {
+      const meta = input.metadata || {}
+      const child = meta.sessionID || meta.sessionId || meta.session_id || meta.childSessionID
+      // »subagent« is opencode 2.6's name for »task«
+      if ((tool === "task" || tool === "subagent" || tool === "agent") && child) {
         try {
           const s = await deps.session(String(child))
           if (s && tiefOurs(s.agent)) {
             const t = s.time || {}
+            if (!s.time || !(s.time.idle || s.outcome)) return   // still running (in the background): no figures yet
             const secs = Math.max(0, Math.round(((t.updated || t.idle || Date.now()) - (t.created || Date.now())) / 1000))
             const dauer = secs < 60 ? secs + " s" : Math.round(secs / 60) + " Min."
             input.result += `\n\n[Kosten des Unter-Agenten: ${tiefMoney(Number(s.cost || 0) / TIEF_USD_PER_EUR)} · Dauer: ${dauer}]`

@@ -245,6 +245,12 @@ def ansicht(kind, source):
 
 
 def main(argv=None):
+    # Windows consoles default to cp1252: »→« and »€« would end the program (win-test Beta 281)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
     ap = argparse.ArgumentParser(prog="tiefe.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     pk = sub.add_parser("kosten")

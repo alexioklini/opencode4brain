@@ -2654,3 +2654,6 @@ Die Suchbegriffe der Tiefenrecherche gehen wie jede Websuche im Klartext an den 
 (Abschnitt »Websuche«); der Rechercheur ist angewiesen, keine Kundennamen und Konto- oder
 Kundennummern in Suchbegriffe zu schreiben. Die Ergebnisdateien (`.opencode/work/tiefe/*.json`)
 liegen im Ordner des Chats und werden wie andere Arbeitsdateien des Chats behandelt.
+
+
+Seit Plugin 0.36.27 gilt der Bericht eines Unter-Agenten (Werkzeug `subagent`, früher `task`) als eigener Text des Chats. Was der Helfer selbst gelesen hat, prüft die Inhaltsprüfung in seiner eigenen Sitzung.

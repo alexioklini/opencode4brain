@@ -73,8 +73,10 @@ const INH_EXCERPT = 300
 // Tools whose result is read content, and where it comes from; a tool not named here and not in
 // INH_OWN_TOOLS is a connector's (MCP) tool.
 const INH_SOURCE = { read: "datei", view: "datei", grep: "datei", webfetch: "web", fetch: "web", websearch: "suche" }
+// »subagent« is opencode 2.6's name for »task« (a helper's report; what the helper read is checked
+// in its own session) – Beta 281 held the Gremium's answers as a connector's
 const INH_OWN_TOOLS = new Set(["bash", "shell", "write", "edit", "patch", "multiedit", "apply_patch", "todoread", "todowrite",
-  "question", "skill", "task", "glob", "list", "ls", "execute", "lsp", "invalid", "batch", "plan_enter", "plan_exit"])
+  "question", "skill", "task", "subagent", "agent", "glob", "list", "ls", "execute", "lsp", "invalid", "batch", "plan_enter", "plan_exit"])
 const INH_ASK_ATTEND_MS = 5000     // a screen of the chat takes the question within this time, else asked again later
 const INH_ASK_MAX_MS = 7200000     // two hours without an answer: »Nicht verwenden« (like the PII review)
 // Who the read content is in the question (»Diese Webseite will …«).

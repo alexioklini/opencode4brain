@@ -18,7 +18,7 @@ import chatfall  # noqa: E402
 # The cost card is a question of the chat (the window's form card): the option is ticked, then
 # »Antworten«. It comes after the model planned the Teilfragen and ran tiefe.py kosten (up to 2 min);
 # it is answered before the turn is waited for (the guest stops a question open longer than 30 s).
-# Waited for is a text of the card only: the skill's name (»Tiefenrecherche«, »Expertengremium«)
+# Waited for is the option »Abbrechen« (one word – »Umfang wählen« wrapped over two lines in the text recognition, mac-test 281)
 # shows in the chat as soon as the skill is loaded.
 def card(text, option):
     return [{"warte_auf_text": text, "max_s": 150}, {"screenshot": "kostenkarte"},
@@ -28,7 +28,7 @@ def card(text, option):
 TIEFE = "Was sagen quartalsbericht.pdf und bericht.docx zu Umsatz, Zinsergebnis und Ausblick? Nur aus den Unterlagen im Ordner, ohne Web."
 GREMIUM = ("Soll die Bank laut bericht.docx und quartalsbericht.pdf das Neukundengeschäft 2027 ausbauen? "
            "Kernpunkte: Ausbau ja/nein, Risiko vertretbar. Nur aus den Unterlagen im Ordner, ohne Web.")
-KOMPAKT = card("Umfang wählen", "Kompakt")
+KOMPAKT = card("Abbrechen", "Kompakt")
 # the view in the answer: its title bar and sections (tiefe.py view_recherche / view_gremium)
 VIEW_TIEFE = [{"pruefe_text": "Teilfragen", "oder": ["Kurzfassung"], "max_s": 20}, {"pruefe_text": "Quellen", "max_s": 10}]
 VIEW_GREMIUM = [{"pruefe_text": "Empfehlung", "max_s": 20}, {"pruefe_text": "Einzelmeinungen", "oder": ["Strittig", "Einig"], "max_s": 10}]
@@ -70,13 +70,13 @@ case("tiefe-kompakt", "Tiefenrecherche Kompakt: Kostenkarte, Rechercheur mit Bud
      after=VIEW_TIEFE + BUTTON)
 case("tiefe-abbrechen", "Tiefenrecherche: »Abbrechen« auf der Kostenkarte startet nichts",
      "Kostenkarte »Tiefenrecherche«, »Abbrechen«: kein Unter-Agent »rechercheur«, keine ergebnis.json, die Antwort ist eine kurze Zeile",
-     "p_abbrechen", [("/tiefenrecherche " + TIEFE, card("Umfang wählen", "Abbrechen"))],
+     "p_abbrechen", [("/tiefenrecherche " + TIEFE, card("Abbrechen", "Abbrechen"))],
      limit=240, lang="Kostenkarte mit Rhapsody: 1–3 Minuten")
 case("gremium", "Expertengremium: Kostenkarte, Experten parallel, Synthese als Ansicht",
      "»/gremium …« mit Rhapsody: Kostenkarte »Expertengremium« mit »Starten …« und »Abbrechen«; nach »Starten« mindestens zwei Unter-Agenten gremium-* "
      "in einem Schritt (je Auftrag erste Zeile »Budget: …«), keiner mit dem Chatmodell (kein gremium-rhapsody-4.1), jeder mit seinem Modell; "
      ".opencode/work/tiefe/gremium.json; Ansicht mit Empfehlung, Einig, Strittig, Einzelmeinungen",
-     "p_gremium", [("/gremium " + GREMIUM, card("Starten", "Starten"))],
+     "p_gremium", [("/gremium " + GREMIUM, card("Abbrechen", "Starten"))],
      after=VIEW_GREMIUM + BUTTON)
 case("unteragenten-fenster", "Fenster: »Unter-Agenten« in der Titelleiste – Liste, »fertig«, »Beendete entfernen«",
      "Nach einer Tiefenrecherche (Kompakt): Knopf »Unter-Agenten«, die Liste nennt »Rechercheur« mit »fertig« und Dauer; »Beendete entfernen (n)« – danach "
