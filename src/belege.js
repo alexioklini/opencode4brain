@@ -234,6 +234,21 @@ function belChatFiles(stored) {
   return [...out]
 }
 
+/** The reminder at the end of every content a tool brought (file, web, connector): the same words
+ *  every time, so the request stays the same for the cache. The models seldom load the skill
+ *  »recherche« and seldom end with »Quellen« (mac/win-test, Beta 267–271); next to the data they do. */
+const BEL_SOURCE_HINT = "\n\n[Brain Agent: Nenne bei Werten hieraus die Herkunft (Datei/Seite, Stelle) und schließe die Antwort mit einer kurzen Liste »Quellen«.]"
+const belNoHint = (text) => String(text || "").split(BEL_SOURCE_HINT).join("")
+function belSourceHint(input) {
+  let items = []
+  try { items = inhItems(input, {}, null) } catch { items = [] }
+  for (const it of items) {
+    if (it.art !== "inhalt" || !it.plain || !it.text || !it.text.trim() || it.text.endsWith(BEL_SOURCE_HINT)) continue
+    if (BEL_MEDIA.test(it.text)) continue
+    try { it.write(it.text + BEL_SOURCE_HINT) } catch {}
+  }
+}
+
 function belCiteStatus(claim, sources) {
   const c = belCitation(claim)
   if (!c.cited) return "ohne"
@@ -838,7 +853,9 @@ function belSummary(entry) {
   const c = entry.counts || {}
   const parts = []
   // nothing was read in the chat: the claims come from the model itself
-  if (entry.quellenlos) {
+  if (entry.quellenlos && entry.art === "zitate") {
+    if (c.ohne) parts.push(c.ohne + " ohne Quellenangabe")
+  } else if (entry.quellenlos) {
     if (c.ohne) parts.push(c.ohne + (c.ohne === 1 ? " Aussage ohne Quelle" : " Aussagen ohne Quelle"))
   } else if (entry.art === "zitate") {
     if (c.zitiert) parts.push(c.zitiert + " mit Quelle")
@@ -1014,10 +1031,10 @@ function createBelege(deps) {
       const wrote = belWritten({ messages: input.messages.map((m, i) => i < user ? { ...m, role: "assistant" } : m) })
       const origin = (it) => { const o = it.path ? belHelperOrigin(input.messages, it.path, wrote) : ""; return o ? { origin: o } : {} }
       const sources = [...items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim() && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => it.fresh)]
-        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: belPageBreaks(it.text), ...media(it), ...origin(it) }))
+        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: belPageBreaks(belNoHint(it.text)), ...media(it), ...origin(it) }))
       // what earlier turns of the chat read: candidates as well (operator 2026-12-21), newest first, bounded
       const earlier = belEarlier([...items.filter((it) => it.art === "inhalt" && !it.fresh && it.text && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => !it.fresh)])
-        .map((it, n) => ({ id: "f" + n, ...it, text: belPageBreaks(it.text), ...media(it), ...origin(it) }))
+        .map((it, n) => ({ id: "f" + n, ...it, text: belPageBreaks(belNoHint(it.text)), ...media(it), ...origin(it) }))
       turns.delete(sessionID)
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
@@ -1804,7 +1821,8 @@ function belRoundSources(messages, id) {
   for (const it of items) {
     if (!it || it.art !== "inhalt" || !it.fresh || typeof it.text !== "string" || !it.text.trim() || BEL_MEDIA.test(it.text)) continue
     if (left <= 0) break
-    const text = it.text.length > Math.min(BEL_ROUND_ONE, left) ? it.text.slice(0, Math.min(BEL_ROUND_ONE, left)) + "\n[… gekürzt]" : it.text
+    const own = belNoHint(it.text)
+    const text = own.length > Math.min(BEL_ROUND_ONE, left) ? own.slice(0, Math.min(BEL_ROUND_ONE, left)) + "\n[… gekürzt]" : own
     left -= text.length
     out.push({ name: String(it.name || it.source || "Quelle"), path: String(it.path || ""), text })
   }
@@ -1822,7 +1840,7 @@ function belTaskText({ question, answer, entry, second, files, secondFailed, sou
     if (entry.quellenlos) out.push("Im Chat wurde nichts gelesen: diese Aussagen stammen nicht aus Unterlagen.", "")
     if (!claims.length) out.push("Keine prüfbaren Aussagen gefunden.", "")
     claims.forEach((c, n) => {
-      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.quellenlos ? "ohne Quelle" : "ohne Beleg", offen: "nicht geprüft" }[c.status] || c.status
+      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.art === "zitate" ? "ohne Quellenangabe" : entry.quellenlos ? "ohne Quelle" : "ohne Beleg", offen: "nicht geprüft" }[c.status] || c.status
       out.push(`${n + 1}. [${label}] ${c.text}${c.datei ? ` (in ${c.datei}${c.stelle ? ", " + c.stelle : ""})` : ""}`)
       const cite = (q) => `${q.path || q.name || ""}${q.page ? ", S. " + q.page : ""}${q.sheet ? ", Blatt " + q.sheet : ""}${q.line ? ", Zeile " + q.line : ""}${q.kontext ? " (" + q.kontext + ")" : ""}: „${q.text}“`
       if (c.quote) out.push(`   Quelle: ${cite(c.quote)}`)

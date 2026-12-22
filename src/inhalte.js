@@ -378,7 +378,7 @@ function inhItems(request, kinds, mailCall) {
       const args = call.input && typeof call.input === "object" ? call.input : {}
       const file = ["read", "view"].includes(String(tool || "").toLowerCase())
         ? ["filePath", "file_path", "path"].map((key) => args[key]).find((value) => typeof value === "string" && value.trim()) || "" : ""
-      items.push({ art: "inhalt", source, name: inhName(tool, call.input, source), path: file, text, fresh: last >= 0 && n > last, write: (note) => {
+      items.push({ art: "inhalt", source, name: inhName(tool, call.input, source), path: file, text, fresh: last >= 0 && n > last, plain: (part.result || {}).type !== "content", write: (note) => {
         const fresh = copy(n)
         const piece = fresh.content[p]
         const value = piece.result || {}

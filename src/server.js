@@ -989,6 +989,7 @@ const plugin = {
           if (contentOn) await contentCheck.context(input)
           // Belege: the turn's sources are noted (nothing in the request changes)
           if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
+          if (sourcesNote) belSourceHint(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
           if (sourcesNote) input.system.push({ type: "text", text: sourcesNote })
@@ -1512,6 +1513,7 @@ const plugin = {
       if (contentOn) await contentCheck.context(input)
       // Belege: the turn's sources as masked above are noted (nothing in the request changes)
       if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
+      if (sourcesNote) belSourceHint(input)
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       if (sourcesNote && Array.isArray(input.system)) input.system.push({ type: "text", text: sourcesNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.

@@ -1373,10 +1373,12 @@
         rpc('belegeNachholen', { sessionID: sid, messageID: amid }, S.dir).then(function (r) {
           // done: its entry comes with the window's next »belege« (possibly under the round's last
           // answer); nothing to check in it – the buttons again, and a word why (mac/win-test, Beta 269)
-          if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) {
-            if (!r || !r.geprueft) belege[sid][amid] = { nichts: true }; else delete belege[sid][amid];
-            belRedraw(sid, amid);
-          }
+          // the plugin's »aus« may have taken the running state already (mac/win-test, Beta 271: the
+          // buttons went and no word came) – nothing checked and no entry for it: say so
+          var cur = belege[sid] && belege[sid][amid];
+          if (!r || !r.geprueft) { if (!cur || cur.running) { (belege[sid] = belege[sid] || {})[amid] = { nichts: true }; } }
+          else if (cur && cur.running) delete belege[sid][amid];
+          belRedraw(sid, amid);
         }).catch(function () {
           if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
           banner('Die Belege konnten nicht geprüft werden.');

@@ -19,7 +19,7 @@
 // per chat: entries (checks, oldest first), running {message id: true}, reports [{path, name}];
 // detail: per chat and answer 'ask' | 'started' (»Gründlich prüfen«); pop: the open popover {chatID, msg}
 // on: per chat whether it is checked (»In diesem Chat prüfen«, belege_schalter.go); unknown: on
-var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null, alle: {}, exported: {}, fix: {}, on: {} };
+var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, detailAt: {}, pop: null, alle: {}, exported: {}, fix: {}, on: {} };
 
 // whether the chat is checked (unknown until asked: on)
 function belChatOn(chatID) { return belState.on[chatID] !== false; }
@@ -61,11 +61,28 @@ function belAll(chatID) {
   return out;
 }
 
+// »Gründlich prüfen« started in this chat and not ended yet
+function belDetailRunning(chatID) {
+  return Object.keys(belState.detail).some(function (k) { return k.indexOf(chatID + ' ') === 0 && belState.detail[k] === 'started'; });
+}
+// a report newer than the start: that check is done
+function belDetailDone(chatID) {
+  var reports = belState.reports[chatID] || [];
+  Object.keys(belState.detail).forEach(function (k) {
+    if (k.indexOf(chatID + ' ') !== 0 || belState.detail[k] !== 'started') return;
+    var since = belState.detailAt[k] || 0;
+    // no report after 20 minutes: the check is taken as ended (the chat says what came of it)
+    if (since && Date.now() - since > 20 * 60 * 1000) { delete belState.detail[k]; delete belState.detailAt[k]; return; }
+    if (reports.some(function (r) { return Number(r.at || 0) >= since - 5000; })) { delete belState.detail[k]; delete belState.detailAt[k]; }
+  });
+}
+
 function belLoad(chatID) {
   if (!chatID || belState.loading[chatID]) return belState.loading[chatID] || null;
   belState.loading[chatID] = api('GET', 'belege?id=' + encodeURIComponent(chatID)).then(function (res) {
     belState.entries[chatID] = (res && res.entries) || [];
     belState.reports[chatID] = (res && res.berichte) || [];
+    belDetailDone(chatID);
     if (res && res.preise) belState.prices = res.preise;
     belPost(chatID);
     belPaint(chatID);
@@ -85,11 +102,14 @@ function belEvent(data) {
   // a check runs in a chat the window took as off (»Bei Recherchen«: the skill came): asked anew
   if (e.kind === 'laeuft' && belState.on[chatID] === false) belSwitchLoad(chatID);
   if ((e.kind === 'aus' || e.kind === 'pruefung') && e.messageID) delete run[e.messageID];
+  if (e.kind === 'aus' && belDetailRunning(chatID)) belLoad(chatID);
   if (e.kind === 'pruefung') {
     (belState.entries[chatID] || (belState.entries[chatID] = [])).push(e);
     if (e.alle) delete belState.alle[chatID + ' ' + e.messageID];
-    // a report of »Gründlich prüfen« lands in the chat's folder: the list anew
-    if (belState.detail[chatID + ' ' + e.messageID] === 'started') belLoad(chatID);
+    // a report of »Gründlich prüfen« lands in the chat's folder: the list anew – on any new check of
+    // the chat while one runs (the report is an answer of its own, checked under its own id: win-test,
+    // Beta 270 the popover kept »läuft« and showed no report)
+    if (belDetailRunning(chatID)) belLoad(chatID);
   }
   belPost(chatID, [e]);
   belPaint(chatID);
@@ -139,7 +159,8 @@ function belSummary(c) {
   var parts = [];
   if (c.belegt) parts.push(c.belegt + ' belegt');
   if (c.zitiert) parts.push(c.zitiert + ' mit Quelle');
-  if (c.ohne) parts.push(c.ohne + (c.quellenlos && !c.belegt && !c.widerspruch && !c.zitiert ? ' ohne Quelle' : c.zitate ? ' ohne Quellenangabe' : ' ohne Beleg'));
+  // the quick check says »ohne Quellenangabe« everywhere, also when the chat read nothing (Beta 272)
+  if (c.ohne) parts.push(c.ohne + (c.zitate ? ' ohne Quellenangabe' : c.quellenlos && !c.belegt && !c.widerspruch && !c.zitiert ? ' ohne Quelle' : ' ohne Beleg'));
   if (c.ungelesen) parts.push(c.ungelesen + ' Quelle nicht gelesen');
   if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? ' Widerspruch' : ' Widersprüche'));
   if (c.dateien) parts.push(c.dateien + (c.dateien === 1 ? ' Befund in Dateien' : ' Befunde in Dateien'));
@@ -275,7 +296,7 @@ function belChipCounts(list) {
 // the source's words with a link
 function belItemHtml(e, a, n) {
   var q = a.quote;
-  var tag = a.status === 'offen' ? 'nicht geprüft' : e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : e.art === 'zitate' && a.status === 'ohne' ? 'ohne Quellenangabe' : BEL_TAG[a.status];
+  var tag = a.status === 'offen' ? 'nicht geprüft' : e.art === 'zitate' && a.status === 'ohne' ? 'ohne Quellenangabe' : e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : BEL_TAG[a.status];
   var html = '<div class="bel-item bel-' + esc(a.status) + '" data-msg="' + esc(e.messageID) + '" data-n="' + n + '"><span class="bel-tag">' + esc(tag) + '</span> ' +
     '<button type="button" class="bel-claim" data-msg="' + esc(e.messageID) + '" data-n="' + n + '">' + esc(a.text) + '</button>';
   if (a.datei && a.stelle) html += '<div class="bel-where mp-muted">' + esc(a.stelle) + '</div>';
@@ -508,6 +529,7 @@ function belPopDraw(again) {
   on('bel-no', function () { delete belState.detail[key]; belPopDraw(true); });
   on('bel-go', function () {
     belState.detail[key] = 'started';
+    belState.detailAt[key] = Date.now();
     belFrameSay({ brain: 'belege-detail', session: chatID, message: target });
     belPopDraw(true);
   });

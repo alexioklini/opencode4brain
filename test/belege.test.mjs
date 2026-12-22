@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belStoredRequest, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belStoredRequest, belSourceHint, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1390,4 +1390,17 @@ test("quick check: an answer from what the chat read rounds before names its ori
 
 test("the Prüfer may ask where it is (pwd – mac/win-test, Beta 271)", () => {
   assert.equal(lib.belPrueferCommandOk("pwd", "python3 /x/belege.py"), true)
+})
+
+test("source hint: every content a tool brought ends with the same reminder, once; media and folder lists left alone (Beta 272)", () => {
+  const input = { sessionID: "s", messages: [
+    { role: "user", content: [{ type: "text", text: "Lies den Bericht." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/w/a.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Umsatz 4,35 Mio." } }] },
+  ] }
+  lib.belSourceHint(input)
+  const value = input.messages[2].content[0].result.value
+  assert.ok(value.startsWith("Umsatz 4,35 Mio.") && value.includes("»Quellen«"))
+  lib.belSourceHint(input)
+  assert.equal(input.messages[2].content[0].result.value, value)
 })

@@ -104,7 +104,8 @@ func (a *appServer) belegeView(id string) (map[string]any, bool) {
 		out["preise"] = map[string]float64{"input": p.Input, "output": p.Output}
 	}
 	// the Prüfberichte in the chat's folder (only when the chat has checks: no request otherwise)
-	if len(out["entries"].([]json.RawMessage)) > 0 {
+	// (also without checks: under »Bei Recherchen« the Prüfer's answer itself may stay unchecked)
+	{
 		var s ocSession
 		if a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s) == nil {
 			out["berichte"] = belReports(s.dir())
@@ -123,32 +124,36 @@ func belReports(dir string) []map[string]string {
 	if dir == "" {
 		return out
 	}
-	list, err := os.ReadDir(dir)
-	if err != nil {
-		return out
-	}
 	type rep struct {
-		name string
-		at   int64
+		path, name string
+		at         int64
 	}
 	var found []rep
-	for _, d := range list {
-		n := d.Name()
-		if d.IsDir() || !strings.HasPrefix(n, "Prüfbericht ") || !strings.HasSuffix(strings.ToLower(n), ".md") {
-			continue
-		}
-		info, err := d.Info()
+	// the chat's folder and its results folder: the Prüfer may put the report into either (win-test,
+	// Beta 270: no »Prüfberichte« in the popover)
+	for _, where := range []string{dir, filepath.Join(dir, "Ergebnisse")} {
+		list, err := os.ReadDir(where)
 		if err != nil {
 			continue
 		}
-		found = append(found, rep{n, info.ModTime().UnixNano()})
+		for _, d := range list {
+			n := d.Name()
+			if d.IsDir() || !strings.HasPrefix(n, "Prüfbericht ") || !strings.HasSuffix(strings.ToLower(n), ".md") {
+				continue
+			}
+			info, err := d.Info()
+			if err != nil {
+				continue
+			}
+			found = append(found, rep{filepath.Join(where, n), n, info.ModTime().UnixNano()})
+		}
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].at > found[j].at })
 	for i, r := range found {
 		if i == belReportMax {
 			break
 		}
-		out = append(out, map[string]string{"path": filepath.Join(dir, r.name), "name": strings.TrimSuffix(r.name, ".md")})
+		out = append(out, map[string]string{"path": r.path, "name": strings.TrimSuffix(r.name, ".md"), "at": strconv.FormatInt(r.at/1e6, 10)})
 	}
 	return out
 }
