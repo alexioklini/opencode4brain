@@ -596,3 +596,20 @@ Abnahme: neuer Fall `bericht-viele` in »kurz« (erfundener `jahresbericht.md` m
   nie überschreiben; danach eine kurze Liste der Änderungen. Der Zug danach wird wie jeder andere
   geprüft – die neue Antwort und die geschriebenen Kopien.
 - Offen: im Terminal (TUI) gibt es den Knopf noch nicht.
+
+## 22. Schnelle Prüfung: Herkunft aus Abfragen (Beta 279, Bank 22.12.2026)
+
+Eine TAMBAS-Antwort nannte die Quelle einmal über der Tabelle (»Quelle: Abfrage H010DTA.WF«). Die
+schnelle Prüfung meldete trotzdem alle 28 Zeilen und die »Auffälligkeiten« als »ohne Quellenangabe«.
+Die Einstufung war rein statisch (Zahl im Satz → Aussage; Quellenangabe im Satz selbst?), Clef war
+dabei nicht beteiligt. Seit Beta 279 gilt:
+
+- Stehen alle Zahlen und Daten einer Aussage in dem, was der Chat gelesen oder abgefragt hat, gilt sie
+  als »mit Quelle«. Dazu zählen Werkzeugergebnisse, Dateien und auch der Aufruf selbst, also die
+  Bedingungen einer Abfrage. Gerundete Werte zählen (»~90,4 Mio.« zu 90.372.034,87), ebenso Jahre und
+  Datumsangaben in Datenbankform (»20261221«). Mindestens eine Zahl muss aussagekräftig sein (ein Jahr,
+  eine Kommazahl, eine Größenangabe oder ≥ 100); kleine Zahlen allein beweisen nichts. Der Abgleich
+  läuft nur auf dem Gerät, ohne Router.
+- Sätze ohne Zahl, Datum oder Namen fragt die schnelle Prüfung nicht mehr nach einer Quellenangabe
+  (Methodenhinweise wie »nicht umgerechnet«); dafür fällt auch der Clef-Aufruf weg. »Gründlich prüfen«
+  prüft sie weiter.
