@@ -275,6 +275,7 @@
     if (typeof e.summary === 'string' && e.summary) return 'Belege: ' + e.summary + (k.files ? ' · ' + k.files + (k.files === 1 ? ' Befund in Dateien' : ' Befunde in Dateien') : '');
     return 'Belege: ' + k.open + ' offen';
   }
+  var belAsked = {};   // »sessionID messageID« → »Belege prüfen« clicked under it
   function belegeHtml(id) {
     var e = S && belege[S.id] && belege[S.id][id];
     // an answer not checked (the switch was off, »Bei Recherchen« without research): two quiet
@@ -286,8 +287,9 @@
     if (e.running) return '<div class="cv-bel"><button type="button" class="cv-bel-mark cv-bel-running" data-msg="' + esc(id) + '" data-level="' + esc(e.was || 'none') +
       '" title="Belege werden geprüft …" aria-label="Belege werden geprüft …"><span class="cv-bel-dot"></span></button></div>';
     var k = belCount(e);
-    // nothing to check in this answer: no marker
-    if (!k.level) return '';
+    // nothing to check in this answer: no marker – after »Belege prüfen« a word (an empty entry comes
+    // when the chat read something before: win-test, Beta 273)
+    if (!k.level) return belAsked[S.id + ' ' + id] ? '<div class="cv-bel"><span class="cv-bel-nichts mp-muted">Nichts zu prüfen</span></div>' : '';
     var words = belWords(e, k);
     return '<div class="cv-bel"><button type="button" class="cv-bel-mark" data-msg="' + esc(id) + '" data-level="' + k.level + '" title="' + esc(words) +
       '" aria-label="' + esc(words) + '" aria-haspopup="dialog"><span class="cv-bel-dot"></span>' + (k.open ? '<span class="cv-bel-n">' + k.open + '</span>' : '') + '</button></div>';
@@ -1369,6 +1371,7 @@
       if (act.getAttribute('data-bel-act') === 'pruefen') {
         belege[sid] = belege[sid] || {};
         belege[sid][amid] = { running: true };
+        belAsked[sid + ' ' + amid] = true;
         belRedraw(sid, amid);
         rpc('belegeNachholen', { sessionID: sid, messageID: amid }, S.dir).then(function (r) {
           // done: its entry comes with the window's next »belege« (possibly under the round's last
