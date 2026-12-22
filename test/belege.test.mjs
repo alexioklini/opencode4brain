@@ -1426,3 +1426,16 @@ test("quick check: figures that stand in what the chat asked or read have their 
     "Plug Power wurde 2025 am meisten gehandelt.",   // a year neither asked nor read
   ]) assert.equal(lib.belFromPool(no, pool), false, no)
 })
+
+test("quick check: a calculation shown with its values from the sources has its origin, its result is the model's own (win/mac-test, Beta 279)", () => {
+  const pool = lib.belFactPool([{ text: "Position;Betrag\nA;1.200.000\nB;1.300.000\nSumme laut Datei;2.600.000" }])
+  for (const ok of [
+    "Die Summe der Positionen ist 1.200.000 + 1.300.000 = 2.500.000 €.",
+    "Abweichung: (2.600.000 − 2.500.000) / 2.500.000 = 4 %.",
+    "Anteil B: 1.300.000 / 2.600.000 = 50 %.",
+  ]) assert.equal(lib.belFromPool(ok, pool), true, ok)
+  for (const no of [
+    "Die Summe der Positionen ist 2.500.000 €.",          // no calculation shown, not in the file
+    "Abweichung: (2.700.000 − 2.500.000) / 2.500.000 = 8 %.", // a value going in that is not there
+  ]) assert.equal(lib.belFromPool(no, pool), false, no)
+})

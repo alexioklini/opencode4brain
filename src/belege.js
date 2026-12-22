@@ -376,6 +376,20 @@ function belFactPool(sources) {
 /** Every figure and date of the claim stands in the pool, at least one of them not a small number
  *  (»Pos. 1–2« alone would be found anywhere): then the claim comes from there. */
 function belFromPool(claim, pool) {
+  // a calculation shown with its values (»(2.600 − 2.500) / 2.500 = 4 %«, as SOURCES_NOTE asks): the
+  // values going in must come from the sources, the result after »=« is the model's own (»Gründlich
+  // prüfen« recalculates it) – win/mac-test Beta 279: 101 %, 16 %, 46,2 % stayed »ohne Quellenangabe«
+  // a value going in may be one the answer calculated before (»2.500.000« as the sum above): one of
+  // them from the sources is enough; with none from there the calculation is made up
+  const calc = /(\d[\d.,  ]*\s*(?:%|[\p{L}€$]+\.?)?\s*\)?\s*[+−\-–×*·:\/÷]\s*\(?\s*\d[^=]{0,120}?)=\s*[~≈]?\s*[+−-]?\d[\d.,  ]*(?:\s*(?:%|[\p{L}€$]+\.?))?/gu
+  const shown = String(claim || "").match(calc)
+  if (shown && pool) {
+    const rest = String(claim).replace(calc, " ")
+    const inputs = shown.flatMap((one) => belFacts(one.slice(0, one.lastIndexOf("="))))
+    const found = (a) => a.kind === "zahl" && !a.year && pool.facts.some((b) => b.kind === "zahl" && !b.year && belSameNumber(a, b))
+    if (!inputs.some((a) => found(a) && (a.scale || a.decimals > 0 || Math.abs(a.value) >= 100))) return false
+    return !belFacts(rest).some((f) => f.kind === "zahl" || f.kind === "datum") || belFromPool(rest, pool)
+  }
   const want = belFacts(claim).filter((f) => f.kind === "zahl" || f.kind === "datum" || f.kind === "zeit")
   if (!want.length || !pool) return false
   const telling = (f) => f.kind !== "zahl" || f.year || f.scale || f.decimals > 0 || Math.abs(f.value) >= 100

@@ -613,3 +613,9 @@ dabei nicht beteiligt. Seit Beta 279 gilt:
 - Sätze ohne Zahl, Datum oder Namen fragt die schnelle Prüfung nicht mehr nach einer Quellenangabe
   (Methodenhinweise wie »nicht umgerechnet«); dafür fällt auch der Clef-Aufruf weg. »Gründlich prüfen«
   prüft sie weiter.
+- Seit Beta 280 gilt auch eine **gezeigte Rechnung** als »mit Quelle«, etwa »(2.600 − 2.500) / 2.500 = 4 %«,
+  wenn mindestens ein eingehender Wert aussagekräftig in den Quellen steht. Ihr Ergebnis nach »=« ist das
+  eigene des Modells; nachgerechnet wird es nur bei »Gründlich prüfen«. Weitere Eingangswerte dürfen
+  Ergebnisse früherer Rechnungen derselben Antwort sein. Eine Summe ohne gezeigte Rechnung, die nicht in
+  den Quellen steht, bleibt »ohne Quellenangabe«. Der Skill »recherche« wird seit Beta 280 tatsächlich
+  installiert; vorher fehlte er, obwohl der Systemtext auf ihn verweist.

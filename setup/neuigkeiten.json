@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 280,
+      "datum": "2026-12-22",
+      "titel": "Recherchen mit Quellen",
+      "punkte": [
+        {
+          "titel": "Recherche-Regeln an Bord",
+          "text": "Brain Agent kennt jetzt bei jeder Recherche die Regeln für Quellenangaben – auch für Abfragen aus angebundenen Systemen und für Tabellen."
+        },
+        {
+          "titel": "Rechnungen zählen",
+          "text": "Eine gezeigte Rechnung mit Werten aus den Unterlagen gilt in der Belegprüfung als belegt."
+        }
+      ]
+    },
+    {
       "beta": 279,
       "datum": "2026-12-22",
       "titel": "Belegprüfung mit Augenmaß",
