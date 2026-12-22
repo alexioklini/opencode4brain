@@ -109,6 +109,11 @@ Ein falsch geschriebener Schlüssel wird abgelehnt (statt still die Vorgabe zu n
 
 **Das Wissen** (seit 1.1.0, 22.12.2026) stammt aus der Abfragensammlung der Bank (Showcase-Berichte und
 SQL-Server-Skripte, 647 Dateien, 226 Tabellen), ohne Kundendaten – Kundennummern stehen nur als Platzhalter.
+Es ist internes Wissen der Bank und liegt **nicht in diesem öffentlichen Repository** (Entscheidung 22.12.2026):
+`build.sh` kopiert `guide.md`, `sections.md` und `instructions.txt` aus `$TAMBAS_WISSEN` (Vorgabe
+`~/Documents/dev/tambas-wissen-privat`) nach `wissen/` (dort per `.gitignore` ausgeschlossen); ohne sie läuft
+der Konnektor mit einem kurzen eigenen Hinweis. Die exe enthält das Wissen und wird deshalb **nicht als
+öffentliches Release** veröffentlicht, sondern direkt an die Bank-IT gegeben.
 Die Server-Anweisung (`wissen/instructions.txt`) geht in jeder Anfrage mit (opencode setzt sie als
 `<mcp_instructions>` in den Systemtext); die Beschreibungen der Werkzeuge sieht das Modell nur mit
 `codemode: false` am Server (im Manifest), sonst erst nach `search()` im Code-Modus. Showcase-Syntax

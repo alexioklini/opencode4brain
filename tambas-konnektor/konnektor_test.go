@@ -192,10 +192,10 @@ func TestServiceWithOwnLogin(t *testing.T) {
 	if text, isErr := anon.tool("tambas_libraries", nil); !isErr || text != noLogin {
 		t.Error(text)
 	}
-	if text, isErr := anon.tool("tambas_guide", nil); isErr || !strings.Contains(text, "IE05") || len([]rune(text)) > 24000 {
+	if text, isErr := anon.tool("tambas_guide", nil); isErr || guide != noGuide && !strings.Contains(text, "IE05") || len([]rune(text)) > 24000 {
 		t.Error("guide without login (IE05, at most 24,000 characters: opencode cuts tool results at 25,600)", isErr, len([]rune(text)))
 	}
-	if text, isErr := anon.tool("tambas_wissen", map[string]any{"suche": "KP Ertrag Kupon"}); isErr || !strings.Contains(text, "KP") {
+	if text, isErr := anon.tool("tambas_wissen", map[string]any{"suche": "KP Ertrag Kupon"}); isErr || guide != noGuide && !strings.Contains(text, "KP") {
 		t.Error("tambas_wissen without login", isErr, text)
 	}
 	// Node's fetch sends ä as one Latin-1 byte
@@ -293,6 +293,9 @@ func TestManifest(t *testing.T) {
 // The connector's knowledge (wissen/, from the bank's own queries, 22.12.2026) has its own words: no
 // commands of the old skill script, the guide under opencode's cut of a tool result.
 func TestKnowledgeForTheConnector(t *testing.T) {
+	if guide == noGuide {
+		t.Skip("no private knowledge in wissen/ (TAMBAS_WISSEN)")
+	}
 	for _, s := range []string{guide, sectionsText, instructions} {
 		for _, bad := range []string{" oq ", "--search", "--where", "SKILL.md"} {
 			if strings.Contains(s, bad) {
@@ -331,6 +334,9 @@ func TestShowcaseSyntaxIsRefusedWithAHint(t *testing.T) {
 }
 
 func TestLookupFindsSectionsByHeading(t *testing.T) {
+	if guide == noGuide {
+		t.Skip("no private knowledge in wissen/ (TAMBAS_WISSEN)")
+	}
 	text := lookup("IE05 Kundennummer")
 	if !strings.Contains(text, "IE05") {
 		t.Fatal(text)

@@ -4,7 +4,7 @@ package main
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"errors"
 	"fmt"
 	"math"
@@ -17,16 +17,27 @@ import (
 // opencode puts them into the system text; the tools' descriptions reach the model only with
 // codemode off).
 //
-//go:embed wissen/guide.md
-var guide string
+// The files are the bank's internal knowledge: not in the public repository (operator 22.12.2026).
+// build.sh copies them from $TAMBAS_WISSEN (default ~/Documents/dev/tambas-wissen-privat) into
+// wissen/ before it builds; without them the connector runs with a short guide of its own.
+//
+//go:embed wissen
+var wissenFS embed.FS
 
-//go:embed wissen/sections.md
-var sectionsText string
+func wissenFile(name, fallback string) string {
+	if b, err := wissenFS.ReadFile("wissen/" + name); err == nil {
+		return string(b)
+	}
+	return fallback
+}
 
-//go:embed wissen/instructions.txt
-var instructionsText string
+var (
+	guide        = wissenFile("guide.md", noGuide)
+	sectionsText = wissenFile("sections.md", "")
+	instructions = strings.TrimSpace(wissenFile("instructions.txt", "TAMBAS is the bank's core banking system (DB2 for i through a SQL Server linked server, read-only). Call tambas_guide once before the first query. DB2 rules: one statement without a semicolon, FETCH FIRST n ROWS ONLY, lists as 'A', 'B', names with $ in double quotes. Select only the columns you need."))
+)
 
-var instructions = strings.TrimSpace(instructionsText)
+const noGuide = "This build of the connector has no TAMBAS guide. Explore with tambas_libraries, tambas_tables and tambas_columns (German field texts); never guess names."
 
 type obj = map[string]any
 
