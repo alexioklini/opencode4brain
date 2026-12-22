@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -195,6 +196,35 @@ func TestStaleAutomationIsMadeAnew(t *testing.T) {
 	e.syncLocal()
 	if calls := d.read("fake", "calls"); !strings.Contains(calls, "automationID=aut_1") || !strings.Contains(calls, `"cron":"0 * * * *"`) {
 		t.Errorf("an old plan stayed:\n%s", calls)
+	}
+}
+
+// Made twice before (two syncs at once): the second automation of the same name is removed, none
+// is made anew (Beta 133, Beta 277 right after an update).
+func TestTwinAutomationIsRemoved(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	e.saveLocalDraft(specialAgent{ID: "orf", Name: "ORF", Prompt: "Schlagzeilen", Output: agentOutput{Type: "text"}}, "")
+	e.goLive("orf", "")
+	x, _ := e.saveExecution(localExecution{Agent: "local:orf", Name: "ORF", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 * * * *"}})
+	name := "Brain-Agent ORF (brain-exec " + x.ID + "@l1)"
+	good := e.shellProgram() + " agents exec " + x.ID + " --trigger schedule"
+	one := func(id string) map[string]any {
+		return map[string]any{"id": id, "name": name, "status": "active",
+			"trigger": map[string]string{"type": "cron", "cron": "0 * * * *", "tz": "Europe/Vienna"},
+			"action":  map[string]string{"type": "shell", "command": good}}
+	}
+	data, _ := json.Marshal(map[string]any{"data": []map[string]any{one("aut_1"), one("aut_2")}})
+	d.write(string(data), "fake", "automations")
+	d.write("", "fake", "calls")
+	e.syncLocal()
+	calls := d.read("fake", "calls")
+	if !strings.Contains(calls, "automationID=aut_2") || strings.Contains(calls, "automationID=aut_1") || strings.Contains(calls, "automation.create") {
+		t.Errorf("twin not removed or one made anew:\n%s", calls)
+	}
+	if _, err := os.Stat(filepath.Join(e.base, "automations.lock")); err == nil {
+		t.Error("lock left behind")
 	}
 }
 

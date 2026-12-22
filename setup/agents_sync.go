@@ -331,6 +331,14 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 	if !exists(e.cliPath()) {
 		return
 	}
+	// One at a time, also across processes: the window, the update service and »brain-setup agents
+	// …« of a chat each sync. Two at once both found an automation missing and made it twice
+	// (Beta 133, again win-test and mac-test Beta 277 right after an update).
+	automationsMu.Lock()
+	defer automationsMu.Unlock()
+	if unlock := e.waitLock("automations.lock", 60*time.Second); unlock != nil {
+		defer unlock()
+	}
 	var have []automationInfo
 	if err := e.api("experimental.automation.list", nil, nil, &have); err != nil {
 		e.say("Hinweis: opencode-Automationen nicht lesbar: %v", err)
@@ -505,10 +513,11 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				} else {
 					data.untry(e, p.def.ID)
 				}
-			} else if !x.stale(cron, tz, command) {
+			} else if !x.stale(cron, tz, command) && !present[x.Name] {
 				present[x.Name] = true
 				continue
 			}
+			// a second one of the same name (made twice before): removed, one stays
 		}
 		if err := e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil); err != nil {
 			e.say("Hinweis: Automation %s nicht entfernt: %v", x.Name, err)

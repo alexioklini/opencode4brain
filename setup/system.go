@@ -429,6 +429,39 @@ func (e *env) lock() (func(), error) {
 	return func() { os.Remove(path) }, nil
 }
 
+// automationsMu: one automation sync per process (waitLock: one across processes).
+var automationsMu sync.Mutex
+
+// waitLock: a lock file in ~/.brain-setup that another process of brain-setup may hold; waited for
+// up to `wait`. One left by a process that died, or older than 2 minutes, is taken over. Without it
+// in time: nil (the caller goes on, as before the lock).
+func (e *env) waitLock(name string, wait time.Duration) func() {
+	path := filepath.Join(e.base, name)
+	if err := os.MkdirAll(e.base, 0o755); err != nil {
+		return nil
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		if f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
+			fmt.Fprintf(f, "%d\n", os.Getpid())
+			f.Close()
+			return func() { os.Remove(path) }
+		}
+		if info, err := os.Stat(path); err == nil {
+			data, _ := os.ReadFile(path)
+			pid, perr := strconv.Atoi(strings.TrimSpace(string(data)))
+			if time.Since(info.ModTime()) > 2*time.Minute || (perr == nil && pid > 0 && pid != os.Getpid() && !processAlive(pid)) {
+				os.Remove(path)
+				continue
+			}
+		}
+		if time.Now().After(deadline) {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // openLog appends to ~/.brain-setup/log.txt; a file over 1 MB becomes log.old.txt.
 func (e *env) openLog() func() {
 	path := filepath.Join(e.base, "log.txt")
