@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belStoredRequest, belSourceHint, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1403,4 +1403,26 @@ test("source hint: every content a tool brought ends with the same reminder, onc
   assert.ok(value.startsWith("Umsatz 4,35 Mio.") && value.includes("»Quellen«"))
   lib.belSourceHint(input)
   assert.equal(input.messages[2].content[0].result.value, value)
+})
+
+test("quick check: figures that stand in what the chat asked or read have their origin – rows, rounded sums, the query's year, database dates (Bank, 22.12.2026)", () => {
+  const result = "WPBEZ;ISIN;ANZ;KAUF;VERK;STUECK;BETRAG;WHG\nOMV;AT0000743059;284;159;125;1316470;90372034.87;EUR\nPolytec Holding AG;AT0000A00XX9;500;253;247;3882036;17241974.93;EUR\n" +
+    "Wr.Privatbk.Ausgew.;AT0000675798;783;48;735;139680;2068736.90;EUR\nWr.Privatb.Eur.Pr.A;AT0000500277;674;25;649;45431.6;291445.31;EUR\n" +
+    "AGORA Immo.FRN 17-27;300000;323.5;979475.00;979575.00;20261229\nAT & S;1500;110.55;165692.34;20261223\nBUCHDAT 20261221 VALUTA 20261222"
+  const query = JSON.stringify({ sql: "SELECT … FROM H010DTA.WF WHERE WFSTAT = 4 AND VALUTA BETWEEN 20260101 AND 20261231" })
+  const pool = lib.belFactPool([{ text: result }, { text: query }])
+  for (const ok of [
+    "1 – Wr.Privatbk.Ausgew. – AT0000675798 – 783 – 48 – 735 – 139.680 – 2.068.736,90 – EUR.",
+    "Die Privatkundenanleihen (Pos. 1–2) werden überwiegend verkauft (735 vs. 48 Käufe bzw. 649 vs. 25).",
+    "Nach Volumen dominiert OMV mit ~90,4 Mio. EUR; bei den Stücken führt Polytec mit ~3,9 Mio. Stück.",
+    "Zeitraum: Kalender 2026 nach Valutadatum; das laufende Jahr ist noch nicht abgeschlossen.",
+    "Alle drei Geschäfte wurden am 21.12.2026 gebucht, Valuta 22.12.2026.",
+    "Kauf und Verkauf von je 300.000 „AGORA Immo.FRN 17-27“ (Valuta 29.12.2026, Kurs 323,5, Beträge 979.475 bzw. 979.575 EUR) sowie ein Kauf von 1.500 „AT & S“ (Valuta 23.12.2026, Kurs 110,55, 165.692,34 EUR).",
+  ]) assert.equal(lib.belFromPool(ok, pool), true, ok)
+  for (const no of [
+    "OMV erzielte 91,8 Mio. EUR.",                 // not in the result
+    "Es waren 3 Geschäfte.",                         // only a small number: no proof of anything
+    "Valuta war der 15.11.2026.",                    // a date not there
+    "Plug Power wurde 2025 am meisten gehandelt.",   // a year neither asked nor read
+  ]) assert.equal(lib.belFromPool(no, pool), false, no)
 })

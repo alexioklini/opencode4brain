@@ -354,6 +354,41 @@ function belSameDate(a, b) {
     && (a.year === undefined || a.year === b.year)
 }
 
+/** The figures and dates of texts (what the chat read, the calls it made), and the years written
+ *  in them in any form (»20260101«, »'2026-01-01'«), for belFromPool. */
+function belFactPool(sources) {
+  const facts = [], years = new Set()
+  for (const s of sources || []) {
+    const text = String((s && s.text) || "")
+    if (!text) continue
+    for (const f of belFacts(text)) if (f.kind === "zahl" || f.kind === "datum" || f.kind === "zeit") facts.push(f)
+    // a year on its own or at the head of a date in any form (»2026«, »2026-12-21«, »20261221«)
+    for (const m of text.matchAll(/(?<!\d)((?:19|20)\d{2})(?=(?:\d{4})?(?!\d))/g)) years.add(+m[1])
+    // a database's compact date: 20261221
+    for (const m of text.matchAll(/(?<!\d)((?:19|20)\d{2})(\d{2})(\d{2})(?!\d)/g)) {
+      const month = +m[2], day = +m[3]
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) facts.push({ kind: "datum", year: +m[1], month, day })
+    }
+  }
+  return { facts, years }
+}
+
+/** Every figure and date of the claim stands in the pool, at least one of them not a small number
+ *  (»Pos. 1–2« alone would be found anywhere): then the claim comes from there. */
+function belFromPool(claim, pool) {
+  const want = belFacts(claim).filter((f) => f.kind === "zahl" || f.kind === "datum" || f.kind === "zeit")
+  if (!want.length || !pool) return false
+  const telling = (f) => f.kind !== "zahl" || f.year || f.scale || f.decimals > 0 || Math.abs(f.value) >= 100
+  if (!want.some(telling)) return false
+  return want.every((a) => {
+    if (a.kind === "zahl" && a.year) return pool.years.has(a.value)
+    if (a.kind === "zahl" && !telling(a)) return true
+    if (a.kind === "datum") return pool.facts.some((b) => b.kind === "datum" && belSameDate(a, b)) || (a.year && a.month === undefined && pool.years.has(a.year))
+    if (a.kind === "zeit") return pool.facts.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
+    return pool.facts.some((b) => b.kind === "zahl" && !b.year && belSameNumber(a, b))
+  })
+}
+
 /** The guard: every figure, date and unit of the claim stands in the passage. */
 /** The claim stands word for word in the passage (case, spaces and end marks aside; at least 25
  *  characters): the router's backing then needs no certainty (Beta 257: »Verantwortlich für den
@@ -1031,7 +1066,7 @@ function createBelege(deps) {
       const wrote = belWritten({ messages: input.messages.map((m, i) => i < user ? { ...m, role: "assistant" } : m) })
       const origin = (it) => { const o = it.path ? belHelperOrigin(input.messages, it.path, wrote) : ""; return o ? { origin: o } : {} }
       const sources = [...items.filter((it) => it.art === "inhalt" && it.fresh && it.text && it.text.trim() && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => it.fresh)]
-        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: belPageBreaks(belNoHint(it.text)), ...media(it), ...origin(it) }))
+        .map((it, n) => ({ id: "q" + n, source: it.source, name: it.name, path: it.path || "", text: belPageBreaks(belNoHint(it.text)), ...(it.query ? { query: it.query } : {}), ...media(it), ...origin(it) }))
       // what earlier turns of the chat read: candidates as well (operator 2026-12-21), newest first, bounded
       const earlier = belEarlier([...items.filter((it) => it.art === "inhalt" && !it.fresh && it.text && (!BEL_MEDIA.test(it.text) || it.path)), ...shell.filter((it) => !it.fresh)])
         .map((it, n) => ({ id: "f" + n, ...it, text: belPageBreaks(belNoHint(it.text)), ...media(it), ...origin(it) }))
@@ -1165,7 +1200,9 @@ function createBelege(deps) {
     const rest = items.filter((one) => {
       one.obvious = !sourceless && belObviousClaim(one.text)
       if (one.obvious) one.p = 1
-      return !one.obvious && (!sourceless || belFactCandidate(one.text))
+      // the quick check asks only for an origin: a sentence without a figure, date or name is not
+      // asked for one (»Beträge sind in Abrechnungswährung«, Bank 22.12.2026) – »Gründlich prüfen« does
+      return !one.obvious && ((!sourceless && !zitate) || belFactCandidate(one.text))
     })
     if (sourceless && !rest.length) return { sources, items: [], sourceless, off: false }
     let ps = {}
@@ -1341,7 +1378,14 @@ function createBelege(deps) {
         const c = belCitation(text)
         return c.cited && c.files.length && (turn.chatFiles || []).length ? belCiteStatus(text, known) : "ohne"
       }
-      const claims = items.filter((one) => one.p !== null).map((one) => ({ ...belItemBase(one), status: status(one.text) }))
+      // a claim whose figures all stand in what the chat read or asked (a table from a query, its
+      // rounded sums, the query's own conditions) has its origin, named or not (Bank, 22.12.2026:
+      // 28 rows of a TAMBAS table »ohne Quellenangabe«); only on the device, no router
+      const pool = sourceless ? null : belFactPool([...(sources || []), ...(turn.sources || []).filter((s) => s.query).map((s) => ({ text: s.query }))])
+      const claims = items.filter((one) => one.p !== null).map((one) => {
+        const s = status(one.text)
+        return { ...belItemBase(one), status: s === "ohne" && pool && belFromPool(one.text, pool) ? "zitiert" : s }
+      })
       return { claims, off: false, sourceless }
     }
     const first = belFirst(items)
