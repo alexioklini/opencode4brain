@@ -5,7 +5,7 @@ description: Knowledge collections (Wissen) – folders and files made searchabl
 
 # Knowledge collections
 
-Every command is `python scripts/wiki.py <command>` – exactly this line, from any folder; never search for wiki.py. Below, `wiki.py X` means this command. `--json` gives machine output, `--wiki NAME` names the collection.
+Every command is `python scripts/wiki.py <command>` – exactly this line, from any folder; never search for wiki.py. If it does not start (»not found«, »Python wurde nicht gefunden«), do not look for another Python or search the disk: say in one line that Wissen is not ready on this device yet. Below, `wiki.py X` means this command. `--json` gives machine output, `--wiki NAME` names the collection.
 
 A **collection** has one storage location (`index.md` pages, `files.md` file list, `log.md`, page folders, `.wiki-cache/`) and **sources** (folders or files) that are read where they lie, never copied. Every collection lists and converts its files; **summary pages exist only for file kinds or files the user chose**, never for everything.
 

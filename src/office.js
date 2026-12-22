@@ -486,7 +486,29 @@ function officeStart(option, env = process.env) {
     // A missing skill only means the model does not know about the environment.
   }
   const source = (option && typeof option === "object" && typeof option.source === "string" && option.source) || env.OPENCODE4BRAIN_OFFICE_SOURCE || ""
-  return officeEnsure({ envDir, source, env }).catch(() => null)
+  // Said at once, before opencode counts the plugin as loaded: brain-setup and the window go by
+  // status.json, and a »ready« of the version before must not stand while the new one is set up.
+  const statusFile = path.join(envDir, "status.json")
+  let marked = false
+  try {
+    const key = officePlatform()
+    if (OFFICE_PACKAGES.python.files && OFFICE_PACKAGES.python.files[key] && OFFICE_PACKAGES.libs.files && OFFICE_PACKAGES.libs.files[key]) {
+      const need = officeNeeded(envDir)
+      if (need.python || need.libs) {
+        fs.mkdirSync(envDir, { recursive: true })
+        officeWriteJSON(statusFile, { state: "installing", step: "Wird vorbereitet", started: new Date().toISOString(), by: process.pid })
+        marked = true
+      }
+    }
+  } catch {}
+  return officeEnsure({ envDir, source, env }).then((result) => {
+    // another process had just finished it: the mark of this one must not stay
+    if (marked && result && result.state === "ready" && !result.changed) {
+      const now = officeReadJSON(statusFile)
+      if (now.state === "installing" && now.by === process.pid) officeWriteJSON(statusFile, { state: "ready", ...result.versions, at: new Date().toISOString() })
+    }
+    return result
+  }).catch(() => null)
 }
 
 export const office = {

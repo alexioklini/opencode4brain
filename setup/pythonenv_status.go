@@ -8,11 +8,65 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
+
+// pythonWait: how long brain-setup waits for the environment after opencode's start, and how often
+// it looks.
+var pythonWait, pythonWaitPoll = 20 * time.Minute, time.Second
+
+// usesPythonEnv: the configuration names the plugin that sets the environment up.
+func usesPythonEnv(targets []string) bool {
+	for _, t := range targets {
+		if name := piiPackageName(t); name == "opencode4brain" || strings.HasPrefix(name, "opencode4brain-") {
+			return true
+		}
+	}
+	return false
+}
+
+// waitPythonEnv: after opencode's start, until the environment the plugin sets up is ready – a setup
+// or an update is done only then (Bank, 22.12.2026: »alles in Ordnung«, and a PDF a minute later
+// still found Python not ready). Nothing to wait for where the plugin sets nothing up.
+func (e *env) waitPythonEnv(targets []string) error {
+	if !usesPythonEnv(targets) {
+		return nil
+	}
+	deadline := time.Now().Add(pythonWait)
+	said := ""
+	for {
+		p := e.pythonEnvState(true, true, e.now())
+		switch {
+		case p == nil || p.State == "ready":
+			if said != "" {
+				e.say("✓ Python-Umgebung bereit")
+			}
+			return nil
+		case p.State == "failed":
+			return errors.New(p.problem())
+		case p.State == "missing":
+			return nil // switched off or not for this computer: the overview says so
+		}
+		step := p.Step
+		if step == "" {
+			step = "läuft"
+		}
+		if step != said {
+			e.say("Python-Umgebung wird eingerichtet: %s …", step)
+			said = step
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("Python-Umgebung nach %d Minuten nicht fertig (%s)", int(pythonWait.Minutes()), step)
+		}
+		time.Sleep(pythonWaitPoll)
+	}
+}
 
 type pythonEnvStatus struct {
 	State string `json:"state"` // ready, installing, failed, missing

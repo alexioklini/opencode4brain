@@ -71,7 +71,11 @@ export function sharedPython(platform = process.platform, env = process.env, hom
   const base = env.OPENCODE_PYTHON_ENV || (env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "opencode", "python-env")
     : platform === "win32" && env.APPDATA ? path.join(env.APPDATA, "opencode", "python-env") : path.join(home, ".config", "opencode", "python-env"))
   const python = platform === "win32" ? path.join(base, "venv", "Scripts", "python.exe") : path.join(base, "venv", "bin", "python")
-  return fs.existsSync(python) && fs.existsSync(path.join(base, "versions.json")) ? python : ""
+  // Always this fixed path, as the Office skills of opencode4brain name it: the skill is written
+  // once at opencode's start, and an environment set up after it was named only »python« until the
+  // next start (Bank, 22.12.2026). Until it is ready brain-setup and the window wait, and the skill
+  // says it is not ready yet.
+  return python
 }
 
 function quote(file) {

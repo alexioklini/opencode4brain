@@ -200,7 +200,11 @@ Python 3.9. Pfade in Skill und `/wiki` stehen unter Windows mit `/` (Git Bash ze
 Pfade mit `\`) und in doppelten Anführungszeichen, sobald sie mehr als einfache Zeichen enthalten.
 Seit 2.0.16 schreibt `server.js` den Skill auch bei gleicher Version neu, wenn er noch einen anderen
 Interpreter nennt – kam die gemeinsame Umgebung erst nach der ersten Kopie, stand dort sonst für immer
-`python` (unter Windows der Store-Platzhalter) – und nimmt die vorhandene Umgebung ohne Startprobe.
+`python` (unter Windows der Store-Platzhalter) – und nimmt die vorhandene Umgebung ohne Startprobe. Seit 2.0.17
+nennt der Skill immer den festen Pfad der gemeinsamen Umgebung, auch bevor sie eingerichtet ist (wie die
+Office-Skills): der Skill wird nur beim Start von opencode geschrieben, und eine Umgebung, die erst danach
+fertig wurde, stand bis zum nächsten Start als `python` darin. Startet er nicht, sagt das Modell, dass
+Wissen noch nicht bereit ist, statt ein anderes Python zu suchen.
 
 **RTF und OpenDocument** (`.rtf .odt .ods .odp`, am Mac auch `.doc`) liest markitdown nicht
 (RTF käme als Rohtext heraus). `markitdown_convert.py` gibt sie deshalb an die Leser von

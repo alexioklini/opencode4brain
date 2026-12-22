@@ -161,6 +161,49 @@ function lastPart(dir) {
   return parts[parts.length - 1] || dir;
 }
 
+// ---- no work while the Python environment is set up --------------------------------------------
+// The plugin sets it up at opencode's start, after an installation and after an update that brings
+// a new one; Office, PDF, Ansichten, Wissen and Übersetzungen run on it. Until it is ready the window
+// is covered (Bank, 22.12.2026: a PDF asked for right after the installation found it not ready).
+// A failed setup offers »Erneut versuchen«, and to go on without it.
+function pyGate(s) {
+  var py = s && s.python, gate = $('py-gate');
+  var show = py && (py.state === 'installing' || (py.state === 'failed' && !pyGate.without));
+  if (!show) {
+    if (gate) gate.remove();
+    clearTimeout(pyGate.timer);
+    if (py && py.state === 'ready') pyGate.without = false;
+    return;
+  }
+  if (!gate) {
+    gate = document.createElement('div');
+    gate.id = 'py-gate';
+    gate.style.cssText = 'position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:var(--bg)';
+    document.body.appendChild(gate);
+  }
+  var html = py.state === 'installing'
+    ? '<div style="text-align:center;max-width:420px;padding:24px"><div class="spinner" style="margin:0 auto 16px"></div>' +
+      '<h2 style="margin:0 0 8px">Brain Agent wird eingerichtet</h2>' +
+      '<p style="margin:0 0 6px">Office, PDF, Ansichten, Wissen und Übersetzungen werden vorbereitet. Das dauert einige Minuten; danach geht es von selbst weiter.</p>' +
+      (py.step ? '<p class="muted" style="margin:0">' + esc(py.step) + ' …</p>' : '') + '</div>'
+    : '<div style="text-align:center;max-width:420px;padding:24px">' +
+      '<h2 style="margin:0 0 8px">Einrichtung nicht abgeschlossen</h2>' +
+      '<p style="margin:0 0 16px">Office, PDF, Ansichten, Wissen und Übersetzungen gehen so nicht. Brain Agent startet beim erneuten Versuch neu.</p>' +
+      '<button class="btn" data-py="retry">Erneut versuchen</button> <button class="btn btn-ghost" data-py="without">Ohne sie weiterarbeiten</button></div>';
+  if (gate.getAttribute('data-html') !== html) {
+    gate.setAttribute('data-html', html);
+    gate.innerHTML = html;
+    var r = gate.querySelector('[data-py="retry"]'), w = gate.querySelector('[data-py="without"]');
+    if (r) r.onclick = function () { restartDialog(); };
+    if (w) w.onclick = function () { pyGate.without = true; pyGate(s); };
+  }
+  // the state of the setup is not announced: asked for while the cover is up
+  clearTimeout(pyGate.timer);
+  pyGate.timer = setTimeout(function () {
+    api('GET', 'status').then(function (n) { state.status = n; render(); }).catch(function () { pyGate(state.status); });
+  }, 3000);
+}
+
 // ---- events from the app -------------------------------------------------------------------
 
 function listen() {
@@ -267,6 +310,7 @@ function render() {
   if (!s) return;
   drawFoot();
   updStrip();
+  pyGate(s);
   meterStatus();
   // The state this device has, beside the name; amber while a newer one waits.
   var stand = $('brand-stand');

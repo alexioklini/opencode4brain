@@ -321,9 +321,18 @@ func (r *runner) run() int {
 	if cliBackup != "" {
 		os.Remove(cliBackup)
 	}
+	// Done only with the Python environment ready (the plugin sets it up at opencode's start). Not
+	// counted as a failed update: the plugin tries again at the next start, the overview shows it
+	// with »Erneut versuchen« and the router gets it.
+	if !r.dry && cli && len(r.problems) == 0 {
+		if err := e.waitPythonEnv(targets); err != nil {
+			e.say("✗ %v", err)
+		}
+	}
 	if !r.dry && len(r.problems) == 0 {
 		e.prunePluginCache()
 		e.prunePluginFolders(m)
+		e.pruneDownloads(m)
 	}
 
 	// ---- remember

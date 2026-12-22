@@ -1290,6 +1290,10 @@ func restartAndWait(e *env) int {
 		e.say("✗ %v", err)
 		return exitProblem
 	}
+	if err := e.waitPythonEnv(targets); err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
 	e.say("✓ Brain Agent ist wieder bereit")
 	return exitOK
 }

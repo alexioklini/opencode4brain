@@ -7,7 +7,7 @@ description: Translate a Word, PowerPoint, Excel, PDF or text file, a photo or a
 
 A script cuts the document into numbered pieces, you translate the pieces, the script writes them back into a copy. Never change the original.
 
-- **Script:** `python scripts/uebersetzen.py`
+- **Script:** `python scripts/uebersetzen.py` – if it does not start (»not found«, »Python wurde nicht gefunden«), do not look for another Python or search the disk: say in one line that translations are not ready on this device yet.
 - **Work folder:** a new folder in your helper folder of this chat (not beside the document, not in the skill folder).
 
 ## Steps

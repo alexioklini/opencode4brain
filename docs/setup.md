@@ -40,6 +40,16 @@ Stand: 18.12.2026 · macOS und Windows · opencode 2.6.4 ab brain-setup 0.36.0 (
   von opencode im Hintergrund einrichtet. Fehlgeschlagen, seit 45 Minuten unfertig oder bei laufendem Dienst
   nie begonnen gilt als Problem: es geht mit den übrigen Problemen an den Router (Seite „Geräte“), und
   »Erneut versuchen« startet Brain Agent neu, worauf das Plugin die Einrichtung wiederholt.
+  Seit 0.40.23 gilt ein Setup oder Update erst als fertig, wenn die Umgebung bereit ist: nach dem Start von
+  opencode wartet brain-setup (bis 20 Minuten) und zeigt den Schritt (»Python-Umgebung wird eingerichtet: …«);
+  ein Fehlschlag gilt nicht als gescheitertes Update (das Plugin versucht es beim nächsten Start erneut).
+  Solange die Umgebung eingerichtet wird – auch bei einem Update im laufenden Betrieb, das eine neue bringt –,
+  deckt das Fenster alles ab (»Brain Agent wird eingerichtet«); nach einem Fehlschlag mit »Erneut versuchen«
+  und »Ohne sie weiterarbeiten«. Das Plugin schreibt »wird eingerichtet« schon beim Laden, bevor opencode es
+  als geladen meldet. Alle Skills (Office, PDF, Ansichten, Wissen, Übersetzungen) nennen den festen Pfad der
+  Umgebung, auch bevor sie da ist: er stimmt ohne Neustart, sobald sie fertig ist.
+- **Downloads** (seit 0.40.23): nach einem Update ohne Fehler bleiben in `~/.brain-setup/downloads` die
+  Dateien des Manifests und je Datei die Version davor als Rückfall; ältere Versionen werden entfernt.
 - Jedes Gerät **meldet seinen Zustand an den LLM-Router**, der ihn auf der Seite „Geräte“
   zeigt (Abschnitt 12).
 

@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 278,
+      "datum": "2026-12-22",
+      "titel": "Einrichtung bis zum Ende",
+      "punkte": [
+        {
+          "titel": "Erst fertig, dann los",
+          "text": "Nach der Installation und nach Updates wartet Brain Agent, bis Office, PDF, Ansichten, Wissen und Übersetzungen eingerichtet sind, und zeigt so lange, was gerade geschieht."
+        },
+        {
+          "titel": "Ohne Neustart bereit",
+          "text": "Ansichten, Wissen und Übersetzungen funktionieren gleich nach der Einrichtung, ohne Brain Agent neu zu starten."
+        },
+        {
+          "titel": "Weniger Speicherplatz",
+          "text": "Alte Downloads früherer Versionen werden aufgeräumt; die vorige Version bleibt als Rückfall."
+        }
+      ]
+    },
+    {
       "beta": 277,
       "datum": "2026-12-22",
       "titel": "Ruhigere Chats",
