@@ -1805,6 +1805,18 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   PII-Schutz: gedeckt, neue Werte mit Prüfdialog; Ordnersperre und Inhaltsprüfung gelten ebenso. Es
   gibt keinen Nebenweg am Schutz vorbei. Das Modell schreibt korrigierte Dateien nur als Kopie
   `<Name> (korrigiert).<Endung>`; der Zug danach wird wie jeder andere geprüft.
+- **Schnelle Prüfung = Quellenangaben (seit Beta 267, Betreiber 22.12.2026):** Ob eine Quelle eine
+  Aussage stützt, entscheidet nur noch »Gründlich prüfen«. Die schnelle Prüfung nach jeder Antwort
+  fragt nur, ob eine Aussage ihre Herkunft nennt (`belCiteStatus`): »mit Quelle«, »ohne
+  Quellenangabe« oder »Quelle nicht gelesen« (eine genannte Datei, die der Chat nie gelesen hat).
+  Ob ein Satz eine Aussage ist, sagt das Gerät selbst bei Zahl, Datum, Uhrzeit oder Namen; die
+  übrigen Sätze ordnet Clef ein (`kind: "aussagen"`, maskiert). `kind: "stuetzt"` geht nicht mehr an
+  den Router (das alte Verfahren bleibt als Option `belegeMode: "stuetzt"`).
+- **Gründlich prüfen:** Der Prüfer bekommt die vollständigen Quellen der geprüften Runde (Dateien,
+  Webseiten, Werkzeugergebnisse) in seinem Prüfauftrag – so, wie sie an das Modell gingen
+  (maskiert, wo der Chat geschützt ist). Sein Modell stellt der Router je API-Key ein (»Gründliche
+  Prüfung«, `GET /v1/belege-pruefer`, Router 0.1.342; ohne Einstellung Lyric 4), nie das Modell des
+  Chats.
 - **Arbeiten mit Quellen (seit Beta 266):** Jedes Modell bekommt in jedem Chat direkt nach der
   Vertraulichkeitsregel einen festen Absatz (`SOURCES_NOTE` in `src/core.js`, immer derselbe Text an
   derselben Stelle, cache-stabil): Werte nur aus den Quellen, Herkunft mit Datei und Stelle dahinter,

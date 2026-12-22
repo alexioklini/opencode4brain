@@ -2,6 +2,29 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 267,
+      "datum": "2026-12-22",
+      "titel": "Belege neu",
+      "punkte": [
+        {
+          "titel": "Schnelle Prüfung",
+          "text": "Nach einer Antwort zeigt »Belege«, welche Aussagen ihre Quelle nennen: »mit Quelle«, »ohne Quellenangabe« oder »Quelle nicht gelesen«. Ob die Quelle die Aussage wirklich stützt, klärt »Gründlich prüfen«."
+        },
+        {
+          "titel": "Wann geprüft wird",
+          "text": "In den Einstellungen wählst du: immer, nur bei Recherchen oder aus. Im Fenster »Belege« schaltest du die Prüfung je Chat um; beim Einschalten wird nachgeholt."
+        },
+        {
+          "titel": "Unter jeder Antwort",
+          "text": "Noch nicht geprüfte Antworten lassen sich direkt darunter prüfen – schnell oder gründlich."
+        },
+        {
+          "titel": "Gründlich prüfen",
+          "text": "Der Prüfer sieht jetzt alle Quellen der Antwort vollständig, auch Daten aus dem Web. Sein Modell legt die IT je Zugang fest."
+        }
+      ]
+    },
+    {
       "beta": 266,
       "datum": "2026-12-22",
       "titel": "Antworten mit Quellen",
