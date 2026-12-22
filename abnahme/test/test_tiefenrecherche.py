@@ -247,5 +247,20 @@ class Checks(Base):
         self.assertIn("Liste nach »Beendete entfernen«", " ".join(self.judge("unteragenten-fenster").reasons))
 
 
+class Background(Base):
+    def test_after_results_needs_idle_after_the_last_result(self):
+        saved = F.M.messages
+        try:
+            res = {"type": "synthetic", "text": '<background-result kind="subagent">…'}
+            for seq, want in (([{"type": "user"}, {"type": "assistant"}, {"type": "idle"}], False),
+                              ([{"type": "user"}, {"type": "idle"}, res, {"type": "assistant"}], False),
+                              ([{"type": "user"}, {"type": "idle"}, res, {"type": "assistant"}, {"type": "idle"}], True),
+                              ([{"type": "user"}, {"type": "idle"}, res, {"type": "idle"}, res], False)):
+                F.M.messages = lambda chat, seq=seq: seq
+                self.assertEqual(F.after_results("c"), want, seq)
+        finally:
+            F.M.messages = saved
+
+
 if __name__ == "__main__":
     unittest.main()

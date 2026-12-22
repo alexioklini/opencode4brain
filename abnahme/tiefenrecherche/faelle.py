@@ -208,6 +208,20 @@ def aufraeumen_reste(say):
 
 
 gui_vorher = M.gui_vorher
+def after_results(chat):
+    """A helper's result came (a message of type »synthetic« with <background-result>, which turns()
+    does not count as a turn – mac-test 282) and the chat went idle after the last one."""
+    state = None   # None: no result yet; False: a result, not idle since; True: idle after it
+    for m in M.messages(chat):
+        if not isinstance(m, dict):
+            continue
+        if m.get("type") == "synthetic" and "<background-result" in str(m.get("text") or ""):
+            state = False
+        elif m.get("type") == "idle" and state is not None:
+            state = True
+    return state is True
+
+
 def gui_warte(app, rep, fall, prev, n):
     """As skills-wissen's, then – the helpers run in the background since opencode 2.6 (Beta 282): the
     turn ends with »läuft im Hintergrund« – until no helper of the chat runs and the turn their result
@@ -222,7 +236,7 @@ def gui_warte(app, rep, fall, prev, n):
         seen = seen or bool(agents)
         ts = M.turns(chat)
         running = any(a.get("running") for a in agents)
-        if not running and ts and M.turn_done(ts[-1]) and (not seen or len(ts) > n):
+        if not running and ts and M.turn_done(ts[-1]) and (not seen or after_results(chat)):
             if seen:
                 rep.step("Runde %d: Ergebnis der Helfer angekommen (%d Runden im Chat)" % (n, len(ts)))
             return
