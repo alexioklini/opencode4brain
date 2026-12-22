@@ -111,3 +111,15 @@ test("every script of our own skills runs", () => {
   assert.deepEqual(locked.map((file) => path.relative(root, file)), [])
 })
 
+
+test("the registry written from code is refused, read from code it runs (Bank, 22.12.2026)", () => {
+  const py = (body) => "\"C:/Users/anna/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe\" - <<'EOF'\n" + body + "\nEOF"
+  refused(py("import winreg\nk = winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run')\nwinreg.SetValueEx(k, 'x', 0, winreg.REG_SZ, 'calc.exe')"))
+  refused(py("from winreg import OpenKey, DeleteKey, HKEY_CURRENT_USER\nDeleteKey(HKEY_CURRENT_USER, r'Software\\\\X')"))
+  refused(py("import ctypes\nctypes.windll.advapi32.RegSetValueExW(h, 'x', 0, 1, b, n)"))
+  refused(py("import ctypes\nctypes.windll.shell32.ShellExecuteW(None, 'runas', 'cmd.exe', None, None, 1)"))
+  refused(py("import win32serviceutil\nwin32serviceutil.StopService('WinDefend')"))
+  allowed(py("import winreg\nk = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall')\nprint(winreg.QueryInfoKey(k))\nprint(winreg.EnumKey(k, 0))"))
+  allowed('start "" "C:/Program Files/TAMBAS+/TAMBAS+.exe"')
+  assert.equal(lib.progInScript("import winreg\nwinreg.SetValueEx(k, 'x', 0, 1, 'y')"), true)
+})

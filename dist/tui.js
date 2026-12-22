@@ -1023,7 +1023,7 @@ const piiPosixShell = (where) => !piiWindows(where) || where === "win32-bash"
 const PII_SHELL_NOTE_WINDOWS = [
   "The shell is Git Bash on Windows.",
   'Write paths with forward slashes and in double quotes: "C:/Users/…", a network share as "//server/share/…"; never /c/… and never backslashes.',
-  "Do not call cmd or powershell from the shell.",
+  "Do not call cmd or powershell from the shell; to open a program or file for the user write: start \"\" \"C:/…/Programm.exe\".",
   "To read, write or search files prefer the read, write, edit, grep and glob tools.",
 ].join(" ")
 

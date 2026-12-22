@@ -1026,7 +1026,7 @@ const piiPosixShell = (where) => !piiWindows(where) || where === "win32-bash"
 const PII_SHELL_NOTE_WINDOWS = [
   "The shell is Git Bash on Windows.",
   'Write paths with forward slashes and in double quotes: "C:/Users/…", a network share as "//server/share/…"; never /c/… and never backslashes.',
-  "Do not call cmd or powershell from the shell.",
+  "Do not call cmd or powershell from the shell; to open a program or file for the user write: start \"\" \"C:/…/Programm.exe\".",
   "To read, write or search files prefer the read, write, edit, grep and glob tools.",
 ].join(" ")
 
@@ -4301,6 +4301,16 @@ const PROG_ANYWHERE = [
   /\bset-(acl|authenticodesignature)\b/i, /\badd-type\b[^\n]*dllimport/i,
   /\bpython[0-9.]*(\.exe)?\s+-m\s+pip\s+(install|uninstall)\b/i, /\bpy(\.exe)?\s+(-[0-9.]+\s+)?-m\s+pip\s+(install|uninstall)\b/i,
   /\bensurepip\b/i,
+  // the registry written from code (Python winreg, ctypes, pywin32) – reading it stays allowed
+  // (Bank WPBNB249, 22.12.2026: the model read the installed programs with winreg; writing was open)
+  /\b_?winreg\s*\.\s*(setvalue|setvalueex|createkey|createkeyex|deletekey|deletekeyex|deletevalue|loadkey|savekey|connectregistry)\b/i,
+  /\bfrom\s+_?winreg\s+import\b[^\n]*\b(setvalue|setvalueex|createkey|createkeyex|deletekey|deletekeyex|deletevalue|loadkey|connectregistry)\b/i,
+  /\b(reg(set|create|delete|load|save|restore|replace)(value|key|tree)?(ex)?[aw]?|regsetkeyvalue[aw]?)\s*\(/i,
+  /\bwin32api\s*\.\s*reg(set|create|delete)/i,
+  // rights, services and users from code
+  /\bshellexecute(ex)?[aw]?\s*\([^\n]*["']runas["']/i, /\bos\.startfile\s*\([^\n]*["']runas["']/i,
+  /\b(openscmanager|createservice|changeserviceconfig2?|deleteservice|adjusttokenprivileges|logonuser|impersonateloggedonuser|createprocesswithlogonw|createprocessasuser|netuseradd|netuserdel|netusersetinfo|netlocalgroupaddmembers|netlocalgroupdelmembers)[aw]?\s*\(/i,
+  /\bwin32serviceutil\b/i, /\bwin32net\s*\.\s*net(user|localgroup)(add|del|setinfo|addmembers|delmembers)/i,
 ]
 
 // Programs that run their argument as a command line: their argument is looked at as commands too.
