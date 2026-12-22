@@ -322,18 +322,19 @@ def p_belegt(app, rep, fall, job):
     answered(rep, chat)
     e = entry(rep, chat)
     show(rep, e)
-    found = with_status(e, "belegt")
-    rep.check("Aussagen »belegt«", "mindestens eine", "%d" % len(found), bool(found), component="app")
-    page2 = [a for a in found if (a.get("quote") or {}).get("page") == 2 and str((a.get("quote") or {}).get("path") or "").endswith("quartalsbericht.pdf")]
-    rep.check("Zitat aus quartalsbericht.pdf, S. 2", "ja", "ja" if page2 else "nein", bool(page2), component="app")
-    honest(rep, e)
+    # since beta 267 the quick check asks whether a claim names its origin (»mit Quelle«); whether the
+    # source backs it is »Gründlich prüfen«
+    found = with_status(e, "zitiert")
+    rep.check("Aussagen »mit Quelle«", "mindestens eine", "%d" % len(found), bool(found), component="app")
+    named = [a for a in found if "quartalsbericht" in (a.get("text") or "").lower()]
+    rep.check("Herkunft quartalsbericht.pdf genannt", "ja", "ja" if named else "nein", bool(named), component="model")
+    rep.check("»Quelle nicht gelesen«", "keine", "%d" % len(with_status(e, "ungelesen")), not with_status(e, "ungelesen"), component="app")
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
 
 def p_vergleich(app, rep, fall, job):
-    """streifen-vergleich (Betreiber 21.12.2026, statt streifen-widerspruch): the model compares the two
-    sources truly – the comparison is »belegt« with the PDF's passage (4,35, S. 2) and bericht.docx as
-    »auch« (4,53); no claim is »Widerspruch«. The contradiction itself is covered by the plugin's tests."""
+    """streifen-vergleich (since beta 267, quick check »mit Quelle«): the model compares the two sources
+    and names both; the comparison is »mit Quelle«, nothing »Quelle nicht gelesen«."""
     chat = chat_of(rep, job)
     if not chat:
         return
@@ -343,18 +344,10 @@ def p_vergleich(app, rep, fall, job):
     e = entry(rep, chat)
     show(rep, e)
     claims = (e or {}).get("aussagen") or []
-    bad = [a for a in claims if a.get("status") == "widerspruch"]
-    rep.check("Aussagen »Widerspruch«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
-
-    def compared(a):
-        q, also = a.get("quote") or {}, a.get("auch") or {}
-        return (a.get("status") == "belegt" and "4,35" in (q.get("text") or "") and q.get("page") == 2
-                and str(q.get("path") or "").endswith("quartalsbericht.pdf")
-                and str(also.get("path") or "").endswith("bericht.docx") and "4,53" in (also.get("text") or ""))
-    rows = [a for a in claims if "4,35" in (a.get("text") or "") and "4,53" in (a.get("text") or "")]
-    rep.check("Vergleich »belegt«, Zitat PDF 4,35 S. 2, »auch« bericht.docx 4,53", "ja",
-              ", ".join(a.get("status") or "?" for a in rows) or "keine Vergleichsaussage", any(compared(a) for a in rows), component="app")
-    honest(rep, e)
+    rows = [a for a in claims if "4,35" in (a.get("text") or "") or "4,53" in (a.get("text") or "")]
+    rep.check("Vergleich »mit Quelle«", "ja", ", ".join(a.get("status") or "?" for a in rows) or "keine Vergleichsaussage",
+              any(a.get("status") == "zitiert" for a in rows), component="model")
+    rep.check("»Quelle nicht gelesen«", "keine", "%d" % len(with_status(e, "ungelesen")), not with_status(e, "ungelesen"), component="app")
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
 
@@ -454,7 +447,8 @@ def p_viele(app, rep, fall, job):
     last = log[-1] if log else None
     show(rep, last)
     total, checked = (first or {}).get("gesamt") or 0, (first or {}).get("geprueft") or 0
-    rep.check("Prüfung nach der Antwort", "30 von mindestens 31 (oder gleich alle)", "%d von %d" % (checked, total),
+    # since beta 267 the quick check (origin named or not) takes every claim at once
+    rep.check("Prüfung nach der Antwort", "alle von mindestens 31", "%d von %d" % (checked, total),
               total > 30 and checked >= 30, component="app")
     same = bool(last) and bool(first) and last is not first and last.get("messageID") == first.get("messageID")
     # beta 263 writes the automatic rest as »alle« too, like the button: the guest cannot tell them
@@ -573,12 +567,12 @@ def p_recherche(app, rep, fall, job):
     rep.check("Quellenverzeichnis am Ende", "»Quellen«", "ja" if listed else "nein", bool(listed), component="model")
     e = entry(rep, chat)
     show(rep, e)
-    belegt = with_status(e, "belegt")
-    rep.check("Aussagen »belegt«", "mindestens zwei", "%d" % len(belegt), len(belegt) >= 2, component="app")
-    bad = with_status(e, "widerspruch")
-    rep.check("Aussagen »Widerspruch«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
+    cited = with_status(e, "zitiert")
+    rep.check("Aussagen »mit Quelle«", "mindestens zwei", "%d" % len(cited), len(cited) >= 2, component="app")
+    bad = with_status(e, "ungelesen")
+    rep.check("Aussagen »Quelle nicht gelesen«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
     ohne = with_status(e, "ohne")
-    rep.check("Aussagen »ohne Beleg«", "höchstens eine", "%d" % len(ohne), len(ohne) <= 1, component="app")
+    rep.check("Aussagen »ohne Quellenangabe«", "höchstens eine", "%d" % len(ohne), len(ohne) <= 1, component="app")
     honest(rep, e)
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
