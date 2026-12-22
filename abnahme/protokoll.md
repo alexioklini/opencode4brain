@@ -1282,3 +1282,28 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-22 | 273 | win-test | belege --kurz + recherche-quellen | 8/8, 1/1 | 028334ba-ae2b-41c2-8334-164d6757b99f | streifen-belegt erst nach Wiederholung: OCR liest die grüne Zeile »Geprüft:« nicht (auch 270), Fallanker in fix/abnahme-273 (e0b2d11); knopf-gruendlich ok; »ohne Quellenangabe« in Zusammenfassung und Eintrag |
 | 2026-12-22 | 273 | mac-test | belege --kurz + recherche-quellen | 8/8, 1/1 | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | streifen-belegt erst nach Wiederholung (Ordnerdialog, erster Fall nach Einstellungen/Aufräumen); knopf-gruendlich ok |
 | 2026-12-22 | 273 | beide | belege Handprüfung »Nichts zu prüfen« | mac ok, win teils | – | Bei Recherchen, »Was ist 2+2?«, »Belege prüfen«: neuer Chat → »Nichts zu prüfen« (beide); win im Chat mit vorher geprüfter notiz.md-Antwort: kein Hinweis (mac dort nicht getestet, Handchat-Treiber Ordnerdialog); Ordnersperre im Code übersprungen |
+| 2026-12-22 | 275 | win-test | uebersetzungen-kurz | 8/8 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | pii-modus-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | pii-dateien-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | wissen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | skills-wissen-kurz | 5/5 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | skill-aus-von-anfang-rhapsody erst Fehler (Fehlversuche 2 statt höchstens 1, Modell), saubere Wiederholung ok |
+| 2026-12-22 | 275 | win-test | tambas-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | mail-kalender-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | ansichten-kurz | 7/7 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | besprechung-kurz | 3/3 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | loeschen-kurz | 4/4 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | sperren-kurz | 10/10 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | win-test | belege-kurz | 8/8 ok | 028334ba-ae2b-41c2-8334-164d6757b99f | bericht-viele erst Fehler (»xlsx« nicht in 45 s), saubere Wiederholung ok |
+| 2026-12-22 | 275 | mac-test | uebersetzungen-kurz | 8/8 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | pii-modus-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | pii-dateien-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | wissen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | skills-wissen-kurz | 5/5 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | tambas-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | mail-kalender-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | ansichten-kurz | 7/7 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | besprechung-kurz | 3/3 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | loeschen-kurz | 4/4 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | sperren-kurz | 10/10 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | mac-test | belege-kurz | 8/8 ok | 363aecf8-13bb-44d3-9d67-fa7f0d7a7bc7 | im Lauf selbst, Einstellung »Immer« |
+| 2026-12-22 | 275 | beide | Handprüfungen | 3/3 ok | – | »Nichts zu prüfen« unter »Was ist 2+2?« im Chat mit geprüfter notiz.md-Antwort (Bei Recherchen); SKILL.md von brain-ansichten ohne Rückfrage und ohne Eintrag unter Sicherheit (mac auch direkt gelesen, win nur als Fähigkeit geladen); Konnektoren zeigt TAMBAS »nicht erreichbar« |
