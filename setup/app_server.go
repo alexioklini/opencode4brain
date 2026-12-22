@@ -929,6 +929,18 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]bool{"ok": true})
 			return
 		}
+		// »Brain Agent neu starten« for everyone (operator 2026-12-22): the opencode service anew, then
+		// waiting for the plugins; a chat running now is asked about first, like the update
+		if req.Op == "restart-request" {
+			if !req.Confirmed {
+				if n, err := a.base.activeSessions(); err == nil && n > 0 {
+					answer(w, 200, map[string]int{"running": n})
+					return
+				}
+			}
+			a.start(w, "restart", "", func(e *env) int { return restartAndWait(e) })
+			return
+		}
 		if req.Op == "check" || req.Op == "doctor" {
 			a.base.triggerAgent()
 			a.start(w, req.Op, "", func(e *env) int { return dispatch(e, []string{req.Op}) })

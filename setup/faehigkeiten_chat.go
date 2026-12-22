@@ -632,6 +632,9 @@ func (a *appServer) connectorReconnect(name string) error {
 			continue
 		}
 		base := "/api/experimental/mcp/" + url.PathEscape(name)
+		// a new state of the connector (TAMBAS 1.1.0): its guide and events are asked anew
+		forgetGuide(e.configDir(), name)
+		forgetEvents()
 		e.oc("POST", base+"/disconnect", nil, nil)
 		if e.oc("POST", base+"/connect", nil, nil) != nil {
 			return errors.New("Die Verbindung kommt nicht zustande.")

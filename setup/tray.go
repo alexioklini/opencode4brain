@@ -37,6 +37,7 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 		cost.Hide()
 		systray.AddSeparator()
 		terminal := systray.AddMenuItem("Terminal Agent öffnen", "Brain-Agent in einem neuen Terminalfenster")
+		restart := systray.AddMenuItem("Brain Agent neu starten", "Startet Brain-Agent neu, zum Beispiel nach einem neuen Konnektor")
 		systray.AddSeparator()
 		// Checking, updating and fixing are in the window's admin tab, behind the key.
 		window := systray.AddMenuItem("Fenster öffnen …", "Start, Einstellungen und Kosten, Admin-Bereich")
@@ -113,6 +114,14 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 					keeper.show()
 				case <-terminal.ClickedCh:
 					go e.openTerminal("")
+				case <-restart.ClickedCh:
+					// the window asks first (a running chat would stop); once more when it just opened
+					keeper.show()
+					go func() {
+						srv.broadcast(event{"restart-ask", nil})
+						time.Sleep(2 * time.Second)
+						srv.broadcast(event{"restart-ask", nil})
+					}()
 				case <-window.ClickedCh:
 					keeper.show()
 				case <-quit.ClickedCh:

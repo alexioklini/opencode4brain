@@ -193,6 +193,7 @@ function listen() {
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
+    else if (ev.kind === 'restart-ask') { restartDialog(); }
   };
   source.onerror = function () { /* the browser reconnects by itself */ };
 }
@@ -2079,7 +2080,26 @@ function bindBin() {
 function userUpdateButton(s) {
   if (!s.agent_running || !s.cli || !s.cli.installed || s.overall === 'setup' || s.overall === 'busy') return '';
   var wanted = (s.deviations || []).length > 0;
-  return '<div class="hero-actions"><button class="btn' + (wanted ? ' btn-primary' : '') + '" data-act="update">' + icon('download') + 'Aktualisieren</button></div>';
+  return '<div class="hero-actions"><button class="btn' + (wanted ? ' btn-primary' : '') + '" data-act="update">' + icon('download') + 'Aktualisieren</button>' +
+    '<button class="btn" data-act="restart-user">' + icon('refresh') + 'Neu starten</button></div>';
+}
+
+// »Brain Agent neu starten« for everyone (window and the icon's menu): asked first, a running chat
+// is named; then the service anew and the plugins loaded (restart-request, no admin key).
+function restartDialog() {
+  if ($('rst-go')) return;
+  var busy = state.status && state.status.service && state.status.service.sessions > 0;
+  sheet('<div class="sheet-head"><div class="sheet-title">Brain Agent neu starten</div></div><div class="sheet-body">' +
+    '<p>Brain Agent startet neu und verbindet sich frisch mit den Sprachmodellen und Konnektoren. Das dauert etwa eine Minute.</p>' +
+    (busy ? '<div class="callout warn">' + icon('alert') + '<span>Gerade läuft ein Chat. Seine Antwort bricht ab; den Chat kannst du danach fortsetzen.</span></div>' : '') +
+    '</div><div class="sheet-foot"><div class="right"><button class="btn" id="rst-cancel">Abbrechen</button><button class="btn btn-primary" id="rst-go">' + icon('refresh') + 'Neu starten</button></div></div>');
+  $('rst-cancel').onclick = closeSheet;
+  $('rst-go').onclick = function () {
+    $('rst-go').disabled = true;
+    var log = progressSheet('Brain Agent neu starten');
+    runOp({ op: 'restart-request', confirmed: true }, false, log).then(function (op) { progressDone(op, 'Brain Agent läuft wieder.'); })
+      .catch(function (e) { toast(e.message || 'Das hat nicht geklappt.'); closeSheet(); });
+  };
 }
 
 // [ok (true | 'warn' | false), text, detail]
@@ -2281,6 +2301,7 @@ function bindHero() {
       var act = b.dataset.act;
       if (act === 'check' || act === 'doctor') lookDialog(act);
       else if (act === 'update') updateDialog();
+      else if (act === 'restart-user') restartDialog();
       else if (act === 'setup') setupWizard();
       else if (act === 'fix') fixWizard();
       else if (act === 'credentials') credentialsWizard();

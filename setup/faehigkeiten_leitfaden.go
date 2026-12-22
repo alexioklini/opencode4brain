@@ -136,3 +136,10 @@ func (a *appServer) guideView(name string) (map[string]any, error) {
 	}
 	return nil, errors.New("Diesen Konnektor gibt es nicht.")
 }
+
+// forgetGuide: »Erneut verbinden« – the next page asks the connector again.
+func forgetGuide(configDir, name string) {
+	guideMu.Lock()
+	delete(guideCache, configDir+"\x00"+name)
+	guideMu.Unlock()
+}

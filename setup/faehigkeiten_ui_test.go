@@ -86,6 +86,11 @@ check(!html.includes(bad), 'the name is escaped', html);
 html = ctx.connectorPage('notizen');
 check(html.includes('<label>Programm</label>') && html.includes('<label>Schlüssel</label>') && html.includes('type="password"') && html.includes('id="fc-key-save"') &&
   html.includes('Erneut verbinden') && html.includes('Nicht erreichbar') && !html.includes('Im Browser anmelden'), 'program with key', html);
+// Connected: »Erneut verbinden« all the same (a new state of the connector, operator 2026-12-22).
+ctx.fById('connectors', 'tickets').state = 'ok';
+html = ctx.connectorPage('tickets');
+check(html.includes('id="fc-again">Erneut verbinden') && html.includes('Nach einer neuen Version des Konnektors'), 'reconnect while connected', html);
+ctx.fById('connectors', 'tickets').state = 'login';
 // The browser is open, or the connection is coming: no button to press.
 ctx.fById('connectors', 'tickets').state = 'wait';
 html = ctx.connectorPage('tickets');

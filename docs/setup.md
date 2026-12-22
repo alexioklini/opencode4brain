@@ -30,7 +30,11 @@ Stand: 18.12.2026 · macOS und Windows · opencode 2.6.4 ab brain-setup 0.36.0 (
 - **Jede Änderung von Hand braucht den Admin-Schlüssel** (Abschnitt 11): Einrichten,
   Aktualisieren, Zugangsdaten ändern, Dienst neu starten, Entfernen. Ansehen, `check` und
   `doctor` sind frei. Der Update-Dienst braucht keinen: Er spielt nur ein, was das signierte
-  Manifest nennt.
+  Manifest nennt. Ebenfalls ohne Schlüssel: »Aktualisieren« (seit 0.32.1, über den Update-Dienst)
+  und **»Brain Agent neu starten«** (seit 0.40.21, Knopf »Neu starten« und Eintrag im Menü des
+  Symbols): nach einer Rückfrage – laufende Chats werden genannt – startet der opencode-Dienst neu,
+  bis alle Plugins geladen sind. »Erneut verbinden« auf der Seite eines verbundenen Konnektors
+  holt dessen neue Anweisung und Werkzeuge ohne Neustart.
 - Jedes Gerät **meldet seinen Zustand an den LLM-Router**, der ihn auf der Seite „Geräte“
   zeigt (Abschnitt 12).
 

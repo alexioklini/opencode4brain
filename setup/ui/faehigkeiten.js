@@ -353,7 +353,9 @@ function connectorPage(id) {
     '</div>' +
     fSub('Anmeldung') + '<div class="card f-rows">' +
       (edit ? fRow('Art', '<select id="fc-auth">' + fAuthOptions(local, auth) + '</select>') : '') + sign +
-      (c.mode !== 'off' && c.state === 'err' ? fRow('Verbindung', '<button class="btn btn-sm" id="fc-again">Erneut verbinden</button>') : '') +
+      // always (operator 2026-12-22): after a new state of the connector its new tools and guide come at once
+      (c.mode !== 'off' && !draft && (c.state === 'ok' || c.state === 'err') ? fRow('Verbindung', (c.state === 'err' ? '' : '<span class="muted">Nach einer neuen Version des Konnektors</span>') +
+        '<button class="btn btn-sm' + (c.state === 'err' ? ' btn-primary' : '') + '" id="fc-again">Erneut verbinden</button>') : '') +
     '</div>' + accessCard(c) +
     eventsCard(c) + guideCard(c) +
     (edit ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
@@ -396,7 +398,8 @@ function bindConnector(id) {
   bindGuide(c);
   if ($('fc-again')) $('fc-again').onclick = function () {
     $('fc-again').disabled = true;
-    fCall('connectors', 'reconnect', { id: id }).catch(function (e) { toast(e.message); }).then(loadConnectors);
+    if (state.faeh.guides) delete state.faeh.guides[id];
+    fCall('connectors', 'reconnect', { id: id }).then(function () { toast('Neu verbunden.'); }, function (e) { toast(e.message); }).then(loadConnectors);
   };
 }
 
