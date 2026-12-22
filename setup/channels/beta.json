@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 267,
+  "serial": 268,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.11",
+    "version": "0.40.13",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.11-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.11/brain-setup-darwin-arm64",
-        "sha256": "f464e3540d6ee4fdf1682a30aa70fb9d345c7cb127c9b07240ea4553360d34d6",
+        "file": "brain-setup-0.40.13-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-darwin-arm64",
+        "sha256": "0dc4bcca10ff3cf53ad06fbdea2d6a4c4266ba4663311cee274b2c971404a035",
         "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.11-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.11/brain-setup-darwin-x64",
-        "sha256": "dce3dc021fe25336dad676088d5cbaa64e5d46d7bc030370b82b3e061a54edff",
+        "file": "brain-setup-0.40.13-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-darwin-x64",
+        "sha256": "d2fbbbb6c279041d7b75bf370457baf8bf5ad7e293ec5d42623edbcf49639b66",
         "size": 15255456
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.11/brain-setup-cli-windows-x64.zip",
-        "sha256": "12d7a37d707c4bdaf7ede4e86ead4a45b5c4e4d4c8e9f0c72ee3b3f60c90d96b",
-        "size": 7069517
+        "file": "brain-setup-cli-0.40.13-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-cli-windows-x64.zip",
+        "sha256": "3b3e13d8db73df5a65901f0d09dae3fb7811415b01b8c7f8ce2a243cf87e462f",
+        "size": 7069767
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.11/brain-setup-cli-windows-arm64.zip",
-        "sha256": "a419fce986e06b406316db2ff275dae14342eb52b8da1f0784a9ac57567149d0",
-        "size": 6525583
+        "file": "brain-setup-cli-0.40.13-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-cli-windows-arm64.zip",
+        "sha256": "694f42f9cfb50c31706f487fff50348631a34957b7efb74097ce79e8de2aa497",
+        "size": 6525442
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.11/brain-setup-app-windows-x64.zip",
-        "sha256": "25865971437ab50893c20b38a308b3e37d6e1ad8c32fa2fcd9f0f025d693524a",
-        "size": 7069526
+        "file": "brain-setup-app-0.40.13-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-app-windows-x64.zip",
+        "sha256": "74d9ae59e076a7754c9649266ff4297a39d1a1eb9a86c6a37fc1e5d1769b1176",
+        "size": 7069818
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.11/brain-setup-app-windows-arm64.zip",
-        "sha256": "7971c809ad925937338162e341f6b2c5299d213d21951e84ed33711755105cad",
-        "size": 6525647
+        "file": "brain-setup-app-0.40.13-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-app-windows-arm64.zip",
+        "sha256": "30ef258b5410b672611d0297e70f75c396cc9b27f535da0aab1e824bd6dabef3",
+        "size": 6525199
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.13",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.14",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.13": {
-        "file": "opencode4brain-0.36.13.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.13/opencode4brain-0.36.13.zip",
-        "sha256": "d997d05dcce3e63155cd343fdbc779239173a6c452b184971e1b3630d119df8c",
-        "size": 1246269
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.14": {
+        "file": "opencode4brain-0.36.14.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.14/opencode4brain-0.36.14.zip",
+        "sha256": "a366de7b3b17afd2cdc9eb260ef6724607d9b0123d2f539024f1e58b22319ebe",
+        "size": 1246521
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
         "file": "opencode-wiki-2.0.15.zip",
@@ -520,6 +520,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 268,
+      "datum": "2026-12-22",
+      "titel": "Belege prüfen",
+      "punkte": [
+        {
+          "titel": "Belege prüfen unter der Antwort",
+          "text": "Der Knopf unter einer noch nicht geprüften Antwort und das Nachholen beim Einschalten funktionieren."
+        },
+        {
+          "titel": "Recherchen",
+          "text": "Bei Recherchen und Berichten schließt Brain Agent mit einer Liste »Quellen«."
+        }
+      ]
+    },
     {
       "beta": 267,
       "datum": "2026-12-22",
@@ -1150,17 +1165,6 @@
         {
           "titel": "Startseite",
           "text": "Die Startseite zeigt alle Bereiche von Brain Agent als Karten – von Besprechung mitschreiben bis Übersetzungen. Ein Klick öffnet den Bereich."
-        }
-      ]
-    },
-    {
-      "beta": 228,
-      "datum": "2026-12-19",
-      "titel": "Modelle mit festen Namen",
-      "punkte": [
-        {
-          "titel": "Namen ohne Versionsnummer",
-          "text": "Die Modelle heißen jetzt einfach Rhapsody, Saga, Ballad, Lyric, Elegy, Epos und Canto. Wird ein Modell im Hintergrund erneuert, bleibt dein Chat beim gewohnten Namen."
         }
       ]
     }
