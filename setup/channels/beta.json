@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 274,
+  "serial": 275,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.19",
+    "version": "0.40.20",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.19-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-darwin-arm64",
-        "sha256": "5653e1bf3b4ab4f9fad32c8de300c926ea9daf5996548d864fad121e64137bf1",
+        "file": "brain-setup-0.40.20-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.20/brain-setup-darwin-arm64",
+        "sha256": "c1a156674b08e2901d4bd739ebb03222c88dc74d55dd070f38c28ac99fdebe08",
         "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.19-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-darwin-x64",
-        "sha256": "0ef34246dc4499069351426800a44009061dcdb3ae672a6cc9a8af1b2fcef18e",
+        "file": "brain-setup-0.40.20-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.20/brain-setup-darwin-x64",
+        "sha256": "281c41b21af0b09e3240a4cacc587bc216db77213639a4f2fc1f9d6b31e8fb22",
         "size": 15259584
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.19-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-cli-windows-x64.zip",
-        "sha256": "bbaf8fdff26276adda1f0192da9981f0ba270067fd7071b7755ee719e4adb6b3",
-        "size": 7070701
+        "file": "brain-setup-cli-0.40.20-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.20/brain-setup-cli-windows-x64.zip",
+        "sha256": "6bd112229748411867ff33faf4989758aded4bbd41a941e0a83b9b320ba4f7a2",
+        "size": 7070702
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.19-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-cli-windows-arm64.zip",
-        "sha256": "1c01575e077af28a56f907e4aeeabb2dc1b6c7e5b2eb56beef0fe36ef5ab75e7",
-        "size": 6527267
+        "file": "brain-setup-cli-0.40.20-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.20/brain-setup-cli-windows-arm64.zip",
+        "sha256": "f7f9e043ff3d2054d04d96a5212d316c51a400dbb1195dcabec6ed38241506e1",
+        "size": 6527265
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.19-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-app-windows-x64.zip",
-        "sha256": "ef3f7690738111dd391d865519ff39bdd036ba1640a2c6dd4ea725a50bd40a28",
+        "file": "brain-setup-app-0.40.20-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.20/brain-setup-app-windows-x64.zip",
+        "sha256": "4d1ef865842475cc2b0b634827ee178573e47a76b56f087726aa1dd8241131e9",
         "size": 7070579
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.19-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-app-windows-arm64.zip",
-        "sha256": "fa0bff8b21397290f3136e5d6eacd93e6d023a47cd9fccd8a54a35c26f3db214",
-        "size": 6527344
+        "file": "brain-setup-app-0.40.20-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.20/brain-setup-app-windows-arm64.zip",
+        "sha256": "236005589ee65c83c530b15ac3ae7e353409d34f7cc1541a06aa20e296de8463",
+        "size": 6527342
       }
     }
   },
@@ -333,7 +333,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.19",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.20",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -378,11 +378,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.19": {
-        "file": "opencode4brain-0.36.19.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.19/opencode4brain-0.36.19.zip",
-        "sha256": "3027f8c8454150b2d9718d6fca50274075c7ae2a19b50e0384a5a53aea04f57c",
-        "size": 1248687
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.20": {
+        "file": "opencode4brain-0.36.20.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.20/opencode4brain-0.36.20.zip",
+        "sha256": "2bb98d736378fdbf248fdea3db75830a9d8b406073ff5a54085e03697058d490",
+        "size": 1248919
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
         "file": "opencode-wiki-2.0.15.zip",
@@ -524,6 +524,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 275,
+      "datum": "2026-12-22",
+      "titel": "Weniger Rückfragen",
+      "punkte": [
+        {
+          "titel": "Eigene Skills",
+          "text": "Liest das Modell die Anleitung eines installierten Skills, fragt Brain Agent nicht mehr nach, ob sie Anweisungen enthält."
+        }
+      ]
+    },
     {
       "beta": 274,
       "datum": "2026-12-22",
@@ -1170,17 +1181,6 @@
         {
           "titel": "Sofort sichtbar",
           "text": "Die Anzeige links unten erscheint, sobald ein Update beginnt – auch bei Updates, die nur ein paar Sekunden dauern."
-        }
-      ]
-    },
-    {
-      "beta": 235,
-      "datum": "2026-12-20",
-      "titel": "Update-Anzeige schneller",
-      "punkte": [
-        {
-          "titel": "Auch kurze Updates",
-          "text": "Die Anzeige links unten erscheint jetzt auch bei Updates, die nur wenige Sekunden dauern, und zeigt nach dem Neustart »Update wird abgeschlossen …«."
         }
       ]
     }
