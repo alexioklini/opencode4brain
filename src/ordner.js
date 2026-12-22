@@ -123,11 +123,18 @@ function ordPlaces({ place, rules, fixed, home, real }) {
  * path in quotes stays one word with its spaces (»C:/Users/anna/Brain Agent/Chats/…« – every
  * chat's own folder has one); quoted code (`python3 -c "open('/x','w')"`) is cut further.
  */
-function ordWords(segment, base, vars) {
+// In code (the tool »execute«) a dotted name is mostly not a file: tools.tambas.tambas_query,
+// JSON.stringify, QSYS2.SYSCOLUMNS, H000DTA.KDNR, M.MWWSZPWK (TAMBAS SQL in a code call, Bank
+// feedback 22.12.2026: 60 of 123 calls refused, the model then spelled dots as fromCharCode(46)).
+// There a word without a slash counts only with a file ending.
+const ORD_FILE_END = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|html?|ya?ml|toml|ini|cfg|conf|log|sql|py|js|mjs|cjs|ts|sh|ps1|bat|cmd|docx?|xlsx?|xlsm|pptx?|pdf|rtf|odt|ods|odp|png|jpe?g|gif|svg|webp|zip|7z|tar|gz|tgz|eml|msg|ics|vcf|db|sqlite|parquet|env|key|pem)$/i
+
+function ordWords(segment, base, vars, code) {
   const out = []
   const take = (raw) => {
     const word = zugExpand(zugSame(raw), vars)
     if (!word || word.startsWith("-") || /^[a-z]+:\/\//.test(word)) return
+    if (code && !/[\/\\]/.test(word) && !/^~/.test(word) && word !== "." && word !== ".." && !ORD_FILE_END.test(word)) return
     if (word === "." || word === ".." || word.includes("/") || word.includes(".")) out.push(zugResolve(word, base))
   }
   const cut = (text) => { for (const raw of String(text).split(/[\s"'`;|&()<>=,]+/)) take(raw) }
@@ -220,7 +227,7 @@ function ordReason(tool, args, places, base, vars, real, exists) {
     const cd = cdMatch ? [cdMatch[0], cdMatch[1] || cdMatch[2] || cdMatch[3]] : null
     // »Wissen«: the collections' own program builds and reads them wherever they lie
     if (/(^|[\\/\s"'])wiki(_cmd)?\.py(["'\s]|$)/i.test(segment)) { if (cd) at = full(cd[1], at); continue }
-    const words = ordWords(segment, at, known).filter(isPath)
+    const words = ordWords(segment, at, known, code).filter(isPath)
     for (const path of words) if (!may(path, false)) return refuse(path, false)
     if (!code) {
       const { name: program, rest } = konfProgram(segment)

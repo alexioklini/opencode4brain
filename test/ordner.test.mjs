@@ -331,3 +331,19 @@ test("a move tells where the chat's files are now, once (setup/chat_umzug.go)", 
   await h.send("ses_m")
   assert.ok(!/liegen weiter/.test(h.puts.at(-1).value))
 })
+
+test("code (»execute«): dotted names are no files – tools.tambas.x, QSYS2.SYSCOLUMNS, H000DTA.KDNR (Bank feedback 22.12.2026); real files still are", async () => {
+  const homeLock = lib.createOrdnerLock({
+    fs, env: {}, home, fixed, windows: false,
+    folders: async () => ({ directory: home, work, out, extra: [] }), rules: async () => [[]],
+  })
+  const code = (c) => homeLock.check("execute", { code: c }, "s")
+  for (const c of [
+    "const g = await tools.tambas.tambas_guide({}); return JSON.stringify(g).slice(0, 20000);",
+    "const q = await tools.tambas.tambas_query({sql: \"SELECT COLUMN_NAME FROM QSYS2.SYSCOLUMNS WHERE TABLE_SCHEMA = 'H010DTA'\"}); return q;",
+    "return await tools.tambas.tambas_query({sql: \"SELECT M.MWWSZPWK FROM H010DTA.KP K JOIN H000DTA.KDNR M ON M.X = K.Y\"})",
+  ]) assert.equal(await code(c), null, c)
+  // a file named in code still counts
+  assert.match(String(await code("return await tools.fs.read('Privat/geheim.txt')")), /outside the folders/)
+  assert.match(String(await code("const x = read('notizen.md')")), /outside the folders/)
+})
