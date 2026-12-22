@@ -1554,3 +1554,13 @@ test("every model is told how to work with sources, right after the confidential
   assert.ok((await system({ protect: false, confidentialNote: true, sourcesNote: true })).includes(told[at]), "also without the PII protection")
   assert.ok(!(await system({ ...OPTIONS, sourcesNote: false })).includes(told[at]), "sourcesNote: false")
 })
+
+test("every rpc method the plugin registers is declared (opencode answers 400 for an undeclared one – win-test, Beta 267)", async () => {
+  const src = fs.readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
+  const server = fs.readFileSync(new URL("../src/server.js", import.meta.url), "utf8")
+  const block = server.slice(server.indexOf("const inhMethods = {"), server.indexOf("\n    }\n", server.indexOf("const inhMethods = {")))
+  const names = [...block.matchAll(/^\s+([A-Za-z]+): async/gm)].map((m) => m[1])
+  assert.ok(names.includes("belegeNachholen"), names.join())
+  const declared = src.slice(src.indexOf("const PII_RPC_METHODS"), src.indexOf("const PII_RPC ="))
+  for (const n of names) assert.match(declared, new RegExp("\\b" + n + ": \\{ input"), n)
+})
