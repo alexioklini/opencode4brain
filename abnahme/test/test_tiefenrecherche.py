@@ -206,7 +206,7 @@ class Checks(Base):
         os.remove(F.result_file())
         reasons = " ".join(self.judge("tiefe-kompakt").reasons)
         self.assertIn("Auftrag an rechercheur", reasons)
-        self.assertIn("Kosten unter dem Ergebnis", reasons)
+        self.assertNotIn("Kosten unter dem Ergebnis", reasons)  # noted only since 282 (helpers in the background)
         self.assertIn("ergebnis.json", reasons)
 
     def test_rechercheur_on_another_model(self):

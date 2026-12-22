@@ -20,9 +20,10 @@ import chatfall  # noqa: E402
 # it is answered before the turn is waited for (the guest stops a question open longer than 30 s).
 # Waited for is the option »Abbrechen« (one word – »Umfang wählen« wrapped over two lines in the text recognition, mac-test 281)
 # shows in the chat as soon as the skill is loaded.
+# the option is the last match: the model may repeat it in the question (mac-test 282: »Kosten: Starten: etwa …«)
 def card(text, option):
     return [{"warte_auf_text": text, "max_s": 150}, {"screenshot": "kostenkarte"},
-            {"klicke": option, "max_s": 10}, {"warte": 1}, {"klicke": "Antworten", "max_s": 10}]
+            {"klicke": option, "letztes": True, "max_s": 10}, {"warte": 1}, {"klicke": "Antworten", "max_s": 10}]
 
 
 TIEFE = "Was sagen quartalsbericht.pdf und bericht.docx zu Umsatz, Zinsergebnis und Ausblick? Nur aus den Unterlagen im Ordner, ohne Web."

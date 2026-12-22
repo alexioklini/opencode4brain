@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,7 +91,8 @@ def task_calls(chat):
         for i, m in enumerate(t["assistant"]):
             for p in M.parts(m):
                 name = p.get("name") or p.get("tool") or ""
-                if p.get("type") != "tool" or name != "task":
+                # opencode 2.6 calls it »subagent« (Beta 282), earlier »task«
+                if p.get("type") != "tool" or name not in ("task", "subagent"):
                     continue
                 st = p.get("state") if isinstance(p.get("state"), dict) else {}
                 inp = st.get("input") if isinstance(st.get("input"), dict) else {}
@@ -206,7 +208,28 @@ def aufraeumen_reste(say):
 
 
 gui_vorher = M.gui_vorher
-gui_warte = M.gui_warte
+def gui_warte(app, rep, fall, prev, n):
+    """As skills-wissen's, then – the helpers run in the background since opencode 2.6 (Beta 282): the
+    turn ends with »läuft im Hintergrund« – until no helper of the chat runs and the turn their result
+    (<background-result>) started is done."""
+    M.gui_warte(app, rep, fall, prev, n)
+    chat = M.window_chat(prev)
+    if not chat:
+        return
+    seen = False
+    while rep.left() > 5:
+        agents = subagents(app, chat)
+        seen = seen or bool(agents)
+        ts = M.turns(chat)
+        running = any(a.get("running") for a in agents)
+        if not running and ts and M.turn_done(ts[-1]) and (not seen or len(ts) > n):
+            if seen:
+                rep.step("Runde %d: Ergebnis der Helfer angekommen (%d Runden im Chat)" % (n, len(ts)))
+            return
+        time.sleep(3)
+    rep.step("Runde %d: Ergebnis der Helfer kam nicht im Zeitlimit" % n)
+
+
 gui_job = M.gui_job
 
 
@@ -306,10 +329,13 @@ def chat_of(rep, job):
 
 
 def answered(rep, chat, n=1):
+    """The answer of turn n with the turns its helpers' results started after it (opencode 2.6: the
+    view comes in the turn of <background-result>)."""
     ts = M.turns(chat)
-    ok = len(ts) >= n and M.turn_done(ts[n - 1]) and bool(M.answer_text(ts[n - 1]).strip())
+    text = "\n\n".join(M.answer_text(t) for t in ts[n - 1:]) if len(ts) >= n else ""
+    ok = len(ts) >= n and M.turn_done(ts[-1]) and bool(text.strip())
     rep.check("Antwort %d" % n, "fertig, mit Text", "fertig" if ok else "fehlt", ok, component="model")
-    return M.answer_text(ts[n - 1]) if ok else ""
+    return text if ok else ""
 
 
 def skill_loaded(rep, chat, skill):
@@ -332,8 +358,10 @@ def cost_card(rep, chat, header, options):
 def budget_ok(rep, calls, who):
     bad = [c["agent"] for c in calls if not BUDGET.match(c["prompt"])]
     rep.check("Auftrag an %s" % who, "erste Zeile »Budget: x,xx €«", ", ".join(bad) or "alle", bool(calls) and not bad, component="model")
+    # only for a helper that was done when its call returned: since opencode 2.6 they run in the
+    # background and the answer says »bis <Budget>« (Beta 282) – noted, not judged
     missing = [c["agent"] for c in calls if COST_LINE not in c["output"]]
-    rep.check("Kosten unter dem Ergebnis", "»[%s: … · Dauer: …]«" % COST_LINE, ", ".join(missing) or "bei allen", bool(calls) and not missing, component="app")
+    rep.step("Kostenzeile »[%s: …]« unter dem Aufruf: %s" % (COST_LINE, ("fehlt bei " + ", ".join(missing)) if missing else "bei allen"))
 
 
 def view_and_sources(rep, chat, text, sources=True):
