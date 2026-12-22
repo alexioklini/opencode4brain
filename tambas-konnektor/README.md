@@ -13,7 +13,7 @@ Den Konnektor bringt das Manifest; den Dienst richtet die Bank-IT von Hand ein (
 [`tambas/`](../tambas/README.md) (opencode-tambas) mit dem Skill steht seit Beta 141 (14.12.2026) nicht mehr
 im Manifest: in der Bank läuft der Konnektor (wpbsvr09, per NSSM), und `tambas_guide` bringt dasselbe Wissen.
 
-Version: `VERSION` (1.0.2). Programm in Go, eine Datei, ohne Python, ohne weitere Laufzeit.
+Version: `VERSION` (1.1.1). Programm in Go, eine Datei, ohne Python, ohne weitere Laufzeit.
 
 ## Einrichten auf dem Windows-Server
 
@@ -114,6 +114,8 @@ Es ist internes Wissen der Bank und liegt **nicht in diesem öffentlichen Reposi
 `~/Documents/dev/tambas-wissen-privat`) nach `wissen/` (dort per `.gitignore` ausgeschlossen); ohne sie läuft
 der Konnektor mit einem kurzen eigenen Hinweis. Die exe enthält das Wissen und wird deshalb **nicht als
 öffentliches Release** veröffentlicht, sondern direkt an die Bank-IT gegeben.
+
+Seit 1.1.1 kommen Texte, die der SQL Server als Windows-1252 liefert (Umlaute, €), als Text an und nicht mehr als `0x…`; `tambas_wissen` nimmt das Feld `search` (und `suche` von 1.1.0).
 Die Server-Anweisung (`wissen/instructions.txt`) geht in jeder Anfrage mit (opencode setzt sie als
 `<mcp_instructions>` in den Systemtext); die Beschreibungen der Werkzeuge sieht das Modell nur mit
 `codemode: false` am Server (im Manifest), sonst erst nach `search()` im Code-Modus. Showcase-Syntax

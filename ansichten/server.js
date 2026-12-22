@@ -85,6 +85,15 @@ export function findPython(platform = process.platform, probe = runs, shared = s
   return platform === "win32" ? "python" : "python3"
 }
 
+/** True when the installed SKILL.md calls its script with this interpreter. */
+function names(skillFile, interpreter) {
+  try {
+    return fs.readFileSync(skillFile, "utf8").includes(interpreter + " " + shellPath(path.join(path.dirname(skillFile), "scripts", "ansichten.py")))
+  } catch {
+    return false
+  }
+}
+
 function readVersion(file) {
   try {
     return fs.readFileSync(file, "utf8").trim()
@@ -106,10 +115,14 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
   const installed = readVersion(marker)
   const present = ["SKILL.md", path.join("scripts", "ansichten.py"), path.join("ui", "board.js"), path.join("ui", "board.css")]
     .every((file) => fs.existsSync(path.join(skill, file)))
-  if (present && installed && compareVersions(installed, version) >= 0) {
+  // The same version again when the skill should name another Python: the shared one came after
+  // the copy (Bank, 22.12.2026: SKILL.md said `python`, on Windows the Store's stub – »Python wurde
+  // nicht gefunden« – and the model searched the disk for another one).
+  const interpreter = python || findPython()
+  const order = installed ? compareVersions(installed, version) : -1
+  if (present && (order > 0 || (order === 0 && names(path.join(skill, "SKILL.md"), interpreter)))) {
     return { changed: false, version: installed }
   }
-  const interpreter = python || findPython()
   fs.rmSync(skill, { recursive: true, force: true })
   fs.mkdirSync(skill, { recursive: true })
   fs.cpSync(path.join(root, "skills", SKILL), skill, {

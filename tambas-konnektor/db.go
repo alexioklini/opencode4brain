@@ -258,6 +258,10 @@ func cell(v any, width int) string {
 	case []byte:
 		if utf8.Valid(x) {
 			s = strings.TrimRight(string(x), " ")
+		} else if text, ok := cp1252(x); ok {
+			// SQL Server hands CHAR/VARCHAR of the linked server as Windows-1252 bytes: »Österreich«,
+			// not 0x… (Bank, 22.12.2026: the model spent six rounds decoding hex)
+			s = strings.TrimRight(text, " ")
 		} else {
 			n := min(len(x), 32)
 			s = fmt.Sprintf("0x%x", x[:n])
@@ -320,4 +324,35 @@ func table(cols []string, rows [][]any, more bool, width int) string {
 	}
 	b.WriteString(")")
 	return b.String()
+}
+
+// The characters 0x80–0x9F of Windows-1252 (0 = not defined there); 0xA0–0xFF are Latin-1.
+var cp1252High = [32]rune{
+	0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+	0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
+}
+
+// cp1252: bytes as Windows-1252 text; false for what is no text (control characters, undefined bytes).
+func cp1252(b []byte) (string, bool) {
+	var out strings.Builder
+	out.Grow(len(b))
+	for _, c := range b {
+		switch {
+		case c == '\t' || c == '\n' || c == '\r':
+			out.WriteByte(c)
+		case c < 0x20 || c == 0x7F:
+			return "", false
+		case c < 0x80:
+			out.WriteByte(c)
+		case c < 0xA0:
+			r := cp1252High[c-0x80]
+			if r == 0 {
+				return "", false
+			}
+			out.WriteRune(r)
+		default:
+			out.WriteRune(rune(c))
+		}
+	}
+	return out.String(), true
 }

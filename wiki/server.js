@@ -114,11 +114,16 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
   const marker = path.join(skill, MARKER)
   const installed = readVersion(marker)
   const present = fs.existsSync(path.join(skill, "SKILL.md")) && fs.existsSync(command)
-  if (present && installed && compareVersions(installed, version) >= 0) {
-    return { changed: false, version: installed }
-  }
+  // The same version again when the skill should name another Python (the shared one came after
+  // the copy: Bank, 22.12.2026, `python` was the Store's stub on Windows).
   const interpreter = python || findPython()
   const shown = shellCommand(interpreter)
+  const order = installed ? compareVersions(installed, version) : -1
+  let text = ""
+  try { text = fs.readFileSync(path.join(skill, "SKILL.md"), "utf8") } catch {}
+  if (present && (order > 0 || (order === 0 && text.includes(shown + " " + shellPath(path.join(skill, "scripts", "wiki.py")))))) {
+    return { changed: false, version: installed }
+  }
   fs.mkdirSync(skill, { recursive: true })
   fs.cpSync(path.join(root, "skills", "llm-wiki"), skill, { recursive: true, force: true })
   const skillFile = path.join(skill, "SKILL.md")

@@ -104,3 +104,29 @@ test("the plugin has an id and a setup that never throws", async () => {
   assert.equal(plugin.id, "opencode-ansichten")
   assert.equal(typeof plugin.setup, "function")
 })
+
+test("the shared Python that came after the copy is written into the skill (Bank, 22.12.2026)", () => {
+  const config = temp()
+  const env = temp()
+  const saved = process.env.OPENCODE_PYTHON_ENV
+  process.env.OPENCODE_PYTHON_ENV = path.join(env, "none")
+  try {
+    installAssets({ root, config })
+    const dir = skillDir(config)
+    const before = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")
+    assert.ok(!before.includes(env))
+    // now the shared python-env is there (a real interpreter, so the probe runs)
+    const venvBin = path.join(env, "py", "venv", process.platform === "win32" ? "Scripts" : "bin")
+    fs.mkdirSync(venvBin, { recursive: true })
+    const real = spawnSync(process.platform === "win32" ? "where" : "which", ["python3"], { encoding: "utf8" }).stdout.trim().split(/\r?\n/)[0]
+    fs.symlinkSync(real, path.join(venvBin, process.platform === "win32" ? "python.exe" : "python"))
+    process.env.OPENCODE_PYTHON_ENV = path.join(env, "py")
+    assert.equal(installAssets({ root, config }).changed, true)
+    const after = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")
+    assert.ok(after.includes(path.join(env, "py")), "shared python named")
+    assert.equal(installAssets({ root, config }).changed, false)
+  } finally {
+    if (saved === undefined) delete process.env.OPENCODE_PYTHON_ENV
+    else process.env.OPENCODE_PYTHON_ENV = saved
+  }
+})

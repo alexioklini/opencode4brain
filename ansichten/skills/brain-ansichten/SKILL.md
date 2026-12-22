@@ -26,6 +26,8 @@ Put the view as a code block into your reply, with the data in the block (`rows`
     {"board": 1, "title": "…", "data": {…}, "layout": […]}
     ```
 
+If `python scripts/ansichten.py` does not start (»Python wurde nicht gefunden«, »not found«), do not look for another Python or search the disk: answer with text and say in one line that views are not ready on this device yet.
+
 Read the format once per chat: `python scripts/ansichten.py schema` (blocks, expressions, limits, example). Do not guess fields. Columns of type `percent` take 12.5 for 12,5 % (not 0.125).
 
 ## Check – always, also in the chat
@@ -44,7 +46,7 @@ A view with inputs and `buttons` waits for the user. A button sends the values b
 
 ## Saved KI-Applikation
 
-A KI-Applikation (reloads its data) is an own agent with output type `board` and its `capabilities`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten. Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.
+A KI-Applikation (reloads its data) is an own agent with output type `board` and its `capabilities`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten (load it: it names the program; do not search for it). Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.
 
 Should it update itself – every morning, or when an event of a connector comes (a new mail, a new file)? Save an execution with mode `schedule` or `event` for it (`exec-save`, skill brain-agenten); each run then reloads it like »Neu laden«. The user can set the same on its page with »Automatisch aktualisieren«.
 

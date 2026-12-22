@@ -195,8 +195,10 @@ func TestServiceWithOwnLogin(t *testing.T) {
 	if text, isErr := anon.tool("tambas_guide", nil); isErr || guide != noGuide && !strings.Contains(text, "IE05") || len([]rune(text)) > 24000 {
 		t.Error("guide without login (IE05, at most 24,000 characters: opencode cuts tool results at 25,600)", isErr, len([]rune(text)))
 	}
-	if text, isErr := anon.tool("tambas_wissen", map[string]any{"suche": "KP Ertrag Kupon"}); isErr || guide != noGuide && !strings.Contains(text, "KP") {
+	if text, isErr := anon.tool("tambas_wissen", map[string]any{"search": "KP Ertrag Kupon"}); isErr || guide != noGuide && !strings.Contains(text, "KP") {
 		t.Error("tambas_wissen without login", isErr, text)
+	} else if old, _ := anon.tool("tambas_wissen", map[string]any{"suche": "KP Ertrag Kupon"}); old != text {
+		t.Error("the name of 1.1.0 (suche) answers otherwise")
 	}
 	// Node's fetch sends ä as one Latin-1 byte
 	anna := client{t, url, map[string]string{"X-Tambas-User": "anna", "X-Tambas-Password": "Geheim-\xe41"}}
@@ -346,5 +348,17 @@ func TestLookupFindsSectionsByHeading(t *testing.T) {
 	}
 	if !strings.Contains(lookup("zzzz-nichts"), "Nothing found") {
 		t.Error("no hit message")
+	}
+}
+
+func TestWindows1252CellsAreText(t *testing.T) {
+	if got := cell([]byte("Kapitalertragssteuer \xd6sterreich   "), 200); got != "Kapitalertragssteuer Österreich" {
+		t.Errorf("%q", got)
+	}
+	if got := cell([]byte("Gen\xfcssscheine 5\x80"), 200); got != "Genüssscheine 5€" {
+		t.Errorf("%q", got)
+	}
+	if got := cell([]byte{0x00, 0xff, 0x10}, 200); !strings.HasPrefix(got, "0x") {
+		t.Errorf("binary as text: %q", got)
 	}
 }

@@ -59,7 +59,7 @@ func toolList(c *config) []obj {
 	return []obj{
 		tool("tambas_guide", "TAMBAS: Leitfaden", "How to work in TAMBAS: the start tables (IE05 → IPID), join paths, business terms → tables, the main tables and code tables, filters and example queries. Read it once before the first query of a chat.", obj{}),
 		tool("tambas_wissen", "TAMBAS: Nachschlagen", "Look up the TAMBAS knowledge (no database call): a table, a business term (Ertrag, Kupon, Dividende, Depot, LEI …), a code table or an example query. Returns the best matching sections. Use it before exploring with tambas_columns or SELECT DISTINCT.",
-			obj{"suche": obj{"type": "string", "description": "words to look for, e.g. \"KP Ertrag\" or \"Kundennummer IPID\""}}, "suche"),
+			obj{"search": obj{"type": "string", "description": "words to look for, e.g. \"KP Ertrag\" or \"Kundennummer IPID\""}}, "search"),
 		tool("tambas_libraries", "TAMBAS: Bibliotheken", "IBM i libraries (schemas) with their text.", obj{"search": search}),
 		tool("tambas_tables", "TAMBAS: Tabellen", "Tables, physical files and views of a library with their German text.", obj{"library": lib, "search": search}),
 		tool("tambas_columns", "TAMBAS: Spalten", "Columns of a table with type and German field text (COLUMN_TEXT, COLUMN_HEADING). A column that is not listed does not exist.",
@@ -99,7 +99,14 @@ func callTool(ctx context.Context, c *config, n string, args obj, open func() (q
 		return guide, false, nil
 	}
 	if n == "tambas_wissen" {
-		return lookup(fmt.Sprint(nz(args["suche"]))), false, nil
+		// »search« (the name a model guesses: Bank, 22.12.2026); »suche« of 1.1.0 and »query« as well
+		words := args["search"]
+		for _, alt := range []string{"suche", "query"} {
+			if words == nil {
+				words = args[alt]
+			}
+		}
+		return lookup(fmt.Sprint(nz(words))), false, nil
 	}
 	text, err := runTool(ctx, c, n, args, open)
 	var r refused
