@@ -21,9 +21,14 @@ import chatfall  # noqa: E402
 # Waited for is the option »Abbrechen« (one word – »Umfang wählen« wrapped over two lines in the text recognition, mac-test 281)
 # shows in the chat as soon as the skill is loaded.
 # the option is the last match: the model may repeat it in the question (mac-test 282: »Kosten: Starten: etwa …«)
+# »Starten« alone also hit the option Abbrechen's description »Kein Gremium starten« (mac/win-test 282):
+# the label with its separator; the window shows »•« (both VMs)
+OPTION = {"Starten": {"klicke": "Starten •", "oder": ["Starten ·", "Starten -"]}}
+
+
 def card(text, option):
     return [{"warte_auf_text": text, "max_s": 150}, {"screenshot": "kostenkarte"},
-            {"klicke": option, "letztes": True, "max_s": 10}, {"warte": 1}, {"klicke": "Antworten", "max_s": 10}]
+            dict({"klicke": option, "letztes": True, "max_s": 10}, **OPTION.get(option, {})), {"warte": 1}, {"klicke": "Antworten", "max_s": 10}]
 
 
 TIEFE = "Was sagen quartalsbericht.pdf und bericht.docx zu Umsatz, Zinsergebnis und Ausblick? Nur aus den Unterlagen im Ordner, ohne Web."
@@ -31,8 +36,14 @@ GREMIUM = ("Soll die Bank laut bericht.docx und quartalsbericht.pdf das Neukunde
            "Kernpunkte: Ausbau ja/nein, Risiko vertretbar. Nur aus den Unterlagen im Ordner, ohne Web.")
 KOMPAKT = card("Abbrechen", "Kompakt")
 # the view in the answer: its title bar and sections (tiefe.py view_recherche / view_gremium)
-VIEW_TIEFE = [{"pruefe_text": "Teilfragen", "oder": ["Kurzfassung"], "max_s": 20}, {"pruefe_text": "Quellen", "max_s": 10}]
-VIEW_GREMIUM = [{"pruefe_text": "Empfehlung", "max_s": 20}, {"pruefe_text": "Einzelmeinungen", "oder": ["Strittig", "Einig"], "max_s": 10}]
+# the view lies above the visible end of the chat; a click into the answer takes the focus from the
+# input field (mac: Home/PageDown went there), then scrolle_zu (mac/win-test 282)
+VIEW_TIEFE = [{"klicke": "Quellen", "letztes": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Kurzfassung", "max_s": 20},
+              {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Teilfragen", "max_s": 20}, {"screenshot": "teilfragen"},
+              {"scrolle_zu": "Quellen", "max_s": 20}]
+# »Empfehlung« is also in the text between; »Einzelmeinungen« is only in the view
+VIEW_GREMIUM = [{"klicke": "Quellen", "letztes": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
+                {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Einzelmeinungen", "max_s": 20}, {"screenshot": "ansicht-unten"}]
 # the button in the title bar shows once the chat has had an Unter-Agent (setup/ui/unteragenten.js)
 BUTTON = [{"warte_auf_text": "Unter-Agenten", "max_s": 30}]
 # as the manifest has them: »Auf Anfrage« (ask) – the window's /tiefenrecherche and /gremium switch the

@@ -117,7 +117,7 @@ class Cases(Base):
             wait = steps.index({"warte_antwort": 1})
             answer = next(i for i, s in enumerate(steps) if s.get("klicke") == "Antworten")
             self.assertLess(answer, wait, c["id"])
-            self.assertEqual(steps[answer - 2].get("klicke"), {"tiefe-abbrechen": "Abbrechen", "gremium": "Starten"}.get(c["id"], "Kompakt"))
+            self.assertEqual(steps[answer - 2].get("klicke"), {"tiefe-abbrechen": "Abbrechen", "gremium": "Starten •"}.get(c["id"], "Kompakt"))
         steps = BY_ID["unteragenten-fenster"]["schritte"]
         order = [i for i, s in enumerate(steps) if s.get("klicke") in ("Unter-Agenten", "Beendete entfernen")]
         self.assertTrue(steps.index({"warte_antwort": 1}) < order[0] < order[1])
