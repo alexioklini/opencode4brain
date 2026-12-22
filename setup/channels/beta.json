@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 273,
+  "serial": 274,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.18",
+    "version": "0.40.19",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.18-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.18/brain-setup-darwin-arm64",
-        "sha256": "f02dcaef2be4f3bc30bf36bbf5eea93459758d603d70ad196d74e41f6d281952",
+        "file": "brain-setup-0.40.19-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-darwin-arm64",
+        "sha256": "5653e1bf3b4ab4f9fad32c8de300c926ea9daf5996548d864fad121e64137bf1",
         "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.18-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.18/brain-setup-darwin-x64",
-        "sha256": "a16af889c79cb3b54d56eda3007980d28ae3aa8f31229bf296faae2468523455",
+        "file": "brain-setup-0.40.19-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-darwin-x64",
+        "sha256": "0ef34246dc4499069351426800a44009061dcdb3ae672a6cc9a8af1b2fcef18e",
         "size": 15259584
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.18-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.18/brain-setup-cli-windows-x64.zip",
-        "sha256": "9072a7df9953dac6fa16272a524b6a9b3fcd1128fe8327e55029e1009f34bc6a",
-        "size": 7070560
+        "file": "brain-setup-cli-0.40.19-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-cli-windows-x64.zip",
+        "sha256": "bbaf8fdff26276adda1f0192da9981f0ba270067fd7071b7755ee719e4adb6b3",
+        "size": 7070701
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.18-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.18/brain-setup-cli-windows-arm64.zip",
-        "sha256": "5cc3223534b8d73b1753c98f73bea2b98de4263fe1cfbbb4dfa43a828a6b2b2e",
-        "size": 6527095
+        "file": "brain-setup-cli-0.40.19-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-cli-windows-arm64.zip",
+        "sha256": "1c01575e077af28a56f907e4aeeabb2dc1b6c7e5b2eb56beef0fe36ef5ab75e7",
+        "size": 6527267
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.18-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.18/brain-setup-app-windows-x64.zip",
-        "sha256": "2bd77d80c43956d063b704713127956d5675b33914163f44937695a6589e8af2",
-        "size": 7070520
+        "file": "brain-setup-app-0.40.19-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-app-windows-x64.zip",
+        "sha256": "ef3f7690738111dd391d865519ff39bdd036ba1640a2c6dd4ea725a50bd40a28",
+        "size": 7070579
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.18-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.18/brain-setup-app-windows-arm64.zip",
-        "sha256": "c24e1a373acfa88de968507ce69235b1219e46074d832811dbb5c526c00d2864",
-        "size": 6527116
+        "file": "brain-setup-app-0.40.19-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.19/brain-setup-app-windows-arm64.zip",
+        "sha256": "fa0bff8b21397290f3136e5d6eacd93e6d023a47cd9fccd8a54a35c26f3db214",
+        "size": 6527344
       }
     }
   },
@@ -524,6 +524,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 274,
+      "datum": "2026-12-22",
+      "titel": "TAMBAS und Belege",
+      "punkte": [
+        {
+          "titel": "TAMBAS schneller",
+          "text": "Fragen an TAMBAS brauchen weniger Schritte: Das Modell sieht die Werkzeuge direkt und schlägt Tabellen und Beispiele nach, statt sie zu suchen."
+        },
+        {
+          "titel": "Nichts zu prüfen",
+          "text": "Der Hinweis erscheint jetzt auch in Chats, die schon eine Datei gelesen haben."
+        }
+      ]
+    },
     {
       "beta": 273,
       "datum": "2026-12-22",
@@ -1166,17 +1181,6 @@
         {
           "titel": "Auch kurze Updates",
           "text": "Die Anzeige links unten erscheint jetzt auch bei Updates, die nur wenige Sekunden dauern, und zeigt nach dem Neustart »Update wird abgeschlossen …«."
-        }
-      ]
-    },
-    {
-      "beta": 234,
-      "datum": "2026-12-20",
-      "titel": "Update bis zum Schluss sichtbar",
-      "punkte": [
-        {
-          "titel": "Beide Schritte",
-          "text": "Die Anzeige links unten bleibt während des ganzen Updates stehen, auch über den kurzen Neustart hinweg, und zeigt am Ende »Update wird abgeschlossen …«."
         }
       ]
     }
