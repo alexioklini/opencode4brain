@@ -322,6 +322,10 @@
       {
         "path": "/mcp/servers/tambas/oauth",
         "value": false
+      },
+      {
+        "path": "/mcp/servers/tambas/codemode",
+        "value": false
       }
     ],
     "remove": [
