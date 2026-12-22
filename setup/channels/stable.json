@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 116,
+  "serial": 117,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.24",
+    "version": "0.40.25",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.24-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.24/brain-setup-darwin-arm64",
-        "sha256": "34749a56fecf271a3b223976cabc25f319d514d305b806a22863faf1f21a633b",
+        "file": "brain-setup-0.40.25-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-darwin-arm64",
+        "sha256": "3af39dadac3d8f23bd33d52be4aea0f5aa6fdedf9d59123d4ea476e61749c618",
         "size": 14224304
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.24-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.24/brain-setup-darwin-x64",
-        "sha256": "b21c53ecd7d401a35d707c01322f7345bbe5aa4d07917faa3f1787c5ff360730",
+        "file": "brain-setup-0.40.25-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-darwin-x64",
+        "sha256": "2a3c71d45f6d21831fa03b716c020427333c4bba6aabc5085384e111d859ebf2",
         "size": 15296752
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.24-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.24/brain-setup-cli-windows-x64.zip",
-        "sha256": "1b0d699ed9e9e7c4bfd1d122f20c73b1b6be177af93fa93fa20d937ae1f8ad62",
-        "size": 7084461
+        "file": "brain-setup-cli-0.40.25-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-cli-windows-x64.zip",
+        "sha256": "73c5121e36bc1c9e4ca33c1d69efeb65cbce4e2a6581f2b9f7bf8cd9859e3b3f",
+        "size": 7084463
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.24-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.24/brain-setup-cli-windows-arm64.zip",
-        "sha256": "9e95f7769f83b6c2de05dff4f00a6f2c8d83616ccd3b89cecae73d8f696baf57",
+        "file": "brain-setup-cli-0.40.25-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-cli-windows-arm64.zip",
+        "sha256": "98c5b7c5304d9b48e4f52323db80c57d426c3d2f31167d12771803c7ad8c646b",
         "size": 6539638
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.24-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.24/brain-setup-app-windows-x64.zip",
-        "sha256": "b9ddf280ccb6e0299ee81c5ff5465fa366f02c7583d167571daeb84ca6d46be0",
-        "size": 7084155
+        "file": "brain-setup-app-0.40.25-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-app-windows-x64.zip",
+        "sha256": "1231f46069f5299e8a8b3035b43d3ff1e555eabf0c6e451a5482a7f3e0f19735",
+        "size": 7084156
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.24-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.24/brain-setup-app-windows-arm64.zip",
-        "sha256": "3a8a695124391b6c34bd76264c8bd95baff0fd5392ae6181b99938b70b16e095",
-        "size": 6539725
+        "file": "brain-setup-app-0.40.25-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-app-windows-arm64.zip",
+        "sha256": "3b19e80436cd43b8be327260504565813564a457c24b824c43a1c33486dcb67e",
+        "size": 6539719
       }
     }
   },
@@ -333,7 +333,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.24",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.25",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -378,11 +378,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.24": {
-        "file": "opencode4brain-0.36.24.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.24/opencode4brain-0.36.24.zip",
-        "sha256": "4b2c2063d4e39d74338c7f2dc482e2de73bc2a9097aabfdcbd29c1ee0cbe40f8",
-        "size": 1252356
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.25": {
+        "file": "opencode4brain-0.36.25.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.25/opencode4brain-0.36.25.zip",
+        "sha256": "26e423711738890dc39faac5fadc192680027167238fbce0ce3b3bba988e89a2",
+        "size": 1253089
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
         "file": "opencode-wiki-2.0.17.zip",
@@ -524,6 +524,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 280,
+      "datum": "2026-12-22",
+      "titel": "Recherchen mit Quellen",
+      "punkte": [
+        {
+          "titel": "Recherche-Regeln an Bord",
+          "text": "Brain Agent kennt jetzt bei jeder Recherche die Regeln für Quellenangaben – auch für Abfragen aus angebundenen Systemen und für Tabellen."
+        },
+        {
+          "titel": "Rechnungen zählen",
+          "text": "Eine gezeigte Rechnung mit Werten aus den Unterlagen gilt in der Belegprüfung als belegt."
+        }
+      ]
+    },
     {
       "beta": 279,
       "datum": "2026-12-22",
@@ -1200,26 +1215,7 @@
           "text": "Ist das Fenster schmaler, zeigen die Knöpfe über dem Chat nur noch ihr Symbol – die Beschriftung steht im Hinweis beim Darüberfahren."
         }
       ]
-    },
-    {
-      "beta": 240,
-      "datum": "2026-12-20",
-      "titel": "Kontext, Kosten und Ordner auf einen Blick",
-      "punkte": [
-        {
-          "titel": "Kontext und Kosten oben rechts",
-          "text": "Eine kleine Leiste zeigt, wie voll der Chat ist, daneben stehen seine Kosten und ein Ring für dein Budget. Ein Klick zeigt die Einzelheiten – und »Jetzt komprimieren«, wenn der Chat voll wird."
-        },
-        {
-          "titel": "Rückfragen verständlicher",
-          "text": "Wirkt ein Auftrag oder ein gelesener Inhalt riskant, sagt die Rückfrage jetzt, was das bedeutet. »Mehr zeigen« zeigt die betroffenen Stellen. Konnte etwas nicht geprüft werden, fragt Brain-Agent ebenfalls nach."
-        },
-        {
-          "titel": "Ergebnisse und Arbeitsdateien öffnen",
-          "text": "Im Ordner-Menü des Chats öffnest du jetzt direkt seine Ergebnisse und Arbeitsdateien. Wechselst du den Ordner, kannst du die Dateien des Chats mitnehmen."
-        }
-      ]
     }
   ],
-  "beta": 279
+  "beta": 280
 }
