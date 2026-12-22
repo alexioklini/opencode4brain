@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 117,
+  "serial": 118,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.25",
+    "version": "0.40.27",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.25-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-darwin-arm64",
-        "sha256": "3af39dadac3d8f23bd33d52be4aea0f5aa6fdedf9d59123d4ea476e61749c618",
-        "size": 14224304
+        "file": "brain-setup-0.40.27-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.27/brain-setup-darwin-arm64",
+        "sha256": "d431199e8016a23667b6efb0c7a66b977a1a15c14a8187a7aef24a3da26ff2d8",
+        "size": 14240736
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.25-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-darwin-x64",
-        "sha256": "2a3c71d45f6d21831fa03b716c020427333c4bba6aabc5085384e111d859ebf2",
-        "size": 15296752
+        "file": "brain-setup-0.40.27-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.27/brain-setup-darwin-x64",
+        "sha256": "88c67708fa56493115924510a560158f62c79ea6ddfd10fb11cbd024ea9efba3",
+        "size": 15317408
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.25-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-cli-windows-x64.zip",
-        "sha256": "73c5121e36bc1c9e4ca33c1d69efeb65cbce4e2a6581f2b9f7bf8cd9859e3b3f",
-        "size": 7084463
+        "file": "brain-setup-cli-0.40.27-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.27/brain-setup-cli-windows-x64.zip",
+        "sha256": "b9dd536a758466496cb96d92f313b690f2ef484ba3f5198e7d4332fda2e87c4d",
+        "size": 7093044
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.25-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-cli-windows-arm64.zip",
-        "sha256": "98c5b7c5304d9b48e4f52323db80c57d426c3d2f31167d12771803c7ad8c646b",
-        "size": 6539638
+        "file": "brain-setup-cli-0.40.27-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.27/brain-setup-cli-windows-arm64.zip",
+        "sha256": "c8e333ce21442bd67837d15280f429d8e0e291b2febd147547ce76da59a4fb65",
+        "size": 6548138
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.25-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-app-windows-x64.zip",
-        "sha256": "1231f46069f5299e8a8b3035b43d3ff1e555eabf0c6e451a5482a7f3e0f19735",
-        "size": 7084156
+        "file": "brain-setup-app-0.40.27-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.27/brain-setup-app-windows-x64.zip",
+        "sha256": "ac1b274e14c1660b025416f69e8a07ca67dbed3ff0c5a82167dbc47fe2014b45",
+        "size": 7093211
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.25-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.25/brain-setup-app-windows-arm64.zip",
-        "sha256": "3b19e80436cd43b8be327260504565813564a457c24b824c43a1c33486dcb67e",
-        "size": 6539719
+        "file": "brain-setup-app-0.40.27-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.27/brain-setup-app-windows-arm64.zip",
+        "sha256": "b63a0c8003286ce02baac3191d2842f519cce9f4bd57fd015f0fc6d4241a7cbe",
+        "size": 6548115
       }
     }
   },
@@ -265,26 +265,6 @@
                 "cache_write": 1.4
               }
             },
-            "epos-5.3-moa": {
-              "name": "Epos Expertengremium",
-              "id": "Epos",
-              "limit": {
-                "context": 1000000,
-                "output": 32000
-              },
-              "reasoning": true,
-              "options": {
-                "metadata": {
-                  "llmrouter_moa": true
-                }
-              },
-              "cost": {
-                "input": 1.4,
-                "output": 4.4,
-                "cache_read": 0.26,
-                "cache_write": 1.4
-              }
-            },
             "saga-3.5": {
               "name": "Saga",
               "limit": {
@@ -333,7 +313,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.25",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.27",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -378,11 +358,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.25": {
-        "file": "opencode4brain-0.36.25.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.25/opencode4brain-0.36.25.zip",
-        "sha256": "26e423711738890dc39faac5fadc192680027167238fbce0ce3b3bba988e89a2",
-        "size": 1253089
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.27": {
+        "file": "opencode4brain-0.36.27.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.27/opencode4brain-0.36.27.zip",
+        "sha256": "cc10ddcabed4a6438b2f88dcfdfe7a2fdef7ebd1d625c39ed487ee3d8ebe672b",
+        "size": 1263994
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
         "file": "opencode-wiki-2.0.17.zip",
@@ -496,6 +476,12 @@
       },
       "mail-kalender": {
         "mode": "ask"
+      },
+      "tiefenrecherche": {
+        "mode": "ask"
+      },
+      "gremium": {
+        "mode": "ask"
       }
     }
   },
@@ -524,6 +510,40 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 282,
+      "datum": "2026-12-23",
+      "titel": "Tiefenrecherche und Gremium: Ergebnisse kommen an",
+      "punkte": [
+        {
+          "titel": "Ergebnisse der Helfer",
+          "text": "Die Antworten der Experten und des Rechercheurs werden nicht mehr als fremde Inhalte angehalten. Die Ansicht kommt ohne Rückfrage."
+        },
+        {
+          "titel": "Kostenkarte unter Windows",
+          "text": "Die Kostenkarte rechnet jetzt auch unter Windows ohne Fehler."
+        }
+      ]
+    },
+    {
+      "beta": 281,
+      "datum": "2026-12-23",
+      "titel": "Tiefenrecherche und Expertengremium",
+      "punkte": [
+        {
+          "titel": "Tiefenrecherche",
+          "text": "Mit /tiefenrecherche und deiner Frage recherchiert Brain Agent gründlich in deinen Unterlagen, im Wissen und bei öffentlichen Fragen im Web. Vorher siehst du den Plan und wählst Kompakt oder Ausführlich mit dem Höchstbetrag. Das Ergebnis kommt als übersichtliche Ansicht mit Quellen."
+        },
+        {
+          "titel": "Expertengremium",
+          "text": "Mit /gremium beantworten mehrere starke Modelle deine Frage unabhängig voneinander. Dein Chatmodell fasst zusammen: Empfehlung, wo sie sich einig sind, wo nicht, und jede Einzelmeinung zum Nachlesen. Die bisherige Auswahl »Epos Expertengremium« in der Modellliste entfällt."
+        },
+        {
+          "titel": "Unter-Agenten im Blick",
+          "text": "Über dem Chat zeigt der Knopf »Unter-Agenten«, welche Helfer gerade arbeiten oder fertig sind, wie lange sie brauchten und ob etwas schiefging. Du kannst einen laufenden beenden und erledigte entfernen."
+        }
+      ]
+    },
     {
       "beta": 280,
       "datum": "2026-12-22",
@@ -1185,37 +1205,7 @@
           "text": "»Ergebnisse öffnen« und »Arbeitsdateien öffnen« stehen direkt unter dem Ordner des Chats, die anderen Ordner darunter."
         }
       ]
-    },
-    {
-      "beta": 242,
-      "datum": "2026-12-20",
-      "titel": "Kontext und Kosten auch im schmalen Fenster",
-      "punkte": [
-        {
-          "titel": "Immer sichtbar",
-          "text": "Kontext, Kosten und Budget bleiben auch in einem schmalen Fenster oben rechts stehen; die Knöpfe über dem Chat rücken bei Bedarf in eine zweite Zeile."
-        },
-        {
-          "titel": "Genaue Beträge",
-          "text": "Beträge unter 1 € stehen mit vier Nachkommastellen da – auch »Heute« in »Deine Kosten«."
-        }
-      ]
-    },
-    {
-      "beta": 241,
-      "datum": "2026-12-20",
-      "titel": "Kosten genauer, Leiste aufgeräumt",
-      "punkte": [
-        {
-          "titel": "Kosten auf den Bruchteil eines Cents",
-          "text": "Kleine Beträge stehen jetzt genau da, etwa »0,0034 €«, und wachsen mit jedem Schritt des Chats."
-        },
-        {
-          "titel": "Leiste über dem Chat passt",
-          "text": "Ist das Fenster schmaler, zeigen die Knöpfe über dem Chat nur noch ihr Symbol – die Beschriftung steht im Hinweis beim Darüberfahren."
-        }
-      ]
     }
   ],
-  "beta": 280
+  "beta": 282
 }
