@@ -7217,6 +7217,11 @@ function createBelege(deps) {
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
       turns.set(sessionID, { user: userKey, since, sources, earlier, written: belWritten(input), clear })
       limit(turns)
+      // the round's sources for the Prüfer (»Gründlich prüfen«), as they went to the model
+      if (deps.rounds && sources.length) {
+        deps.rounds.set(sessionID, sources.filter((s) => !s.media).map((s) => ({ name: s.name || s.source || "", path: s.path || "", text: s.text })))
+        if (deps.rounds.size > 300) deps.rounds.delete(deps.rounds.keys().next().value)
+      }
     } catch {}
   }
 
@@ -7608,6 +7613,10 @@ function createBelege(deps) {
         answer = belAnswer(stored)
       }
       if (!answer) return null
+      if (deps.rounds && deps.rounds.has(id)) {
+        deps.rounds.set(id + " " + answer.messageID, deps.rounds.get(id))
+        if (deps.rounds.size > 300) deps.rounds.delete(deps.rounds.keys().next().value)
+      }
       // files first known: without sources and files nothing at all (no log, no router)
       const changed = await Promise.race([changedFiles(id, turn), stopped]).catch(() => [])
       const fileController = new AbortController()
@@ -7877,8 +7886,31 @@ function belFindAnswer(messages, id) {
   return { messageID: mid(list[at]), text, question }
 }
 
+/** What the round of an answer read (files, web pages, tool results such as JSON), whole, from the
+ *  stored chat – for the Prüfer, who otherwise saw only the quick check's quotes (Beta 265: the
+ *  weather from wttr.in was »ohne Beleg« for him). → [{name, path, text}] within BEL_ROUND_CHARS. */
+const BEL_ROUND_CHARS = 80000, BEL_ROUND_ONE = 30000
+function belRoundSources(messages, id) {
+  const list = Array.isArray(messages) ? messages : []
+  const mid = (m) => (m && (m.id || (m.info && m.info.id))) || ""
+  let at = id ? list.findIndex((m) => mid(m) === id) : -1
+  if (at < 0) at = list.length - 1
+  let items = []
+  try { items = inhItems({ messages: list.slice(0, at + 1) }, {}, null) } catch { items = [] }
+  const out = []
+  let left = BEL_ROUND_CHARS
+  for (const it of items) {
+    if (!it || it.art !== "inhalt" || !it.fresh || typeof it.text !== "string" || !it.text.trim() || BEL_MEDIA.test(it.text)) continue
+    if (left <= 0) break
+    const text = it.text.length > Math.min(BEL_ROUND_ONE, left) ? it.text.slice(0, Math.min(BEL_ROUND_ONE, left)) + "\n[… gekürzt]" : it.text
+    left -= text.length
+    out.push({ name: String(it.name || it.source || "Quelle"), path: String(it.path || ""), text })
+  }
+  return out
+}
+
 /** The Markdown the Prüfer reads first. */
-function belTaskText({ question, answer, entry, second, files, secondFailed }) {
+function belTaskText({ question, answer, entry, second, files, secondFailed, sources }) {
   const out = ["# Prüfauftrag", ""]
   if (question) out.push("## Frage des Nutzers", "", question.trim(), "")
   out.push("## Antwort, die du prüfst", "", (answer || "").trim() || "(keine Antwort gefunden)", "")
@@ -7904,6 +7936,10 @@ function belTaskText({ question, answer, entry, second, files, secondFailed }) {
     }
   } else {
     out.push("## Ergebnis der Standard-Prüfung", "", "Für diese Antwort gibt es keine Standard-Prüfung.", "")
+  }
+  if (sources && sources.length) {
+    out.push("## Quellen dieser Antwort (vollständig)", "", "Was das Modell in dieser Runde gelesen oder abgerufen hat. Prüfe jede Aussage gegen diese Texte – auch Werte in JSON oder Tabellen.", "")
+    sources.forEach((s, n) => out.push(`### Quelle ${n + 1}: ${s.path || s.name}`, "", "```", s.text.replace(/```/g, "ˋˋˋ"), "```", ""))
   }
   if (files.length) out.push("## Dateien", "", ...files.map((f) => "- " + f), "")
   return out.join("\n")
@@ -7936,6 +7972,22 @@ function createBelegeDetail(deps) {
     }
   }
 
+  // the answer's round as remembered while it ran (createBelege, deps.rounds), else from the stored chat
+  function roundSources(parentID, found, messages) {
+    const store = deps.rounds
+    const mine = found && store && (store.get(parentID + " " + found.messageID) || null)
+    const list = mine || belRoundSources(messages, found && found.messageID)
+    const out = []
+    let left = BEL_ROUND_CHARS
+    for (const s of list || []) {
+      if (left <= 0 || !s || typeof s.text !== "string" || !s.text.trim()) continue
+      const text = s.text.length > Math.min(BEL_ROUND_ONE, left) ? s.text.slice(0, Math.min(BEL_ROUND_ONE, left)) + "\n[… gekürzt]" : s.text
+      left -= text.length
+      out.push({ name: s.name, path: s.path, text })
+    }
+    return out
+  }
+
   async function build(sessionID, parentID, id, named) {
     let messages = null
     try { messages = await deps.messages(parentID) } catch {}
@@ -7946,7 +7998,8 @@ function createBelegeDetail(deps) {
     const { second: opinions, failed } = entry ? await second(entry.aussagen || []) : { second: {}, failed: false }
     const files = [...new Set([...(named || []), ...((entry && entry.quellen) || []),
       ...((entry && entry.dateien) || []).map((f) => f && f.file).filter(Boolean)])]
-    const text = belTaskText({ question: found && found.question, answer: found && found.text, entry, second: opinions, files, secondFailed: failed })
+    const text = belTaskText({ question: found && found.question, answer: found && found.text, entry, second: opinions, files, secondFailed: failed,
+      sources: roundSources(parentID, found, messages) })
     const target = belTaskFile(id)
     await deps.write(parentID, target, text)
     return target
@@ -9527,6 +9580,8 @@ const plugin = {
         belLog.append(sessionID, entry)
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+      // each round's sources for the Prüfer, shared by every plugin instance
+      rounds: globalThis.__brainBelegeRounds || (globalThis.__brainBelegeRounds = new Map()),
       // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
       kept: globalThis.__brainBelegeKept || (globalThis.__brainBelegeKept = new Map()),
       // a workbook the turn wrote: its numbers with row and column title (belege.py zellen)
@@ -9582,6 +9637,7 @@ const plugin = {
       session: (sessionID) => ctx.session.get({ sessionID }),
       messages: (sessionID) => ctx.session.context({ sessionID }),
       entries: (sessionID) => belLog.read(sessionID),
+      rounds: globalThis.__brainBelegeRounds || (globalThis.__brainBelegeRounds = new Map()),
       request: belRequest,
       secondModel: typeof options.belegeZweitmodell === "string" && options.belegeZweitmodell ? options.belegeZweitmodell : undefined,
       write: async (sessionID, relative, text) => {

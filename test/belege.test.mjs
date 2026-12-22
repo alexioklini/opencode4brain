@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1218,4 +1218,25 @@ test("the Prüfer's model: the router's name for the key as opencode's llmrouter
   assert.equal(lib.belPrueferModel({ model: "lyric-4", name: "Lyric" }, oc), "llmrouter/lyric-4")
   assert.equal(lib.belPrueferModel({ model: "Unbekannt" }, oc), "llmrouter/lyric-4")
   assert.equal(lib.belPrueferModel(null, oc), "llmrouter/lyric-4")
+})
+
+test("the Prüfer gets the round's sources whole (webfetch JSON included), only of the answer's round", () => {
+  const json = '{"current_condition":[{"temp_C":"4","FeelsLikeC":"2"}],"weather":[{"astronomy":[{"sunrise":"07:43 AM"}]}]}'
+  const messages = [
+    { role: "user", id: "u0", content: [{ type: "text", text: "Lies alt.md" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "a0", name: "read", input: { filePath: "/w/alt.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "a0", name: "read", result: { type: "text", value: "Alter Text der ersten Runde." } }] },
+    { role: "assistant", id: "m0", content: [{ type: "text", text: "Erledigt." }] },
+    { role: "user", id: "u1", content: [{ type: "text", text: "Wetter Wien?" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c0", name: "webfetch", input: { url: "https://wttr.in/Wien?format=j1" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c0", name: "webfetch", result: { type: "text", value: json } }] },
+    { role: "assistant", id: "m1", content: [{ type: "text", text: "Aktuell 4 °C, gefühlt 2 °C." }] },
+  ]
+  const got = lib.belRoundSources(messages, "m1")
+  assert.equal(got.length, 1, JSON.stringify(got))
+  assert.ok(got[0].text.includes('"temp_C":"4"'))
+  const first = lib.belRoundSources(messages, "m0")
+  assert.ok(first.length === 1 && first[0].text.includes("ersten Runde"), JSON.stringify(first))
+  const text = lib.belTaskText({ question: "Wetter Wien?", answer: "Aktuell 4 °C", entry: null, files: [], sources: got })
+  assert.match(text, /## Quellen dieser Antwort \(vollständig\)[\s\S]*temp_C/)
 })

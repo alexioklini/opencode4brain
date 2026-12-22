@@ -678,6 +678,8 @@ const plugin = {
         belLog.append(sessionID, entry)
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+      // each round's sources for the Prüfer, shared by every plugin instance
+      rounds: globalThis.__brainBelegeRounds || (globalThis.__brainBelegeRounds = new Map()),
       // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
       kept: globalThis.__brainBelegeKept || (globalThis.__brainBelegeKept = new Map()),
       // a workbook the turn wrote: its numbers with row and column title (belege.py zellen)
@@ -733,6 +735,7 @@ const plugin = {
       session: (sessionID) => ctx.session.get({ sessionID }),
       messages: (sessionID) => ctx.session.context({ sessionID }),
       entries: (sessionID) => belLog.read(sessionID),
+      rounds: globalThis.__brainBelegeRounds || (globalThis.__brainBelegeRounds = new Map()),
       request: belRequest,
       secondModel: typeof options.belegeZweitmodell === "string" && options.belegeZweitmodell ? options.belegeZweitmodell : undefined,
       write: async (sessionID, relative, text) => {
