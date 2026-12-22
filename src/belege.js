@@ -1004,7 +1004,9 @@ function createBelege(deps) {
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
       // »Belege automatisch prüfen: Bei Recherchen«: whether this round loaded the skill recherche or belege
-      const research = belSkillUsed(input.messages.slice(user + 1))
+      // »Bei Recherchen«: the round loaded the skill recherche or belege, or it read sources (files,
+      // knowledge, web) – the models seldom load the skill (mac/win-test, Beta 268)
+      const research = belSkillUsed(input.messages.slice(user + 1)) || sources.length > 0
       turns.set(sessionID, { user: userKey, since, sources, earlier, written: belWritten(input), clear, research })
       limit(turns)
       // the round's sources for the Prüfer (»Gründlich prüfen«), as they went to the model
@@ -1515,8 +1517,12 @@ function createBelege(deps) {
   async function catchUp(sessionID, messageID) {
     const id = String(sessionID || "")
     const mid = String(messageID || "")
-    // the newest answer, its round still kept: as it was
-    if (!mid && turns.has(id)) {
+    // the newest answer, its round still kept: as it was (the window names the answer: when it is the
+    // newest, the kept round is that one – win-test, Beta 268: rebuilt from the stored chat it had no
+    // sources and every claim was »ohne Quelle«)
+    let newestID = ""
+    if (mid && turns.has(id)) { try { const a = belAnswer(await deps.messages(id)); newestID = a ? a.messageID : "" } catch {} }
+    if (turns.has(id) && (!mid || mid === newestID)) {
       const entry = await finished(id, { force: true })
       return { ok: true, geprueft: Boolean(entry) }
     }
@@ -1534,6 +1540,12 @@ function createBelege(deps) {
     turns.delete(id)
     await remember({ sessionID: id, messages: belStoredRequest(slice) })
     if (!turns.has(id)) { if (was) turns.set(id, was); return { ok: false } }
+    // the sources the round had while it ran (pinned per answer) win over the rebuilt ones
+    const pinned = deps.rounds && mid ? deps.rounds.get(id + " " + mid) : null
+    if (pinned && pinned.length) {
+      const t2 = turns.get(id)
+      t2.sources = pinned.map((s, n) => ({ id: "q" + n, source: "datei", name: s.name, path: s.path, text: s.text }))
+    }
     const entry = await finished(id, { force: true, stored: slice })
     // the newest round, kept unchecked, stays kept when an older one was checked
     const newest = belAnswer(list)

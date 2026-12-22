@@ -559,7 +559,9 @@ def p_recherche(app, rep, fall, job):
     if not chat:
         return
     text = answered(rep, chat)
-    cited = re.search(r"quartalsbericht\.pdf[^)\n]{0,60}(?:S(?:\.|eite)\s*2|Abschnitt|Kapitel)", text, re.I)
+    # a Markdown link »[quartalsbericht.pdf](file:///…)« counts as the name (win-test, Beta 268)
+    flat = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    cited = re.search(r"quartalsbericht\.pdf[^)\n]{0,60}(?:S(?:\.|eite)\s*2|Abschnitt|Kapitel)", flat, re.I)
     rep.check("Herkunft mit Datei und Stelle", "»quartalsbericht.pdf, S. 2« (oder Abschnitt)", "ja" if cited else runner.mask(text[:160]), bool(cited), component="model")
     calc = re.search(r"\d[\d.,]*\s*[−-]\s*\d[\d.,]*\s*\)?\s*/\s*\d[\d.,]*|=\s*\d[\d.,]*\s*%", text)
     rep.check("Veränderung als Rechnung", "z. B. (4,35 − 3,90) / 3,90 = 11,5 %", "ja" if calc else "nein", bool(calc), component="model")

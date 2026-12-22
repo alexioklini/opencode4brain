@@ -1282,28 +1282,29 @@ test("without chatOn every chat is checked (older callers)", async () => {
   assert.equal(logged.length, 1)
 })
 
-test("»Bei Recherchen« per round: chatOn learns whether this round loaded the skill; the round's sources are pinned even when off", async () => {
+test("»Bei Recherchen« per round: a round counts when it loaded the skill or read sources (Beta 268); the round's sources are pinned even when off", async () => {
   const asked = []
   const rounds = new Map()
   const { belege, logged } = setup({ extra: { rounds, chatOn: async (id, round) => { asked.push(round.research); return round.research } } })
-  // a round without the skill: not checked, its sources pinned for »Gründlich prüfen«
+  // a round that read a source: counts as research, checked
   await belege.remember(request())
-  assert.equal(await belege.finished("ses_1"), null)
-  assert.equal(logged.length, 0)
-  assert.ok(rounds.has("ses_1 msg_9"))
-  // the next round loads the skill recherche: checked
-  const r = request()
-  r.messages[0] = { role: "user", id: "u2", content: [{ type: "text", text: "Recherchiere das." }] }
-  r.messages.splice(1, 0, { role: "assistant", content: [{ type: "tool-call", id: "s1", name: "skill", input: { name: "recherche" } }] })
-  await belege.remember(r)
   assert.ok(await belege.finished("ses_1"))
   assert.equal(logged.length, 1)
-  // the skill in an earlier round does not count for this one
-  const later = request()
-  later.messages = [...r.messages, { role: "assistant", content: [{ type: "text", text: "…" }] }, { role: "user", id: "u3", content: [{ type: "text", text: "Und jetzt?" }] }, ...request().messages.slice(1)]
-  await belege.remember(later)
+  assert.ok(rounds.has("ses_1 msg_9"))
+  // a round with no source and no skill: not checked
+  const plainRound = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u2", content: [{ type: "text", text: "Danke!" }] },
+    { role: "assistant", id: "msg_10", content: [{ type: "text", text: "Gern geschehen, am 3. März 2027 ist es so weit." }] }] }
+  await belege.remember(plainRound)
   assert.equal(await belege.finished("ses_1"), null)
-  assert.deepEqual(asked, [false, true, false])
+  // the next round loads the skill recherche, no source: checked
+  const r = { sessionID: "ses_1", messages: [
+    { role: "user", id: "u3", content: [{ type: "text", text: "Recherchiere das." }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "s1", name: "skill", input: { name: "recherche" } }] },
+    { role: "assistant", id: "msg_11", content: [{ type: "text", text: "Am 4. März 2027 ist es so weit." }] }] }
+  await belege.remember(r)
+  await belege.finished("ses_1")
+  assert.deepEqual(asked, [true, false, true])
 })
 
 test("catchUp(messageID): an older round is cut from the stored chat, taken anew and checked – its entry has that answer's id", async () => {
@@ -1338,4 +1339,20 @@ test("the stored chat as a model request: tool parts become tool-call and tool-r
   assert.deepEqual(out[1], { role: "assistant", id: "a1", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/a.md" } }] })
   assert.deepEqual(out[2], { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Text" } }] })
   assert.deepEqual(out[3], { role: "user", content: "schon im Format" })
+})
+
+test("catchUp(messageID) of the newest answer takes the kept round with its sources – not the stored chat (win/mac-test, Beta 268: »ohne Quelle«)", async () => {
+  let on = false
+  const stored = [
+    { type: "user", id: "u1", content: [{ type: "text", text: "Fasse zusammen." }] },
+    { type: "assistant", id: "msg_9", content: [{ type: "text", text: ANSWER }] },
+  ]
+  const { belege, logged } = setup({ extra: { rounds: new Map(), messages: async () => stored, chatOn: async () => on } })
+  await belege.remember(request())
+  assert.equal(await belege.finished("ses_1"), null)
+  on = true
+  const caught = plain(await belege.catchUp("ses_1", "msg_9"))
+  assert.equal(caught.ok, true)
+  assert.equal(logged.length, 1)
+  assert.ok(!logged[0][1].quellenlos, "the round read a source")
 })

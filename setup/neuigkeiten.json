@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 269,
+      "datum": "2026-12-22",
+      "titel": "Belege bei Recherchen",
+      "punkte": [
+        {
+          "titel": "Bei Recherchen",
+          "text": "Geprüft wird jede Antwort, für die Brain Agent Dateien, Wissen oder Webseiten gelesen hat."
+        },
+        {
+          "titel": "Belege prüfen",
+          "text": "Nachgeholte Prüfungen kennen die gelesenen Quellen der Antwort."
+        }
+      ]
+    },
+    {
       "beta": 268,
       "datum": "2026-12-22",
       "titel": "Belege prüfen",
