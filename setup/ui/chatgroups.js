@@ -56,7 +56,7 @@
   var SKILL_NAMES = { 'mail-kalender': 'Mail & Kalender', 'office-files': 'Office', 'office-create': 'Office',
     'uebersetzen': 'Übersetzen', 'uebersetzungen': 'Übersetzen', 'llm-wiki': 'Wissen', 'wiki': 'Wissen',
     'brain-ansichten': 'Ansichten', 'ansichten': 'Ansichten', 'infografik': 'Infografik', 'make-it-click': 'Erklären',
-    'brain-agenten': 'Agenten', 'tambas': 'TAMBAS', 'python-env': 'Office' };
+    'brain-agenten': 'Agenten', 'tambas': 'TAMBAS', 'python-env': 'Office', 'tiefenrecherche': 'Tiefenrecherche', 'gremium': 'Gremium' };
   function ownSkill(command) {
     var words = String(command || '').trim().replace(/\\/g, '/').split(/\s+/);
     var first = words[0] || '';

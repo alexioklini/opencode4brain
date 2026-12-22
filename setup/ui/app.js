@@ -1337,6 +1337,7 @@ function drawChatBar(id) {
   belBarButton(bar, c.id);
   capBarButtons(bar, c);
   wissenBarButton(bar, c);
+  subBarButton(bar, c.id);
   feedbackBarButton(bar, c.id);
   bchatBar();
   meterBar(bar, c);

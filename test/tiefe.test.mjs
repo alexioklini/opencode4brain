@@ -1,0 +1,134 @@
+// Tiefenrecherche and Expertengremium (src/tiefe.js, skills/tiefenrecherche, skills/gremium):
+// helpers and commands, the budget guard, the chat's model for the cost card, and the views.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import vm from "node:vm"
+
+const root = new URL("..", import.meta.url).pathname
+const read = (name) => fs.readFileSync(path.join(root, "src", name), "utf8")
+const lib = vm.runInNewContext(read("tiefe.js") + "\n({ tiefInstall, createTiefe, tiefBudget, tiefOurs, TIEF_MARK })", { Promise, Map, Set, Date, Number, Math, String, JSON })
+const models = { "rhapsody-4.1": { name: "Rhapsody" }, "epos-5.3": { name: "Epos" }, "saga-3.5": { name: "Saga" } }
+
+test("helpers and commands are written with the mark, a user's own file stays, off removes ours", () => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "tiefe-"))
+  assert.equal(lib.tiefInstall({ fs, path, config, on: true, models }), true)
+  const agents = fs.readdirSync(path.join(config, "agents")).sort()
+  assert.deepEqual(agents, ["gremium-epos-5.3.md", "gremium-rhapsody-4.1.md", "gremium-saga-3.5.md", "rechercheur.md"])
+  const saga = fs.readFileSync(path.join(config, "agents", "gremium-saga-3.5.md"), "utf8")
+  assert.match(saga, /^model: llmrouter\/saga-3\.5$/m)
+  assert.ok(saga.indexOf('action: "*"') < saga.indexOf("action: read"), "deny first, the last match wins")
+  const rech = fs.readFileSync(path.join(config, "agents", "rechercheur.md"), "utf8")
+  assert.doesNotMatch(rech, /^model:/m, "the chat's model")
+  assert.match(rech, /action: task, resource: "\*", effect: deny/)
+  assert.match(fs.readFileSync(path.join(config, "commands", "gremium.md"), "utf8"), /Skill »gremium«/)
+  assert.equal(lib.tiefInstall({ fs, path, config, on: true, models }), false)
+  // an expert no longer in the list goes; one the configuration does not know is not written
+  lib.tiefInstall({ fs, path, config, on: true, models, experts: ["epos-5.3", "saga-3.5", "gibtsnicht"] })
+  assert.equal(fs.existsSync(path.join(config, "agents", "gremium-rhapsody-4.1.md")), false)
+  assert.equal(fs.existsSync(path.join(config, "agents", "gremium-gibtsnicht.md")), false)
+  fs.writeFileSync(path.join(config, "commands", "tiefenrecherche.md"), "mein eigener Befehl")
+  lib.tiefInstall({ fs, path, config, on: false, models })
+  assert.deepEqual(fs.readdirSync(path.join(config, "agents")), [])
+  assert.equal(fs.readFileSync(path.join(config, "commands", "tiefenrecherche.md"), "utf8"), "mein eigener Befehl")
+})
+
+test("budget line", () => {
+  assert.equal(lib.tiefBudget("Budget: 0,70 €\nFrage …"), 0.7)
+  assert.equal(lib.tiefBudget("Budget: 2 EUR"), 2)
+  assert.equal(lib.tiefBudget("kein Budget"), null)
+  assert.ok(lib.tiefOurs("rechercheur") && lib.tiefOurs("gremium-saga-3.5") && !lib.tiefOurs("pruefer"))
+})
+
+test("a helper reads »fast erreicht« from 80 %, its tools are refused at the budget; the chat's model goes to the cost card", async () => {
+  const sessions = {
+    chat: { id: "chat", agent: "Chat", cost: 5 },
+    kind: { id: "kind", agent: "rechercheur", parentID: "chat", cost: 0, time: { created: 1000, updated: 181000 } },
+  }
+  const t = lib.createTiefe({
+    session: async (id) => sessions[id],
+    messages: async () => [{ role: "user", content: [{ type: "text", text: "Budget: 1,00 €\nRecherchiere …" }] }],
+  })
+  // the chat itself has no budget: nothing is refused even with a high cost
+  await t.before({ sessionID: "chat", tool: "read", input: {} })
+  await t.before({ sessionID: "kind", tool: "websearch", input: {} })
+  sessions.kind.cost = 0.9 * 1.17
+  const out = { sessionID: "kind", tool: "webfetch", status: "completed", result: "Seite" }
+  await t.after(out)
+  assert.match(out.result, /Budget fast erreicht: 0,90 € von 1,00 €/)
+  sessions.kind.cost = 1.2 * 1.17
+  await assert.rejects(t.before({ sessionID: "kind", tool: "websearch", input: {} }), /Budget erreicht \(1,20 € von 1,00 €\)/)
+  // the chat reads what its helper cost
+  const back = { sessionID: "chat", tool: "task", status: "completed", result: "{…}", metadata: { sessionID: "kind" } }
+  await t.after(back)
+  assert.match(back.result, /\[Kosten des Unter-Agenten: 1,20 € · Dauer: 3 Min\.\]/)
+  // the cost card learns the chat's model
+  t.model({ sessionID: "chat", model: { providerID: "llmrouter", modelID: "saga-3.5" } })
+  const call = { sessionID: "chat", tool: "bash", input: { command: '"/py" "/s/tiefe.py" kosten recherche --zeichen 100' } }
+  await t.before(call)
+  assert.equal(call.input.command, '"/py" "/s/tiefe.py" kosten recherche --modell llmrouter/saga-3.5 --zeichen 100')
+})
+
+const py = process.platform === "win32" ? "python" : "python3"
+const script = path.join(root, "skills", "tiefenrecherche", "scripts", "tiefe.py")
+const check = path.join(root, "ansichten", "skills", "brain-ansichten", "scripts", "ansichten.py")
+
+test("tiefe.py: cost card by the chat's model, the experts without it; views pass the check", () => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "tiefe-cfg-"))
+  const cost = (i, o) => ({ input: i, output: o, cache_read: i / 10 })
+  fs.writeFileSync(path.join(config, "opencode.json"), JSON.stringify({ provider: { llmrouter: { models: {
+    "lyric-4": { name: "Lyric", id: "Lyric", cost: cost(0.1, 0.4) }, "rhapsody-4.1": { name: "Rhapsody", id: "Rhapsody", cost: cost(0.15, 0.6) },
+    "epos-5.3": { name: "Epos", id: "Epos", cost: cost(1.4, 4.4) }, "saga-3.5": { name: "Saga", id: "Saga", cost: cost(1.5, 7.5) } } } } }))
+  const run = (...a) => execFileSync(py, [script, ...a], { encoding: "utf8" })
+  const r = run("kosten", "recherche", "--modell", "llmrouter/saga-3.5", "--config", config)
+  assert.match(r, /^Modell: Saga$/m)
+  assert.match(r, /^Kompakt: ~10 Quellen · ~3 Min\. · etwa \d+,\d\d € · höchstens \d+,\d\d € → Auftragszeile »Budget: \d+,\d\d €«$/m)
+  assert.match(r, /^Ausführlich: ~30 Quellen/m)
+  const g = run("kosten", "gremium", "--modell", "Rhapsody", "--config", config)
+  assert.match(g, /^Experten: Epos \(Agent gremium-epos-5\.3\), Saga \(Agent gremium-saga-3\.5\)$/m)
+  assert.match(g, /Auftragszeile je Experte »Budget: \d+,\d\d €«/)
+  // only one expert besides the chat's model: no panel
+  assert.match(run("kosten", "gremium", "--modell", "Epos", "--experten", "epos-5.3,saga-3.5", "--config", config), /mindestens zwei/)
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tiefe-view-"))
+  const cases = {
+    recherche: { titel: "Leitzins", frage: "Wie geht es 2027 weiter?", kurzfassung: [{ aussage: "Zwei Senkungen 2026", sicherheit: "belegt" }, "Weitere erwartet"],
+      teilfragen: [{ frage: "Stand", befund: "2,0 % (EZB, 11.12.2026)", sicherheit: "belegt" }, { frage: "Prognose", befund: "uneinig", sicherheit: "teilweise" }],
+      quellen: [{ titel: "EZB", art: "Web", datum: "2026-12-11", wofuer: "Stand", link: "https://example.org" }], offen: ["Bundesbank fehlt"], kosten: "0,12 €", dauer: "3 Min." },
+    gremium: { frage: "Verlängern?", empfehlung: "Ja, mit Auflagen.", einig: ["Bonität reicht"], strittig: ["Laufzeit"],
+      positionen: [{ punkt: "Verlängern", haltungen: { Epos: "ja", Saga: "ja" } }, { punkt: "5 Jahre", haltungen: { Epos: "ja", Saga: "nein" } }],
+      meinungen: [{ modell: "Epos", text: "Ja …" }, { modell: "Saga", text: "Bedenken …" }], kosten: "0,08 €" },
+  }
+  for (const [kind, data] of Object.entries(cases)) {
+    const src = path.join(dir, kind + ".json")
+    fs.writeFileSync(src, JSON.stringify(data))
+    const out = run("ansicht", kind, src)
+    assert.match(out, /^```brain-ansicht\n/)
+    const board = out.replace(/^```brain-ansicht\n/, "").replace(/\n```\s*$/, "")
+    const file = path.join(dir, kind + ".board.json")
+    fs.writeFileSync(file, board)
+    const res = JSON.parse(execFileSync(py, [check, "check", file], { encoding: "utf8" }))
+    assert.equal(res.ok, true, kind + ": " + JSON.stringify(res))
+    assert.doesNotMatch(board, /https?:/, "no links in a view: they go into »Quellen« below it")
+  }
+  const g2 = JSON.parse(run("ansicht", "gremium", path.join(dir, "gremium.json")).replace(/^```brain-ansicht\n/, "").replace(/\n```\s*$/, ""))
+  assert.deepEqual(g2.data.positionen.rows.map((r) => r.einig), ["ok", "warn"])
+})
+
+test("both skills are on request, name the program and the helpers", () => {
+  for (const [name, agent] of [["tiefenrecherche", "rechercheur"], ["gremium", "gremium-<key>"]]) {
+    const text = fs.readFileSync(path.join(root, "skills", name, "SKILL.md"), "utf8")
+    assert.match(text, /ONLY when the user asks/)
+    assert.ok(text.includes("__PYTHON__ __TIEFE__ kosten"), name)
+    assert.ok(text.includes("`question` tool"), name)
+    assert.ok(text.includes(agent), name)
+    assert.ok(text.length < 3200, name + " stays short: " + text.length)
+  }
+  const beta = JSON.parse(fs.readFileSync(path.join(root, "setup", "channels", "beta.json"), "utf8"))
+  const s = JSON.stringify(beta)
+  assert.ok(!s.includes("epos-5.3-moa"), "the old model entry is gone")
+  assert.ok(s.includes('"tiefenrecherche":{"mode":"ask"}') && s.includes('"gremium":{"mode":"ask"}'))
+})

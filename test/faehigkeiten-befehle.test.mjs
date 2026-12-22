@@ -36,6 +36,9 @@ function commands({ cfg, env, bs }, q = (p) => p) {
     "office-create": [py + " " + s("office-create", "mkdoc.py") + " bericht.md --to pdf --out /Users/max/Ergebnisse"],
     "infografik": [py + " " + s("infografik", "render.py") + " grafik.svg --pdf"],
     "recherche": [],
+    "tiefenrecherche": [py + " " + s("tiefenrecherche", "tiefe.py") + " kosten recherche --zeichen 4000 --modell llmrouter/rhapsody-4.1",
+      py + " " + s("tiefenrecherche", "tiefe.py") + " ansicht recherche .opencode/work/tiefe/ergebnis.json"],
+    "gremium": [py + " " + s("tiefenrecherche", "tiefe.py") + " kosten gremium --zeichen 4000"],
     "llm-wiki": [
       "/usr/bin/python3 " + s("llm-wiki", "wiki.py") + ' search "Rahmenvertrag" --json',
       py + " " + s("llm-wiki", "wiki.py") + " chat",

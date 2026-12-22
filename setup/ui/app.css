@@ -1162,3 +1162,12 @@ tr.w-r:hover td { background: var(--hover); }
 .bel-pop a.bel-file { color: var(--link); }
 .popup.bel-pop { max-width: min(440px, calc(100vw - 16px)); }
 .popup.bel-pop button.btn { border: 1px solid var(--line); padding: 3px 10px; border-radius: var(--r-btn, 7px); font-size: 12.5px; }
+
+/* »Unter-Agenten« above the chat (ui/unteragenten.js) */
+.chat-unter.sec-ok { color: var(--ok); }
+.sub-list { display: flex; flex-direction: column; gap: 8px; }
+.sub-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.sub-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sub-head .sub-stop { margin-left: auto; }
+.sub-task { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.sub-note { margin-right: auto; font-size: 12px; }

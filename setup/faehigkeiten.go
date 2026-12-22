@@ -66,6 +66,8 @@ var (
 		"uebersetzen":     {"Übersetzen", "Dateien übersetzen, Layout bleibt"},
 		"infografik":      {"Infografik", "Grafiken und Diagramme als Datei"},
 		"recherche":       {"Recherche mit Belegen", "Antworten und Berichte mit Quellenangaben"},
+		"tiefenrecherche": {"Tiefenrecherche", "Gründliche Recherche mit Kostenrahmen"},
+		"gremium":         {"Expertengremium", "Mehrere Modelle beraten, eines fasst zusammen"},
 		"tambas":          {"TAMBAS", "Kernbank abfragen, nur lesen"},
 		"mail-kalender":   {"Mail und Kalender", "Eigene Mails und Termine lesen und schreiben"},
 		"belege":          {"Belege gründlich prüfen", "Zahlen und Quellen genau nachrechnen"},

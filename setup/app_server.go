@@ -414,6 +414,7 @@ type request struct {
 	Channel   string            `json:"channel"`
 	Dir       string            `json:"dir"`
 	ID        string            `json:"id"`
+	Sub       string            `json:"sub"` // an Unter-Agent of the chat (unteragenten.go)
 	Title     string            `json:"title"`
 	Version   int               `json:"version"`
 	Note      string            `json:"note"`
@@ -887,6 +888,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]bool{"ok": true})
+		return
+	case "chat/subagents", "chat/subagents/stop", "chat/subagents/tidy":
+		out, code, msg := a.subAction(path, req)
+		if msg != "" {
+			fail(w, code, msg)
+			return
+		}
+		answer(w, 200, out)
 		return
 	case "chat/folders":
 		// The folders this chat may use besides its own (ordner_chat.go).

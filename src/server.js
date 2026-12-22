@@ -261,8 +261,9 @@ const plugin = {
         // An opencode without this hook: brain-mail gets no release and says the skill is off.
       }
       // A release a command printed (`env`) is not shown to the model.
-      await ctx.tool.hook("execute.after", (input) => {
+      await ctx.tool.hook("execute.after", async (input) => {
         if (!input) return
+        try { await tiefe.after(input) } catch {}
         // A draft of brain-mail that waits for the user (core.js MAIL_EVENT): the window shows it
         // with recipients, subject and text, and the user sends, changes or drops it there.
         if (input.status === "completed" && input.sessionID && mailShellCall(input)) {
@@ -763,6 +764,19 @@ const plugin = {
       if (on) officeInstallOneSkill("belege", { root: path.dirname(fileURLToPath(import.meta.url)), config: belConfig, envDir: officeEnvDir() })
       else if (fs.existsSync(path.join(belConfig, "skills", "belege", ".opencode4brain-version"))) fs.rmSync(path.join(belConfig, "skills", "belege"), OFFICE_REMOVE)
     } catch {}
+    // Tiefenrecherche and Expertengremium (tiefe.js): the helpers and commands, the budget guard
+    const tiefe = createTiefe({
+      session: (sessionID) => ctx.session.get({ sessionID }),
+      messages: (sessionID) => ctx.session.context({ sessionID }),
+    })
+    try {
+      const office = options.office === false ? false : officePlatform()
+      let oc = {}
+      try { oc = JSON.parse(fs.readFileSync(path.join(belConfig, "opencode.json"), "utf8")) } catch {}
+      const known = (oc && oc.provider && oc.provider.llmrouter && oc.provider.llmrouter.models) || {}
+      const experts = Array.isArray(options.gremium) && options.gremium.length ? options.gremium.map(String) : TIEF_EXPERTS
+      tiefInstall({ fs, path, config: belConfig, on: options.tiefenrecherche !== false && Boolean(office), experts, models: known })
+    } catch {}
     const belDetail = createBelegeDetail({
       session: (sessionID) => ctx.session.get({ sessionID }),
       messages: (sessionID) => ctx.session.context({ sessionID }),
@@ -988,6 +1002,7 @@ const plugin = {
       if (confidentialNote || sourcesNote || shellNote || contentOn || belegeOn) {
         await ctx.session.hook("context", async (input) => {
           hookStarts.set(input, Date.now())
+          tiefe.model(input)
           if (contentOn) await contentCheck.context(input)
           // Belege: the turn's sources are noted (nothing in the request changes)
           if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
@@ -999,6 +1014,7 @@ const plugin = {
         })
       }
       await ctx.tool.hook("execute.before", async (input) => {
+        await tiefe.before(input)
         const why = await lockCheck(input)
         if (why) throw new Error(why)
         mailPass.expect(input)
@@ -1510,6 +1526,7 @@ const plugin = {
     const check = protect(true)
     await ctx.session.hook("context", async (input) => {
       hookStarts.set(input, Date.now())
+      tiefe.model(input)
       await check(input)
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)
@@ -1609,6 +1626,7 @@ const plugin = {
     })
 
     await ctx.tool.hook("execute.before", async (input) => {
+      await tiefe.before(input)
       await beforeTool(input)
       // The shell command as it will run (placeholders turned back): noted for its release.
       mailPass.expect(input)
