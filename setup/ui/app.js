@@ -1722,7 +1722,13 @@ function loadChats() {
     .then(function () {
       loadChats.busy = false;
       drawSide();
-      if (isView('chat') && !$('popup')) drawChatBar(state.view.id);
+      // the bar anew only when its chat changed: drawn every 4 s it flickered, and its »Belege« button
+      // reloaded the checks and redrew the answers each time (Bank, 22.12.2026)
+      if (isView('chat') && !$('popup')) {
+        var bc = (state.chats || []).filter(function (x) { return x.id === state.view.id; })[0];
+        var sig = state.view.id + ' ' + JSON.stringify(bc || null);
+        if (sig !== loadChats.barSig || !$('chat-bar').firstChild) { loadChats.barSig = sig; drawChatBar(state.view.id); }
+      }
       if (loadChats.again) { loadChats.again = false; loadChats(); }
     });
 }

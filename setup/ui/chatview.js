@@ -215,7 +215,15 @@
     el.style.height = '';
     el.removeAttribute('data-away');
     el.className = 'cv-msg' + (m.type === 'user' ? ' cv-user' : '') + (m._streaming ? ' cv-live' : '');
+    // views already drawn stay as they are: drawn anew they load again (a short flicker each time
+    // the answer is redrawn, e.g. when its check comes)
+    var kept = {};
+    Array.prototype.forEach.call(el.querySelectorAll('.cv-bv.brain-bv[data-text]'), function (b) { kept[b.getAttribute('data-text')] = b; });
     el.innerHTML = msgHtml(m);
+    Array.prototype.forEach.call(el.querySelectorAll('.cv-bv[data-closed="1"]:not([data-done])'), function (b) {
+      var old = kept[b.getAttribute('data-text')];
+      if (old) { delete kept[b.getAttribute('data-text')]; b.replaceWith(old); }
+    });
     afterDraw(el, m);
     groupsSoon();
   }
@@ -442,12 +450,14 @@
     var changed = {};
     (Array.isArray(d.entries) ? d.entries : []).forEach(function (e) {
       if (!e || !e.messageID) return;
+      var before = JSON.stringify(mine[e.messageID] || null);
       // while a check runs the marker keeps the colour it had and pulses
       if (e.kind === 'laeuft') { var was = mine[e.messageID]; if (!was || !was.running) mine[e.messageID] = { running: true, was: was ? belCount(was).level : '' }; }
       else if (e.kind === 'aus') { if (mine[e.messageID] && mine[e.messageID].running) delete mine[e.messageID]; }
       // a check running while the frame was away: still running when it comes back
       else if (e.kind === 'pruefung') { var had = mine[e.messageID]; if (!had || had.running || String(had.at || '') <= String(e.at || '')) mine[e.messageID] = e; }
-      changed[e.messageID] = true;
+      // only what changed is drawn anew: the same checks again redrew every answer (flicker)
+      if (JSON.stringify(mine[e.messageID] || null) !== before) changed[e.messageID] = true;
     });
     Object.keys(changed).forEach(function (id) { belRedraw(sid, id); });
   }
