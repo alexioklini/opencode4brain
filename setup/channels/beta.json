@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 269,
+  "serial": 270,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.14",
+    "version": "0.40.15",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.14-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-darwin-arm64",
-        "sha256": "d5f520be315730b4f8d67f23043d1ea13c12d7727b379a6959e57edf1c598132",
+        "file": "brain-setup-0.40.15-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.15/brain-setup-darwin-arm64",
+        "sha256": "457bd6913681c697815549666e8b08bba9e8563dd6c4cddec532eed85ef0598b",
         "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.14-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-darwin-x64",
-        "sha256": "2f6933819c3e8eb61829355f1c4ecdb7345235efa9f2141e2ed473f2b5a0ce98",
+        "file": "brain-setup-0.40.15-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.15/brain-setup-darwin-x64",
+        "sha256": "5f332f3cda39ebfece55448abbfbf0f105b1c7f2932abfa6a33e10698ac8187f",
         "size": 15255456
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.14-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-cli-windows-x64.zip",
-        "sha256": "0f181f743864e01acd211013db765cab9b2b73750feba7d776b4c6eca559b2a1",
-        "size": 7069765
+        "file": "brain-setup-cli-0.40.15-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.15/brain-setup-cli-windows-x64.zip",
+        "sha256": "54751a88e404a7d80cd28d0a9a32a037b51b8784e7240f469e24e8bba1b4d930",
+        "size": 7069756
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.14-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-cli-windows-arm64.zip",
-        "sha256": "39950715d179dad3ea44650fb1b63b0197c1da6735ab0d28ae4c0246dd8ec5ad",
-        "size": 6525441
+        "file": "brain-setup-cli-0.40.15-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.15/brain-setup-cli-windows-arm64.zip",
+        "sha256": "9c53f675f6276ab5418f868aee3cc4205d501e0adfb2b29d4db2f2aa8123b0ef",
+        "size": 6525728
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.14-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-app-windows-x64.zip",
-        "sha256": "b92adf6834642fb410f07d3d620ba9bf97522d504833b4d68a8fd8da982e5c8c",
-        "size": 7069820
+        "file": "brain-setup-app-0.40.15-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.15/brain-setup-app-windows-x64.zip",
+        "sha256": "d88d55dbaa968cd0f154bf2fd78e63091282b4d3392961d87bc16c15a2079293",
+        "size": 7069917
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.14-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-app-windows-arm64.zip",
-        "sha256": "02aeef94b7b0c46edb74b36e7933ab5cc64ab9ce704c17e19507804420d65573",
-        "size": 6525196
+        "file": "brain-setup-app-0.40.15-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.15/brain-setup-app-windows-arm64.zip",
+        "sha256": "d864c38e94f97e9cc7dc06ee7f4ef8825fabf55ac3511b3c192c8354d91cbe3d",
+        "size": 6526457
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.15",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.16",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.15": {
-        "file": "opencode4brain-0.36.15.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.15/opencode4brain-0.36.15.zip",
-        "sha256": "98a9b4a886c1ba294abfb5196169fec1b9fd2e63ee292cfad61e65ca15074f2a",
-        "size": 1246842
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.16": {
+        "file": "opencode4brain-0.36.16.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.16/opencode4brain-0.36.16.zip",
+        "sha256": "33cd4f36184fd27f8d6e771526a6cad3682aa369e7d53be8a749376f2c124e04",
+        "size": 1247142
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
         "file": "opencode-wiki-2.0.15.zip",
@@ -520,6 +520,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 270,
+      "datum": "2026-12-22",
+      "titel": "Belege nachholen",
+      "punkte": [
+        {
+          "titel": "Nachholen",
+          "text": "Schaltest du die Prüfung in einem Chat wieder ein, kennt sie die gelesenen Quellen der Antwort."
+        },
+        {
+          "titel": "Nichts zu prüfen",
+          "text": "Enthält eine Antwort nichts Prüfbares, sagt »Belege prüfen« das jetzt."
+        }
+      ]
+    },
     {
       "beta": 269,
       "datum": "2026-12-22",
@@ -1158,17 +1173,6 @@
         {
           "titel": "Menüs über dem Chat",
           "text": "Die Menüs »Ordner« und »PII« schließen sich, wenn du in den Chat klickst."
-        }
-      ]
-    },
-    {
-      "beta": 230,
-      "datum": "2026-12-19",
-      "titel": "Überblick über dein Wissen",
-      "punkte": [
-        {
-          "titel": "Worum geht es?",
-          "text": "Fragst du, worum es in einer Wissenssammlung geht, bekommst du direkt einen kurzen Überblick über die Themen – ohne Rückfrage, welches Dokument gemeint ist."
         }
       ]
     }
