@@ -75,7 +75,8 @@ export function shellPath(file, platform = process.platform) {
  * brain-setup does), else python3, python or the py launcher (Windows).
  */
 export function findPython(platform = process.platform, probe = runs, shared = sharedPython(platform)) {
-  if (shared && probe(shared, [])) return shellPath(shared, platform)
+  // the shared one is set up and checked by the plugin: no probe (a cold start on Windows can take longer than its 8 s)
+  if (shared) return shellPath(shared, platform)
   const candidates = platform === "win32"
     ? [["python", []], ["py", ["-3"]], ["python3", []]]
     : [["python3", []], ["python", []]]

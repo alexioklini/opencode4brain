@@ -55,7 +55,8 @@ function runs(command, args) {
 export function findPython(platform = process.platform, probe = runs, shared = sharedPython(platform)) {
   // The Python the opencode4brain plugin set up for Office and PDF files first (the scripts need
   // the standard library only; on a fresh Mac there is no other), else one on the search path.
-  if (shared && probe(shared, [])) return quote(shared)
+  // the shared one is set up and checked by the plugin: no probe (a cold start on Windows can take longer than its 8 s)
+  if (shared) return quote(shared)
   const candidates = platform === "win32"
     ? [["python", []], ["py", ["-3"]], ["python3", []]]
     : [["python3", []], ["python", []]]

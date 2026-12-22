@@ -35,6 +35,11 @@ Stand: 18.12.2026 · macOS und Windows · opencode 2.6.4 ab brain-setup 0.36.0 (
   Symbols): nach einer Rückfrage – laufende Chats werden genannt – startet der opencode-Dienst neu,
   bis alle Plugins geladen sind. »Erneut verbinden« auf der Seite eines verbundenen Konnektors
   holt dessen neue Anweisung und Werkzeuge ohne Neustart.
+- **Python-Umgebung** (seit 0.40.21): Die Übersicht zeigt »Python-Umgebung bereit / wird eingerichtet /
+  fehlt« aus `python-env/status.json` (Windows `%APPDATA%\opencode\python-env`), die das Plugin beim Start
+  von opencode im Hintergrund einrichtet. Fehlgeschlagen, seit 45 Minuten unfertig oder bei laufendem Dienst
+  nie begonnen gilt als Problem: es geht mit den übrigen Problemen an den Router (Seite „Geräte“), und
+  »Erneut versuchen« startet Brain Agent neu, worauf das Plugin die Einrichtung wiederholt.
 - Jedes Gerät **meldet seinen Zustand an den LLM-Router**, der ihn auf der Seite „Geräte“
   zeigt (Abschnitt 12).
 

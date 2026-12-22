@@ -1913,7 +1913,8 @@ function settingsView(s) {
     '<div class="hero-sub">' + esc(userSub(s)) + '</div></div>' + userUpdateButton(s) + '</section>' +
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
-        icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
+        icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') +
+        (c[3] === 'python-retry' ? '<div style="margin-top:6px"><button class="btn btn-sm" data-act="restart-user" title="Brain Agent startet dazu neu">Erneut versuchen</button></div>' : '') + '</span></li>';
     }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + belegeCard() + cleanupCard() + schemeCard() + '</div>';
 }
 
@@ -2126,6 +2127,12 @@ function userChecks(s) {
     var bad = (s.plugins || []).filter(function (p) { return p.status && p.status !== 'active' && p.status !== 'update'; });
     if (bad.length) list.push([false, 'Nicht alles ist geladen', 'Bitte an die IT wenden.']);
   }
+  // the shared Python (Office, PDF, TAMBAS, Ansichten, Übersetzungen): set up by the plugin at the start
+  var py = s.python;
+  if (py && py.state === 'ready') list.push([true, 'Python-Umgebung bereit', '']);
+  else if (py && py.state === 'installing') list.push(['warn', 'Python-Umgebung wird eingerichtet', py.step || '']);
+  else if (py) list.push([false, 'Python-Umgebung fehlt',
+    'Office, PDF, Ansichten und Übersetzungen gehen so nicht. Brain Agent startet beim erneuten Versuch neu.', 'python-retry']);
   if (s.config.exists && !s.config.valid) list.push([false, 'Die Konfiguration ist fehlerhaft', 'Bitte an die IT wenden.']);
   if (s.other_cli) list.push([false, 'Eine zweite Installation stört', 'Bitte an die IT wenden.']);
   if (s.failed) list.push([false, 'Das letzte Update ist gescheitert', 'Es wurde zurückgenommen; die IT kümmert sich.']);

@@ -115,14 +115,15 @@ type deviceStatus struct {
 		Sessions int    `json:"sessions"`
 		Error    string `json:"error,omitempty"`
 	} `json:"service"`
-	Plugins    []pluginStatus `json:"plugins"`
-	Checks     []checkResult  `json:"checks"`
-	Deviations []string       `json:"deviations"`
-	Problems   []string       `json:"problems"`
-	User       *userInfo      `json:"user,omitempty"`
-	Costs      *costs         `json:"costs,omitempty"`
-	CostsError string         `json:"costs_error,omitempty"`
-	OtherCLI   *foreignCLI    `json:"other_cli,omitempty"`
+	Plugins    []pluginStatus   `json:"plugins"`
+	Checks     []checkResult    `json:"checks"`
+	Deviations []string         `json:"deviations"`
+	Problems   []string         `json:"problems"`
+	User       *userInfo        `json:"user,omitempty"`
+	Costs      *costs           `json:"costs,omitempty"`
+	CostsError string           `json:"costs_error,omitempty"`
+	OtherCLI   *foreignCLI      `json:"other_cli,omitempty"`
+	Python     *pythonEnvStatus `json:"python,omitempty"`
 	// The update service: its view (agent.json), whether it is alive, whether it is set up.
 	Agent          *agentInfo `json:"agent,omitempty"`
 	AgentRunning   bool       `json:"agent_running"`
@@ -299,6 +300,12 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 			Reason string `json:"reason"`
 		}{st.FailedSerial, st.FailedAt, st.FailedReason}
 	}
+	// only where the plugin that sets it up is configured
+	for _, p := range s.Plugins {
+		if name := piiPackageName(p.Package); name == "opencode4brain" || strings.HasPrefix(name, "opencode4brain-") {
+			s.Python = e.pythonEnvState(s.CLI.Installed != "", s.Service.Running, e.now())
+		}
+	}
 	if m != nil && withServices {
 		s.Checks = e.checkServices(m)
 		s.User = e.fetchUser(m)
@@ -385,7 +392,7 @@ func (s *deviceStatus) assess() {
 	if s.CLI.Installed != "" && !s.Service.Running && !s.updatingNow() {
 		bad = true
 	}
-	bad = bad || s.OtherCLI != nil || s.Failed != nil
+	bad = bad || s.OtherCLI != nil || s.Failed != nil || s.Python.problem() != ""
 	switch {
 	case s.CLI.Installed == "" || !s.Config.Exists || missing:
 		s.Overall, s.Headline = "setup", "Brain-Agent ist nicht eingerichtet"
@@ -425,6 +432,9 @@ func (s *deviceStatus) problemList() []string {
 	}
 	if s.OtherCLI != nil {
 		list = append(list, s.OtherCLI.describe())
+	}
+	if p := s.Python.problem(); p != "" {
+		list = append(list, p)
 	}
 	if s.Failed != nil {
 		list = append(list, fmt.Sprintf("Update auf Stand %d gescheitert und zurückgenommen: %s", s.Failed.Serial, orDefault(s.Failed.Reason, "ohne Angabe")))

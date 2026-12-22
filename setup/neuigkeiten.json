@@ -2,6 +2,37 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 276,
+      "datum": "2026-12-22",
+      "titel": "Leitfäden, Neustart und mehr Schutz",
+      "punkte": [
+        {
+          "titel": "Leitfaden ansehen",
+          "text": "Unter Fähigkeiten → Konnektoren zeigt »Wissen → Leitfaden« das Fachwissen, das ein Konnektor wie TAMBAS dem Modell mitgibt."
+        },
+        {
+          "titel": "Neu starten",
+          "text": "Brain Agent lässt sich ohne Admin-Schlüssel neu starten: Knopf »Neu starten« oder Menü des Symbols. Laufende Chats werden vorher genannt."
+        },
+        {
+          "titel": "Erneut verbinden",
+          "text": "Nach einer neuen Version eines Konnektors holt »Erneut verbinden« dessen Neuerungen ohne Neustart."
+        },
+        {
+          "titel": "Programme öffnen",
+          "text": "Möchte das Modell ein Programm mit Fenster öffnen, fragt Brain Agent vorher. Die eigenen Werkzeuge von Brain Agent laufen ohne Rückfrage."
+        },
+        {
+          "titel": "Python-Umgebung",
+          "text": "Unter Einstellungen steht, ob die Python-Umgebung für Office, PDF, Ansichten und Übersetzungen bereit ist. Fehlt sie, startet »Erneut versuchen« die Einrichtung neu."
+        },
+        {
+          "titel": "Ansichten zuverlässiger",
+          "text": "Ansichten finden ihr Python jetzt auch, wenn es erst nach der Einrichtung fertig wurde."
+        }
+      ]
+    },
+    {
       "beta": 275,
       "datum": "2026-12-22",
       "titel": "Weniger Rückfragen",

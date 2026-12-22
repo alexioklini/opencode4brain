@@ -20,7 +20,7 @@ test("versions compare numerically", () => {
 
 test("python: the shared python-env first, then what runs on the platform", () => {
   assert.equal(findPython("darwin", () => true, "/h/.config/opencode/python-env/venv/bin/python"), "/h/.config/opencode/python-env/venv/bin/python")
-  assert.equal(findPython("darwin", (command) => command === "python3", "/missing/python"), "python3")
+  assert.equal(findPython("darwin", () => false, "/h/python-env/venv/bin/python"), "/h/python-env/venv/bin/python")  // no probe of the shared one
   assert.equal(findPython("darwin", (command) => command === "python3", ""), "python3")
   assert.equal(findPython("win32", (command) => command === "py", ""), "py -3")
   assert.equal(findPython("win32", () => false, ""), "python")
