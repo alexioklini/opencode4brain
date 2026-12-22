@@ -70,6 +70,28 @@ test("quoted paths with spaces are one path (the chat's own folder has one)", as
     assert.match(String(await sh(command)), /outside the folders/, command)
 })
 
+test("a chat folder »… (2)« with more path after it stays whole (Bank WPBNB245, 22.12.2026)", async () => {
+  // the second chat of the same minute is »2026-12-22 16.00.05 (2)«; the view check read
+  // ».../16.00.05 (2)/.opencode/work/…/block.json« and the lock cut it at the space (»…/brain«)
+  const second = path.join(home, "Brain Agent", "Chats", "2026-12-22 16.00.05 (2)")
+  const secondWork = path.join(second, ".opencode", "work", "ses_x")
+  fs.mkdirSync(secondWork, { recursive: true })
+  const lock2 = lib.createOrdnerLock({
+    fs, env: {}, home, fixed, windows: false,
+    folders: async () => ({ directory: second, work: path.join(second, ".opencode", "work"), out: path.join(second, "Ergebnisse"), extra: [] }),
+    rules: async () => [[]],
+  })
+  const py = `"${cfg}/python-env/venv/bin/python" "${cfg}/skills/office/scripts/ansichten.py"`
+  for (const command of [
+    `${py} check "${secondWork}/block.json"`,
+    `cd "${secondWork}" && ${py} check block.json`,
+    `cd "${secondWork}" && cat block.json | ${py} check -`,
+    `cat "${second}/Anhänge (2)/x.csv"`,
+  ]) assert.equal(await lock2.check("bash", { command }, "ses_2"), null, command)
+  const other = path.join(home, "Brain Agent", "Chats", "2026-12-22 16.00.05 (3)")
+  assert.match(String(await lock2.check("bash", { command: `cat "${other}/.opencode/work/x/block.json"` }, "ses_2")), /outside the folders/)
+})
+
 test("outside them nothing is read, searched or written – also through a link", async () => {
   for (const [tool, args] of [
     ["read", { filePath: path.join(foreign, "geheim.txt") }],

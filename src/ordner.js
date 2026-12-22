@@ -139,10 +139,11 @@ function ordWords(segment, base, vars, code) {
   }
   const cut = (text) => { for (const raw of String(text).split(/[\s"'`;|&()<>=,]+/)) take(raw) }
   // a whole path in quotes: it may hold » (2)« or » (final)« – a bracket after a space, as Brain
-  // Agent names a second attachment (win Beta 252) – but no code like open('…') (a bracket right
-  // after a name)
+  // Agent names a second attachment (win Beta 252) and a second chat of the same minute, also
+  // with more path after it (»…/16.00.05 (2)/.opencode/work/…«, Bank 22.12.2026) – but no code like
+  // open('…') (a bracket right after a name)
   const whole = (q) => /^(~|\/|[a-zA-Z]:[\\/]|\.{1,2}[\\/]|\$home\b|\$\{home\}|%userprofile%|\$env:)/i.test(q) &&
-    !/['"`;|&<>]/.test(q) && !/[^\s(]\(|\)[^\s.)]/.test(q)
+    !/['"`;|&<>]/.test(q) && !/[^\s(]\(|\)[^\s.)\/\\]/.test(q)
   // quoted code (`python -c "p = r'C:/…/Anhänge/x (2).csv'"`): its own quoted paths stay whole
   const inner = (code) => String(code).replace(/\br?'([^']*)'|\br?"([^"]*)"|(?<![\w])'([^']*)'/g, (all, a, b, c) => {
     const q = a !== undefined ? a : b !== undefined ? b : c
