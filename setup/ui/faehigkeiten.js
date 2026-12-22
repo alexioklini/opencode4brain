@@ -355,7 +355,7 @@ function connectorPage(id) {
       (edit ? fRow('Art', '<select id="fc-auth">' + fAuthOptions(local, auth) + '</select>') : '') + sign +
       (c.mode !== 'off' && c.state === 'err' ? fRow('Verbindung', '<button class="btn btn-sm" id="fc-again">Erneut verbinden</button>') : '') +
     '</div>' + accessCard(c) +
-    eventsCard(c) +
+    eventsCard(c) + guideCard(c) +
     (edit ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
 }
 function bindConnector(id) {
@@ -393,10 +393,50 @@ function bindConnector(id) {
       (what === 'login' ? connectorLogin(id) : connectorLogout(id)).catch(function (e) { toast(e.message); }).then(loadConnectors);
     };
   });
+  bindGuide(c);
   if ($('fc-again')) $('fc-again').onclick = function () {
     $('fc-again').disabled = true;
     fCall('connectors', 'reconnect', { id: id }).catch(function (e) { toast(e.message); }).then(loadConnectors);
   };
+}
+
+// ---- what a connector tells the model (»Leitfaden ansehen«) -------------------------------------
+
+// The connector is asked when its page opens; the answer is kept for the page (and in the service
+// for ten minutes). Only a connector with a guide or instructions shows the card.
+function guideCard(c) {
+  if (c.mode === 'off') return '';
+  var g = (state.faeh.guides || {})[c.id];
+  if (!g || (!g.guide && !g.instructions)) return '<div id="fc-guide"></div>';
+  return '<div id="fc-guide">' + fSub('Wissen') + '<div class="card f-rows">' +
+    fRow('Leitfaden', '<span class="muted">Was das Modell über diesen Konnektor erfährt</span><button class="btn btn-sm" id="fc-guide-open">Ansehen</button>') +
+    '</div></div>';
+}
+function bindGuide(c) {
+  if (c.mode === 'off') return;
+  state.faeh.guides = state.faeh.guides || {};
+  var open = function () {
+    var g = state.faeh.guides[c.id] || {};
+    var s = sheet('<div class="sheet-head"><div class="sheet-title">Leitfaden: ' + esc(c.name) + '</div></div>' +
+      '<div class="sheet-body selectable">' +
+      (g.instructions ? '<p class="muted">Geht mit jeder Anfrage an das Modell:</p><div class="callout">' + esc(g.instructions) + '</div>' : '') +
+      (g.guide ? (g.instructions ? '<p class="muted">Liest das Modell vor der ersten Abfrage:</p>' : '') + '<div class="w-summary">' + mdHtml(g.guide) + '</div>' : '') +
+      '</div><div class="sheet-foot"><div class="right"><button class="btn btn-primary" id="fc-guide-close">Schließen</button></div></div>', true);
+    s.querySelector('#fc-guide-close').onclick = closeSheet;
+  };
+  if ($('fc-guide-open')) $('fc-guide-open').onclick = open;
+  if (state.faeh.guides[c.id]) return;
+  state.faeh.guides[c.id] = { loading: true };
+  api('GET', 'connectors/guide?name=' + encodeURIComponent(c.id)).then(function (g) {
+    state.faeh.guides[c.id] = { guide: g.guide || '', instructions: g.instructions || '' };
+  }, function () { delete state.faeh.guides[c.id]; }).then(function () {
+    var place = $('fc-guide');
+    if (!place) return;
+    var html = guideCard(c), box = document.createElement('div');
+    box.innerHTML = html;
+    place.replaceWith(box.firstChild);
+    if ($('fc-guide-open')) $('fc-guide-open').onclick = open;
+  });
 }
 
 // ---- the events of a connector ----------------------------------------------------------------

@@ -499,6 +499,13 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, view)
 		case "connectors/events":
 			answer(w, 200, a.eventsView(r.URL.Query().Get("name")))
+		case "connectors/guide":
+			view, err := a.guideView(r.URL.Query().Get("name"))
+			if err != nil {
+				fail(w, 503, err.Error())
+				return
+			}
+			answer(w, 200, view)
 		case "chats", "automations":
 			var view map[string]any
 			var err error

@@ -302,7 +302,8 @@ func listEvents(call rpcCall) ([]json.RawMessage, error) {
 }
 
 // eventsStdio starts the program of a connector, asks it and ends it – whatever it does.
-func (e *env) eventsStdio(ctx context.Context, c connectorEntry) ([]json.RawMessage, error) {
+// talk: what to ask over the connection (listEvents for the events, guideTalk for the guide).
+func (e *env) eventsStdio(ctx context.Context, c connectorEntry, talk func(rpcCall) ([]json.RawMessage, error)) ([]json.RawMessage, error) {
 	var command []string
 	var environment map[string]string
 	json.Unmarshal(c.raw["command"], &command)
@@ -362,7 +363,7 @@ func (e *env) eventsStdio(ctx context.Context, c connectorEntry) ([]json.RawMess
 		}
 	}()
 	id := 0
-	return listEvents(func(method string, params map[string]any) (json.RawMessage, error) {
+	return talk(func(method string, params map[string]any) (json.RawMessage, error) {
 		id++
 		sent := make(chan error, 1)
 		go func() { _, err := stdin.Write(append(rpcRequest(id, method, params), '\n')); sent <- err }()
@@ -432,7 +433,7 @@ func (e *env) connectorToken(name, address string) string {
 
 // eventsHTTP asks a connector in the net. No error here carries the address, a header or what
 // the connector answered.
-func (e *env) eventsHTTP(ctx context.Context, c connectorEntry, auth string) ([]json.RawMessage, error) {
+func (e *env) eventsHTTP(ctx context.Context, c connectorEntry, auth string, talk func(rpcCall) ([]json.RawMessage, error)) ([]json.RawMessage, error) {
 	address := c.str("url")
 	if u, err := url.Parse(address); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return nil, errors.New("keine Adresse")
@@ -453,7 +454,7 @@ func (e *env) eventsHTTP(ctx context.Context, c connectorEntry, auth string) ([]
 	// A connector that sends us elsewhere is not followed: the headers are for its address only.
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	id, session := 0, ""
-	return listEvents(func(method string, params map[string]any) (json.RawMessage, error) {
+	return talk(func(method string, params map[string]any) (json.RawMessage, error) {
 		id++
 		req, err := http.NewRequestWithContext(ctx, "POST", address, bytes.NewReader(rpcRequest(id, method, params)))
 		if err != nil {
@@ -559,9 +560,9 @@ func (e *env) eventsOf(c connectorEntry) []connectorEvent {
 	var raw []json.RawMessage
 	var err error
 	if c.local() {
-		raw, err = e.eventsStdio(ctx, c)
+		raw, err = e.eventsStdio(ctx, c, listEvents)
 	} else {
-		raw, err = e.eventsHTTP(ctx, c, auth)
+		raw, err = e.eventsHTTP(ctx, c, auth, listEvents)
 	}
 	if err != nil && err != errNoEvents {
 		e.noteEvents(c.name, err)
