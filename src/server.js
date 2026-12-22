@@ -352,6 +352,8 @@ const plugin = {
       own.set(ownKey(file), mtimeMs)
     }
     async function ownFile(sessionID, given) {
+      // our installed skills are no foreign content (the model cannot change them: config lock)
+      if (given && path.isAbsolute(String(given).replace(/^~(?=[\\/]|$)/, os.homedir())) && configLock.installedSkill(String(given).replace(/^~(?=[\\/]|$)/, os.homedir()))) return true
       const own = ownWrites.get(await secRoot(sessionID))
       if (!own || !given) return false
       const places = await writePlaces(sessionID)

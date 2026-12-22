@@ -1634,7 +1634,7 @@ Subagenten; `unattended: true`), gedeckt wie oben.
 
 Die letzte Nachricht des Nutzers und was Werkzeuge in diesem Durchgang gelesen haben (Dateien,
 Webseiten, Websuche, brain-mail, Konnektoren) prüft der LLM-Router auf Anweisungen an den Assistenten
-(`POST /v1/content-check`). Nicht geprüft werden Ordnerlisten (»Read directory …«), Bilder und andere Dateien als Base64 oder Datenadresse sowie Dateien, die der Chat selbst geschrieben hat. Das Plugin nimmt den Text **aus der Anfrage ans Modell, nachdem der PII-Schutz
+(`POST /v1/content-check`). Nicht geprüft werden Ordnerlisten (»Read directory …«), Bilder und andere Dateien als Base64 oder Datenadresse sowie Dateien, die der Chat selbst geschrieben hat, und die Dateien installierter Skills (unter `skills/` in einem Ordner, den die Konfigurationssperre schützt – das Modell kann sie nicht ändern; seit Plugin 0.36.20, nach einem Fehlalarm auf `brain-ansichten/SKILL.md` in der Bank). Das Plugin nimmt den Text **aus der Anfrage ans Modell, nachdem der PII-Schutz
 sie gedeckt hat** (`context`-Hook) – bei einem Cloud-Modell also mit allen Funden dieser Anfrage als
 Platzhalter – und deckt ihn vor dem Senden noch einmal mit den Platzhaltern des Chats wie in 8.3.
 Antwortet der Dienst nicht, geht nichts an den Router. Bei einem lokalen Modell (keine PII-Prüfung der

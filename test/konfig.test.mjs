@@ -98,3 +98,17 @@ test("a | inside a quoted grep pattern is no pipe: reading a skill script stays 
   // a real second command still counts
   assert.ok(check("bash", { command: `grep -n x "${script}"; rm "${script}"` }))
 })
+
+test("installed skills are our own files, a skills folder elsewhere is not", () => {
+  assert.equal(lock.installedSkill(HOME + "/.config/opencode/skills/brain-ansichten/SKILL.md"), true)
+  assert.equal(lock.installedSkill(HOME + "/.brain-setup/plugins/opencode4brain-0.36.19/skills/recherche/SKILL.md"), true)
+  assert.equal(lock.installedSkill(HOME + "/Downloads/skills/boese/SKILL.md"), false)
+  assert.equal(lock.installedSkill(HOME + "/.config/opencode/opencode.json"), false)
+})
+
+test("Windows: an installed skill with backslashes", () => {
+  const home = "C:\\Users\\anna"
+  const win = lib.createKonfigLock({ env: { USERPROFILE: home }, home, windows: true })
+  assert.equal(win.installedSkill("C:\\Users\\anna\\.config\\opencode\\skills\\brain-ansichten\\SKILL.md"), true)
+  assert.equal(win.installedSkill("C:\\Users\\anna\\Documents\\skills\\x\\SKILL.md"), false)
+})

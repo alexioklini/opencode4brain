@@ -158,5 +158,13 @@ function createKonfigLock(deps) {
   const e = deps.env || {}
   const places = konfRoots({ env: e, home: deps.home, configDir: deps.configDir, windows: deps.windows })
   const vars = zugVariables(e, deps.home)
-  return { check: (tool, args, directory) => konfReason(tool, args, places, directory, vars) }
+  return {
+    check: (tool, args, directory) => konfReason(tool, args, places, directory, vars),
+    // an installed skill's file: in a folder the model cannot write into, under »skills«
+    // (Bank, 22.12.2026: our own brain-ansichten/SKILL.md was held as »enthält Anweisungen«)
+    installedSkill: (file) => {
+      const p = zugResolve(zugSame(String(file || "")), "")
+      return /\/skills\/[^/]+\//i.test(p) && konfProtected(p, places)
+    },
+  }
 }
