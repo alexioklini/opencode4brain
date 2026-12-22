@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 114,
+  "serial": 115,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.22",
+    "version": "0.40.23",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.22-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.22/brain-setup-darwin-arm64",
-        "sha256": "9f087753df44f677d9c9a250215059ee1ee07cc9821eef90acd48bf75a383b03",
-        "size": 14207872
+        "file": "brain-setup-0.40.23-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.23/brain-setup-darwin-arm64",
+        "sha256": "a65fe7a5da5646ebe8a882d1e17397b9b4d0985eb2a73983e79bba06d5eabe4d",
+        "size": 14224304
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.22-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.22/brain-setup-darwin-x64",
-        "sha256": "9887621c6b672af8278ae0b7c4459557e63ab7aac50873190a8f969c9be462b2",
-        "size": 15284368
+        "file": "brain-setup-0.40.23-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.23/brain-setup-darwin-x64",
+        "sha256": "5049e62bb8583d58b827f8e122f668df0f7ef8b97bf5fdad2a4880e104fe75e7",
+        "size": 15296752
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.22-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.22/brain-setup-cli-windows-x64.zip",
-        "sha256": "59453a810c6fcabd254031936cb9c1059b1c47bb2a14caa1b2798eedee16f722",
-        "size": 7080787
+        "file": "brain-setup-cli-0.40.23-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.23/brain-setup-cli-windows-x64.zip",
+        "sha256": "7bed17f3574a594ae46d386eca8a6413d2f0456aa0d72a61729c1e8ea53f97ff",
+        "size": 7084295
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.22-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.22/brain-setup-cli-windows-arm64.zip",
-        "sha256": "5b78192609fb7f918ebb6ac7f635cd4a398ec29b1e0a8828b3756f8157cb4a79",
-        "size": 6536797
+        "file": "brain-setup-cli-0.40.23-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.23/brain-setup-cli-windows-arm64.zip",
+        "sha256": "ef95dfa4ed6e5f06594d73b7bda8f676e331985b78f113081bb6dec840354a53",
+        "size": 6539806
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.22-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.22/brain-setup-app-windows-x64.zip",
-        "sha256": "38cf1bdc3e1993d9326e321ce7c559fcf2e2ae8e161fa8f5e18bcb2348e8a28e",
-        "size": 7080774
+        "file": "brain-setup-app-0.40.23-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.23/brain-setup-app-windows-x64.zip",
+        "sha256": "a4ae89331065d322cad84307541c39700e8ab68a83fd078ca9fc866a8a2ea883",
+        "size": 7084284
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.22-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.22/brain-setup-app-windows-arm64.zip",
-        "sha256": "f198d873e4bb1a15cb91f01e13d6a8a72bd8879866fd7068fdeb4d296609cded",
-        "size": 6536840
+        "file": "brain-setup-app-0.40.23-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.23/brain-setup-app-windows-arm64.zip",
+        "sha256": "3b0ce69fb0152d6c835eb469c193583442338bb1a39d3af800779cbf0a43b91d",
+        "size": 6539875
       }
     }
   },
@@ -333,7 +333,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.22",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.23",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -348,11 +348,11 @@
           }
         }
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.16::path:wiki",
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.2::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.3::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
-      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.13::path:uebersetzungen",
+      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.14::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender"
     ],
     "credentials": [
@@ -378,17 +378,17 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.22": {
-        "file": "opencode4brain-0.36.22.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.22/opencode4brain-0.36.22.zip",
-        "sha256": "1b0c74410903ae7dee87463fe6435cb6a7a395e9bedc1f0c70adc6a3736d07ab",
-        "size": 1251150
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.23": {
+        "file": "opencode4brain-0.36.23.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.23/opencode4brain-0.36.23.zip",
+        "sha256": "7005656a9a93b3c8f4007ffb6e4bc1811190089363366f40149fc9aa5d35a061",
+        "size": 1251434
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.16::path:wiki": {
-        "file": "opencode-wiki-2.0.16.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.16/opencode-wiki-2.0.16.zip",
-        "sha256": "d920f2d7c6bf5104229317c91c4e02c288f9eb5be7e7042c469ae905fd3696c4",
-        "size": 102902
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
+        "file": "opencode-wiki-2.0.17.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.17/opencode-wiki-2.0.17.zip",
+        "sha256": "8ac132419c787a2a1be8b00961c8bffdf5a712aef070123f40548d163b5cdd45",
+        "size": 103112
       },
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click": {
         "file": "opencode-make-it-click-1.0.3.zip",
@@ -396,11 +396,11 @@
         "sha256": "780fd18646ec5c520ff434d4779a4edc3c225937d69f014f4b98e800161dca14",
         "size": 31951
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.2::path:ansichten": {
-        "file": "opencode-ansichten-1.1.2.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.2/opencode-ansichten-1.1.2.zip",
-        "sha256": "965f4ecdd4e18dc7931e479a96ffff42d5eddba8dbe8f2b57552d1e85bfb516b",
-        "size": 55434
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.3::path:ansichten": {
+        "file": "opencode-ansichten-1.1.3.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.3/opencode-ansichten-1.1.3.zip",
+        "sha256": "d5ae992f9bc0ed2863991b5cb4003fbb0f992ab81a630db8639e8e5f02d9ae5d",
+        "size": 55558
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.4.zip",
@@ -408,11 +408,11 @@
         "sha256": "d56bf7858f1f54fbdeb14a441ba1ffe23c7012504e4b2ffccf03e4f8bd6a467b",
         "size": 32189
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.13::path:uebersetzungen": {
-        "file": "opencode-uebersetzungen-1.0.13.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-v1.0.13/opencode-uebersetzungen-1.0.13.zip",
-        "sha256": "fe7690a4a92fb20035268e953a93cf58fcc011f71d509fb045eb1138fb818088",
-        "size": 55618
+      "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.14::path:uebersetzungen": {
+        "file": "opencode-uebersetzungen-1.0.14.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-v1.0.14/opencode-uebersetzungen-1.0.14.zip",
+        "sha256": "552e59da86ff2b3c3b4569be534a9bf779c0dc7ff1db05dfb540e876a3941988",
+        "size": 55851
       },
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender": {
         "file": "opencode-mail-kalender-1.3.2.zip",
@@ -524,6 +524,25 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 278,
+      "datum": "2026-12-22",
+      "titel": "Einrichtung bis zum Ende",
+      "punkte": [
+        {
+          "titel": "Erst fertig, dann los",
+          "text": "Nach der Installation und nach Updates wartet Brain Agent, bis Office, PDF, Ansichten, Wissen und Übersetzungen eingerichtet sind, und zeigt so lange, was gerade geschieht."
+        },
+        {
+          "titel": "Ohne Neustart bereit",
+          "text": "Ansichten, Wissen und Übersetzungen funktionieren gleich nach der Einrichtung, ohne Brain Agent neu zu starten."
+        },
+        {
+          "titel": "Weniger Speicherplatz",
+          "text": "Alte Downloads früherer Versionen werden aufgeräumt; die vorige Version bleibt als Rückfall."
+        }
+      ]
+    },
     {
       "beta": 277,
       "datum": "2026-12-22",
@@ -1196,18 +1215,7 @@
           "text": "Wirkt ein Auftrag riskant oder enthält eine Webseite, Mail oder Datei Anweisungen an den Assistenten, fragt Brain-Agent dich, bevor es weitergeht. Du entscheidest, ob ausgeführt bzw. verwendet wird."
         }
       ]
-    },
-    {
-      "beta": 238,
-      "datum": "2026-12-20",
-      "titel": "Kein Fehlalarm vor Updates",
-      "punkte": [
-        {
-          "titel": "Ruhig bis zum Update",
-          "text": "Kurz bevor ein neues Update kommt, steht links unten nicht mehr »Problem«."
-        }
-      ]
     }
   ],
-  "beta": 277
+  "beta": 278
 }
