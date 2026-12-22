@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -177,9 +176,8 @@ func unpackPlugin(file, dir, sum string) error {
 	return os.WriteFile(filepath.Join(dir, pluginMarker), []byte(sum+"\n"), 0o644)
 }
 
-// prunePluginFolders removes the unpacked plugins the manifest no longer names, but keeps the
-// newest earlier version of each plugin: a step back to it (stable rolled back) needs no
-// download (a folder still in use on Windows stays and goes at the next update).
+// prunePluginFolders removes the unpacked plugins the manifest no longer names (a folder still
+// in use on Windows stays and goes at the next update).
 func (e *env) prunePluginFolders(m *manifest) {
 	if m == nil || len(m.localZips) == 0 {
 		return
@@ -189,7 +187,7 @@ func (e *env) prunePluginFolders(m *manifest) {
 		keep[filepath.Base(e.localPluginDir(a))] = true
 	}
 	dirs, _ := os.ReadDir(e.pluginsDir())
-	var old []string
+	removed := 0
 	for _, d := range dirs {
 		if !d.IsDir() || keep[d.Name()] {
 			continue
@@ -199,17 +197,6 @@ func (e *env) prunePluginFolders(m *manifest) {
 		if !strings.HasPrefix(d.Name(), ".new-") && !exists(filepath.Join(dir, pluginMarker)) {
 			continue
 		}
-		old = append(old, d.Name())
-	}
-	for _, name := range previousVersions(old) {
-		keep[name] = true
-	}
-	removed := 0
-	for _, name := range old {
-		dir := filepath.Join(e.pluginsDir(), name)
-		if keep[name] {
-			continue
-		}
 		if os.RemoveAll(dir) == nil {
 			removed++
 		}
@@ -217,28 +204,6 @@ func (e *env) prunePluginFolders(m *manifest) {
 	if removed > 0 {
 		e.say("• %d alte Plugin-Versionen entfernt", removed)
 	}
-}
-
-var versionedName = regexp.MustCompile(`^(.+)-(\d+)\.(\d+)\.(\d+)$`)
-
-// previousVersions: of folders named »<plugin>-<x.y.z>«, the newest version of each plugin.
-func previousVersions(names []string) []string {
-	best := map[string]string{}
-	for _, n := range names {
-		m := versionedName.FindStringSubmatch(n)
-		if m == nil {
-			continue
-		}
-		if b, ok := best[m[1]]; !ok || compareVersions(strings.TrimPrefix(n, m[1]+"-"), strings.TrimPrefix(b, m[1]+"-")) > 0 {
-			best[m[1]] = n
-		}
-	}
-	out := []string{}
-	for _, n := range best {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // pluginTarget: a plugin as the service names it and as the manifest does, in one form, so
