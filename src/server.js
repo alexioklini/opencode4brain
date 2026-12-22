@@ -712,6 +712,20 @@ const plugin = {
       const office = options.office === false ? false : officePlatform()
       const on = belegeOn && options.belegeDetail !== false && Boolean(office)
       belInstallAgent({ fs, path, config: belConfig, python: belPython, script: belSkillScript, on })
+      // the Prüfer's model is set per API key in the router (»Gründliche Prüfung«, not the chat's
+      // model – operator 22.12.2026): asked once at the start, the agent file follows when it differs
+      if (on && webRouter && options.apiKey) {
+        void (async () => {
+          try {
+            const res = await fetch(webRouter + "/v1/belege-pruefer", { headers: { authorization: "Bearer " + options.apiKey, ...(options.userKey ? { "x-user-token": options.userKey } : {}) }, signal: AbortSignal.timeout(8000) })
+            if (!res.ok) return
+            let oc = {}
+            try { oc = JSON.parse(fs.readFileSync(path.join(belConfig, "opencode.json"), "utf8")) } catch {}
+            const model = belPrueferModel(await res.json(), oc)
+            if (model !== BEL_PRUEFER_DEFAULT) belInstallAgent({ fs, path, config: belConfig, python: belPython, script: belSkillScript, on: true, model })
+          } catch {}
+        })()
+      }
       if (on) officeInstallOneSkill("belege", { root: path.dirname(fileURLToPath(import.meta.url)), config: belConfig, envDir: officeEnvDir() })
       else if (fs.existsSync(path.join(belConfig, "skills", "belege", ".opencode4brain-version"))) fs.rmSync(path.join(belConfig, "skills", "belege"), OFFICE_REMOVE)
     } catch {}

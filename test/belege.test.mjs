@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1210,4 +1210,12 @@ test("quick check: a claim names its origin – zitiert, ungelesen, ohne (Beta 2
   assert.equal(s("Der Umsatz lag bei 4,53 Mio. Euro (bericht.docx, Abschnitt Ergebnis)."), "ungelesen")
   assert.equal(s("Der Umsatz lag bei 4,35 Mio. Euro."), "ohne")
   assert.equal(s("Die Sitzung ist am 15.12.2026."), "ohne")
+})
+
+test("the Prüfer's model: the router's name for the key as opencode's llmrouter model, else Lyric 4", () => {
+  const oc = { provider: { llmrouter: { models: { "lyric-4": { id: "Lyric", name: "Lyric" }, "rhapsody-4.1": { id: "Rhapsody", name: "Rhapsody" } } } } }
+  assert.equal(lib.belPrueferModel({ model: "Rhapsody", name: "Rhapsody" }, oc), "llmrouter/rhapsody-4.1")
+  assert.equal(lib.belPrueferModel({ model: "lyric-4", name: "Lyric" }, oc), "llmrouter/lyric-4")
+  assert.equal(lib.belPrueferModel({ model: "Unbekannt" }, oc), "llmrouter/lyric-4")
+  assert.equal(lib.belPrueferModel(null, oc), "llmrouter/lyric-4")
 })

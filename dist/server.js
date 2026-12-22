@@ -7812,6 +7812,22 @@ function createBelegelog(deps) {
 // only into .opencode/work/belege; belege.py puts the report and the annotated copies into the chat.
 
 const BEL_AGENT = "pruefer"
+// the Prüfer's model when the router names none for the key (GET /v1/belege-pruefer, router 0.1.342)
+const BEL_PRUEFER_DEFAULT = "llmrouter/lyric-4"
+
+/** The router's answer for the key's Prüfer model (a display name such as »Rhapsody«) as opencode's
+ *  model of the provider llmrouter: the entry of opencode.json whose key, id or name it is.
+ *  Unknown or none: the default (Lyric 4). */
+function belPrueferModel(answer, config) {
+  const want = String((answer && (answer.model || answer.name)) || "").trim().toLowerCase()
+  const models = (((config || {}).provider || {}).llmrouter || {}).models || {}
+  if (!want) return BEL_PRUEFER_DEFAULT
+  for (const [key, m] of Object.entries(models)) {
+    const names = [key, m && m.id, m && m.name].filter(Boolean).map((x) => String(x).toLowerCase())
+    if (names.includes(want)) return "llmrouter/" + key
+  }
+  return BEL_PRUEFER_DEFAULT
+}
 const BEL_COMMAND = "belege-pruefer"
 const BEL_MARK = "<!-- opencode4brain: belege -->"
 const BEL_SECOND_MODEL = "openrouter/microsoft/microsoft-decision-1.1"   // the router has no family name for 1.1; »microsoft-decision-1« judged like Clef (live 21.12.)
@@ -7990,7 +8006,7 @@ function belPrueferCommandOk(command, prefix) {
 /** The agent »Prüfer« and the command that starts it, written into opencode's configuration
  *  (agents/pruefer.md, commands/belege-pruefer.md) – only files carrying BEL_MARK are touched;
  *  `on: false` removes them. → true when something changed. */
-function belInstallAgent({ fs, path, config, python, script, on }) {
+function belInstallAgent({ fs, path, config, python, script, on, model }) {
   const agentFile = path.join(config, "agents", BEL_AGENT + ".md")
   const commandFile = path.join(config, "commands", BEL_COMMAND + ".md")
   const ours = (file) => { try { return fs.readFileSync(file, "utf8").includes(BEL_MARK) } catch { return null } }
@@ -8005,7 +8021,7 @@ function belInstallAgent({ fs, path, config, python, script, on }) {
 description: Prüfer – prüft eine Antwort und ihre Dateien gründlich (Belege, Rechnungen, Einschätzung)
 mode: subagent
 hidden: true
-model: llmrouter/lyric-4
+model: ${/^[A-Za-z0-9._-]+\/[A-Za-z0-9._:/-]+$/.test(String(model || "")) ? model : BEL_PRUEFER_DEFAULT}
 color: "#0f766e"
 permissions:
   - action: "*"
@@ -9545,6 +9561,20 @@ const plugin = {
       const office = options.office === false ? false : officePlatform()
       const on = belegeOn && options.belegeDetail !== false && Boolean(office)
       belInstallAgent({ fs, path, config: belConfig, python: belPython, script: belSkillScript, on })
+      // the Prüfer's model is set per API key in the router (»Gründliche Prüfung«, not the chat's
+      // model – operator 22.12.2026): asked once at the start, the agent file follows when it differs
+      if (on && webRouter && options.apiKey) {
+        void (async () => {
+          try {
+            const res = await fetch(webRouter + "/v1/belege-pruefer", { headers: { authorization: "Bearer " + options.apiKey, ...(options.userKey ? { "x-user-token": options.userKey } : {}) }, signal: AbortSignal.timeout(8000) })
+            if (!res.ok) return
+            let oc = {}
+            try { oc = JSON.parse(fs.readFileSync(path.join(belConfig, "opencode.json"), "utf8")) } catch {}
+            const model = belPrueferModel(await res.json(), oc)
+            if (model !== BEL_PRUEFER_DEFAULT) belInstallAgent({ fs, path, config: belConfig, python: belPython, script: belSkillScript, on: true, model })
+          } catch {}
+        })()
+      }
       if (on) officeInstallOneSkill("belege", { root: path.dirname(fileURLToPath(import.meta.url)), config: belConfig, envDir: officeEnvDir() })
       else if (fs.existsSync(path.join(belConfig, "skills", "belege", ".opencode4brain-version"))) fs.rmSync(path.join(belConfig, "skills", "belege"), OFFICE_REMOVE)
     } catch {}

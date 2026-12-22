@@ -76,6 +76,23 @@ func (e *env) readBelege(id string) []json.RawMessage {
 // the chat view uses for the estimate before a run.
 const belPrueferModel = "llmrouter/lyric-4"
 
+// belPrueferNow: the Prüfer's model as the plugin wrote it into its agent file (the router sets it per
+// API key since 0.1.342); belPrueferModel when the file names none.
+func (e *env) belPrueferNow() string {
+	b, err := os.ReadFile(filepath.Join(e.configDir(), "agents", "pruefer.md"))
+	if err != nil {
+		return belPrueferModel
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "model:"); ok {
+			if v = strings.TrimSpace(v); strings.HasPrefix(v, "llmrouter/") {
+				return v
+			}
+		}
+	}
+	return belPrueferModel
+}
+
 // belegeView answers GET /api/belege?id=<chat>: {entries} oldest first, and the Prüfer's prices
 // (US dollars per million tokens, from opencode.json as the manifest wrote them; none: absent).
 func (a *appServer) belegeView(id string) (map[string]any, bool) {
@@ -83,7 +100,7 @@ func (a *appServer) belegeView(id string) (map[string]any, bool) {
 		return nil, false
 	}
 	out := map[string]any{"entries": a.base.readBelege(id)}
-	if p := a.base.modelPrices(belPrueferModel); p.Input > 0 || p.Output > 0 {
+	if p := a.base.modelPrices(a.base.belPrueferNow()); p.Input > 0 || p.Output > 0 {
 		out["preise"] = map[string]float64{"input": p.Input, "output": p.Output}
 	}
 	// the Prüfberichte in the chat's folder (only when the chat has checks: no request otherwise)
