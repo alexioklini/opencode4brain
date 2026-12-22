@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 110,
+  "serial": 111,
   "channel": "stable",
   "chatFrontend": "eigen",
-  "released": "2026-12-21",
+  "released": "2026-12-22",
   "setup": {
-    "version": "0.40.9",
+    "version": "0.40.16",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.9-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.9/brain-setup-darwin-arm64",
-        "sha256": "477995a2d4bdc401556b02fc3aca640870a1694c87c3af3f20109b3cf5479b90",
-        "size": 14158608
+        "file": "brain-setup-0.40.16-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-darwin-arm64",
+        "sha256": "c97f983558102ad631e036dff11298849056fab3de2265042f955646d32e0158",
+        "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.9-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.9/brain-setup-darwin-x64",
-        "sha256": "f57dec8510840aa4b727c673fce852751fb33ae03e6b20d69f1073900cdbcc2a",
-        "size": 15234800
+        "file": "brain-setup-0.40.16-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-darwin-x64",
+        "sha256": "b5e0c0f040f175f6a711708d62227c1c29e312e77d02823665d275cec3a4a613",
+        "size": 15255456
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.9-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.9/brain-setup-cli-windows-x64.zip",
-        "sha256": "c2aa83ff180bb96a2e85cb28c05f52245493bf54ea53f1062b0c752766df808a",
-        "size": 7062128
+        "file": "brain-setup-cli-0.40.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-cli-windows-x64.zip",
+        "sha256": "9d643b89d45736ebd71cb23df16f33dadb5c482e3a8fb1215b2eafe8e32f15cc",
+        "size": 7069734
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.9-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.9/brain-setup-cli-windows-arm64.zip",
-        "sha256": "b0ee0a064a88e867f7b2e6e4e35371d032788af4ee8ba080ce128cb37a60b66d",
-        "size": 6518765
+        "file": "brain-setup-cli-0.40.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-cli-windows-arm64.zip",
+        "sha256": "069c13d6c161b5e2eaee7772968fa07daf080529331c6624c184372aad386ba8",
+        "size": 6525359
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.9-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.9/brain-setup-app-windows-x64.zip",
-        "sha256": "383edd2c2ce2d2ce8572c1964b8c90384be5d371935fbe4ce5b81db92082fee7",
-        "size": 7062341
+        "file": "brain-setup-app-0.40.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-app-windows-x64.zip",
+        "sha256": "d46f041069316f14111fa570af8da4fad465307e9a35e18e1f395f9ab3192229",
+        "size": 7070002
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.9-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.9/brain-setup-app-windows-arm64.zip",
-        "sha256": "b61fd37a20fc981e124a36fe33136d308b7206a5f54fe574eed034a5848ee79e",
-        "size": 6518733
+        "file": "brain-setup-app-0.40.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-app-windows-arm64.zip",
+        "sha256": "5ca29ffa1ce548391a9c562fc0f74be707f80d6d791ab949862b8f082ca87313",
+        "size": 6525696
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.10",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.17",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.10": {
-        "file": "opencode4brain-0.36.10.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.10/opencode4brain-0.36.10.zip",
-        "sha256": "8f83f0d4760689406b0fe9e9cf57a334710abc990233cf75f0cc9b93da5a918b",
-        "size": 1238031
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.17": {
+        "file": "opencode4brain-0.36.17.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.17/opencode4brain-0.36.17.zip",
+        "sha256": "da7576ee9f43f432703a312a63f1f3490199a10d80f9ce2dc0dd10b61f8adad6",
+        "size": 1247512
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
         "file": "opencode-wiki-2.0.15.zip",
@@ -484,6 +484,9 @@
       "infografik": {
         "mode": "ask"
       },
+      "recherche": {
+        "mode": "always"
+      },
       "tambas": {
         "mode": "off"
       },
@@ -517,6 +520,108 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 271,
+      "datum": "2026-12-22",
+      "titel": "Belege",
+      "punkte": [
+        {
+          "titel": "Früher gelesene Dateien",
+          "text": "Nennt eine Antwort eine Datei, die im Chat schon gelesen wurde, zählt sie als »mit Quelle«."
+        },
+        {
+          "titel": "Nichts zu prüfen",
+          "text": "Unter einer Antwort ohne prüfbare Aussagen steht nach »Belege prüfen« »Nichts zu prüfen«."
+        }
+      ]
+    },
+    {
+      "beta": 270,
+      "datum": "2026-12-22",
+      "titel": "Belege nachholen",
+      "punkte": [
+        {
+          "titel": "Nachholen",
+          "text": "Schaltest du die Prüfung in einem Chat wieder ein, kennt sie die gelesenen Quellen der Antwort."
+        },
+        {
+          "titel": "Nichts zu prüfen",
+          "text": "Enthält eine Antwort nichts Prüfbares, sagt »Belege prüfen« das jetzt."
+        }
+      ]
+    },
+    {
+      "beta": 269,
+      "datum": "2026-12-22",
+      "titel": "Belege bei Recherchen",
+      "punkte": [
+        {
+          "titel": "Bei Recherchen",
+          "text": "Geprüft wird jede Antwort, für die Brain Agent Dateien, Wissen oder Webseiten gelesen hat."
+        },
+        {
+          "titel": "Belege prüfen",
+          "text": "Nachgeholte Prüfungen kennen die gelesenen Quellen der Antwort."
+        }
+      ]
+    },
+    {
+      "beta": 268,
+      "datum": "2026-12-22",
+      "titel": "Belege prüfen",
+      "punkte": [
+        {
+          "titel": "Belege prüfen unter der Antwort",
+          "text": "Der Knopf unter einer noch nicht geprüften Antwort und das Nachholen beim Einschalten funktionieren."
+        },
+        {
+          "titel": "Recherchen",
+          "text": "Bei Recherchen und Berichten schließt Brain Agent mit einer Liste »Quellen«."
+        }
+      ]
+    },
+    {
+      "beta": 267,
+      "datum": "2026-12-22",
+      "titel": "Belege neu",
+      "punkte": [
+        {
+          "titel": "Schnelle Prüfung",
+          "text": "Nach einer Antwort zeigt »Belege«, welche Aussagen ihre Quelle nennen: »mit Quelle«, »ohne Quellenangabe« oder »Quelle nicht gelesen«. Ob die Quelle die Aussage wirklich stützt, klärt »Gründlich prüfen«."
+        },
+        {
+          "titel": "Wann geprüft wird",
+          "text": "In den Einstellungen wählst du: immer, nur bei Recherchen oder aus. Im Fenster »Belege« schaltest du die Prüfung je Chat um; beim Einschalten wird nachgeholt."
+        },
+        {
+          "titel": "Unter jeder Antwort",
+          "text": "Noch nicht geprüfte Antworten lassen sich direkt darunter prüfen – schnell oder gründlich."
+        },
+        {
+          "titel": "Gründlich prüfen",
+          "text": "Der Prüfer sieht jetzt alle Quellen der Antwort vollständig, auch Daten aus dem Web. Sein Modell legt die IT je Zugang fest."
+        }
+      ]
+    },
+    {
+      "beta": 266,
+      "datum": "2026-12-22",
+      "titel": "Antworten mit Quellen",
+      "punkte": [
+        {
+          "titel": "Quellen in jeder Antwort",
+          "text": "Brain Agent nennt bei Zahlen, Daten und Zitaten gleich dahinter, woher sie stammen – mit Datei und Seite. Selbst Ausgerechnetes zeigt er als Rechnung."
+        },
+        {
+          "titel": "Recherche",
+          "text": "Für Recherchen, Berichte und Vergleiche aus deinen Unterlagen ist die Fähigkeit »Recherche mit Belegen« immer an: Werte mit Herkunft, Lücken offen benannt, am Ende ein Quellenverzeichnis – auch in Word, Excel und PowerPoint."
+        },
+        {
+          "titel": "Gründlich prüfen",
+          "text": "Der Prüfer darf sich seine Hilfsdateien ansehen, ohne gesperrt zu werden."
+        }
+      ]
+    },
     {
       "beta": 265,
       "datum": "2026-12-21",
@@ -1066,89 +1171,7 @@
           "text": "Das Menü »Ordner« über einem neuen Chat bleibt offen, bis du etwas wählst oder in den Chat klickst."
         }
       ]
-    },
-    {
-      "beta": 231,
-      "datum": "2026-12-19",
-      "titel": "Übersichtlicher Chat",
-      "punkte": [
-        {
-          "titel": "Schritte zusammengefasst",
-          "text": "Denken, Websuchen und Befehle eines Arbeitsgangs stehen in einer Zeile, etwa »Im Web gesucht (4×), 1 Webseite gelesen«. Ein Klick klappt sie auf. Wie sie anfangs aussehen, richtet sich nach »Denken im Chat« in den Einstellungen."
-        },
-        {
-          "titel": "Zur Startseite",
-          "text": "Ein Klick auf »Brain-Agent« oben links führt zur Startseite."
-        },
-        {
-          "titel": "Menüs über dem Chat",
-          "text": "Die Menüs »Ordner« und »PII« schließen sich, wenn du in den Chat klickst."
-        }
-      ]
-    },
-    {
-      "beta": 230,
-      "datum": "2026-12-19",
-      "titel": "Überblick über dein Wissen",
-      "punkte": [
-        {
-          "titel": "Worum geht es?",
-          "text": "Fragst du, worum es in einer Wissenssammlung geht, bekommst du direkt einen kurzen Überblick über die Themen – ohne Rückfrage, welches Dokument gemeint ist."
-        }
-      ]
-    },
-    {
-      "beta": 229,
-      "datum": "2026-12-19",
-      "titel": "Alles auf einen Blick",
-      "punkte": [
-        {
-          "titel": "Startseite",
-          "text": "Die Startseite zeigt alle Bereiche von Brain Agent als Karten – von Besprechung mitschreiben bis Übersetzungen. Ein Klick öffnet den Bereich."
-        }
-      ]
-    },
-    {
-      "beta": 228,
-      "datum": "2026-12-19",
-      "titel": "Modelle mit festen Namen",
-      "punkte": [
-        {
-          "titel": "Namen ohne Versionsnummer",
-          "text": "Die Modelle heißen jetzt einfach Rhapsody, Saga, Ballad, Lyric, Elegy, Epos und Canto. Wird ein Modell im Hintergrund erneuert, bleibt dein Chat beim gewohnten Namen."
-        }
-      ]
-    },
-    {
-      "beta": 227,
-      "datum": "2026-12-19",
-      "titel": "Persönliche Begrüßung",
-      "punkte": [
-        {
-          "titel": "Begrüßung",
-          "text": "Ein neuer Chat und die Startseite begrüßen dich mit deinem Vornamen und passend zur Tageszeit – mit einem ruhig bewegten Bild in den Farben deines Themes."
-        },
-        {
-          "titel": "Aufgeräumte Fenster",
-          "text": "»Sicherheit in diesem Chat« und »Chats aufräumen« zeigen nur noch, was für dich wichtig ist."
-        }
-      ]
-    },
-    {
-      "beta": 225,
-      "datum": "2026-12-19",
-      "titel": "Zuletzt benutzte Ordner",
-      "punkte": [
-        {
-          "titel": "Ordnerliste",
-          "text": "Ordner, die du zuletzt gewählt hast, stehen weiter im Ordnermenü – auch wenn gerade kein Chat dort liegt."
-        },
-        {
-          "titel": "Befehle in freigegebenen Ordnern",
-          "text": "Schreibt Brain Agent per Befehl in einen Ordner, den du dem Chat zum Schreiben freigegeben hast, fragt er nicht mehr nach."
-        }
-      ]
     }
   ],
-  "beta": 265
+  "beta": 271
 }
