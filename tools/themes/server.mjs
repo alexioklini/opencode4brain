@@ -112,6 +112,8 @@ export function start(ui, port = 0) {
     neuigkeiten: () => ({ items: [] }), costs: () => ({ ...status, costs: st.costs }), cleanup: () => ({ period: "30d", source: "manifest" }),
     hello: () => ({ name: st.name }),
     belege: () => st.belege || { entries: [] },
+    // »Belege automatisch prüfen« / »In diesem Chat prüfen« (belege_schalter.go); set({ belegeSchalter })
+    "belege/schalter": () => st.belegeSchalter || { vorgabe: "recherche", on: true, eigen: false },
     // the areas that appear only on some devices (start page and left list); set({ areas: false }) hides them
     besprechung: () => (st.areas ? { available: true, ready: true, state: "idle" } : { available: false }),
     uebersetzungen: () => (st.areas ? { installed: true, jobs: [], languages: [] } : { installed: false }),
@@ -175,6 +177,14 @@ export function start(ui, port = 0) {
             return send(res, 400, "application/json", JSON.stringify({ _tag: "RpcError", type: "rpc.unavailable", message: "RPC is unavailable: opencode4brain" }))
           return json(res, { output: k.endsWith("/fragen") ? { fragen: st.fragen } : k.endsWith("/fundstellen") ? (st.fundstellen || { ok: false }) : { ok: true } })
         }
+        if (req.method === "POST" && k === "belege/schalter") {
+          let got = {}
+          try { got = JSON.parse(body) } catch {}
+          st.posts.push({ k, body: got })
+          const now = st.belegeSchalter || { vorgabe: "recherche", on: true, eigen: false }
+          st.belegeSchalter = got.id ? { ...now, on: !!got.on, eigen: true } : { ...now, vorgabe: got.what || now.vorgabe }
+          return json(res, st.belegeSchalter)
+        }
         if (req.method === "POST") {
           let what
           try { what = JSON.parse(body).what } catch {}
@@ -224,6 +234,7 @@ export function start(ui, port = 0) {
         if ("fragenFrom" in o) st.fragenFrom = o.fragenFrom
         if (Array.isArray(o.messages)) st.messages = o.messages
         if (o.belege) st.belege = o.belege
+        if (o.belegeSchalter) st.belegeSchalter = o.belegeSchalter
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },
@@ -232,6 +243,8 @@ export function start(ui, port = 0) {
       event: (type, data) => { for (const r of listeners) r.write(`data: ${JSON.stringify({ type, data })}\n\n`) },
       windowEvent: (kind, data) => { for (const r of windows) r.write(`data: ${JSON.stringify({ kind, data })}\n\n`) },
       saved: () => ({ look: st.look, scheme: st.scheme, posts: st.posts.slice() }),
+      // the plugin's methods the chat view called (RPC), in order: [{k, body}]
+      rpcs: () => st.got.filter((x) => String(x.k || "").startsWith("rpc/")).map((x) => ({ k: x.k, body: x.body })),
       close: () => { server.closeAllConnections(); server.close() },
     })
   }))

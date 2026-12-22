@@ -277,7 +277,10 @@
   }
   function belegeHtml(id) {
     var e = S && belege[S.id] && belege[S.id][id];
-    if (!e) return '';
+    // an answer not checked (the switch was off, »Bei Recherchen« without research): two quiet
+    // buttons, shown on hover – »Belege prüfen« (the plugin checks this round now) and »Gründlich
+    // prüfen« (the window's cost question, then the Prüfer)
+    if (!e) return belActsHtml(id);
     if (e.running) return '<div class="cv-bel"><button type="button" class="cv-bel-mark cv-bel-running" data-msg="' + esc(id) + '" data-level="' + esc(e.was || 'none') +
       '" title="Belege werden geprüft …" aria-label="Belege werden geprüft …"><span class="cv-bel-dot"></span></button></div>';
     var k = belCount(e);
@@ -286,6 +289,19 @@
     var words = belWords(e, k);
     return '<div class="cv-bel"><button type="button" class="cv-bel-mark" data-msg="' + esc(id) + '" data-level="' + k.level + '" title="' + esc(words) +
       '" aria-label="' + esc(words) + '" aria-haspopup="dialog"><span class="cv-bel-dot"></span>' + (k.open ? '<span class="cv-bel-n">' + k.open + '</span>' : '') + '</button></div>';
+  }
+  function belText(m) {
+    return (m && m.content || []).filter(function (p) { return p && p.type === 'text' && typeof p.text === 'string' && !p.synthetic; })
+      .map(function (p) { return p.text; }).join('\n');
+  }
+  function belActsHtml(id) {
+    var m = S && S.msgs[id];
+    if (!m || !belText(m).trim()) return '';
+    // the answer still being written: nothing yet
+    if (m._streaming || (S.busy && S.order[S.order.length - 1] === id)) return '';
+    return '<div class="cv-bel cv-bel-acts">' +
+      '<button type="button" class="cv-bel-act" data-bel-act="pruefen" data-msg="' + esc(id) + '">Belege prüfen</button>' +
+      '<button type="button" class="cv-bel-act" data-bel-act="gruendlich" data-msg="' + esc(id) + '">Gründlich prüfen</button></div>';
   }
   // from the popover: the answer into view, marked for a moment
   function belShow(id) {
@@ -1345,6 +1361,24 @@
     return null;
   }
   document.addEventListener('click', function (ev) {
+    var act = ev.target.closest && ev.target.closest('.cv-bel-act');
+    if (act && S) {
+      var amid = act.getAttribute('data-msg'), sid = S.id;
+      if (act.getAttribute('data-bel-act') === 'pruefen') {
+        belege[sid] = belege[sid] || {};
+        belege[sid][amid] = { running: true };
+        belRedraw(sid, amid);
+        rpc('belegeNachholen', { sessionID: sid, messageID: amid }, S.dir).then(function () {
+          // done: its entry comes with the window's next »belege« (possibly under the round's last
+          // answer); nothing to check in it – the buttons again
+          if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
+        }).catch(function () {
+          if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
+          banner('Die Belege konnten nicht geprüft werden.');
+        });
+      } else post({ brain: 'belege-gruendlich', session: sid, message: amid, umfang: belText(S.msgs[amid]).length });
+      return;
+    }
     var mark = ev.target.closest && ev.target.closest('.cv-bel-mark');
     if (mark && S) {
       post({ brain: 'belege-open', session: S.id, message: mark.getAttribute('data-msg') });
@@ -1728,6 +1762,10 @@
       rpc('belege', { sessionID: sess, messageID: said }, S.dir).then(function (out) {
         if (!out || out.ok !== true) post({ brain: 'belege-alle-failed', session: sess, message: said });
       }).catch(function () { post({ brain: 'belege-alle-failed', session: sess, message: said }); });
+    } else if (d.brain === 'belege-nachholen' && S && d.session === S.id) {
+      // »In diesem Chat prüfen« switched on: the plugin checks the last answer kept unchecked
+      // (method »belegeNachholen«); nothing kept – nothing to do, the popover says nothing
+      rpc('belegeNachholen', { sessionID: d.session }, S.dir).catch(function () {});
     } else if (d.brain === 'belege-show' && S && d.session === S.id && typeof d.message === 'string') {
       if (typeof d.claim === 'number') belShowClaim(d.message, d.claim); else belShow(d.message);
     } else if (d.brain === 'board-unlock') {

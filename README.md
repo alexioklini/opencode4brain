@@ -713,7 +713,16 @@ Where the model puts files, told to it with every request, also to a local model
   Brain Agent shows a button »Belege« in the chat's title bar beside »DSGVO« and »Sicherheit«, with
   their classes and behaviour: green all belegt, orange ohne Beleg / ohne Quelle, red a contradiction
   or a finding in a file, grey nothing checked or »nicht geprüft«; its symbol pulses while a check
-  runs; the number beside it counts the open points; it folds to its symbol in a narrow window. Its
+  runs; the number beside it counts the open points; it folds to its symbol in a narrow window.
+  **When it checks** (branch `feat/belege-schalter`): Einstellungen »Belege automatisch prüfen« –
+  »Immer«, »Bei Recherchen« (default: only a round that loaded the skill `recherche` or `belege`)
+  or »Aus«; »In diesem Chat prüfen« at the top of the popover wins over it (off: the button grey,
+  »Belege – aus in diesem Chat«; on: the last round is checked at once). Kept in
+  `<config>/opencode4brain/belege-schalter.json` (`belege_schalter.go`, `GET/POST /api/belege/schalter`;
+  an old true/false reads as Immer/Aus); the plugin reads it every 2 s at most (`chatOn`). An answer
+  not checked has two quiet buttons under it (on hover): »Belege prüfen« (plugin method
+  `belegeNachholen` {sessionID, messageID}: that round cut from the stored chat and checked) and
+  »Gründlich prüfen« (the popover's cost question). Its
   popover: »Geprüft: …« for the chat, the answers (contradictions first) with their findings, quotes
   as file links with page/sheet/line, the files' findings, »Gründlich prüfen« with the cost first,
   links to the Prüfberichte in the chat's folder. **Many findings** (branch `feat/belege-gross`):

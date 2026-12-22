@@ -808,6 +808,8 @@ tr.w-r:hover td { background: var(--hover); }
 .chat-sicherheit.sec-asked, .chat-belege.sec-asked { color: var(--warn); }
 .chat-sicherheit.sec-locked, .chat-belege.sec-locked { color: var(--err); border-color: var(--err); background: var(--err-soft); }
 .chat-belege .w-n { background: var(--muted); color: var(--on-brand); }
+.chat-belege.bel-off { color: var(--muted); opacity: .6; }
+.bel-pop .bel-switch { margin: 2px 0 8px; font-size: 13px; }
 .chat-belege.sec-asked .w-n { background: var(--warn); }
 .chat-belege.sec-locked .w-n { background: var(--err); }
 /* While the plugin checks: only the symbol pulses, text, width and colour stay. */

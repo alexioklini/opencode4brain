@@ -533,6 +533,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			answer(w, 200, view)
+		case "belege/schalter":
+			// »Belege automatisch prüfen« and »In diesem Chat prüfen« (belege_schalter.go).
+			view, ok := a.belSwitchView(r.URL.Query().Get("id"))
+			if !ok {
+				fail(w, 400, "unbekannt")
+				return
+			}
+			answer(w, 200, view)
 		case "chat/usage":
 			// The chat's context and cost in the title bar (chat_usage.go).
 			id := r.URL.Query().Get("id")
@@ -619,6 +627,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	}
 	// Looking and opening need no key.
 	switch path {
+	case "belege/schalter":
+		// switch Belege for a chat ({id, on}) or »Belege automatisch prüfen« ({what: immer|recherche|aus})
+		view, ok := a.belSwitchSet(req.ID, req.On, req.What)
+		if !ok {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		answer(w, 200, view)
+		return
 	case "belege/export":
 		// »Als Tabelle speichern« in the popover »Belege« (belege.go): into the chat's folder.
 		out, code, msg := a.belegeExport(req.ID)

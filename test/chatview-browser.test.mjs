@@ -488,6 +488,89 @@ test("window: popover with many findings – chips, problems open, belegt folded
   }
 })
 
+// ---------- »In diesem Chat prüfen« (2026-12-22) ----------
+
+test("window: a chat switched off – grey button, still the popover; switching on stores it and asks the plugin to catch up", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    srv.set({ belege: { entries: [], berichte: [] }, belegeSchalter: { vorgabe: "recherche", on: false, eigen: true } })
+    const page = await b.newPage({ viewport: { width: 1400, height: 900 } })
+    const posted = () => srv.saved().posts.filter((x) => x.k === "belege/schalter").map((x) => x.body)
+    const rpcs = () => srv.rpcs().filter((x) => x.k.endsWith("/belegeNachholen")).map((x) => JSON.parse(x.body).input)
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.evaluate(() => go({ kind: "chat", id: "ses_a1" }))
+    try {
+      await page.waitForFunction(() => state.frame && state.frame.ready && document.querySelector("#chat-belege.bel-off"), null, { timeout: 8000 })
+    } catch (e) {
+      throw new Error(e.message + " " + JSON.stringify(await page.evaluate(() => ({ cls: (document.querySelector("#chat-belege") || {}).className, on: belState.on, ready: state.frame && state.frame.ready, view: state.view }))))
+    }
+    assert.equal(await page.$eval("#chat-belege", (e) => e.title || e.getAttribute("aria-label")), "Belege – aus in diesem Chat")
+    // the click opens the popover as always; the switch at its top is off
+    await page.click("#chat-belege")
+    await page.waitForSelector("#popup.bel-pop #bel-chat-on", { timeout: 4000 })
+    assert.equal(await page.$eval("#bel-chat-on", (e) => e.checked), false)
+    assert.match(await page.$eval("#popup .bel-switch", (e) => e.textContent), /In diesem Chat prüfen/)
+    assert.equal(posted().length, 0, "opening switches nothing")
+    await page.click("#bel-chat-on")
+    await page.waitForFunction(() => !document.querySelector("#chat-belege.bel-off"), null, { timeout: 4000 })
+    for (let i = 0; i < 60 && !rpcs().length; i++) await page.waitForTimeout(50)
+    assert.deepEqual(posted(), [{ id: "ses_a1", on: true }])
+    assert.deepEqual(rpcs(), [{ sessionID: "ses_a1" }], "the plugin catches up")
+    // off again: stored, no catching up
+    await page.click("#bel-chat-on")
+    await page.waitForFunction(() => document.querySelector("#chat-belege.bel-off"), null, { timeout: 4000 })
+    assert.deepEqual(posted()[1], { id: "ses_a1", on: false })
+    await page.waitForTimeout(300)
+    assert.equal(rpcs().length, 1)
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
+test("chat view: an answer not checked has »Belege prüfen« (the plugin checks that round) and »Gründlich prüfen« (to the window)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const now = Date.now()
+    srv.set({ messages: [
+      { id: "msg_1", type: "user", text: "Fasse den Bericht zusammen.", time: { created: now - 3000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: "Der Umsatz stieg auf 4,53 Mio. Euro." }], time: { created: now - 2000, completed: now - 1000 } },
+    ] })
+    const page = await b.newPage()
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector(".cv-bel-acts", { state: "attached", timeout: 8000 })
+    await page.evaluate(() => { window.saidToWindow = []; window.addEventListener("message", (ev) => window.saidToWindow.push(ev.data)) })
+    assert.deepEqual(await page.$$eval(".cv-bel-act", (l) => l.map((e) => e.textContent)), ["Belege prüfen", "Gründlich prüfen"])
+    await page.hover(".cv-msg:not(.cv-user)")
+    await page.click('.cv-bel-act[data-bel-act="gruendlich"]')
+    await page.waitForFunction(() => window.saidToWindow.some((x) => x && x.brain === "belege-gruendlich"), null, { timeout: 4000 })
+    const said = await page.evaluate(() => window.saidToWindow.find((x) => x.brain === "belege-gruendlich"))
+    assert.equal(said.message, "msg_2")
+    assert.equal(said.session, "ses_custom")
+    assert.ok(said.umfang > 10)
+    await page.hover(".cv-msg:not(.cv-user)")
+    await page.click('.cv-bel-act[data-bel-act="pruefen"]')
+    for (let i = 0; i < 60 && !srv.rpcs().some((x) => x.k.endsWith("/belegeNachholen")); i++) await page.waitForTimeout(50)
+    const call = srv.rpcs().find((x) => x.k.endsWith("/belegeNachholen"))
+    assert.deepEqual(JSON.parse(call.body).input, { sessionID: "ses_custom", messageID: "msg_2" })
+    // an answer with a check: the marker instead of the buttons
+    await page.evaluate(() => window.postMessage({ brain: "belege", session: "ses_custom", entries: [{ kind: "pruefung", messageID: "msg_2", status: "fertig", counts: { belegt: 1, ohne: 0, widerspruch: 0 }, aussagen: [] }] }, "*"))
+    await page.waitForSelector(".cv-bel-mark", { timeout: 4000 })
+    assert.equal(await page.$$eval(".cv-bel-act", (l) => l.length), 0)
+    await page.close()
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
+
 // ---------- »Korrigieren lassen« (2026-12-21) ----------
 
 test("window: »Korrigieren lassen« shows only with a Widerspruch or ohne Beleg in the last answer; a click sends one message into the chat", async (t) => {

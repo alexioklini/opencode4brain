@@ -318,6 +318,7 @@ function render() {
   if ($('theme-pick')) bindLooks();
   if ($('thinking-seg')) bindThinking();
   if ($('frontend-seg')) bindFrontend();
+  if ($('belege-seg')) bindBelegeDefault();
   if ($('piichat-seg')) bindPiiChat();
   else if (isView('settings') && !piiState.mode && !state.piiAsked) {
     // the card needs the PII state; a settings page drawn before it came (mac-test 257–263:
@@ -1631,6 +1632,35 @@ function bindPiiChat() {
   });
 }
 
+// ---- »Belege automatisch prüfen«: Immer, Bei Recherchen (default), Aus (belege_schalter.go); each
+// chat switches in the popover of its button »Belege«
+var BELEGE_VORGABE = [['immer', 'Immer'], ['recherche', 'Bei Recherchen'], ['aus', 'Aus']];
+function belegeCard() {
+  var cur = state.belegeVorgabe || 'recherche';
+  return '<section class="card span2"><h2>Belege automatisch prüfen</h2><div class="seg" id="belege-seg">' +
+    BELEGE_VORGABE.map(function (o) {
+      return '<button type="button" data-belege="' + o[0] + '"' + (o[0] === cur ? ' class="on"' : '') + '>' + o[1] + '</button>';
+    }).join('') + '</div></section>';
+}
+function bindBelegeDefault() {
+  var mark = function () {
+    var seg = $('belege-seg');
+    if (!seg) return;
+    var cur = state.belegeVorgabe || 'recherche';
+    Array.prototype.forEach.call(seg.querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-belege') === cur); });
+  };
+  // as stored when the page opens
+  api('GET', 'belege/schalter').then(function (res) { if (res && res.vorgabe) state.belegeVorgabe = res.vorgabe; mark(); }).catch(function () { /* the shown value stays */ });
+  Array.prototype.forEach.call($('belege-seg').querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      api('POST', 'belege/schalter', { what: b.getAttribute('data-belege') }).then(function (res) {
+        if (res && res.vorgabe) state.belegeVorgabe = res.vorgabe;
+        mark();
+      }).catch(function (e) { toast(e.message); });
+    };
+  });
+}
+
 window.addEventListener('message', function (ev) {
   var f = state.frame;
   if (!f.base || ev.origin !== f.base || !ev.data || typeof ev.data.brain !== 'string') return;
@@ -1883,7 +1913,7 @@ function settingsView(s) {
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
-    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + cleanupCard() + schemeCard() + '</div>';
+    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + belegeCard() + cleanupCard() + schemeCard() + '</div>';
 }
 
 // »Chats aufräumen« (aufraeumen.go): after how long unused chats go, and what goes with them.

@@ -18,7 +18,34 @@
 
 // per chat: entries (checks, oldest first), running {message id: true}, reports [{path, name}];
 // detail: per chat and answer 'ask' | 'started' (»Gründlich prüfen«); pop: the open popover {chatID, msg}
-var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null, alle: {}, exported: {}, fix: {} };
+// on: per chat whether it is checked (»In diesem Chat prüfen«, belege_schalter.go); unknown: on
+var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, pop: null, alle: {}, exported: {}, fix: {}, on: {} };
+
+// whether the chat is checked (unknown until asked: on)
+function belChatOn(chatID) { return belState.on[chatID] !== false; }
+function belSwitchLoad(chatID) {
+  if (!chatID) return;
+  api('GET', 'belege/schalter?id=' + encodeURIComponent(chatID)).then(function (res) {
+    var was = belState.on[chatID];
+    belState.on[chatID] = !(res && res.on === false);
+    if (was !== belState.on[chatID]) belPaint(chatID);
+  }).catch(function () { /* stays as known */ });
+}
+// »In diesem Chat prüfen« switched: stored; on – the last answer is checked if it was not yet
+function belSwitchSet(chatID, on) {
+  var was = belState.on[chatID];
+  belState.on[chatID] = on;
+  belPaint(chatID);
+  api('POST', 'belege/schalter', { id: chatID, on: on }).then(function (res) {
+    belState.on[chatID] = !(res && res.on === false);
+    belPaint(chatID);
+    if (on) belFrameSay({ brain: 'belege-nachholen', session: chatID });
+  }).catch(function (e) {
+    belState.on[chatID] = was;
+    belPaint(chatID);
+    if (typeof toast === 'function') toast(e.message);
+  });
+}
 
 function belPost(chatID, entries) {
   var f = typeof state !== 'undefined' && state.frame;
@@ -55,6 +82,8 @@ function belEvent(data) {
   if (!data || !data.sessionID || !data.entry || !data.entry.kind) return;
   var chatID = data.sessionID, e = data.entry, run = belState.running[chatID] || (belState.running[chatID] = {});
   if (e.kind === 'laeuft' && e.messageID) run[e.messageID] = true;
+  // a check runs in a chat the window took as off (»Bei Recherchen«: the skill came): asked anew
+  if (e.kind === 'laeuft' && belState.on[chatID] === false) belSwitchLoad(chatID);
   if ((e.kind === 'aus' || e.kind === 'pruefung') && e.messageID) delete run[e.messageID];
   if (e.kind === 'pruefung') {
     (belState.entries[chatID] || (belState.entries[chatID] = [])).push(e);
@@ -132,6 +161,7 @@ function belBarButton(bar, chatID) {
   bar.append(b);
   belLabel(b, chatID);
   belLoad(chatID);
+  belSwitchLoad(chatID);
 }
 
 function belLabel(b, chatID) {
@@ -140,10 +170,17 @@ function belLabel(b, chatID) {
   // the classes of »Sicherheit«: the same colours and the same pulse while a check runs
   ['sec-ok', 'sec-asked', 'sec-locked'].forEach(function (k) { b.classList.toggle(k, BEL_LEVEL_CLASS[c.level] === k); });
   b.dataset.level = c.level;
-  var html = icon('belege') + '<span>Belege</span>' + (c.open ? '<span class="w-n">' + c.open + '</span>' : '');
+  var html = icon('belege') + '<span>Belege</span>' + (c.open && belChatOn(chatID) ? '<span class="w-n">' + c.open + '</span>' : '');
   if (b._belHtml !== html) { b.innerHTML = html; b._belHtml = html; }
   var words = 'Belege in diesem Chat' + (c.level === 'none' && !c.aus ? '' : ': ' + belSummary(c));
   if (on) words = 'Prüft gerade die Belege …';
+  // switched off in this chat: grey, whatever earlier checks found
+  var off = !belChatOn(chatID);
+  if (off) {
+    words = 'Belege – aus in diesem Chat';
+    ['sec-ok', 'sec-asked', 'sec-locked'].forEach(function (k) { b.classList.remove(k); });
+  }
+  b.classList.toggle('bel-off', off);
   if (!b.classList.contains('icon-only')) { b.title = words; b.setAttribute('aria-label', words); }
   b.classList.toggle('working', on);
 }
@@ -164,6 +201,8 @@ function belPaint(chatID) {
 function belOpen(chatID, msg, claim) {
   var b = document.getElementById('chat-belege');
   if (!b) return;
+  // the switch as it stands now (the setting or the chat's research may have changed it)
+  belSwitchLoad(chatID);
   belState.pop = { chatID: chatID, msg: msg || '', filter: '', show: 0, claim: null };
   // from an underlined sentence: its finding shown (what is belegt or not checked under its chip)
   var e = typeof claim === 'number' && belLatest(chatID).filter(function (x) { return x.messageID === msg; })[0];
@@ -377,6 +416,8 @@ function belPopDraw(again) {
   var key = chatID + ' ' + target, d = belState.detail[key];
   var html = '<div class="mp-top"><span class="mp-head">' + (p.msg ? 'Belege dieser Antwort' : 'Belege in diesem Chat') + '</span>' +
     (p.msg && all.length > 1 ? '<button type="button" class="mp-link" id="bel-all">Alle Antworten</button>' : '') + '</div>';
+  // the chat's switch, at the top (belege_schalter.go)
+  html += '<label class="switch bel-switch"><input type="checkbox" id="bel-chat-on"' + (belChatOn(chatID) ? ' checked' : '') + '> In diesem Chat prüfen</label>';
   // answers with nothing to check have no line (and no marker)
   var worth = shown.filter(function (e) { return e.status === 'nicht-geprueft' || belCount([e]).level !== 'none' || e.gesamt > e.geprueft; });
   var total = belSummary(c);
@@ -414,10 +455,11 @@ function belPopDraw(again) {
       k.offen ? '<button type="button" class="mp-link" data-f="offen">' + k.offen + ' nicht geprüft anzeigen</button>' : ''].filter(Boolean).join('') + '</div>';
   }
   html += '</div>';
-  if (entry && entry.status !== 'nicht-geprueft') {
+  // an answer without a check: »Gründlich prüfen« from the button under it (p.umfang: its length)
+  if ((entry && entry.status !== 'nicht-geprueft') || (p.msg && !entry && (d === 'ask' || d === 'started'))) {
     html += '<div class="bel-detail">';
     if (d === 'started') html += '<span class="mp-muted">Gründliche Prüfung läuft – der Bericht erscheint im Chat.</span>';
-    else if (d === 'ask') html += '<span>Gründlich prüfen kostet ' + esc(belCentText(belCents(entry.umfang || 0))) + '. Starten?</span>' +
+    else if (d === 'ask') html += '<span>Gründlich prüfen kostet ' + esc(belCentText(belCents(entry ? entry.umfang || 0 : p.umfang || 0))) + '. Starten?</span>' +
       '<button type="button" class="btn btn-sm" id="bel-go">Prüfen</button><button type="button" class="btn btn-sm btn-ghost" id="bel-no">Abbrechen</button>';
     else html += '<button type="button" class="btn btn-sm" id="bel-detail">Gründlich prüfen</button><span class="mp-muted">' +
       (p.msg ? 'diese Antwort' : 'die letzte Antwort') + ' und die Dateien des Chats</span>';
@@ -459,6 +501,8 @@ function belPopDraw(again) {
   pop.dataset.msg = p.msg || '';
   if (again) pop.scrollTop = scroll;
   var on = function (id, fn) { var x = pop.querySelector('#' + id); if (x) x.onclick = fn; };
+  var sw = pop.querySelector('#bel-chat-on');
+  if (sw) sw.onchange = function () { belSwitchSet(chatID, sw.checked); };
   on('bel-all', function () { belState.pop.msg = ''; belState.pop.filter = ''; belState.pop.show = 0; belPopDraw(true); });
   on('bel-detail', function () { belState.detail[key] = 'ask'; belPopDraw(true); });
   on('bel-no', function () { delete belState.detail[key]; belPopDraw(true); });
@@ -550,6 +594,13 @@ window.addEventListener('message', function (ev) {
   if (!f || !f.base || ev.origin !== f.base || !d || typeof d.session !== 'string') return;
   if (d.brain === 'belege-open' && typeof d.message === 'string') {
     if (isView('chat', d.session)) belOpen(d.session, d.message, typeof d.claim === 'number' ? d.claim : undefined);
+  } else if (d.brain === 'belege-gruendlich' && typeof d.message === 'string') {
+    // »Gründlich prüfen« under an answer not checked: the popover at it with the cost question
+    if (isView('chat', d.session)) {
+      belState.detail[d.session + ' ' + d.message] = 'ask';
+      belOpen(d.session, d.message);
+      if (belState.pop) { belState.pop.umfang = Number(d.umfang) || 0; belPopDraw(true); }
+    }
   } else if (d.brain === 'belege-alle-failed' && typeof d.message === 'string') {
     belState.alle[d.session + ' ' + d.message] = 'failed';
     belPaint(d.session);

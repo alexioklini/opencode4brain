@@ -7215,7 +7215,9 @@ function createBelege(deps) {
       turns.delete(sessionID)
       let clear = true
       try { clear = deps.clear ? Boolean(await deps.clear(input)) : true } catch { clear = true }
-      turns.set(sessionID, { user: userKey, since, sources, earlier, written: belWritten(input), clear })
+      // »Belege automatisch prüfen: Bei Recherchen«: whether this round loaded the skill recherche or belege
+      const research = belSkillUsed(input.messages.slice(user + 1))
+      turns.set(sessionID, { user: userKey, since, sources, earlier, written: belWritten(input), clear, research })
       limit(turns)
       // the round's sources for the Prüfer (»Gründlich prüfen«), as they went to the model
       if (deps.rounds && sources.length) {
@@ -7585,11 +7587,15 @@ function createBelege(deps) {
   const kept = deps.kept && typeof deps.kept.get === "function" ? deps.kept : new Map()   // chat + answer → {sources, open, entry}: what »Alle prüfen« still checks
 
   /** The turn ended: check it, write the result. Resolves to the entry (null: nothing to check). */
-  async function finished(sessionID) {
+  async function finished(sessionID, how) {
     const id = String(sessionID || "")
     const turn = turns.get(id)
     if (!turn) return null
-    turns.delete(id)
+    // the switch (»Belege automatisch prüfen«, »In diesem Chat prüfen«; deps.chatOn): asked once the
+    // answer is known (its round's sources pinned for »Gründlich prüfen« all the same); off – the turn
+    // is kept, unchecked; catchUp checks it then
+    const gate = Boolean(deps.chatOn) && !(how && how.force)
+    if (!gate) turns.delete(id)
     const sourceless = !turn.sources.length && !(turn.earlier || []).length
     const controller = new AbortController()
     if (!running.has(id)) running.set(id, new Set())
@@ -7604,10 +7610,11 @@ function createBelege(deps) {
     stopped.catch(() => {})
     try {
       let stored = null
-      try { stored = await Promise.race([deps.messages(id), stopped]) } catch { stored = null }
+      if (how && Array.isArray(how.stored)) stored = how.stored
+      else try { stored = await Promise.race([deps.messages(id), stopped]) } catch { stored = null }
       let answer = belAnswer(stored)
       // the end of the turn can be told before its closing message is stored: a few tries more
-      for (let n = 0; !answer && n < 4 && !controller.signal.aborted && left() > 1500; n++) {
+      for (let n = 0; !answer && !(how && how.stored) && n < 4 && !controller.signal.aborted && left() > 1500; n++) {
         await Promise.race([new Promise((resolve) => setTimeout(resolve, 750)), stopped]).catch(() => {})
         try { stored = await Promise.race([deps.messages(id), stopped]) } catch { stored = null }
         answer = belAnswer(stored)
@@ -7616,6 +7623,12 @@ function createBelege(deps) {
       if (deps.rounds && deps.rounds.has(id)) {
         deps.rounds.set(id + " " + answer.messageID, deps.rounds.get(id))
         if (deps.rounds.size > 300) deps.rounds.delete(deps.rounds.keys().next().value)
+      }
+      if (gate) {
+        let on = true
+        try { on = (await deps.chatOn(id, { research: Boolean(turn.research) })) !== false } catch { on = true }
+        if (!on) return null
+        if (turns.get(id) === turn) turns.delete(id)
       }
       // files first known: without sources and files nothing at all (no log, no router)
       const changed = await Promise.race([changedFiles(id, turn), stopped]).catch(() => [])
@@ -7706,6 +7719,41 @@ function createBelege(deps) {
   }
 
   /**
+   * »In diesem Chat prüfen« switched on, or »Belege prüfen« under an answer not checked: that
+   * answer's round (messageID; without it the newest) is checked now – the kept turn when it is the
+   * newest, else the stored chat cut after that round and taken anew (remember). → {ok, geprueft}
+   * (ok false: no such answer).
+   */
+  async function catchUp(sessionID, messageID) {
+    const id = String(sessionID || "")
+    const mid = String(messageID || "")
+    // the newest answer, its round still kept: as it was
+    if (!mid && turns.has(id)) {
+      const entry = await finished(id, { force: true })
+      return { ok: true, geprueft: Boolean(entry) }
+    }
+    // else from the stored chat: cut after that answer's round, the round taken anew
+    let stored = null
+    try { stored = await deps.messages(id) } catch { stored = null }
+    const list = Array.isArray(stored) ? stored : []
+    const at = mid ? list.findIndex((m) => belMessageID(m) === mid) : list.length - 1
+    if (at < 0) return { ok: false }
+    let end = at + 1
+    while (end < list.length && belRole(list[end]) !== "user") end++
+    const slice = list.slice(0, end)
+    if (!belAnswer(slice)) return { ok: false }
+    const was = turns.get(id)
+    turns.delete(id)
+    await remember({ sessionID: id, messages: belStoredRequest(slice) })
+    if (!turns.has(id)) { if (was) turns.set(id, was); return { ok: false } }
+    const entry = await finished(id, { force: true, stored: slice })
+    // the newest round, kept unchecked, stays kept when an older one was checked
+    const newest = belAnswer(list)
+    if (was && newest && newest.messageID !== (entry ? entry.messageID : belAnswer(slice).messageID)) turns.set(id, was)
+    return { ok: true, geprueft: Boolean(entry) }
+  }
+
+  /**
    * »Alle prüfen«: the claims of an answer the check after it left open, within BEL_ALL_MS (no cost
    * question: the router's check model); what remains is »nicht geprüft«. The answer's entry is
    * written again (the newest entry of an answer counts). → {ok} (false: nothing kept for it – the
@@ -7759,6 +7807,7 @@ function createBelege(deps) {
   return {
     remember,
     finished,
+    catchUp,
     all,
     /** the chat's checks that still run, all stopped (the chat is gone); a new turn does NOT stop them */
     cancel(sessionID) { const set = running.get(String(sessionID)); if (set) for (const c of set) c.abort() },
@@ -8030,6 +8079,58 @@ function createBelegeDetail(deps) {
       }
     },
   }
+}
+
+const belRole = (m) => (m && (m.role || m.type || (m.info && m.info.role))) || ""
+const belMessageID = (m) => String((m && (m.id || (m.info && m.info.id))) || "")
+
+/** The stored chat (opencode's messages: `type`, parts with `type: "tool"`, `state`) as a model
+ *  request (`role`, »tool-call« / »tool-result« parts), for remember(); a message already in that
+ *  shape stays as it is. */
+function belStoredRequest(messages) {
+  const out = []
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || typeof m !== "object") continue
+    const parts = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : null
+    if (m.role || !parts) { out.push(m); continue }
+    const role = belRole(m) === "user" ? "user" : "assistant"
+    const content = []
+    const results = []
+    for (const p of parts) {
+      if (!p || typeof p !== "object") continue
+      if (p.type === "text" && typeof p.text === "string") { if (!p.synthetic && !p.ignored) content.push({ type: "text", text: p.text }); continue }
+      if (p.type !== "tool") { content.push(p); continue }
+      const name = String(p.name || p.tool || "")
+      const callID = String(p.callID || p.id || name + ":" + content.length)
+      const state = p.state || {}
+      content.push({ type: "tool-call", id: callID, name, input: state.input || p.input || {} })
+      const output = typeof state.output === "string" ? state.output : state.output && typeof state.output === "object" ? JSON.stringify(state.output) : ""
+      if (state.status === "error") results.push({ type: "tool-result", id: callID, name, result: { type: "error", value: String(state.error || "") } })
+      else if (output) results.push({ type: "tool-result", id: callID, name, result: { type: "text", value: output } })
+    }
+    out.push({ role, id: belMessageID(m), content })
+    if (results.length) out.push({ role: "tool", content: results })
+  }
+  return out
+}
+
+/** Whether the stored chat (or a model request) loaded the skill recherche or belege: a tool part
+ *  »skill« naming it (»Belege automatisch prüfen: Bei Recherchen«). opencode names the skill in
+ *  `id` (2.6), earlier in `name`; a model request has a »tool-call« with `input`. */
+function belSkillUsed(messages) {
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const parts = m && (Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : [])
+    for (const p of parts || []) {
+      if (!p || (p.name !== "skill" && p.tool !== "skill")) continue
+      for (const input of [p.state && p.state.input, p.input]) {
+        if (!input || typeof input !== "object") continue
+        for (const k of ["id", "name", "skill"]) {
+          if (typeof input[k] === "string" && ["recherche", "belege"].includes(input[k].trim().toLowerCase())) return true
+        }
+      }
+    }
+  }
+  return false
 }
 
 /** The Prüfer may run belege.py and nothing else: no second command, no redirection, no variable –
@@ -8999,6 +9100,8 @@ const plugin = {
     let inhEvidence = async () => ({ ok: false })
     // »Alle prüfen« (Belege): set below, where the router is known
     let belAll = async () => ({ ok: false })
+    // »In diesem Chat prüfen« switched on (Belege): the kept turn is checked now; set below
+    let belCatchUp = async () => ({ ok: false })
     const inhMethods = {
       fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
       fundstellen: async (input) => {
@@ -9007,6 +9110,7 @@ const plugin = {
       },
       antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
       belege: async (input) => belAll(input || {}),
+      belegeNachholen: async (input) => belCatchUp(input || {}),
     }
     try {
       let registration
@@ -9505,10 +9609,36 @@ const plugin = {
       if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
       return text
     }
+    // »Belege automatisch prüfen« (Einstellungen: immer, recherche, aus) and »In diesem Chat prüfen«
+    // (the popover, wins): Brain Setup writes <config>/opencode4brain/belege-schalter.json =
+    // {vorgabe, chats: {id: bool}} (belege_schalter.go); read again when it changed, looked at every
+    // 2 s at most. An old true/false: immer/aus. No file: »Bei Recherchen« – a round is checked when
+    // it loaded the skill recherche or belege (round.research, src/belege.js remember).
+    const belSwitchFile = path.join(secConfig, "opencode4brain", "belege-schalter.json")
+    const belSwitch = { at: 0, mtime: -1, value: null }
+    const belChatOn = (sessionID, round) => {
+      const now = Date.now()
+      if (now - belSwitch.at >= 2000) {
+        belSwitch.at = now
+        let mtime = 0
+        try { mtime = fs.statSync(belSwitchFile).mtimeMs } catch { mtime = 0 }
+        if (mtime !== belSwitch.mtime) {
+          belSwitch.mtime = mtime
+          try { belSwitch.value = mtime ? JSON.parse(fs.readFileSync(belSwitchFile, "utf8")) : null } catch { belSwitch.value = null }
+        }
+      }
+      const v = belSwitch.value && typeof belSwitch.value === "object" ? belSwitch.value : {}
+      const chats = v.chats && typeof v.chats === "object" ? v.chats : {}
+      if (typeof chats[sessionID] === "boolean") return chats[sessionID]
+      const vorgabe = v.vorgabe === true ? "immer" : v.vorgabe === false ? "aus" : ["immer", "aus"].includes(v.vorgabe) ? v.vorgabe : "recherche"
+      if (vorgabe !== "recherche") return vorgabe === "immer"
+      return Boolean(round && round.research)
+    }
     const belege = createBelege({
       active: async () => belegeOn,
       // the quick check: whether claims name their origin (operator 22.12.2026); »stuetzt« the former one
       mode: options.belegeMode === "stuetzt" ? "stuetzt" : "zitate",
+      chatOn: (sessionID, round) => belChatOn(String(sessionID || ""), round),
       autoAll: options.belegeAutoAll !== false,
       request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),
@@ -9603,6 +9733,7 @@ const plugin = {
       },
     })
     belAll = (input) => belege.all(String(input.sessionID || ""), String(input.messageID || ""))
+    belCatchUp = (input) => belege.catchUp(String(input.sessionID || ""), String(input.messageID || ""))
     // »Gründlich prüfen« (phase 2): the agent »Prüfer«, its command and the skill route are written into
     // opencode's configuration (gone again with `belege: false`); the child session of the Prüfer
     // gets its task file before its first request (createBelegeDetail). Python and script as the

@@ -97,6 +97,8 @@ const plugin = {
     let inhEvidence = async () => ({ ok: false })
     // »Alle prüfen« (Belege): set below, where the router is known
     let belAll = async () => ({ ok: false })
+    // »In diesem Chat prüfen« switched on (Belege): the kept turn is checked now; set below
+    let belCatchUp = async () => ({ ok: false })
     const inhMethods = {
       fragen: async (input) => ({ fragen: inhQuestions.open(input && input.sessionID) }),
       fundstellen: async (input) => {
@@ -105,6 +107,7 @@ const plugin = {
       },
       antworten: async (input) => inhQuestions.reply(input && input.id, input && input.answers),
       belege: async (input) => belAll(input || {}),
+      belegeNachholen: async (input) => belCatchUp(input || {}),
     }
     try {
       let registration
@@ -603,10 +606,36 @@ const plugin = {
       if (text !== null) { belDocuments.set(key, text); if (belDocuments.size > 50) belDocuments.delete(belDocuments.keys().next().value) }
       return text
     }
+    // »Belege automatisch prüfen« (Einstellungen: immer, recherche, aus) and »In diesem Chat prüfen«
+    // (the popover, wins): Brain Setup writes <config>/opencode4brain/belege-schalter.json =
+    // {vorgabe, chats: {id: bool}} (belege_schalter.go); read again when it changed, looked at every
+    // 2 s at most. An old true/false: immer/aus. No file: »Bei Recherchen« – a round is checked when
+    // it loaded the skill recherche or belege (round.research, src/belege.js remember).
+    const belSwitchFile = path.join(secConfig, "opencode4brain", "belege-schalter.json")
+    const belSwitch = { at: 0, mtime: -1, value: null }
+    const belChatOn = (sessionID, round) => {
+      const now = Date.now()
+      if (now - belSwitch.at >= 2000) {
+        belSwitch.at = now
+        let mtime = 0
+        try { mtime = fs.statSync(belSwitchFile).mtimeMs } catch { mtime = 0 }
+        if (mtime !== belSwitch.mtime) {
+          belSwitch.mtime = mtime
+          try { belSwitch.value = mtime ? JSON.parse(fs.readFileSync(belSwitchFile, "utf8")) : null } catch { belSwitch.value = null }
+        }
+      }
+      const v = belSwitch.value && typeof belSwitch.value === "object" ? belSwitch.value : {}
+      const chats = v.chats && typeof v.chats === "object" ? v.chats : {}
+      if (typeof chats[sessionID] === "boolean") return chats[sessionID]
+      const vorgabe = v.vorgabe === true ? "immer" : v.vorgabe === false ? "aus" : ["immer", "aus"].includes(v.vorgabe) ? v.vorgabe : "recherche"
+      if (vorgabe !== "recherche") return vorgabe === "immer"
+      return Boolean(round && round.research)
+    }
     const belege = createBelege({
       active: async () => belegeOn,
       // the quick check: whether claims name their origin (operator 22.12.2026); »stuetzt« the former one
       mode: options.belegeMode === "stuetzt" ? "stuetzt" : "zitate",
+      chatOn: (sessionID, round) => belChatOn(String(sessionID || ""), round),
       autoAll: options.belegeAutoAll !== false,
       request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),
@@ -701,6 +730,7 @@ const plugin = {
       },
     })
     belAll = (input) => belege.all(String(input.sessionID || ""), String(input.messageID || ""))
+    belCatchUp = (input) => belege.catchUp(String(input.sessionID || ""), String(input.messageID || ""))
     // »Gründlich prüfen« (phase 2): the agent »Prüfer«, its command and the skill route are written into
     // opencode's configuration (gone again with `belege: false`); the child session of the Prüfer
     // gets its task file before its first request (createBelegeDetail). Python and script as the

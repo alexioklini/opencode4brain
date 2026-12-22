@@ -1103,8 +1103,15 @@ const belRequest = () => ({
 })
 const BEL_ANSWER = "Der Umsatz stieg 2026 auf 4,53 Mio. Euro. Verantwortlich ist Lukas Maier."
 
+// »Belege automatisch prüfen: Immer« (the default »Bei Recherchen« checks only rounds that loaded the skill recherche)
+function belegeImmer(config) {
+  fs.mkdirSync(path.join(config, "opencode", "opencode4brain"), { recursive: true })
+  fs.writeFileSync(path.join(config, "opencode", "opencode4brain", "belege-schalter.json"), JSON.stringify({ vorgabe: "immer", chats: {} }))
+  return config
+}
+
 test("Belege: after the turn the router judges masked text only, the chat's file gets the entry, the request stays as it was", async () => {
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-cfg-"))
+  const config = belegeImmer(fs.mkdtempSync(path.join(os.tmpdir(), "belege-cfg-")))
   const stream = eventStub()
   const routerCalls = []
   const script = {
@@ -1155,7 +1162,7 @@ test("Belege: after the turn the router judges masked text only, the chat's file
 })
 
 test("Belege, quick check (Beta 266): only whether claims name their origin – no »stuetzt« at the router", async () => {
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-cfg-"))
+  const config = belegeImmer(fs.mkdtempSync(path.join(os.tmpdir(), "belege-cfg-")))
   const stream = eventStub()
   const routerCalls = []
   const script = {
@@ -1204,7 +1211,7 @@ test("Belege with a PDF read as a file (Beta 255: never »belegt«): the plugin 
   if (!fs.existsSync(python)) return t.skip("no office Python on this device")
   const saved = process.env.OPENCODE_PYTHON_ENV
   process.env.OPENCODE_PYTHON_ENV = env
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-pdf-cfg-"))
+  const config = belegeImmer(fs.mkdtempSync(path.join(os.tmpdir(), "belege-pdf-cfg-")))
   const chat = fs.mkdtempSync(path.join(os.tmpdir(), "belege-pdf-chat-"))
   const pdf = path.join(chat, "quartalsbericht.pdf")
   fs.copyFileSync(new URL("../abnahme/belege/daten/quartalsbericht.pdf", import.meta.url), pdf)
@@ -1257,7 +1264,7 @@ test("Belege of written reports: a .docx and a workbook the turn wrote are check
   if (!fs.existsSync(python)) return t.skip("no office Python on this device")
   const saved = process.env.OPENCODE_PYTHON_ENV
   process.env.OPENCODE_PYTHON_ENV = env
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-rep-cfg-"))
+  const config = belegeImmer(fs.mkdtempSync(path.join(os.tmpdir(), "belege-rep-cfg-")))
   const chat = fs.mkdtempSync(path.join(os.tmpdir(), "belege-rep-chat-"))
   const pdf = path.join(chat, "quartalsbericht.pdf")
   fs.copyFileSync(new URL("../abnahme/belege/daten/quartalsbericht.pdf", import.meta.url), pdf)

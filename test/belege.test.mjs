@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belStoredRequest, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1239,4 +1239,103 @@ test("the Prüfer gets the round's sources whole (webfetch JSON included), only 
   assert.ok(first.length === 1 && first[0].text.includes("ersten Runde"), JSON.stringify(first))
   const text = lib.belTaskText({ question: "Wetter Wien?", answer: "Aktuell 4 °C", entry: null, files: [], sources: got })
   assert.match(text, /## Quellen dieser Antwort \(vollständig\)[\s\S]*temp_C/)
+})
+
+test("»In diesem Chat prüfen« off: no check, the turn is kept; catchUp checks it; on: as always", async () => {
+  let on = false
+  const { belege, logged, router } = setup({ extra: { chatOn: async (id) => (id === "ses_1" ? on : true) } })
+  await belege.remember(request())
+  assert.equal(await belege.finished("ses_1"), null)
+  assert.equal(router.calls.length, 0)
+  assert.equal(logged.length, 0)
+  // a second end of the turn while off: still kept, still nothing
+  assert.equal(await belege.finished("ses_1"), null)
+  // switched on: the plugin's switch file may still say off for a moment – catchUp checks all the same
+  const caught = plain(await belege.catchUp("ses_1"))
+  assert.equal(caught.ok, true)
+  assert.equal(caught.geprueft, true)
+  assert.equal(logged.length, 1)
+  assert.equal(logged[0][1].messageID, "msg_9")
+  // nothing kept any more: the newest answer taken anew from the stored chat (after a restart too)
+  assert.equal(plain(await belege.catchUp("ses_1")).ok, true)
+  // on: the normal path
+  on = true
+  await belege.remember(request())
+  assert.ok(await belege.finished("ses_1"))
+  assert.deepEqual(plain(await belege.catchUp("ses_2", "msg_x")), { ok: false })
+})
+
+test("»Bei Recherchen«: the skill recherche or belege loaded in the chat (stored shape and request shape)", () => {
+  assert.equal(lib.belSkillUsed([{ type: "assistant", content: [{ type: "tool", name: "skill", state: { input: { id: "recherche" } } }] }]), true)
+  assert.equal(lib.belSkillUsed([{ type: "assistant", content: [{ type: "tool", name: "skill", state: { input: { name: "belege" } } }] }]), true)
+  assert.equal(lib.belSkillUsed([{ info: {}, parts: [{ type: "tool", tool: "skill", state: { input: { name: "Recherche" } } }] }]), true)
+  assert.equal(lib.belSkillUsed([{ role: "assistant", content: [{ type: "tool-call", name: "skill", input: { name: "recherche" } }] }]), true)
+  assert.equal(lib.belSkillUsed([{ type: "assistant", content: [{ type: "tool", name: "skill", state: { input: { id: "infografik" } } }] }]), false)
+  assert.equal(lib.belSkillUsed([{ type: "user", content: [{ type: "text", text: "recherche" }] }, { content: "recherche" }]), false)
+  assert.equal(lib.belSkillUsed(null), false)
+})
+
+test("without chatOn every chat is checked (older callers)", async () => {
+  const { belege, logged } = setup()
+  await belege.remember(request())
+  assert.ok(await belege.finished("ses_1"))
+  assert.equal(logged.length, 1)
+})
+
+test("»Bei Recherchen« per round: chatOn learns whether this round loaded the skill; the round's sources are pinned even when off", async () => {
+  const asked = []
+  const rounds = new Map()
+  const { belege, logged } = setup({ extra: { rounds, chatOn: async (id, round) => { asked.push(round.research); return round.research } } })
+  // a round without the skill: not checked, its sources pinned for »Gründlich prüfen«
+  await belege.remember(request())
+  assert.equal(await belege.finished("ses_1"), null)
+  assert.equal(logged.length, 0)
+  assert.ok(rounds.has("ses_1 msg_9"))
+  // the next round loads the skill recherche: checked
+  const r = request()
+  r.messages[0] = { role: "user", id: "u2", content: [{ type: "text", text: "Recherchiere das." }] }
+  r.messages.splice(1, 0, { role: "assistant", content: [{ type: "tool-call", id: "s1", name: "skill", input: { name: "recherche" } }] })
+  await belege.remember(r)
+  assert.ok(await belege.finished("ses_1"))
+  assert.equal(logged.length, 1)
+  // the skill in an earlier round does not count for this one
+  const later = request()
+  later.messages = [...r.messages, { role: "assistant", content: [{ type: "text", text: "…" }] }, { role: "user", id: "u3", content: [{ type: "text", text: "Und jetzt?" }] }, ...request().messages.slice(1)]
+  await belege.remember(later)
+  assert.equal(await belege.finished("ses_1"), null)
+  assert.deepEqual(asked, [false, true, false])
+})
+
+test("catchUp(messageID): an older round is cut from the stored chat, taken anew and checked – its entry has that answer's id", async () => {
+  const stored = [
+    { type: "user", id: "u1", content: [{ type: "text", text: "Fasse den Bericht zusammen." }] },
+    { type: "assistant", id: "a1", content: [{ type: "tool", name: "read", callID: "c0", state: { status: "completed", input: { filePath: "/w/bericht0.md" }, output: SOURCE } }] },
+    { type: "assistant", id: "msg_1", content: [{ type: "text", text: ANSWER }] },
+    { type: "user", id: "u2", content: [{ type: "text", text: "Danke, und das Wetter?" }] },
+    { type: "assistant", id: "msg_2", content: [{ type: "text", text: "Es ist sonnig." }] },
+  ]
+  const rounds = new Map()
+  const { belege, logged } = setup({ extra: { rounds, messages: async () => stored, chatOn: async () => false } })
+  const caught = plain(await belege.catchUp("ses_1", "msg_1"))
+  assert.equal(caught.ok, true)
+  assert.equal(caught.geprueft, true)
+  assert.equal(logged.length, 1)
+  assert.equal(logged[0][1].messageID, "msg_1")
+  // the first round's source came back from the stored chat: claims were checked against it
+  assert.ok(logged[0][1].aussagen.length > 0)
+  assert.ok(rounds.has("ses_1 msg_1"))
+  // an answer the chat does not have: nothing
+  assert.deepEqual(plain(await belege.catchUp("ses_1", "msg_x")), { ok: false })
+})
+
+test("the stored chat as a model request: tool parts become tool-call and tool-result", () => {
+  const out = plain(lib.belStoredRequest([
+    { type: "user", id: "u1", content: [{ type: "text", text: "Hallo" }] },
+    { type: "assistant", id: "a1", content: [{ type: "text", text: "x", synthetic: true }, { type: "tool", name: "read", callID: "c1", state: { status: "completed", input: { filePath: "/a.md" }, output: "Text" } }] },
+    { role: "user", content: "schon im Format" },
+  ]))
+  assert.deepEqual(out[0], { role: "user", id: "u1", content: [{ type: "text", text: "Hallo" }] })
+  assert.deepEqual(out[1], { role: "assistant", id: "a1", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/a.md" } }] })
+  assert.deepEqual(out[2], { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Text" } }] })
+  assert.deepEqual(out[3], { role: "user", content: "schon im Format" })
 })
