@@ -1720,6 +1720,11 @@ window.addEventListener('message', function (ev) {
     // blocks of tasks known before the frame was there (sicherheit.js)
     if (typeof secState !== 'undefined') Object.keys(secState.blocked).forEach(secPostBlock);
     if (typeof belFrameReady === 'function') belFrameReady();
+  } else if (ev.data.brain === 'skill-on' && typeof ev.data.session === 'string' && /^(tiefenrecherche|gremium)$/.test(ev.data.skill)) {
+    // /tiefenrecherche or /gremium in the chat: the skill (»Auf Anfrage«) is switched on for this chat
+    // first, as with the button above the chat; then the window starts the command
+    var done = function () { $('chat-frame').contentWindow.postMessage({ brain: 'skill-on-done', session: ev.data.session }, f.base); };
+    api('POST', 'skills/chat', { cap: { session: ev.data.session, id: ev.data.skill, on: true } }).then(done, done);
   } else if (ev.data.brain === 'pointer') {
     closePopup();
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {

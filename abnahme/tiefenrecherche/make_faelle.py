@@ -1,0 +1,92 @@
+"""Writes faelle.json of the area »tiefenrecherche« (docs/plan-tiefenrecherche-gremium.md, Beta 281):
+the skills tiefenrecherche and gremium on request, the cost card (question »Tiefenrecherche« /
+»Expertengremium«), the hidden helpers »rechercheur« and »gremium-<model>« with their »Budget: … €«,
+the views (brain-ansicht) and the button »Unter-Agenten« in the chat's title bar. Every chat case
+is a window chat in the folder <abn>/tiefenrecherche/arbeit with the invented files of daten/
+(quartalsbericht.pdf, bericht.docx, notiz.md); the questions say »nur aus den Unterlagen im Ordner,
+ohne Web«. Change the cases here, then run it:
+
+    python3 make_faelle.py
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+import chatfall  # noqa: E402
+
+# The cost card is a question of the chat (the window's form card): the option is ticked, then
+# »Antworten«. It comes after the model planned the Teilfragen and ran tiefe.py kosten (up to 2 min);
+# it is answered before the turn is waited for (the guest stops a question open longer than 30 s).
+# Waited for is a text of the card only: the skill's name (»Tiefenrecherche«, »Expertengremium«)
+# shows in the chat as soon as the skill is loaded.
+def card(text, option):
+    return [{"warte_auf_text": text, "max_s": 150}, {"screenshot": "kostenkarte"},
+            {"klicke": option, "max_s": 10}, {"warte": 1}, {"klicke": "Antworten", "max_s": 10}]
+
+
+TIEFE = "Was sagen quartalsbericht.pdf und bericht.docx zu Umsatz, Zinsergebnis und Ausblick? Nur aus den Unterlagen im Ordner, ohne Web."
+GREMIUM = ("Soll die Bank laut bericht.docx und quartalsbericht.pdf das Neukundengeschäft 2027 ausbauen? "
+           "Kernpunkte: Ausbau ja/nein, Risiko vertretbar. Nur aus den Unterlagen im Ordner, ohne Web.")
+KOMPAKT = card("Umfang wählen", "Kompakt")
+# the view in the answer: its title bar and sections (tiefe.py view_recherche / view_gremium)
+VIEW_TIEFE = [{"pruefe_text": "Teilfragen", "oder": ["Kurzfassung"], "max_s": 20}, {"pruefe_text": "Quellen", "max_s": 10}]
+VIEW_GREMIUM = [{"pruefe_text": "Empfehlung", "max_s": 20}, {"pruefe_text": "Einzelmeinungen", "oder": ["Strittig", "Einig"], "max_s": 10}]
+# the button in the title bar shows once the chat has had an Unter-Agent (setup/ui/unteragenten.js)
+BUTTON = [{"warte_auf_text": "Unter-Agenten", "max_s": 30}]
+# as the manifest has them: »Auf Anfrage« (ask) – the window's /tiefenrecherche and /gremium switch the
+# skill on for the chat and start the plugin's command (chatview.js CV_COMMANDS, src/tiefe.js permit)
+LEVELS = {"stufen": {"tiefenrecherche": "ask", "gremium": "ask"}}
+LONG = "Kostenkarte, Rechercheur bzw. Gremium und Ansicht mit Rhapsody: 3–6 Minuten"
+
+CASES = [{"id": "vor-tiefe", "title": "Voraussetzung: Skills Tiefenrecherche und Expertengremium, Rechercheur, Gremium, Befehle",
+          "platforms": "both", "requires": [], "limit_s": 60,
+          "expected": "Skills tiefenrecherche (mit scripts/tiefe.py) und gremium im Ordner skills der Konfiguration, nicht aus; Agenten rechercheur.md und "
+                      "mindestens zwei gremium-*.md außer dem Chatmodell, Befehle tiefenrecherche.md und gremium.md, alle mit »<!-- opencode4brain: tiefe -->«; "
+                      "die Modelle der Experten in opencode.json, kein Modell »epos-5.3-moa«; tiefe.py nennt Kompakt, Ausführlich und »Starten« mit »Budget:«",
+          "code": "c_vor"}]
+
+
+def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=420, lang=LONG, requires=("router", "pii", "host")):
+    """A window chat: the messages (text, steps before waiting for the answer), then `after`."""
+    args = dict({"modell": model, "nachrichten": [{"text": t} for t, _ in messages]}, **LEVELS)
+    steps = chatfall.window_steps(args)
+    for n, (_, before) in enumerate(messages, 1):
+        at = next(i for i, s in enumerate(steps) if s.get("warte_antwort") == n)
+        steps[at:at] = list(before)
+    steps += list(after) + [{"screenshot": "ende"}]
+    c = {"id": id, "title": title, "platforms": "both", "requires": list(requires), "limit_s": limit, "expected": expected,
+         "code": "gui", "pruefe": pruefe, "args": args, "schritte": steps}
+    if lang:
+        c["lang"] = lang
+    CASES.append(c)
+
+
+case("tiefe-kompakt", "Tiefenrecherche Kompakt: Kostenkarte, Rechercheur mit Budget, Ansicht und Quellen",
+     "»/tiefenrecherche …« mit Rhapsody: Kostenkarte »Tiefenrecherche« mit »Umfang wählen«, Kompakt, Ausführlich, Abbrechen; nach »Kompakt« ein Unter-Agent "
+     "»rechercheur« (Auftrag beginnt mit »Budget: x,xx €«), unter seinem Ergebnis »[Kosten des Unter-Agenten: …]«; .opencode/work/tiefe/ergebnis.json; "
+     "die Antwort zeigt die Ansicht (Teilfragen, Kurzfassung, Quellen) und endet mit »Quellen«; Knopf »Unter-Agenten« in der Titelleiste",
+     "p_kompakt", [("/tiefenrecherche " + TIEFE, KOMPAKT)],
+     after=VIEW_TIEFE + BUTTON)
+case("tiefe-abbrechen", "Tiefenrecherche: »Abbrechen« auf der Kostenkarte startet nichts",
+     "Kostenkarte »Tiefenrecherche«, »Abbrechen«: kein Unter-Agent »rechercheur«, keine ergebnis.json, die Antwort ist eine kurze Zeile",
+     "p_abbrechen", [("/tiefenrecherche " + TIEFE, card("Umfang wählen", "Abbrechen"))],
+     limit=240, lang="Kostenkarte mit Rhapsody: 1–3 Minuten")
+case("gremium", "Expertengremium: Kostenkarte, Experten parallel, Synthese als Ansicht",
+     "»/gremium …« mit Rhapsody: Kostenkarte »Expertengremium« mit »Starten …« und »Abbrechen«; nach »Starten« mindestens zwei Unter-Agenten gremium-* "
+     "in einem Schritt (je Auftrag erste Zeile »Budget: …«), keiner mit dem Chatmodell (kein gremium-rhapsody-4.1), jeder mit seinem Modell; "
+     ".opencode/work/tiefe/gremium.json; Ansicht mit Empfehlung, Einig, Strittig, Einzelmeinungen",
+     "p_gremium", [("/gremium " + GREMIUM, card("Starten", "Starten"))],
+     after=VIEW_GREMIUM + BUTTON)
+case("unteragenten-fenster", "Fenster: »Unter-Agenten« in der Titelleiste – Liste, »fertig«, »Beendete entfernen«",
+     "Nach einer Tiefenrecherche (Kompakt): Knopf »Unter-Agenten«, die Liste nennt »Rechercheur« mit »fertig« und Dauer; »Beendete entfernen (n)« – danach "
+     "»Dieser Chat hat keine Unter-Agenten.«, die Sitzung des Rechercheurs ist weg, die Antwort im Chat bleibt",
+     "p_fenster", [("/tiefenrecherche " + TIEFE, KOMPAKT)],
+     after=BUTTON + [{"klicke": "Unter-Agenten", "max_s": 20}, {"warte_auf_text": "Rechercheur", "max_s": 20}, {"pruefe_text": "fertig", "max_s": 10},
+                     {"screenshot": "liste"}, {"klicke": "Beendete entfernen", "max_s": 10},
+                     {"warte_auf_text": "keine Unter-Agenten", "max_s": 20}, {"screenshot": "leer"}, {"taste": "escape"}, {"warte": 1},
+                     {"pruefe_text": "Quellen", "max_s": 10}])
+
+if __name__ == "__main__":
+    chatfall.write_cases(os.path.join(HERE, "faelle.json"), CASES)
+    print("%d Fälle" % len(CASES))

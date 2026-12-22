@@ -141,6 +141,16 @@
         "bericht-viele"
       ],
       "hinweis_kurz": "Neu seit Beta 255 (21.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »belege-kurz« dort angehakt ist. »router-aus« läuft nur mit ABNAHME_ROUTER_AUS=1 im Gast, nachdem das Prüfmodell des Keys von Hand geleert wurde; sonst übersprungen."
+    },
+    "tiefenrecherche": {
+      "titel": "Tiefenrecherche und Expertengremium: Kostenkarte, Rechercheur, Gremium, Ansichten, Unter-Agenten im Fenster",
+      "kurz": [
+        "vor-tiefe",
+        "tiefe-kompakt",
+        "gremium",
+        "unteragenten-fenster"
+      ],
+      "hinweis_kurz": "Neu seit Beta 281 (22.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »tiefenrecherche-kurz« dort angehakt ist. Nur erfundene Unterlagen im Ordner des Chats, ohne Web; geprüft an den gespeicherten Nachrichten (task-Aufrufe, »Budget:«, Kostenzeile), den Dateien unter .opencode/work/tiefe/ und der Liste »Unter-Agenten«."
     }
   }
 }

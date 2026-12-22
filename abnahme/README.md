@@ -683,6 +683,37 @@ Agenten `pruefer` sein, nur mit Lyric 4; die Originale bleiben gleich (Prüfsumm
 - Aufräumen je Fall: die Chats, die Belege-Protokolle des Chats und seines Prüfers, der Ordner
   `arbeit`. Die Fälle ändert `belege/make_faelle.py`, den Selbsttest hat `test/test_belege.py`.
 
+## Bereich `tiefenrecherche`: Tiefenrecherche, Expertengremium und »Unter-Agenten«
+
+Seit Beta 281 (`docs/plan-tiefenrecherche-gremium.md`). Die Chat-Fälle öffnen im Fenster einen neuen
+Chat im Ordner `<abn>/tiefenrecherche/arbeit`, in den `vorher` die erfundenen Dateien aus
+`tiefenrecherche/daten/` legt (Kopien von `quartalsbericht.pdf`, `bericht.docx`, `notiz.md` aus
+`belege/daten/`), und stellen die Skills `tiefenrecherche` und `gremium` für den Fall auf »Immer«. Die
+Nachricht beginnt mit `/tiefenrecherche` bzw. `/gremium` und sagt »Nur aus den Unterlagen im Ordner,
+ohne Web«. Die Kostenkarte (eine Rückfrage des Chats) beantwortet das Fenster vor dem Warten auf die
+Antwort: Option ankreuzen, »Antworten«.
+
+**Geprüft wird an den gespeicherten Nachrichten** (die `task`-Aufrufe: Agent, erste Zeile des Auftrags
+»Budget: x,xx €«, die Zeile »[Kosten des Unter-Agenten: … · Dauer: …]« unter dem Ergebnis), an den
+Sitzungen der Unter-Agenten (Modell), an `.opencode/work/tiefe/ergebnis.json` bzw. `gremium.json` und
+an der Liste »Unter-Agenten« der App (`chat/subagents`).
+
+| Fall | Kurz | Prüft |
+|---|---|---|
+| `vor-tiefe` | ja | Skills `tiefenrecherche` (mit `scripts/tiefe.py`) und `gremium` installiert, nicht aus; `agents/rechercheur.md`, mindestens zwei `gremium-*.md` außer Rhapsody (je mit ihrem Modell aus `opencode.json`), `commands/tiefenrecherche.md` und `gremium.md`, alle mit `<!-- opencode4brain: tiefe -->`; kein Modell `epos-5.3-moa`; `tiefe.py kosten` nennt Kompakt/Ausführlich bzw. »Starten« mit »Budget:« |
+| `tiefe-kompakt` | ja | Kostenkarte »Tiefenrecherche« (»Umfang wählen«, Kompakt, Ausführlich, Abbrechen) → »Kompakt«: genau ein `rechercheur` mit Budget-Zeile und Kostenzeile, mit dem Modell des Chats; `ergebnis.json` mit Teilfragen und Quellen; Ansicht (`brain-ansicht`) und »Quellen« in der Antwort; im Fenster Teilfragen/Quellen und der Knopf »Unter-Agenten«; die Liste nennt »Rechercheur« fertig |
+| `tiefe-abbrechen` | nein | Kostenkarte → »Abbrechen«: kein `rechercheur`, keine `ergebnis.json`, keine Sitzung eines Unter-Agenten |
+| `gremium` | ja | Kostenkarte »Expertengremium« (»Starten …«, Abbrechen) → »Starten«: mindestens zwei `gremium-*` in einem Schritt, je mit Budget-Zeile und Kostenzeile, kein `gremium-rhapsody-4.1`, jeder Experte mit seinem Modell; `gremium.json`; Ansicht mit Empfehlung und Einzelmeinungen; die Liste nennt »Gremium: …« |
+| `unteragenten-fenster` | ja | nach einer Tiefenrecherche Kompakt: »Unter-Agenten« → »Rechercheur« »fertig« → »Beendete entfernen (n)« → »Dieser Chat hat keine Unter-Agenten.«; danach ist die Liste leer, die Sitzung des Rechercheurs weg, Antwort und Ergebnis bleiben im Chat |
+
+- Die Suite **`tiefenrecherche-kurz` ist noch nicht in der Router-Gruppe »Abnahme«**: sie sperrt eine
+  Freigabe erst, wenn sie dort angehakt ist. Die kurze Abnahme hat zusammen 22 min `limit_s`.
+- Rohdaten je Chat (Nachrichten des Chats und seiner Unter-Agenten, die JSON-Dateien, maskiert) legt
+  die Prüfung in `~/abnahme-beweise/<chat>/`.
+- Aufräumen je Fall: die Sitzungen der Unter-Agenten, die Chats, die Stufen der Skills und der Ordner
+  `arbeit`. Die Fälle ändert `tiefenrecherche/make_faelle.py`, den Selbsttest hat
+  `test/test_tiefenrecherche.py`.
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):

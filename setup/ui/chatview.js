@@ -1511,6 +1511,16 @@
     b.setAttribute('aria-label', b.title);
     b.disabled = !stopNow && !input.value.trim() && !files.length;
   }
+  // skillOn: the window switches the skill on for this chat (app.js »skill-on«); at most 4 s
+  var skillWait = null;
+  function skillOn(skill) {
+    return new Promise(function (resolve) {
+      var t = setTimeout(function () { skillWait = null; resolve(); }, 4000);
+      skillWait = function () { clearTimeout(t); skillWait = null; resolve(); };
+      post({ brain: 'skill-on', session: S.id, skill: skill });
+    });
+  }
+  var CV_COMMANDS = /^\/(tiefenrecherche|gremium)(?:\s+([\s\S]*))?$/i;
   function send() {
     var text = input.value.trim();
     if (!S || (!text && !files.length)) return;
@@ -1518,7 +1528,12 @@
     if (files.length) body.files = files.map(function (f) { return { uri: f.uri, name: f.name }; });
     var keep = { text: input.value, files: files };
     input.value = ''; files = []; drawChips(); grow();
-    sendPrompt(body).catch(function (e) {
+    // »/tiefenrecherche …« and »/gremium …« start the plugin's command (src/tiefe.js), as in the terminal
+    var cmd = !body.files && text.match(CV_COMMANDS);
+    var go = cmd ? skillOn(cmd[1].toLowerCase()).then(function () {
+      return call('POST', sp('/command'), { name: cmd[1].toLowerCase(), text: (cmd[2] || '').trim() });
+    }).then(function (r) { S.stick = true; toBottom(); return r; }) : sendPrompt(body);
+    go.catch(function (e) {
       input.value = keep.text; files = keep.files; drawChips(); grow();
       failed(e);
     });
@@ -1743,6 +1758,7 @@
     if (ev.origin !== PARENT || !ev.data) return;
     var d = ev.data;
     if (d.brain === 'open' && d.session) { openSession(String(d.session)); if (d.focus) input.focus(); }
+    else if (d.brain === 'skill-on-done') { if (skillWait) skillWait(); }
     else if (d.brain === 'scheme' && /^(system|light|dark|auto)$/.test(d.scheme)) { CONF.scheme = d.scheme === 'system' ? 'auto' : d.scheme; applyScheme(CONF.scheme); if (d.theme) applyLook(d.theme); }
     else if (d.brain === 'hello' && typeof d.name === 'string') {
       // the first name for the greeting (hello.go), when the window learns it after the page

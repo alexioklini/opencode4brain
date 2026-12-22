@@ -902,6 +902,7 @@ const plugin = {
     }
     if (ctx.permission && typeof ctx.permission.hook === "function") {
       await ctx.permission.hook("evaluate", async (input) => {
+        if (input && input.action === "skill") { try { await tiefe.permit(input) } catch {} return }
         if (input && input.action === "shell" && input.effect === "allow") return shellCheck.evaluate(input)
         if (!input || input.action !== "shell" || input.effect !== "ask") return
         const windows = process.platform === "win32"

@@ -357,7 +357,7 @@ function belSameDate(a, b) {
 /** The figures and dates of texts (what the chat read, the calls it made), and the years written
  *  in them in any form (»20260101«, »'2026-01-01'«), for belFromPool. */
 function belFactPool(sources) {
-  const facts = [], years = new Set()
+  const facts = [], years = new Set(), scales = new Set()
   for (const s of sources || []) {
     const text = String((s && s.text) || "")
     if (!text) continue
@@ -369,13 +369,34 @@ function belFactPool(sources) {
       const month = +m[2], day = +m[3]
       if (month >= 1 && month <= 12 && day >= 1 && day <= 31) facts.push({ kind: "datum", year: +m[1], month, day })
     }
+    // the scales a table names in its header (»Betrag (Tsd. €)«): its cells are plain numbers
+    if (/(?<![\p{L}])(?:tsd\.?|tausend|t€|teur)(?![\p{L}])/iu.test(text)) scales.add("tsd")
+    if (/(?<![\p{L}])(?:mio\.?|millionen)(?![\p{L}])/iu.test(text)) scales.add("mio")
+    if (/(?<![\p{L}])(?:mrd\.?|milliarden)(?![\p{L}])/iu.test(text)) scales.add("mrd")
   }
-  return { facts, years }
+  return { facts, years, scales }
 }
 
 /** Every figure and date of the claim stands in the pool, at least one of them not a small number
  *  (»Pos. 1–2« alone would be found anywhere): then the claim comes from there. */
+// A figure of the answer against one of the pool: as belSameNumber, and also – only here, where the
+// pool is what the chat read – the unit taken from a table's header (»2.600 Tsd. €« against the cell
+// 2600) and a share written as percent (»48 %« against 0,48) (Kurzabnahme Beta 280, both VMs).
+function belPoolNumber(a, b, pool) {
+  if (belSameNumber(a, b)) return true
+  if (a.year || b.year) return false
+  const f = a.scale === "mrd" ? 1e9 : a.scale === "mio" ? 1e6 : a.scale === "tsd" ? 1e3 : 1
+  const tol = Math.pow(10, -(a.decimals || 0)) / 2 + 1e-9
+  if (f > 1 && !b.scale && pool && pool.scales && pool.scales.has(a.scale) && Math.abs(Math.abs(a.value) / f - Math.abs(b.value)) <= tol) return true
+  if (a.unit === "%" && !b.unit && !b.scale && Math.abs(b.value) <= 1.5 && Math.abs(Math.abs(a.value) - Math.abs(b.value) * 100) <= tol) return true
+  return false
+}
+// An estimate says itself that it is none of the sources' (win-test Beta 280: »Geschätzte Zahl (ohne
+// Quelle): … etwa 80 Tsd. €« counted »mit Quelle« because a cell held 80).
+const BEL_ESTIMATE = /(?:^|[^\p{L}])(?:geschätzt\p{L}*|schätz(?:e|ung|ungsweise)\p{L}*|vermutlich|angenommen\p{L}*|annahme\p{L}*|ohne quelle\p{L}*)(?![\p{L}])/iu
+
 function belFromPool(claim, pool) {
+  if (BEL_ESTIMATE.test(String(claim || ""))) return false
   // a calculation shown with its values (»(2.600 − 2.500) / 2.500 = 4 %«, as SOURCES_NOTE asks): the
   // values going in must come from the sources, the result after »=« is the model's own (»Gründlich
   // prüfen« recalculates it) – win/mac-test Beta 279: 101 %, 16 %, 46,2 % stayed »ohne Quellenangabe«
@@ -384,22 +405,27 @@ function belFromPool(claim, pool) {
   const calc = /(\d[\d.,  ]*\s*(?:%|[\p{L}€$]+\.?)?\s*\)?\s*[+−\-–×*·:\/÷]\s*\(?\s*\d[^=]{0,120}?)=\s*[~≈]?\s*[+−-]?\d[\d.,  ]*(?:\s*(?:%|[\p{L}€$]+\.?))?/gu
   const shown = String(claim || "").match(calc)
   if (shown && pool) {
-    const rest = String(claim).replace(calc, " ")
+    // a chain of results (»= 1,01 = 101 %«) is the model's own like the first result
+    const rest = String(claim).replace(calc, " ").replace(/(?:^|\s)=\s*[~≈]?\s*[+−-]?\d[\d.,  ]*(?:\s*%)?/gu, " ")
     const inputs = shown.flatMap((one) => belFacts(one.slice(0, one.lastIndexOf("="))))
-    const found = (a) => a.kind === "zahl" && !a.year && pool.facts.some((b) => b.kind === "zahl" && !b.year && belSameNumber(a, b))
+    const found = (a) => a.kind === "zahl" && !a.year && pool.facts.some((b) => b.kind === "zahl" && !b.year && belPoolNumber(a, b, pool))
     if (!inputs.some((a) => found(a) && (a.scale || a.decimals > 0 || Math.abs(a.value) >= 100))) return false
     return !belFacts(rest).some((f) => f.kind === "zahl" || f.kind === "datum") || belFromPool(rest, pool)
   }
   const want = belFacts(claim).filter((f) => f.kind === "zahl" || f.kind === "datum" || f.kind === "zeit")
   if (!want.length || !pool) return false
-  const telling = (f) => f.kind !== "zahl" || f.year || f.scale || f.decimals > 0 || Math.abs(f.value) >= 100
+  // a percent tells when the sources hold it as a percent or as the share (»48 %« – 0,48), never
+  // only as a plain small number somewhere
+  const share = (f) => f.kind === "zahl" && f.unit === "%" && pool.facts.some((b) => b.kind === "zahl" && !b.year &&
+    ((b.unit === "%" && belSameNumber(f, b)) || (!b.unit && !b.scale && Math.abs(b.value) <= 1.5 && !belSameNumber(f, b) && belPoolNumber(f, b, pool))))
+  const telling = (f) => f.kind !== "zahl" || f.year || f.scale || f.decimals > 0 || Math.abs(f.value) >= 100 || share(f)
   if (!want.some(telling)) return false
   return want.every((a) => {
     if (a.kind === "zahl" && a.year) return pool.years.has(a.value)
     if (a.kind === "zahl" && !telling(a)) return true
     if (a.kind === "datum") return pool.facts.some((b) => b.kind === "datum" && belSameDate(a, b)) || (a.year && a.month === undefined && pool.years.has(a.year))
     if (a.kind === "zeit") return pool.facts.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
-    return pool.facts.some((b) => b.kind === "zahl" && !b.year && belSameNumber(a, b))
+    return pool.facts.some((b) => b.kind === "zahl" && !b.year && belPoolNumber(a, b, pool))
   })
 }
 

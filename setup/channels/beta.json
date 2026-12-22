@@ -265,26 +265,6 @@
                 "cache_write": 1.4
               }
             },
-            "epos-5.3-moa": {
-              "name": "Epos Expertengremium",
-              "id": "Epos",
-              "limit": {
-                "context": 1000000,
-                "output": 32000
-              },
-              "reasoning": true,
-              "options": {
-                "metadata": {
-                  "llmrouter_moa": true
-                }
-              },
-              "cost": {
-                "input": 1.4,
-                "output": 4.4,
-                "cache_read": 0.26,
-                "cache_write": 1.4
-              }
-            },
             "saga-3.5": {
               "name": "Saga",
               "limit": {
@@ -495,6 +475,12 @@
         "mode": "off"
       },
       "mail-kalender": {
+        "mode": "ask"
+      },
+      "tiefenrecherche": {
+        "mode": "ask"
+      },
+      "gremium": {
         "mode": "ask"
       }
     }

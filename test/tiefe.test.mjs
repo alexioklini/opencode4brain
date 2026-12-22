@@ -44,6 +44,18 @@ test("helpers and commands are written with the mark, a user's own file stays, o
   assert.equal(fs.readFileSync(path.join(config, "commands", "tiefenrecherche.md"), "utf8"), "mein eigener Befehl")
 })
 
+test("the skill on request is let through for our command only", async () => {
+  let msgs = [{ role: "user", content: "Hallo" }, { role: "assistant", content: "…" },
+    { role: "user", content: [{ type: "text", text: "<!-- opencode4brain: tiefe -->\nLade den Skill »tiefenrecherche« und folge ihm für diese Frage: Zinsen" }] }]
+  const t = lib.createTiefe({ session: async () => ({}), messages: async () => msgs })
+  const ask = (name) => ({ sessionID: "c", action: "skill", resources: [name], effect: "deny" })
+  const a = ask("tiefenrecherche"); await t.permit(a); assert.equal(a.effect, "allow")
+  const b = ask("gremium"); await t.permit(b); assert.equal(b.effect, "deny", "another skill than the command's")
+  const o = ask("office-files"); await t.permit(o); assert.equal(o.effect, "deny")
+  msgs = msgs.concat([{ role: "user", content: "Lade den Skill »tiefenrecherche«" }])
+  const d = ask("tiefenrecherche"); await t.permit(d); assert.equal(d.effect, "deny", "typed by the user without the command: stays as the chat says")
+})
+
 test("budget line", () => {
   assert.equal(lib.tiefBudget("Budget: 0,70 €\nFrage …"), 0.7)
   assert.equal(lib.tiefBudget("Budget: 2 EUR"), 2)

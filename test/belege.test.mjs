@@ -1439,3 +1439,20 @@ test("quick check: a calculation shown with its values from the sources has its 
     "Abweichung: (2.700.000 − 2.500.000) / 2.500.000 = 8 %.", // a value going in that is not there
   ]) assert.equal(lib.belFromPool(no, pool), false, no)
 })
+
+test("quick check: chains, a unit from the header, percent against a share; an estimate never (Kurzabnahme Beta 280)", () => {
+  const pool = lib.belFactPool([{ text: "Position;Betrag (Tsd. €);Anteil\nA;1200;0.48\nB;1300;0.52\nSumme laut Datei;2600;1.01\nPuffer;80;0.03" }])
+  for (const ok of [
+    "Anteil-Summe: 0,48 + 0,52 = 1,00; laut Datei 1,01 = 101 %.",
+    "Abweichung: (2500 − 2600) / 2600 = −0,0385 = −3,85 %.",
+    "Die Summe laut Datei beträgt 2600 Tsd. €.",
+    "Der Anteil von A liegt bei 48 %.",
+    "(1200 + 1300) = 2500 Tsd. €; in B7 steht 2600 Tsd. €.",
+  ]) assert.equal(lib.belFromPool(ok, pool), true, ok)
+  for (const no of [
+    "Geschätzte Zahl (ohne Quelle): Der Puffer beträgt etwa 80 Tsd. €.",
+    "Schätzungsweise 2600 Tsd. € fallen 2027 an.",
+    "Die Summe laut Datei beträgt 2600 Mio. €.",          // another scale than the cell's
+    "Der Anteil von A liegt bei 58 %.",
+  ]) assert.equal(lib.belFromPool(no, pool), false, no)
+})

@@ -619,3 +619,8 @@ dabei nicht beteiligt. Seit Beta 279 gilt:
   Ergebnisse früherer Rechnungen derselben Antwort sein. Eine Summe ohne gezeigte Rechnung, die nicht in
   den Quellen steht, bleibt »ohne Quellenangabe«. Der Skill »recherche« wird seit Beta 280 tatsächlich
   installiert; vorher fehlte er, obwohl der Systemtext auf ihn verweist.
+- Seit Beta 281 (nach der Kurzabnahme von 280): eine **Kette** von Ergebnissen (»= 1,01 = 101 %«) gehört zum
+  Ergebnis; die **Einheit aus dem Spaltenkopf** zählt (»2.600 Tsd. €« gegen die Zelle 2600, wenn die Quelle
+  »Tsd.« nennt); ein **Prozentwert gegen den Anteil** (»48 %« gegen 0,48). Eine Aussage, die sich selbst
+  als **Schätzung** ausweist (»geschätzt«, »Schätzung«, »vermutlich«, »angenommen«, »ohne Quelle«), zählt nie
+  aus dem Gelesenen als »mit Quelle« (win-test 280: »etwa 80 Tsd. €« traf zufällig eine Zelle 80).

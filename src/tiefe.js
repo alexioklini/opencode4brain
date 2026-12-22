@@ -135,8 +135,9 @@ Lade den Skill »gremium« und folge ihm für diese Frage: $ARGUMENTS
   return changed
 }
 
-function tiefFirstText(messages) {
-  const list = Array.isArray(messages) ? messages : (messages && Array.isArray(messages.data) ? messages.data : [])
+function tiefFirstText(messages, last = false) {
+  let list = Array.isArray(messages) ? messages : (messages && Array.isArray(messages.data) ? messages.data : [])
+  if (last) list = list.slice().reverse()
   for (const m of list) {
     const role = m && (m.role || (m.info && m.info.role) || m.type)
     if (role !== "user") continue
@@ -179,6 +180,16 @@ function createTiefe(deps) {
       const m = input.model
       const name = typeof m === "string" ? m : (m.providerID && (m.modelID || m.id) ? m.providerID + "/" + (m.modelID || m.id) : String(m.modelID || m.id || ""))
       if (name) remember(models, String(input.sessionID), name)
+    },
+    // The skill on request (»Auf Anfrage« is a deny of the chat) is let through when the user's
+    // newest message is our command for it (/tiefenrecherche, /gremium: the text carries the mark).
+    async permit(input) {
+      if (!input || input.action !== "skill" || input.effect === "allow") return
+      const name = (input.resources || [input.resource]).map(String).find((n) => n === "tiefenrecherche" || n === "gremium")
+      if (!name || !input.sessionID) return
+      let text = ""
+      try { text = tiefFirstText(await deps.messages(String(input.sessionID)), true) } catch {}
+      if (text.includes(TIEF_MARK) && text.includes(`Skill »${name}«`)) input.effect = "allow"
     },
     // before a tool: refuse past the budget; add the chat's model to tiefe.py kosten
     async before(input) {
