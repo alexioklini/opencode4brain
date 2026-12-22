@@ -1272,7 +1272,8 @@ func restartAndWait(e *env) int {
 		return exitProblem
 	}
 	e.localizePlugins(m)
-	e.say("starte den opencode-Dienst neu und warte, bis die Plugins geladen sind …")
+	// words for the person: the restart is asked for in the window (no service, no plugins)
+	e.say("Brain Agent startet neu …")
 	if err := e.restartService(); err != nil {
 		e.say("✗ %v", err)
 		return exitProblem
@@ -1289,7 +1290,7 @@ func restartAndWait(e *env) int {
 		e.say("✗ %v", err)
 		return exitProblem
 	}
-	e.say("✓ Dienst läuft, Plugins geladen")
+	e.say("✓ Brain Agent ist wieder bereit")
 	return exitOK
 }
 
