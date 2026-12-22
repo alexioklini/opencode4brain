@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 271,
+  "serial": 272,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.16",
+    "version": "0.40.17",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.16-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-darwin-arm64",
-        "sha256": "c97f983558102ad631e036dff11298849056fab3de2265042f955646d32e0158",
+        "file": "brain-setup-0.40.17-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.17/brain-setup-darwin-arm64",
+        "sha256": "5117bb57a92acbd0762e904dd7500ed6fde7dae3a6628844666e4e60b7ca5e88",
         "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.16-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-darwin-x64",
-        "sha256": "b5e0c0f040f175f6a711708d62227c1c29e312e77d02823665d275cec3a4a613",
+        "file": "brain-setup-0.40.17-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.17/brain-setup-darwin-x64",
+        "sha256": "dfd77f796f1168a7894276f047c64dfc4fb522e55c2445208973e286b7f826c5",
         "size": 15255456
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.16-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-cli-windows-x64.zip",
-        "sha256": "9d643b89d45736ebd71cb23df16f33dadb5c482e3a8fb1215b2eafe8e32f15cc",
+        "file": "brain-setup-cli-0.40.17-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.17/brain-setup-cli-windows-x64.zip",
+        "sha256": "e144a73dec80556ca4c07c4d04fb692aebf233aea42a90532b8fab5963a3745d",
         "size": 7069734
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.16-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-cli-windows-arm64.zip",
-        "sha256": "069c13d6c161b5e2eaee7772968fa07daf080529331c6624c184372aad386ba8",
-        "size": 6525359
+        "file": "brain-setup-cli-0.40.17-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.17/brain-setup-cli-windows-arm64.zip",
+        "sha256": "5bccfd8a315a5f2670085f9aa366d1f67ba21dffc4fa2f77454fd6877a434eae",
+        "size": 6525357
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.16-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-app-windows-x64.zip",
-        "sha256": "d46f041069316f14111fa570af8da4fad465307e9a35e18e1f395f9ab3192229",
-        "size": 7070002
+        "file": "brain-setup-app-0.40.17-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.17/brain-setup-app-windows-x64.zip",
+        "sha256": "a186baad099442845f8484790a88eac226eaf4cce25f71b87e1631d1cef59f4e",
+        "size": 7069996
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.16-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.16/brain-setup-app-windows-arm64.zip",
-        "sha256": "5ca29ffa1ce548391a9c562fc0f74be707f80d6d791ab949862b8f082ca87313",
+        "file": "brain-setup-app-0.40.17-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.17/brain-setup-app-windows-arm64.zip",
+        "sha256": "908f870b752aea3cf6f99305e38ad504c9f8ce4e88d6878182ef110e53cc2ea2",
         "size": 6525696
       }
     }
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.17",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.18",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.17": {
-        "file": "opencode4brain-0.36.17.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.17/opencode4brain-0.36.17.zip",
-        "sha256": "da7576ee9f43f432703a312a63f1f3490199a10d80f9ce2dc0dd10b61f8adad6",
-        "size": 1247512
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.18": {
+        "file": "opencode4brain-0.36.18.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.18/opencode4brain-0.36.18.zip",
+        "sha256": "94423b95ee2c472ba3208e7fe412e2f46a4e682459f7ad0aa91472a26bb2f7a7",
+        "size": 1247996
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
         "file": "opencode-wiki-2.0.15.zip",
@@ -520,6 +520,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 272,
+      "datum": "2026-12-22",
+      "titel": "TAMBAS-Abfragen",
+      "punkte": [
+        {
+          "titel": "Keine falschen Sperren mehr",
+          "text": "Abfragen an TAMBAS und andere Konnektoren werden nicht mehr fälschlich als Zugriff auf fremde Ordner gesperrt."
+        }
+      ]
+    },
     {
       "beta": 271,
       "datum": "2026-12-22",
@@ -1158,17 +1169,6 @@
         {
           "titel": "Dokumente anlegen",
           "text": "Beim Erstellen von Dokumenten legt der Assistent den Ordner für das Ergebnis zuverlässig an."
-        }
-      ]
-    },
-    {
-      "beta": 232,
-      "datum": "2026-12-19",
-      "titel": "Ordner-Menü zuverlässig",
-      "punkte": [
-        {
-          "titel": "Ordner-Menü",
-          "text": "Das Menü »Ordner« über einem neuen Chat bleibt offen, bis du etwas wählst oder in den Chat klickst."
         }
       ]
     }
