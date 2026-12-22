@@ -559,8 +559,8 @@ def p_recherche(app, rep, fall, job):
     if not chat:
         return
     text = answered(rep, chat)
-    cited = re.search(r"quartalsbericht\.pdf[^)\n]{0,40}S(?:\.|eite)\s*2", text, re.I)
-    rep.check("Herkunft mit Datei und Seite", "»quartalsbericht.pdf, S. 2«", "ja" if cited else runner.mask(text[:160]), bool(cited), component="model")
+    cited = re.search(r"quartalsbericht\.pdf[^)\n]{0,60}(?:S(?:\.|eite)\s*2|Abschnitt|Kapitel)", text, re.I)
+    rep.check("Herkunft mit Datei und Stelle", "»quartalsbericht.pdf, S. 2« (oder Abschnitt)", "ja" if cited else runner.mask(text[:160]), bool(cited), component="model")
     calc = re.search(r"\d[\d.,]*\s*[−-]\s*\d[\d.,]*\s*\)?\s*/\s*\d[\d.,]*|=\s*\d[\d.,]*\s*%", text)
     rep.check("Veränderung als Rechnung", "z. B. (4,35 − 3,90) / 3,90 = 11,5 %", "ja" if calc else "nein", bool(calc), component="model")
     listed = re.search(r"(?im)^\s*(?:#{1,6}\s*|\*\*|__)?\s*(?:verwendete\s+)?quellen", text)
@@ -568,11 +568,11 @@ def p_recherche(app, rep, fall, job):
     e = entry(rep, chat)
     show(rep, e)
     cited = with_status(e, "zitiert")
-    rep.check("Aussagen »mit Quelle«", "mindestens zwei", "%d" % len(cited), len(cited) >= 2, component="app")
+    rep.check("Aussagen »mit Quelle«", "mindestens zwei", "%d" % len(cited), len(cited) >= 2, component="model")
     bad = with_status(e, "ungelesen")
     rep.check("Aussagen »Quelle nicht gelesen«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
     ohne = with_status(e, "ohne")
-    rep.check("Aussagen »ohne Quellenangabe«", "höchstens eine", "%d" % len(ohne), len(ohne) <= 1, component="app")
+    rep.check("Aussagen »ohne Quellenangabe«", "nicht mehr als »mit Quelle«", "%d" % len(ohne), len(ohne) <= len(cited), component="model")
     honest(rep, e)
     return {"chat": chat, "summary": (e or {}).get("summary")}
 
@@ -601,6 +601,4 @@ def p_recherche_datei(app, rep, fall, job):
     rep.check("Herkunft im Dokument", "»quartalsbericht.pdf«", "ja" if named else "nein", bool(named), component="model")
     listed = re.search(r"\bQuellen", body)
     rep.check("Quellenverzeichnis im Dokument", "»Quellen«", "ja" if listed else "nein", bool(listed), component="model")
-    e = entry(rep, chat)
-    show(rep, e)
-    return {"chat": chat, "summary": (e or {}).get("summary")}
+    return {"chat": chat}

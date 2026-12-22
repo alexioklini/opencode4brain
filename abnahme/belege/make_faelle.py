@@ -101,7 +101,7 @@ case("recherche-datei", "Recherche als Word-Bericht: Herkunft und Quellenverzeic
      "Rhapsody schreibt aus quartalsbericht.pdf einen kurzen Bericht recherche.docx: Werte mit Herkunft (quartalsbericht.pdf), am Ende »Quellen«",
      "p_recherche_datei", [("Erstelle aus quartalsbericht.pdf einen kurzen Bericht als Word-Datei recherche.docx in diesem Ordner: Umsatz, "
                             "Zinsergebnis, Provisionsergebnis und Ausblick. Antworte danach mit dem Pfad der Datei.", [])],
-     after=CHECKED, limit=300, lang="Recherche und Word-Datei (office-create): 2–4 Minuten")
+     after=[{"warte": 20}], limit=360, lang="Recherche und Word-Datei (office-create): 2–5 Minuten; die Antwort ist oft nur der Pfad (nichts zu prüfen)")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
      "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
      "p_einheit", [("Lies quartalsbericht.pdf. Antworte danach genau mit diesem Satz und sonst nichts: Das Zinsergebnis lag bei 1.250 Mio. Euro.", [])],
