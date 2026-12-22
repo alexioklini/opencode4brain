@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 268,
+  "serial": 269,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-22",
   "setup": {
-    "version": "0.40.13",
+    "version": "0.40.14",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.40.13-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-darwin-arm64",
-        "sha256": "0dc4bcca10ff3cf53ad06fbdea2d6a4c4266ba4663311cee274b2c971404a035",
+        "file": "brain-setup-0.40.14-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-darwin-arm64",
+        "sha256": "d5f520be315730b4f8d67f23043d1ea13c12d7727b379a6959e57edf1c598132",
         "size": 14191456
       },
       "darwin-x64": {
-        "file": "brain-setup-0.40.13-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-darwin-x64",
-        "sha256": "d2fbbbb6c279041d7b75bf370457baf8bf5ad7e293ec5d42623edbcf49639b66",
+        "file": "brain-setup-0.40.14-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-darwin-x64",
+        "sha256": "2f6933819c3e8eb61829355f1c4ecdb7345235efa9f2141e2ed473f2b5a0ce98",
         "size": 15255456
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.40.13-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-cli-windows-x64.zip",
-        "sha256": "3b3e13d8db73df5a65901f0d09dae3fb7811415b01b8c7f8ce2a243cf87e462f",
-        "size": 7069767
+        "file": "brain-setup-cli-0.40.14-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-cli-windows-x64.zip",
+        "sha256": "0f181f743864e01acd211013db765cab9b2b73750feba7d776b4c6eca559b2a1",
+        "size": 7069765
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.40.13-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-cli-windows-arm64.zip",
-        "sha256": "694f42f9cfb50c31706f487fff50348631a34957b7efb74097ce79e8de2aa497",
-        "size": 6525442
+        "file": "brain-setup-cli-0.40.14-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-cli-windows-arm64.zip",
+        "sha256": "39950715d179dad3ea44650fb1b63b0197c1da6735ab0d28ae4c0246dd8ec5ad",
+        "size": 6525441
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.40.13-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-app-windows-x64.zip",
-        "sha256": "74d9ae59e076a7754c9649266ff4297a39d1a1eb9a86c6a37fc1e5d1769b1176",
-        "size": 7069818
+        "file": "brain-setup-app-0.40.14-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-app-windows-x64.zip",
+        "sha256": "b92adf6834642fb410f07d3d620ba9bf97522d504833b4d68a8fd8da982e5c8c",
+        "size": 7069820
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.40.13-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.13/brain-setup-app-windows-arm64.zip",
-        "sha256": "30ef258b5410b672611d0297e70f75c396cc9b27f535da0aab1e824bd6dabef3",
-        "size": 6525199
+        "file": "brain-setup-app-0.40.14-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.40.14/brain-setup-app-windows-arm64.zip",
+        "sha256": "02aeef94b7b0c46edb74b36e7933ab5cc64ab9ce704c17e19507804420d65573",
+        "size": 6525196
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.14",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.15",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.14": {
-        "file": "opencode4brain-0.36.14.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.14/opencode4brain-0.36.14.zip",
-        "sha256": "a366de7b3b17afd2cdc9eb260ef6724607d9b0123d2f539024f1e58b22319ebe",
-        "size": 1246521
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.15": {
+        "file": "opencode4brain-0.36.15.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.15/opencode4brain-0.36.15.zip",
+        "sha256": "98a9b4a886c1ba294abfb5196169fec1b9fd2e63ee292cfad61e65ca15074f2a",
+        "size": 1246842
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.15::path:wiki": {
         "file": "opencode-wiki-2.0.15.zip",
@@ -520,6 +520,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 269,
+      "datum": "2026-12-22",
+      "titel": "Belege bei Recherchen",
+      "punkte": [
+        {
+          "titel": "Bei Recherchen",
+          "text": "Geprüft wird jede Antwort, für die Brain Agent Dateien, Wissen oder Webseiten gelesen hat."
+        },
+        {
+          "titel": "Belege prüfen",
+          "text": "Nachgeholte Prüfungen kennen die gelesenen Quellen der Antwort."
+        }
+      ]
+    },
     {
       "beta": 268,
       "datum": "2026-12-22",
@@ -1154,17 +1169,6 @@
         {
           "titel": "Worum geht es?",
           "text": "Fragst du, worum es in einer Wissenssammlung geht, bekommst du direkt einen kurzen Überblick über die Themen – ohne Rückfrage, welches Dokument gemeint ist."
-        }
-      ]
-    },
-    {
-      "beta": 229,
-      "datum": "2026-12-19",
-      "titel": "Alles auf einen Blick",
-      "punkte": [
-        {
-          "titel": "Startseite",
-          "text": "Die Startseite zeigt alle Bereiche von Brain Agent als Karten – von Besprechung mitschreiben bis Übersetzungen. Ein Klick öffnet den Bereich."
         }
       ]
     }
