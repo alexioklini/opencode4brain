@@ -1370,3 +1370,20 @@ test("switched off, a later request of the same session replaces the turn: the c
   assert.equal(logged.length, 1)
   assert.ok(!logged[0][1].quellenlos, "the answer's round read a source")
 })
+
+test("quick check: an answer from what the chat read rounds before names its origin – »mit Quelle« though nothing was read this round (mac/win-test, Beta 270)", async () => {
+  const text = "Ansprechpartner Finanzen ist Hans Peter Wimmer (notiz.md, Zeile 4)."
+  const stored = [
+    { type: "user", id: "u1", content: [{ type: "text", text: "Lies notiz.md." }] },
+    { type: "assistant", id: "a1", content: [{ type: "tool", name: "read", callID: "c0", state: { status: "completed", input: { filePath: "/w/notiz.md" }, output: "[cleared]" } }] },
+    { type: "assistant", id: "msg_1", content: [{ type: "text", text: "Gelesen." }] },
+    { type: "user", id: "u2", content: [{ type: "text", text: "Wer ist Ansprechpartner Finanzen?" }] },
+    { type: "assistant", id: "msg_2", content: [{ type: "text", text }] },
+  ]
+  const { belege, logged } = setup({ answer: text, extra: { mode: "zitate", messages: async () => stored } })
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "u2", content: [{ type: "text", text: "Wer ist Ansprechpartner Finanzen?" }] }] })
+  await belege.finished("ses_1")
+  assert.equal(logged.length, 1)
+  assert.equal(logged[0][1].aussagen[0].status, "zitiert")
+  assert.ok(!logged[0][1].quellenlos)
+})

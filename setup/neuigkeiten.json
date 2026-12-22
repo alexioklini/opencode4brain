@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 271,
+      "datum": "2026-12-22",
+      "titel": "Belege",
+      "punkte": [
+        {
+          "titel": "Früher gelesene Dateien",
+          "text": "Nennt eine Antwort eine Datei, die im Chat schon gelesen wurde, zählt sie als »mit Quelle«."
+        },
+        {
+          "titel": "Nichts zu prüfen",
+          "text": "Unter einer Antwort ohne prüfbare Aussagen steht nach »Belege prüfen« »Nichts zu prüfen«."
+        }
+      ]
+    },
+    {
       "beta": 270,
       "datum": "2026-12-22",
       "titel": "Belege nachholen",

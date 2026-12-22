@@ -218,6 +218,22 @@ function belCitation(sentence) {
 
 /** The quick check of one claim: »zitiert« (names its origin, and a file it names was read in the
  *  chat), »ungelesen« (names a file the chat never read), »ohne« (no origin at all). */
+/** The files the chat read at any time (stored messages: tool parts with a path) – a claim naming one
+ *  of them names its origin, also when the model answered from what it read rounds before and
+ *  opencode had cleared the old tool output (mac/win-test, Beta 270). */
+function belChatFiles(stored) {
+  const out = new Set()
+  for (const m of Array.isArray(stored) ? stored : []) {
+    const parts = m && (Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : [])
+    for (const p of parts || []) {
+      if (!p || typeof p !== "object") continue
+      const input = (p.state && p.state.input) || p.input || {}
+      for (const k of ["filePath", "path", "file"]) if (typeof input[k] === "string" && input[k]) out.add(input[k])
+    }
+  }
+  return [...out]
+}
+
 function belCiteStatus(claim, sources) {
   const c = belCitation(claim)
   if (!c.cited) return "ohne"
@@ -1301,7 +1317,14 @@ function createBelege(deps) {
     // the quick check (Beta 266): does each claim name its origin – every claim, no router call
     // beyond the claims' sorting above; whether the source backs it is »Gründlich prüfen«
     if (zitate) {
-      const claims = items.filter((one) => one.p !== null).map((one) => ({ ...belItemBase(one), status: sourceless ? "ohne" : belCiteStatus(one.text, sources) }))
+      const known = [...(sources || []), ...(turn.chatFiles || []).map((path) => ({ path }))]
+      const status = (text) => {
+        if (!sourceless) return belCiteStatus(text, known)
+        // nothing read this round: a claim naming a file the chat read before still names its origin
+        const c = belCitation(text)
+        return c.cited && c.files.length && (turn.chatFiles || []).length ? belCiteStatus(text, known) : "ohne"
+      }
+      const claims = items.filter((one) => one.p !== null).map((one) => ({ ...belItemBase(one), status: status(one.text) }))
       return { claims, off: false, sourceless }
     }
     const first = belFirst(items)
@@ -1460,6 +1483,7 @@ function createBelege(deps) {
         controller.signal.addEventListener("abort", onStop, { once: true })
         let claims = [], failed = false, off = false, keep = null
         try {
+          turn.chatFiles = belChatFiles(stored)
           const done = await Promise.race([checkClaims(id, turn, answer, claimController.signal, written), hard])
           claims = done.claims
           off = done.off
@@ -1485,7 +1509,7 @@ function createBelege(deps) {
         if (!failed) await present(id, claims)
         entry = failed
           ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
-          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}), ...(zitate ? { art: "zitate" } : {}) }
+          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless && !claims.some((c) => c.status !== "ohne") ? { quellenlos: true } : {}), ...(zitate ? { art: "zitate" } : {}) }
         if (!failed) coverage(entry)
         // the pre-check's counters (numbers only, no texts)
         const vor = belVorTally(claims)

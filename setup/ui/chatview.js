@@ -281,6 +281,8 @@
     // buttons, shown on hover – »Belege prüfen« (the plugin checks this round now) and »Gründlich
     // prüfen« (the window's cost question, then the Prüfer)
     if (!e) return belActsHtml(id);
+    // »Belege prüfen« found nothing to check: a quiet word under the answer (mac/win-test, Beta 270)
+    if (e.nichts) return '<div class="cv-bel"><span class="cv-bel-nichts mp-muted">Nichts zu prüfen</span></div>';
     if (e.running) return '<div class="cv-bel"><button type="button" class="cv-bel-mark cv-bel-running" data-msg="' + esc(id) + '" data-level="' + esc(e.was || 'none') +
       '" title="Belege werden geprüft …" aria-label="Belege werden geprüft …"><span class="cv-bel-dot"></span></button></div>';
     var k = belCount(e);
@@ -1371,8 +1373,10 @@
         rpc('belegeNachholen', { sessionID: sid, messageID: amid }, S.dir).then(function (r) {
           // done: its entry comes with the window's next »belege« (possibly under the round's last
           // answer); nothing to check in it – the buttons again, and a word why (mac/win-test, Beta 269)
-          if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
-          if (r && r.ok !== false && r.geprueft === false) banner('In dieser Antwort gibt es nichts zu prüfen.');
+          if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) {
+            if (!r || !r.geprueft) belege[sid][amid] = { nichts: true }; else delete belege[sid][amid];
+            belRedraw(sid, amid);
+          }
         }).catch(function () {
           if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
           banner('Die Belege konnten nicht geprüft werden.');
