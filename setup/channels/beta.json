@@ -484,6 +484,9 @@
       "infografik": {
         "mode": "ask"
       },
+      "recherche": {
+        "mode": "always"
+      },
       "tambas": {
         "mode": "off"
       },

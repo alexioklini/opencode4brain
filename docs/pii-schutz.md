@@ -1805,6 +1805,14 @@ Prüfmodell des Keys (System One, wie die Inhaltsprüfung):
   PII-Schutz: gedeckt, neue Werte mit Prüfdialog; Ordnersperre und Inhaltsprüfung gelten ebenso. Es
   gibt keinen Nebenweg am Schutz vorbei. Das Modell schreibt korrigierte Dateien nur als Kopie
   `<Name> (korrigiert).<Endung>`; der Zug danach wird wie jeder andere geprüft.
+- **Arbeiten mit Quellen (seit Beta 266):** Jedes Modell bekommt in jedem Chat direkt nach der
+  Vertraulichkeitsregel einen festen Absatz (`SOURCES_NOTE` in `src/core.js`, immer derselbe Text an
+  derselben Stelle, cache-stabil): Werte nur aus den Quellen, Herkunft mit Datei und Stelle dahinter,
+  Berechnetes als Rechnung, widersprüchliche Quellen beide nennen, Lücken offen sagen, in Dateien
+  Herkunft und Quellenverzeichnis. Dazu der Skill `recherche` (Vorgabe »immer«). Die Prüfung liest eine
+  Quellenangabe in Klammern nicht als Zahl der Aussage (`BEL_CITATION`) und einen Abschnitt »Quellen«
+  nicht als Aussage; die genannte Datei nimmt sie bevorzugt als Quelle (`belNamed`). Der Absatz ist
+  Text des Plugins, kein Wert der Person, und geht nicht an den PII-Dienst.
 - **Vorprüfung auf dem Gerät (Schattenbetrieb):** Vor dem Router-Aufruf rechnet das Plugin aus, ob
   eine Aussage auch ohne Router als belegt gälte (wörtlich oder fast wörtlich, alle Zahlen gleich).
   Das ändert nichts an Status oder Router-Aufruf; im Protokoll steht je Prüfung nur ein Zähler

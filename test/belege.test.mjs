@@ -1173,6 +1173,18 @@ test("Beta 264: links with brackets in the target, a list of file names and the 
 })
 
 test("a correction's change list (»## Änderungen«) is no claim; the corrected text is", () => {
-  const s = [...lib.belSentences("Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.\n\n## Änderungen\n\n- Satz 1 blieb unverändert; es waren keine Dateien betroffen.\n- Satz 2: 4,53 durch 4,35 Mio. Euro ersetzt.\n\n## Quellen\n\nDer Quartalsbericht nennt 3,90 Mio. Euro für das Vorjahresquartal.")]
+  const s = [...lib.belSentences("Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.\n\n## Änderungen\n\n- Satz 1 blieb unverändert; es waren keine Dateien betroffen.\n- Satz 2: 4,53 durch 4,35 Mio. Euro ersetzt.\n\n## Vorjahr\n\nDer Quartalsbericht nennt 3,90 Mio. Euro für das Vorjahresquartal.")]
   assert.deepEqual(s, ["Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.", "Der Quartalsbericht nennt 3,90 Mio. Euro für das Vorjahresquartal."])
+})
+
+test("a source named in brackets is no figure; a »Quellen« list is no claim (Beta 266)", () => {
+  const nums = (t) => JSON.stringify(lib.belFacts(t).filter((f) => f.kind === "zahl").map((f) => f.value))
+  assert.equal(nums("Der Umsatz lag bei 4,35 Mio. Euro (quartalsbericht.pdf, S. 2)."), nums("Der Umsatz lag bei 4,35 Mio. Euro."))
+  assert.equal(nums("Plan 2.500 (planung.xlsx, Blatt Plan, Zelle B7)"), nums("Plan 2.500"))
+  assert.equal(nums("Der Umsatz stieg um 11,5 % (S. 2)"), nums("Der Umsatz stieg um 11,5 %"))
+  assert.notEqual(nums("Der Umsatz stieg (um 12 %)."), nums("Der Umsatz stieg."))   // a figure in brackets stays one
+  const s = [...lib.belSentences("Der Umsatz lag bei 4,35 Mio. Euro (quartalsbericht.pdf, S. 2).\n\n**Quellen:**\n- /Users/max/arbeit/quartalsbericht.pdf, S. 2\n- /Users/max/arbeit/planung.xlsx, Blatt 1\n")]
+  assert.deepEqual(s, ["Der Umsatz lag bei 4,35 Mio. Euro (quartalsbericht.pdf, S. 2)."])
+  const h = [...lib.belSentences("Verantwortlich ist Hans Peter Wimmer (quartalsbericht.pdf, S. 2).\n\n## Quellen\n\n1. quartalsbericht.pdf – Quartalsbericht Q3 2026, 3 Seiten")]
+  assert.equal(h.length, 1)
 })

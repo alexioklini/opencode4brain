@@ -83,9 +83,11 @@ function belPlain(markdown) {
     if (fence) continue
     if (/^\s*#{1,6}\s/.test(line)) {
       // the change list of a correction (»## Änderungen«, belFixText) reports, it states no facts: skipped to the next heading
-      skip = /^\s*#{1,6}\s*(?:änderungen|was ich geändert habe)\b/i.test(line)
+      skip = /^\s*#{1,6}\s*(?:änderungen|was ich geändert habe|quellen(?:verzeichnis|angaben)?|verwendete quellen)\b/i.test(line)
       out.push(""); continue
     }
+    // »**Quellen:**« / »Quellen:« as a line of its own: the list under it names sources, no facts (Beta 266)
+    if (/^\s*(?:\*\*|__)?\s*(?:quellen(?:verzeichnis|angaben)?|verwendete quellen)\s*:?\s*(?:\*\*|__)?\s*:?\s*$/i.test(line)) { skip = true; out.push(""); continue }
     if (skip) continue
     if (/^\s*\|?\s*:?-{3,}/.test(line) && line.includes("-") && /^[\s|:-]+$/.test(line)) continue
     if (/^\s*\|.*\|\s*$/.test(line)) {
@@ -195,11 +197,17 @@ function belNumber(raw) {
  * Figures and dates of a text: [{kind: "zahl", value (scaled), decimals, scale, unit, year?} |
  * {kind: "datum", day?, month?, year?}]. Placeholders ([[X_1]]) are no figures.
  */
+// »(quartalsbericht.pdf, S. 2)«, »(bericht.docx, Abschnitt Ergebnis, Absatz 3)«, »(S. 2)«, »(planung.xlsx, Blatt Plan, B7)«
+const BEL_CITATION = /\((?=[^()\n]{0,200}\))(?=[^()\n]*(?:\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b|\b(?:S\.|Seite|Seiten|Zeile|Zelle|Blatt|Folie|Abschnitt|Absatz|Tabelle|Spalte)\s*[\dA-Z]))[^()\n]*\)/giu
+
 function belFacts(text) {
   // a link's target is no figure (Beta 262: »[Termin](brain-mail:termin/<140 hex>)« in a calendar answer)
   const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").replace(/\]\(\s*<?[^()\s>]*>?\s*\)/g, "]")
     // digits spoken of as digits are no figures (»die Ziffern 3 und 5 sind vertauscht«, Beta 263 win)
     .replace(/\b(ziffern?|stellen?)\s+\d(?:\s*(?:,|und|&|\/)\s*\d)*(?!\d)/giu, "$1")
+    // a source named in brackets is no figure of the claim (»4,35 Mio. Euro (quartalsbericht.pdf, S. 2)«,
+    // SOURCES_NOTE since Beta 266): the page, line or cell says where, not what
+    .replace(BEL_CITATION, " ")
   const facts = []
   const used = []
   const mark = (a, b) => used.push([a, b])

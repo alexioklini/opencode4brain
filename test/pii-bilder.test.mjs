@@ -35,7 +35,7 @@ async function host(sessions) {
   let methods = null
   await plugin.setup({
     options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key",
-      folders: false, shellNote: false, confidentialNote: false, modelNote: false, keepNames: false, contentCheck: false, belege: false },
+      folders: false, shellNote: false, confidentialNote: false, sourcesNote: false, modelNote: false, keepNames: false, contentCheck: false, belege: false },
     rpc: { register: async (def, handlers) => { if (def.methods && def.methods.fragen) methods = handlers; return { events: { emit: async (name, data) => { events.push({ name, data }) } } } } },
     session: { hook: async (name, callback) => { hooks[name] = callback }, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
     tool: { hook: async (name, callback) => { hooks[name] = callback } },

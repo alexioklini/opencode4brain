@@ -352,7 +352,7 @@ test("server: task and web page go masked to /v1/content-check; a hint is logged
   const security = () => events.filter((e) => e.name === "security").map((e) => e.data.entry)
   try {
     await plugin.setup({
-      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false, modelNote: false, keepNames: false },
+      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false, sourcesNote: false, modelNote: false, keepNames: false },
       rpc: { register: async () => ({ events: { emit: async (name, data) => { events.push({ name, data }) } } }) },
       session: { hook: async (name, callback) => { hooks[name] = callback }, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
       tool: { hook: async (name, callback) => { hooks[name] = callback } },
@@ -432,7 +432,7 @@ test("server: a file the chat wrote itself is not checked when read back; change
   ] })
   try {
     await plugin.setup({
-      options: { protect: false, baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false },
+      options: { protect: false, baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false, sourcesNote: false },
       rpc: { register: async () => ({ events: { emit: async () => {} } }) },
       session: { hook: async (name, callback) => { hooks[name] = callback }, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
       tool: { hook: async (name, callback) => { hooks[name] = callback } },

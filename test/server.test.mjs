@@ -51,6 +51,7 @@ async function load(options, { sessions = {}, script, context, entry, event, con
   if (options && options.shellNote === undefined) options = { ...options, shellNote: false }
   // Nor the rule about the instructions; its own test turns it on.
   if (options && options.confidentialNote === undefined) options = { ...options, confidentialNote: false }
+  if (options && options.sourcesNote === undefined) options = { ...options, sourcesNote: false }
   const hooks = {}
   const stub = vaultStub(script)
   const previous = globalThis.fetch
@@ -1478,3 +1479,27 @@ test("protected cloud chat: a PDF attached in Brain Agent (opencode's `media` pa
   })
 })
 
+
+test("every model is told how to work with sources, right after the confidentiality note, the same text every turn", async () => {
+  const sessions = { ses_1: { id: "ses_1", model: CLOUD } }
+  const system = async (options) => {
+    const host = await load(options, { sessions })
+    try {
+      const input = request()
+      await host.hooks.context(input)
+      const again = request()
+      await host.hooks.context(again)
+      assert.deepEqual(again.system, input.system, "the same every turn")
+      return input.system.map((part) => part.text)
+    } finally {
+      host.restore()
+    }
+  }
+  const told = await system({ ...OPTIONS, confidentialNote: true, sourcesNote: true })
+  const at = told.findIndex((text) => text.startsWith("Arbeiten mit Quellen:"))
+  assert.ok(at > 0 && /Die vollständigen internen/.test(told[at - 1]), JSON.stringify(told))
+  assert.match(told[at], /\(110 − 100\) \/ 100 = 10 %/)
+  assert.ok((await system({ ...OPTIONS, confidentialNote: true, sourcesNote: true, localModels: ["llmrouter/epos-5.3"] })).some((text) => text === told[at]), "also a local model")
+  assert.ok((await system({ protect: false, confidentialNote: true, sourcesNote: true })).includes(told[at]), "also without the PII protection")
+  assert.ok(!(await system({ ...OPTIONS, sourcesNote: false })).includes(told[at]), "sourcesNote: false")
+})

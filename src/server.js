@@ -134,6 +134,8 @@ const plugin = {
     // On Windows with Git Bash the model is told how to write paths there (piiShellNote): the
     // same text every turn, to every model, also without the PII protection.
     const shellNote = options.shellNote === false ? "" : piiShellNote(piiPlatform())
+    // how to work with sources: in every chat, as fixed as the confidentiality note (SOURCES_NOTE)
+    const sourcesNote = options.sourcesNote === false ? "" : SOURCES_NOTE
     const confidentialNote = options.confidentialNote === false ? "" : CONFIDENTIAL_NOTE
     // Paths told to the model: on Windows with `/`, which Git Bash, PowerShell and the file tools take.
     const shown = (file) => (process.platform === "win32" ? String(file).replace(/\\/g, "/") : String(file))
@@ -932,7 +934,7 @@ const plugin = {
       }
     }
     if (options.protect === false) {
-      if (confidentialNote || shellNote || contentOn || belegeOn) {
+      if (confidentialNote || sourcesNote || shellNote || contentOn || belegeOn) {
         await ctx.session.hook("context", async (input) => {
           hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
@@ -940,6 +942,7 @@ const plugin = {
           if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
+          if (sourcesNote) input.system.push({ type: "text", text: sourcesNote })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
         })
       }
@@ -1461,6 +1464,7 @@ const plugin = {
       // Belege: the turn's sources as masked above are noted (nothing in the request changes)
       if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
+      if (sourcesNote && Array.isArray(input.system)) input.system.push({ type: "text", text: sourcesNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)

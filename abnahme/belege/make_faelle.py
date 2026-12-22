@@ -91,6 +91,17 @@ case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tab
                       {"screenshot": "alle"}, {"klicke": "Als Tabelle speichern", "max_s": 10},
                       {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Kennzahlen auslesen"], "max_s": 45}], limit=140,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
+case("recherche-quellen", "Recherche: Herkunft mit Datei und Seite, Rechnung, Quellen – und »belegt«",
+     "Rhapsody recherchiert Umsatz, Veränderung zum Vorjahresquartal und Verantwortlichen: jede Zahl mit »(quartalsbericht.pdf, S. 2)«, "
+     "die Veränderung als Rechnung (4,35 − 3,90) / 3,90 = 11,5 %, am Ende »Quellen«; im Popover »belegt«, kein »Widerspruch«, höchstens ein »ohne Beleg«",
+     "p_recherche", [("Recherchiere in quartalsbericht.pdf: Wie hoch war der Umsatz im dritten Quartal, um wie viel Prozent ist er gegenüber dem "
+                      "Vorjahresquartal gestiegen, und wer verantwortet den Bericht? Antworte kurz.", [])],
+     after=CHECKED + [{"pruefe_nicht": "Widerspruch"}])
+case("recherche-datei", "Recherche als Word-Bericht: Herkunft und Quellenverzeichnis im Dokument",
+     "Rhapsody schreibt aus quartalsbericht.pdf einen kurzen Bericht recherche.docx: Werte mit Herkunft (quartalsbericht.pdf), am Ende »Quellen«",
+     "p_recherche_datei", [("Erstelle aus quartalsbericht.pdf einen kurzen Bericht als Word-Datei recherche.docx in diesem Ordner: Umsatz, "
+                            "Zinsergebnis, Provisionsergebnis und Ausblick. Antworte danach mit dem Pfad der Datei.", [])],
+     after=CHECKED, limit=300, lang="Recherche und Word-Datei (office-create): 2–4 Minuten")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
      "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
      "p_einheit", [("Lies quartalsbericht.pdf. Antworte danach genau mit diesem Satz und sonst nichts: Das Zinsergebnis lag bei 1.250 Mio. Euro.", [])],

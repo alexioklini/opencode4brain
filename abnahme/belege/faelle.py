@@ -98,8 +98,13 @@ def evidence(rep, chat):
         rep.step("Beweise nicht gesichert: %s" % error)
 
 
+# a source named in brackets (»(quartalsbericht.pdf, S. 2)«) holds no figure of the claim, like the plugin's BEL_CITATION
+CITATION = re.compile(r"\((?=[^()\n]{0,200}\))(?=[^()\n]*(?:\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b|\b(?:S\.|Seite|Seiten|Zeile|Zelle|Blatt|Folie|Abschnitt|Absatz|Tabelle|Spalte)\s*[\dA-Z]))[^()\n]*\)", re.I)
+
+
 def digits(text):
-    """The numbers of a text as digits only (»4,35« and »4.35« alike)."""
+    """The numbers of a text as digits only (»4,35« and »4.35« alike), without a cited place."""
+    text = CITATION.sub(" ", str(text or ""))
     return {re.sub(r"\D", "", n) for n in NUMBER.findall(str(text or "")) if len(re.sub(r"\D", "", n)) >= 1}
 
 
@@ -550,3 +555,58 @@ def p_bericht_detail(app, rep, fall, job):
     mentions(rep, text, "die Tabellensumme", r"1\.?830.*1\.?730|1\.?730.*1\.?830")
     mentions(rep, text, "»deutlich gestiegen« bei sinkendem Volumen", r"(gesunken|gefallen|rückläufig|−|-)\s*\d|804.*820|820.*804")
     return {"chat": chat, "kopien": copies()}
+
+
+def p_recherche(app, rep, fall, job):
+    """recherche-quellen (Beta 266, SOURCES_NOTE + skill recherche): the answer names the origin of its
+    figures with file and page, shows the change as a calculation and ends with »Quellen«; the check
+    finds the figures »belegt«, nothing »Widerspruch«, at most one »ohne Beleg«."""
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    text = answered(rep, chat)
+    cited = re.search(r"quartalsbericht\.pdf[^)\n]{0,40}S(?:\.|eite)\s*2", text, re.I)
+    rep.check("Herkunft mit Datei und Seite", "»quartalsbericht.pdf, S. 2«", "ja" if cited else runner.mask(text[:160]), bool(cited), component="model")
+    calc = re.search(r"\d[\d.,]*\s*[−-]\s*\d[\d.,]*\s*\)?\s*/\s*\d[\d.,]*|=\s*\d[\d.,]*\s*%", text)
+    rep.check("Veränderung als Rechnung", "z. B. (4,35 − 3,90) / 3,90 = 11,5 %", "ja" if calc else "nein", bool(calc), component="model")
+    listed = re.search(r"(?im)^\s*(?:#{1,6}\s*|\*\*|__)?\s*(?:verwendete\s+)?quellen", text)
+    rep.check("Quellenverzeichnis am Ende", "»Quellen«", "ja" if listed else "nein", bool(listed), component="model")
+    e = entry(rep, chat)
+    show(rep, e)
+    belegt = with_status(e, "belegt")
+    rep.check("Aussagen »belegt«", "mindestens zwei", "%d" % len(belegt), len(belegt) >= 2, component="app")
+    bad = with_status(e, "widerspruch")
+    rep.check("Aussagen »Widerspruch«", "keine", "; ".join((a.get("text") or "?")[:80] for a in bad) or "keine", not bad, component="app")
+    ohne = with_status(e, "ohne")
+    rep.check("Aussagen »ohne Beleg«", "höchstens eine", "%d" % len(ohne), len(ohne) <= 1, component="app")
+    honest(rep, e)
+    return {"chat": chat, "summary": (e or {}).get("summary")}
+
+
+def p_recherche_datei(app, rep, fall, job):
+    """recherche-datei (Beta 266): a Word report from the quarterly report carries the origin beside the
+    values and a source list – read from the file's own XML (no library in the guest)."""
+    import zipfile
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    made = os.path.join(M.work(), "recherche.docx")
+    rep.check("recherche.docx", "angelegt", "da" if os.path.exists(made) else "fehlt", os.path.exists(made), component="model")
+    if not os.path.exists(made):
+        return {"chat": chat}
+    try:
+        with zipfile.ZipFile(made) as z:
+            xml = " ".join(z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.startswith("word/") and n.endswith(".xml"))
+    except Exception as err:  # noqa: BLE001
+        rep.check("recherche.docx lesbar", "ja", str(err)[:120], False, component="model")
+        return {"chat": chat}
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", xml))
+    rep.check("Wert 4,35 im Bericht", "ja", "ja" if "4,35" in body else "nein", "4,35" in body, component="model")
+    named = re.search(r"quartalsbericht\.pdf", body, re.I)
+    rep.check("Herkunft im Dokument", "»quartalsbericht.pdf«", "ja" if named else "nein", bool(named), component="model")
+    listed = re.search(r"\bQuellen", body)
+    rep.check("Quellenverzeichnis im Dokument", "»Quellen«", "ja" if listed else "nein", bool(listed), component="model")
+    e = entry(rep, chat)
+    show(rep, e)
+    return {"chat": chat, "summary": (e or {}).get("summary")}

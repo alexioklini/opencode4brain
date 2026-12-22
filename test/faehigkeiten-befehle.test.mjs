@@ -35,6 +35,7 @@ function commands({ cfg, env, bs }, q = (p) => p) {
     "office-files": [py + " " + s("office-files", "doc2md.py") + " /Users/max/Documents/Vertrag.docx"],
     "office-create": [py + " " + s("office-create", "mkdoc.py") + " bericht.md --to pdf --out /Users/max/Ergebnisse"],
     "infografik": [py + " " + s("infografik", "render.py") + " grafik.svg --pdf"],
+    "recherche": [],
     "llm-wiki": [
       "/usr/bin/python3 " + s("llm-wiki", "wiki.py") + ' search "Rahmenvertrag" --json',
       py + " " + s("llm-wiki", "wiki.py") + " chat",

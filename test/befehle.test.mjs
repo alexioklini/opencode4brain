@@ -259,7 +259,7 @@ test("server: questions only in the agent Chat of a chat somebody looks at; else
   let evaluate
   try {
     await plugin.setup({
-      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false },
+      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false, sourcesNote: false },
       rpc: { register: async () => ({ events: { emit: async () => {} } }) },
       session: { hook: async () => {}, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
       tool: { hook: async () => {} },

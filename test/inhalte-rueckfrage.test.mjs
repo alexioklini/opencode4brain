@@ -413,7 +413,7 @@ test("server: a question is offered over RPC and the screen's answer settles the
   const sessions = { ses_chat: { id: "ses_chat", agent: "Chat", directory: "/tmp/chat-a" } }
   try {
     await plugin.setup({
-      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false, modelNote: false, keepNames: false },
+      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false, sourcesNote: false, modelNote: false, keepNames: false },
       rpc: { register: async (def, handlers) => { definition = def; methods = handlers; return { events: { emit: async (name, data) => { events.push({ name, data }) } } } } },
       session: { hook: async (name, callback) => { hooks[name] = callback }, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
       tool: { hook: async (name, callback) => { hooks[name] = callback } },

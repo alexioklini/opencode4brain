@@ -81,7 +81,7 @@ class Cases(Base):
         area = runner.areas()["bereiche"]["belege"]
         self.assertEqual(sorted(area["kurz"]), sorted(PLAN + ["aussagen-ohne-quelle", "bericht-viele"]))
         self.assertIn("Router-Gruppe »Abnahme«", area["hinweis_kurz"])
-        self.assertEqual(len(CASES), 13)
+        self.assertEqual(len(CASES), 15)
         self.assertLessEqual(sum(BY_ID[c]["limit_s"] for c in area["kurz"]), 30 * 60)
 
     def test_cases_fit_the_driver(self):

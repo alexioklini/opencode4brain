@@ -100,7 +100,7 @@ test("server: a refused call is logged masked under the main chat; the chat's ch
   const sessions = { ses_kind: { id: "ses_kind", parentID: "ses_chat" }, ses_chat: { id: "ses_chat", directory: "/tmp" } }
   try {
     await plugin.setup({
-      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", folders: false, shellNote: false, confidentialNote: false, keepNames: false, modelNote: false },
+      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", folders: false, shellNote: false, confidentialNote: false, sourcesNote: false, keepNames: false, modelNote: false },
       rpc: { register: async () => ({ events: { emit: async (name, data) => { events.push({ name, data }) } } }) },
       session: { hook: async (name, callback) => { hooks[name] = callback }, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
       tool: { hook: async (name, callback) => { hooks[name] = callback } },
