@@ -89,8 +89,16 @@ func TestPluginsComeFromTheirZips(t *testing.T) {
 	if !strings.Contains(config, "pii-2.0.1") || strings.Contains(config, "pii-2.0.0") || strings.Count(config, `"package"`) != 1 {
 		t.Fatalf("configuration after the next version:\n%s", config)
 	}
-	if exists(folder) || !exists(d.path(".brain-setup", "plugins", "pii-2.0.1", "package.json")) {
-		t.Fatal("old folder not removed or new one missing")
+	// the version before stays as a fallback; the one before that goes
+	if !exists(folder) || !exists(d.path(".brain-setup", "plugins", "pii-2.0.1", "package.json")) {
+		t.Fatal("fallback folder removed or new one missing")
+	}
+	d.publish(4, cli+", "+zipPlugins("v4", d.pluginZip("pii-2.0.2.zip", map[string]string{
+		"pii/package.json": `{"name":"pii","version":"2.0.2"}`, "pii/server.js": "export default {}",
+	})))
+	d.expect(d.run("apply"), exitOK)
+	if exists(folder) || !exists(d.path(".brain-setup", "plugins", "pii-2.0.1")) || !exists(d.path(".brain-setup", "plugins", "pii-2.0.2", "package.json")) {
+		t.Fatal("not only the version before kept")
 	}
 }
 

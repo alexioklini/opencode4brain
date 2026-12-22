@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// Old plugin versions go, the configured ones and foreign packages stay.
+// Old plugin versions go but the newest earlier one of each plugin (a fallback); the configured
+// ones and foreign packages stay.
 func TestPrunePluginCache(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", "")
@@ -27,12 +28,14 @@ func TestPrunePluginCache(t *testing.T) {
 	put("git-opencode4brain-old", `"opencode4brain":"github:alexioklini/opencode4brain#v0.12.1"`)
 	put("git-opencode4brain-wiki", `"opencode-wiki":"github:alexioklini/opencode4brain#wiki-v1.7.0::path:wiki"`)
 	put("git-opencode4brain-wikiold", `"opencode-wiki":"github:alexioklini/opencode4brain#wiki-v1.6.0::path:wiki"`)
+	put("git-opencode4brain-older", `"opencode4brain":"github:alexioklini/opencode4brain#v0.11.0"`)
+	put("git-opencode4brain-wikioldest", `"opencode-wiki":"github:alexioklini/opencode4brain#wiki-v1.5.3::path:wiki"`)
 	put("other", `"left-pad":"1.3.0"`)
 	os.MkdirAll(filepath.Join(cache, "empty"), 0o755)
 
 	e.prunePluginCache()
-	for name, want := range map[string]bool{"git-opencode4brain-new": true, "git-opencode4brain-old": false,
-		"git-opencode4brain-wiki": true, "git-opencode4brain-wikiold": false, "other": true, "empty": true} {
+	for name, want := range map[string]bool{"git-opencode4brain-new": true, "git-opencode4brain-old": true, "git-opencode4brain-older": false,
+		"git-opencode4brain-wiki": true, "git-opencode4brain-wikiold": true, "git-opencode4brain-wikioldest": false, "other": true, "empty": true} {
 		if got := exists(filepath.Join(cache, name)); got != want {
 			t.Errorf("%s: there %v, want %v", name, got, want)
 		}

@@ -63,7 +63,9 @@ func (e *env) prunePluginCache() {
 		return
 	}
 	dirs, _ := os.ReadDir(e.pluginCacheDir())
-	removed := 0
+	// unused folders by plugin: the newest earlier version of each stays as a fallback
+	type old struct{ dir, version string }
+	unused := map[string][]old{}
 	for _, d := range dirs {
 		if !d.IsDir() {
 			continue
@@ -77,14 +79,37 @@ func (e *env) prunePluginCache() {
 		for _, ref := range refs {
 			used = used || keep[ref]
 		}
-		if !used && os.RemoveAll(dir) == nil {
-			removed++
+		if used {
+			continue
+		}
+		ref, _, _ := strings.Cut(refs[0], "::") // »wiki-v1.7.0::path:wiki«
+		plugin, version := ref, ""
+		if m := refVersion.FindStringSubmatch(ref); m != nil {
+			plugin, version = m[1], m[2]
+		}
+		unused[plugin] = append(unused[plugin], old{dir, version})
+	}
+	removed := 0
+	for _, list := range unused {
+		newest := 0
+		for i, o := range list {
+			if compareVersions(o.version, list[newest].version) > 0 {
+				newest = i
+			}
+		}
+		for i, o := range list {
+			if i != newest && os.RemoveAll(o.dir) == nil {
+				removed++
+			}
 		}
 	}
 	if removed > 0 {
 		e.say("• %d alte Plugin-Versionen aus dem Cache von opencode entfernt", removed)
 	}
 }
+
+// refVersion: a tag of this repository as plugin and version (»v0.36.21«, »ansichten-v1.1.2«).
+var refVersion = regexp.MustCompile(`^(.*?)v?(\d+\.\d+\.\d+)$`)
 
 // cachedPluginRefs: the git refs of this repository a cache folder holds (package.json in the
 // folder or one level down); none when it holds anything else.
