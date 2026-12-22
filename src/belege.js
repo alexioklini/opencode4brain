@@ -1733,7 +1733,8 @@ function belRoundSources(messages, id) {
   let at = id ? list.findIndex((m) => mid(m) === id) : -1
   if (at < 0) at = list.length - 1
   let items = []
-  try { items = inhItems({ messages: list.slice(0, at + 1) }, {}, null) } catch { items = [] }
+  // opencode's stored shape (type, tool parts with state) as the request's (role, tool-call/-result)
+  try { items = inhItems({ messages: belStoredRequest(list.slice(0, at + 1)) }, {}, null) } catch { items = [] }
   const out = []
   let left = BEL_ROUND_CHARS
   for (const it of items) {
