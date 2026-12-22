@@ -123,6 +123,17 @@ test("the skill is copied with this machine's paths written into it", (t) => {
   for (const dir of [config, windows, bash]) assert.ok(!fs.existsSync(path.join(dir, "skills", "tambas")), "tambas from opencode4brain")
   assert.ok(!fs.existsSync(path.join(root, "dist", "skills", "tambas")), "tambas in dist/")
   for (const dir of [config, bash]) assert.ok(fs.existsSync(path.join(dir, "skills", "infografik", "SKILL.md")), "infografik")
+  for (const dir of [config, windows, bash]) assert.ok(fs.existsSync(path.join(dir, "skills", "recherche", "SKILL.md")), "recherche")
+})
+
+test("every skill the system text tells the model to load is installed by a plugin (Bank WPBNB245, 22.12.2026: »recherche« was not)", () => {
+  const core = fs.readFileSync(path.join(root, "src", "core.js"), "utf8")
+  const named = [...core.matchAll(/lade (?:zuerst )?den Skill »([a-z0-9-]+)«/g)].map((m) => m[1])
+  assert.ok(named.includes("recherche"), named.join(", "))
+  const config = temp()
+  office.installSkill({ root: path.join(root, "dist"), config, envDir: temp(), version: "1" })
+  // belege is installed by the server part (with »Gründlich prüfen«), the others by installSkill
+  for (const name of named.filter((n) => n !== "belege")) assert.ok(fs.existsSync(path.join(config, "skills", name, "SKILL.md")), name)
 })
 
 test("the copy of tambas from 0.22.2 goes, a copy of the plugin opencode-tambas stays", () => {
