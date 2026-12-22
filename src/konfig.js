@@ -101,7 +101,7 @@ function konfReason(tool, args, places, directory, vars) {
   // The interpreter a segment starts with is the program, not a target: a skill's own Python in
   // ~/.brain-setup/python-env running a script that saves a picture in the chat's folder is no
   // change of the setup (mac-test, Beta 201, infografik). Writing into that folder stays locked.
-  const programs = code ? [] : command.split(/&&|\|\||[;\n|]/).map((segment) => {
+  const programs = code ? [] : konfSegments(command).map((segment) => {
     const word = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*["']?([^\s"']+)/.exec(segment)
     return word && KONF_INTERPRETER.test(word[1].replace(/\\/g, "/").split("/").pop()) ? resolve(word[1], base) : null
   }).filter(Boolean)
@@ -111,7 +111,7 @@ function konfReason(tool, args, places, directory, vars) {
   for (const target of konfRedirects(command)) {
     if (konfProtected(resolve(target, base), places)) return KONF_REFUSAL
   }
-  for (const segment of command.split(/&&|\|\||[;\n|]/)) {
+  for (const segment of konfSegments(command)) {
     const cd = /^\s*(?:cd|pushd|set-location|sl)\s+["']?([^"'\s;|&]+)/i.exec(segment)
     const { name: program, rest } = konfProgram(segment)
     const lower = program.toLowerCase()
@@ -129,6 +129,31 @@ function konfReason(tool, args, places, directory, vars) {
 }
 
 /** The lock as the server half uses it. deps: {env, home, configDir, windows}. check(tool, args, directory). */
+/** A command's segments at && || ; | and line breaks – not inside quotes: `grep "a\\|rename" f`
+ *  is one segment (win-test, Beta 271: the alternation in a grep pattern made »rename« a program that
+ *  writes, and reading a skill script was locked). */
+function konfSegments(command) {
+  const out = []
+  let cur = "", quote = ""
+  const s = String(command || "")
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < s.length) { cur += ch + s[++i]; continue }
+      if (ch === quote) quote = ""
+      cur += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue }
+    if (ch === "\\" && i + 1 < s.length) { cur += ch + s[++i]; continue }
+    if ((ch === "&" && s[i + 1] === "&") || (ch === "|" && s[i + 1] === "|")) { out.push(cur); cur = ""; i++; continue }
+    if (ch === ";" || ch === "\n" || ch === "|") { out.push(cur); cur = ""; continue }
+    cur += ch
+  }
+  out.push(cur)
+  return out
+}
+
 function createKonfigLock(deps) {
   const e = deps.env || {}
   const places = konfRoots({ env: e, home: deps.home, configDir: deps.configDir, windows: deps.windows })

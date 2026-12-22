@@ -91,3 +91,10 @@ test("a skill's own Python in brain-setup's folder may run a script that writes 
     py + " -m pip install --target /Users/anna/.brain-setup/python-env/x requests > /Users/anna/.brain-setup/log.txt",
   ]) assert.equal(sh(command), lib.KONF_REFUSAL, command)
 })
+
+test("a | inside a quoted grep pattern is no pipe: reading a skill script stays allowed (win-test, Beta 271)", () => {
+  const script = HOME + "/.config/opencode/skills/office-create/scripts/mkdoc.py"
+  assert.equal(check("bash", { command: `grep -n -i "backup\\|bak\\|exists\\|rename" "${script}" | head -40` }), null)
+  // a real second command still counts
+  assert.ok(check("bash", { command: `grep -n x "${script}"; rm "${script}"` }))
+})

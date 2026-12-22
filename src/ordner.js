@@ -222,7 +222,7 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   const start = args.workdir ? full(args.workdir) : here
   if (args.workdir && !may(start, false)) return refuse(args.workdir, false)
   let at = start
-  for (const segment of command.split(/&&|\|\||[;\n|]/)) {
+  for (const segment of konfSegments(command)) {
     const cdMatch = /^\s*(?:cd|pushd|set-location|sl)\s+(?:"([^"]+)"|'([^']+)'|([^"'\s;|&]+))/i.exec(segment)
     const cd = cdMatch ? [cdMatch[0], cdMatch[1] || cdMatch[2] || cdMatch[3]] : null
     // »Wissen«: the collections' own program builds and reads them wherever they lie

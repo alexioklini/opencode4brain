@@ -1387,3 +1387,7 @@ test("quick check: an answer from what the chat read rounds before names its ori
   assert.equal(logged[0][1].aussagen[0].status, "zitiert")
   assert.ok(!logged[0][1].quellenlos)
 })
+
+test("the Prüfer may ask where it is (pwd – mac/win-test, Beta 271)", () => {
+  assert.equal(lib.belPrueferCommandOk("pwd", "python3 /x/belege.py"), true)
+})

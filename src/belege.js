@@ -1990,7 +1990,7 @@ function belSkillUsed(messages) {
  *  besides looking at a folder or file (ls, dir, cat, head …: one command, nothing else on the line;
  *  the Prüfer listed its helper folder with »ls -la .opencode/work/belege/«, operator 22.12.2026). */
 function belPrueferCommandOk(command, prefix) {
-  if (/^\s*(?:ls|dir|cat|head|tail|wc|stat|file|type)(?:\s+(?:-[A-Za-z0-9]+|"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`$"'\n\r]+))*\s*$/.test(String(command || ""))
+  if (/^\s*(?:ls|dir|cat|head|tail|wc|stat|file|type|pwd)(?:\s+(?:-[A-Za-z0-9]+|"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`$"'\n\r]+))*\s*$/.test(String(command || ""))
     && !/\.\.[\\/]/.test(String(command))) return true
   // the interpreter and the script may stand in quotes, with \ or / (Beta 257 on Windows: the model
   // wrote »"C:/…/python.exe" "C:/…/belege.py" pruefen …« and four calls were locked for that alone)
@@ -2040,6 +2040,7 @@ permissions:
   - { action: list, resource: "*", effect: allow }
   - { action: shell, resource: "ls *", effect: allow }
   - { action: shell, resource: "dir *", effect: allow }
+  - { action: shell, resource: "pwd", effect: allow }
   - { action: shell, resource: ${yamlQ(prefix + " *")}, effect: allow }
   - { action: shell, resource: ${yamlQ(`"${python}" "${script}" *`)}, effect: allow }
   - { action: write, resource: "*.opencode/work/belege/*", effect: allow }

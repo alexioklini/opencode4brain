@@ -4786,7 +4786,7 @@ function konfReason(tool, args, places, directory, vars) {
   // The interpreter a segment starts with is the program, not a target: a skill's own Python in
   // ~/.brain-setup/python-env running a script that saves a picture in the chat's folder is no
   // change of the setup (mac-test, Beta 201, infografik). Writing into that folder stays locked.
-  const programs = code ? [] : command.split(/&&|\|\||[;\n|]/).map((segment) => {
+  const programs = code ? [] : konfSegments(command).map((segment) => {
     const word = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*["']?([^\s"']+)/.exec(segment)
     return word && KONF_INTERPRETER.test(word[1].replace(/\\/g, "/").split("/").pop()) ? resolve(word[1], base) : null
   }).filter(Boolean)
@@ -4796,7 +4796,7 @@ function konfReason(tool, args, places, directory, vars) {
   for (const target of konfRedirects(command)) {
     if (konfProtected(resolve(target, base), places)) return KONF_REFUSAL
   }
-  for (const segment of command.split(/&&|\|\||[;\n|]/)) {
+  for (const segment of konfSegments(command)) {
     const cd = /^\s*(?:cd|pushd|set-location|sl)\s+["']?([^"'\s;|&]+)/i.exec(segment)
     const { name: program, rest } = konfProgram(segment)
     const lower = program.toLowerCase()
@@ -4814,6 +4814,31 @@ function konfReason(tool, args, places, directory, vars) {
 }
 
 /** The lock as the server half uses it. deps: {env, home, configDir, windows}. check(tool, args, directory). */
+/** A command's segments at && || ; | and line breaks – not inside quotes: `grep "a\\|rename" f`
+ *  is one segment (win-test, Beta 271: the alternation in a grep pattern made »rename« a program that
+ *  writes, and reading a skill script was locked). */
+function konfSegments(command) {
+  const out = []
+  let cur = "", quote = ""
+  const s = String(command || "")
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < s.length) { cur += ch + s[++i]; continue }
+      if (ch === quote) quote = ""
+      cur += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue }
+    if (ch === "\\" && i + 1 < s.length) { cur += ch + s[++i]; continue }
+    if ((ch === "&" && s[i + 1] === "&") || (ch === "|" && s[i + 1] === "|")) { out.push(cur); cur = ""; i++; continue }
+    if (ch === ";" || ch === "\n" || ch === "|") { out.push(cur); cur = ""; continue }
+    cur += ch
+  }
+  out.push(cur)
+  return out
+}
+
 function createKonfigLock(deps) {
   const e = deps.env || {}
   const places = konfRoots({ env: e, home: deps.home, configDir: deps.configDir, windows: deps.windows })
@@ -8203,7 +8228,7 @@ function belSkillUsed(messages) {
  *  besides looking at a folder or file (ls, dir, cat, head …: one command, nothing else on the line;
  *  the Prüfer listed its helper folder with »ls -la .opencode/work/belege/«, operator 22.12.2026). */
 function belPrueferCommandOk(command, prefix) {
-  if (/^\s*(?:ls|dir|cat|head|tail|wc|stat|file|type)(?:\s+(?:-[A-Za-z0-9]+|"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`$"'\n\r]+))*\s*$/.test(String(command || ""))
+  if (/^\s*(?:ls|dir|cat|head|tail|wc|stat|file|type|pwd)(?:\s+(?:-[A-Za-z0-9]+|"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`$"'\n\r]+))*\s*$/.test(String(command || ""))
     && !/\.\.[\\/]/.test(String(command))) return true
   // the interpreter and the script may stand in quotes, with \ or / (Beta 257 on Windows: the model
   // wrote »"C:/…/python.exe" "C:/…/belege.py" pruefen …« and four calls were locked for that alone)
@@ -8253,6 +8278,7 @@ permissions:
   - { action: list, resource: "*", effect: allow }
   - { action: shell, resource: "ls *", effect: allow }
   - { action: shell, resource: "dir *", effect: allow }
+  - { action: shell, resource: "pwd", effect: allow }
   - { action: shell, resource: ${yamlQ(prefix + " *")}, effect: allow }
   - { action: shell, resource: ${yamlQ(`"${python}" "${script}" *`)}, effect: allow }
   - { action: write, resource: "*.opencode/work/belege/*", effect: allow }
@@ -8536,7 +8562,7 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   const start = args.workdir ? full(args.workdir) : here
   if (args.workdir && !may(start, false)) return refuse(args.workdir, false)
   let at = start
-  for (const segment of command.split(/&&|\|\||[;\n|]/)) {
+  for (const segment of konfSegments(command)) {
     const cdMatch = /^\s*(?:cd|pushd|set-location|sl)\s+(?:"([^"]+)"|'([^']+)'|([^"'\s;|&]+))/i.exec(segment)
     const cd = cdMatch ? [cdMatch[0], cdMatch[1] || cdMatch[2] || cdMatch[3]] : null
     // »Wissen«: the collections' own program builds and reads them wherever they lie
