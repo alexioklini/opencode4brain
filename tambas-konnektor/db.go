@@ -184,6 +184,8 @@ func condition(v any) (string, error) {
 	return s, nil
 }
 
+var showcaseDate = regexp.MustCompile(`(?i)\bDATE\s*\([^()]*,\s*'?YYYYMMDD`)
+
 func readOnly(v any) (string, error) {
 	s := strings.TrimSpace(fmt.Sprint(nz(v)))
 	s = strings.TrimSpace(strings.TrimRight(s, "; \t\r\n"))
@@ -192,6 +194,10 @@ func readOnly(v any) (string, error) {
 		return "", refused{"Only SELECT (or WITH … SELECT) is allowed: TAMBAS is read-only here."}
 	case strings.Contains(s, ";"):
 		return "", refused{"One statement only, without ';'."}
+	case strings.Contains(s, "{ oj") || strings.Contains(s, "{oj"):
+		return "", refused{"Write plain DB2 joins (JOIN … ON …), not the ODBC form { oj … } of Showcase."}
+	case showcaseDate.MatchString(s):
+		return "", refused{"DATE(x, YYYYMMDD) is Showcase, not DB2 for i. Combine the date fields as J*10000+M*100+T and compare numbers."}
 	case len(s) > sqlMax:
 		return "", refused{fmt.Sprintf("The query is longer than %d characters (OPENQUERY limit). Split it into several queries.", sqlMax)}
 	}

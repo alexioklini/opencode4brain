@@ -8,7 +8,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -187,14 +186,17 @@ func TestServiceWithOwnLogin(t *testing.T) {
 	db := &fakeDB{user: "anna", password: "Geheim-ä1"}
 	s, logs, url := startService(t, testConfig(t, nil), db)
 	anon := client{t, url, nil}
-	if tools := anon.call("tools/list", nil)["result"].(map[string]any)["tools"].([]any); len(tools) != 7 {
+	if tools := anon.call("tools/list", nil)["result"].(map[string]any)["tools"].([]any); len(tools) != 8 {
 		t.Fatalf("%d tools", len(tools))
 	}
 	if text, isErr := anon.tool("tambas_libraries", nil); !isErr || text != noLogin {
 		t.Error(text)
 	}
-	if text, isErr := anon.tool("tambas_guide", nil); isErr || !strings.Contains(text, "MWKS") {
-		t.Error("guide without login", isErr)
+	if text, isErr := anon.tool("tambas_guide", nil); isErr || !strings.Contains(text, "IE05") || len([]rune(text)) > 24000 {
+		t.Error("guide without login (IE05, at most 24,000 characters: opencode cuts tool results at 25,600)", isErr, len([]rune(text)))
+	}
+	if text, isErr := anon.tool("tambas_wissen", map[string]any{"suche": "KP Ertrag Kupon"}); isErr || !strings.Contains(text, "KP") {
+		t.Error("tambas_wissen without login", isErr, text)
 	}
 	// Node's fetch sends ä as one Latin-1 byte
 	anna := client{t, url, map[string]string{"X-Tambas-User": "anna", "X-Tambas-Password": "Geheim-\xe41"}}
@@ -288,12 +290,55 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-func TestKnowledgeAsInTheSkill(t *testing.T) {
-	for _, f := range []string{"katalog.md", "beispiele.sql"} {
-		a, _ := os.ReadFile("wissen/" + f)
-		b, err := os.ReadFile("../tambas/skills/tambas/references/" + f)
-		if err != nil || !bytes.Equal(a, b) {
-			t.Errorf("wissen/%s differs from tambas/skills/tambas/references/%s", f, f)
+// The connector's knowledge (wissen/, from the bank's own queries, 22.12.2026) has its own words: no
+// commands of the old skill script, the guide under opencode's cut of a tool result.
+func TestKnowledgeForTheConnector(t *testing.T) {
+	for _, s := range []string{guide, sectionsText, instructions} {
+		for _, bad := range []string{" oq ", "--search", "--where", "SKILL.md"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("%q in the knowledge", bad)
+			}
 		}
+	}
+	if n := len([]rune(guide)); n > 24000 {
+		t.Errorf("guide has %d characters (opencode cuts at 25,600)", n)
+	}
+	if n := len(instructions); n > 1200 || !strings.Contains(instructions, "tambas_guide") || !strings.Contains(instructions, "tambas_wissen") {
+		t.Errorf("instructions: %d characters", n)
+	}
+	for _, s := range sections {
+		if len([]rune(s.text)) > 6500 {
+			t.Errorf("section %q has %d characters", s.head, len([]rune(s.text)))
+		}
+	}
+	if len(sections) < 100 {
+		t.Errorf("%d sections", len(sections))
+	}
+}
+
+func TestShowcaseSyntaxIsRefusedWithAHint(t *testing.T) {
+	for _, q := range []string{
+		"SELECT * FROM { oj H000DTA.KD00 K INNER JOIN H000DTA.IE05 I ON K.KDIPID = I.IEIPID }",
+		"SELECT * FROM H010DTA.KP WHERE DATE(KPBUCD, YYYYMMDD) > '2024-01-01'",
+	} {
+		if _, err := readOnly(q); err == nil {
+			t.Error("not refused:", q)
+		}
+	}
+	if _, err := readOnly("SELECT IEKNDN FROM H000DTA.IE05 FETCH FIRST 5 ROWS ONLY"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestLookupFindsSectionsByHeading(t *testing.T) {
+	text := lookup("IE05 Kundennummer")
+	if !strings.Contains(text, "IE05") {
+		t.Fatal(text)
+	}
+	if len(text) > wissenMax+2000 {
+		t.Error("too long", len(text))
+	}
+	if !strings.Contains(lookup("zzzz-nichts"), "Nothing found") {
+		t.Error("no hit message")
 	}
 }

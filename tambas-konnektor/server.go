@@ -94,7 +94,7 @@ func (s *service) call(ctx context.Context, n string, args obj, user, password s
 	if !knownTool(s.cfg, n) {
 		return "", false
 	}
-	if n != "tambas_guide" && s.cfg.SQL.Anmeldung == "sql" {
+	if n != "tambas_guide" && n != "tambas_wissen" && s.cfg.SQL.Anmeldung == "sql" {
 		if user == "" || password == "" {
 			return noLogin, true
 		}

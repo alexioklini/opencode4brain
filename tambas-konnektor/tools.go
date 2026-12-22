@@ -11,20 +11,22 @@ import (
 	"strings"
 )
 
-//go:embed wissen/katalog.md
-var katalog string
+// The knowledge the model gets (wissen/, built from the bank's own queries, 22.12.2026):
+// guide.md through tambas_guide (under opencode's 25,600-character cut of a tool result),
+// sections.md searchable through tambas_wissen, instructions.txt in every request (MCP instructions:
+// opencode puts them into the system text; the tools' descriptions reach the model only with
+// codemode off).
+//
+//go:embed wissen/guide.md
+var guide string
 
-//go:embed wissen/beispiele.sql
-var beispiele string
+//go:embed wissen/sections.md
+var sectionsText string
 
-const instructions = "TAMBAS is the core banking system on IBM i (DB2 for i), read-only through a SQL Server linked server. " +
-	"Explore before querying: tambas_tables / tambas_columns (German field texts), never guess names; " +
-	"tambas_guide has the catalogue of the main tables (MWKS, MWSA, MWPS, MWVS, BG, BGIM, KRAU), the snapshot " +
-	"codes (MWAR) and runnable examples – read it once per chat. DB2 for i: FETCH FIRST n ROWS ONLY (no TOP), write ', ' " +
-	"with a space in lists (the decimal separator is a comma), quote names with $ (\"MWPS$AKT\"). Filter MWAR in every " +
-	"joined MAUS table and state the snapshot, currency and whether a figure is a single position or an aggregate. " +
-	"The data is live: every number comes from a query of this chat. Select only the columns you need; MWPS holds " +
-	"names, addresses and social-security numbers."
+//go:embed wissen/instructions.txt
+var instructionsText string
+
+var instructions = strings.TrimSpace(instructionsText)
 
 type obj = map[string]any
 
@@ -44,7 +46,9 @@ func toolList(c *config) []obj {
 	cond := obj{"type": "string", "description": "optional DB2 condition without WHERE, e.g. MWKSMWAR = 'B'"}
 	g := c.Grenzen
 	return []obj{
-		tool("tambas_guide", "TAMBAS: Katalog und Beispiele", "The catalogue of the main TAMBAS tables, snapshot codes, join keys, known gaps and runnable example queries. Read it once before the first query of a chat.", obj{}),
+		tool("tambas_guide", "TAMBAS: Leitfaden", "How to work in TAMBAS: the start tables (IE05 → IPID), join paths, business terms → tables, the main tables and code tables, filters and example queries. Read it once before the first query of a chat.", obj{}),
+		tool("tambas_wissen", "TAMBAS: Nachschlagen", "Look up the TAMBAS knowledge (no database call): a table, a business term (Ertrag, Kupon, Dividende, Depot, LEI …), a code table or an example query. Returns the best matching sections. Use it before exploring with tambas_columns or SELECT DISTINCT.",
+			obj{"suche": obj{"type": "string", "description": "words to look for, e.g. \"KP Ertrag\" or \"Kundennummer IPID\""}}, "suche"),
 		tool("tambas_libraries", "TAMBAS: Bibliotheken", "IBM i libraries (schemas) with their text.", obj{"search": search}),
 		tool("tambas_tables", "TAMBAS: Tabellen", "Tables, physical files and views of a library with their German text.", obj{"library": lib, "search": search}),
 		tool("tambas_columns", "TAMBAS: Spalten", "Columns of a table with type and German field text (COLUMN_TEXT, COLUMN_HEADING). A column that is not listed does not exist.",
@@ -81,7 +85,10 @@ func limit(v any, def, max int) (int, error) {
 // callTool runs a tool: (text, isError). open gives the caller's connection.
 func callTool(ctx context.Context, c *config, n string, args obj, open func() (querier, error)) (string, bool, error) {
 	if n == "tambas_guide" {
-		return katalog + "\n\n" + beispiele, false, nil
+		return guide, false, nil
+	}
+	if n == "tambas_wissen" {
+		return lookup(fmt.Sprint(nz(args["suche"]))), false, nil
 	}
 	text, err := runTool(ctx, c, n, args, open)
 	var r refused
@@ -90,7 +97,7 @@ func callTool(ctx context.Context, c *config, n string, args obj, open func() (q
 	case errors.As(err, &r):
 		return r.text, true, nil
 	case errors.As(err, &s):
-		return s.text, true, nil
+		return s.text + sqlHint(s.text), true, nil
 	case err != nil:
 		return "", true, err
 	}
@@ -154,4 +161,19 @@ func runTool(ctx context.Context, c *config, n string, args obj, open func() (qu
 		return "", err
 	}
 	return table(cols, rows, more, c.Grenzen.ZellenBreite), nil
+}
+
+// sqlHint: what the usual DB2 errors mean, after the error text.
+func sqlHint(text string) string {
+	switch {
+	case strings.Contains(text, "SQL0104"):
+		return "\nHint: an unexpected token – most often a list without a space after the comma (write ', '), a decimal comma, or Showcase syntax."
+	case strings.Contains(text, "SQL0206"):
+		return "\nHint: the column does not exist. Its prefix names the table (KPSTAT → KP); check the name with tambas_wissen or tambas_columns."
+	case strings.Contains(text, "SQL0204"):
+		return "\nHint: the table is not in that library. Main libraries: H000DTA (master data), H010DTA (bank data), TOBJ/THOBJ (codes)."
+	case strings.Contains(text, "SQL0418"), strings.Contains(text, "SQL0313"):
+		return "\nHint: no parameters in OPENQUERY – write the values into the SQL."
+	}
+	return ""
 }

@@ -300,6 +300,9 @@ func manifestFragment(c *config) (obj, error) {
 			{"path": "/mcp/servers/tambas/url", "value": url},
 			{"path": "/mcp/servers/tambas/headers", "value": headers},
 			{"path": "/mcp/servers/tambas/oauth", "value": false},
+			// the tools straight to the model with their descriptions, not behind opencode's Code Mode
+			// (search + execute): measured 22.12.2026 with opencode 2.6.4
+			{"path": "/mcp/servers/tambas/codemode", "value": false},
 		}},
 		"faehigkeiten": obj{"connectors": obj{"tambas": connector}},
 	}, nil

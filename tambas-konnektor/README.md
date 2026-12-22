@@ -101,10 +101,19 @@ Ein falsch geschriebener Schlüssel wird abgelehnt (statt still die Vorgabe zu n
 
 | Werkzeug | Zweck |
 |---|---|
-| `tambas_guide` | Katalog der Haupttabellen, Stichtage (MWAR), Verknüpfungen, Lücken, Beispielabfragen (`wissen/`, aus dem Skill) |
+| `tambas_guide` | Leitfaden (`wissen/guide.md`, unter 24.000 Zeichen – opencode schneidet Werkzeugergebnisse ab 25.600 ab): Einstieg über IE05 → IPID, Regeln, Joins, Fachbegriffe, Haupttabellen, Code-Tabellen, drei Musterabfragen |
+| `tambas_wissen` | Nachschlagen ohne Datenbank (`wissen/sections.md`, gut 230 Abschnitte: Tabellen, Codes, Joins, Fachbegriffe, 25 Beispielabfragen, MAUS): die drei besten Abschnitte ganz, weitere als Überschrift |
 | `tambas_libraries`, `tambas_tables`, `tambas_columns` | Bibliotheken, Tabellen, Spalten mit deutschen Feldtexten |
 | `tambas_count`, `tambas_rows` | Zeilen zählen, erste Zeilen ansehen (mit Bedingung) |
 | `tambas_query` | eine DB2-for-i-Abfrage (`SELECT`) |
+
+**Das Wissen** (seit 1.1.0, 22.12.2026) stammt aus der Abfragensammlung der Bank (Showcase-Berichte und
+SQL-Server-Skripte, 647 Dateien, 226 Tabellen), ohne Kundendaten – Kundennummern stehen nur als Platzhalter.
+Die Server-Anweisung (`wissen/instructions.txt`) geht in jeder Anfrage mit (opencode setzt sie als
+`<mcp_instructions>` in den Systemtext); die Beschreibungen der Werkzeuge sieht das Modell nur mit
+`codemode: false` am Server (im Manifest), sonst erst nach `search()` im Code-Modus. Showcase-Syntax
+(`{ oj … }`, `DATE(x, YYYYMMDD)`) lehnt `tambas_query` mit Hinweis ab; die üblichen SQL-Fehler bekommen
+einen Hinweis angehängt.
 
 Antworten sind tabulatorgetrennt mit Zeilenzahl. Zahlen aus `DECIMAL` sind bis 15 gültige Stellen genau;
 größere Werte stehen mit `≈` davor. SQL-Fehler (z. B. `SQL0104`) gehen an das Modell, damit es die
