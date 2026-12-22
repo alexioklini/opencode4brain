@@ -5238,6 +5238,82 @@ function befAlwaysKeys(command) {
   return [...new Set(out)]
 }
 
+// ---- opening an application for the user (operator 2026-12-22) -----------------------------------
+// The model may open a program with a window for the user (TAMBAS+, Excel …) only after asking:
+// »Einmal erlauben« / »Immer erlauben« (per program, kept like the commands) / »Ablehnen«; nobody to
+// ask (schedules, KI-Applikationen) → refused. What Brain Agent itself needs runs without a question:
+// our skills' scripts and programs (`trusted` folders), and opening documents, folders or links.
+const BEF_APP_END = /\.(exe|app|lnk|appref-ms)\/?$/i
+const BEF_APP_REFUSED = "Not allowed here: nobody is there to agree that a program is opened. Do not try another way; say which program you wanted to open."
+
+/** The application a command opens for the user (its name, e.g. »TAMBAS+«), or "" for none. */
+function befOpensApp(command, trusted) {
+  const s = String(command || "")
+  // our folders, Brain Setup, opencode, and the interpreters that run code (no window of their own)
+  const own = (target) => befUnder(target, trusted) || /(^|[\\/])(brain[- ]?setup[\w.-]*|brain agent|opencode|python[\d.]*w?|py|pyw|node|bun|deno|bash|sh|git|pwsh|powershell|cmd|conhost|uv|rscript)(\.exe|\.app)?\/?$/i.test(target)
+  const name = (target) => String(target).replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop().replace(BEF_APP_END, "")
+  const app = (target) => {
+    const t = String(target || "").trim()
+    return t && BEF_APP_END.test(t) && !own(t) ? name(t) : ""
+  }
+  const arg = /"([^"]*)"|'([^']*)'|([^\s;&|)]+)/g
+  const args = (rest) => [...rest.matchAll(arg)].map((m) => (m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]))
+  // the commands of the line, cut outside quotes only (»C:/Program Files (x86)/…«)
+  const lines = []
+  let cur = "", quote = ""
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (quote) { if (c === quote) quote = ""; cur += c; continue }
+    if (c === '"' || c === "'") { quote = c; cur += c; continue }
+    if (/[;\n|&()]/.test(c)) { lines.push(cur); cur = ""; continue }
+    cur += c
+  }
+  lines.push(cur)
+  let m = null
+  for (const line of lines) {
+    // Windows: start ["title"] [/options] program, also cmd /c start, explorer program
+    m = line.match(/^\s*(?:cmd(?:\.exe)?\s+\/\/?c\s+)?(start|explorer)(?:\.exe)?\s+(.*)$/i)
+    if (m) {
+      const list = args(m[2]).filter((a) => !/^\/\/?[a-z]+$/i.test(a))
+      // the first quoted word of `start` is the window's title when another follows
+      const quotedTitle = m[1].toLowerCase() === "start" && /^\s*(\/\/?[a-z]+\s+)*["']/i.test(m[2]) && list.length > 1
+      const hit = app(quotedTitle ? list[1] : list[0])
+      if (hit) return hit
+      continue
+    }
+    // macOS: open -a App, open Something.app
+    m = line.match(/^\s*open\s+(.*)$/)
+    if (m) {
+      const list = args(m[1])
+      const a = list.indexOf("-a")
+      if (a >= 0 && list[a + 1] && !own(list[a + 1])) return name(list[a + 1])
+      const hit = list.map(app).find(Boolean)
+      if (hit) return hit
+      continue
+    }
+    // PowerShell: Start-Process / Invoke-Item program
+    m = line.match(/\b(?:start-process|saps|invoke-item|ii)\s+(?:-filepath\s+)?(.*)$/i)
+    if (m) {
+      const hit = app(args(m[1])[0])
+      if (hit) return hit
+    }
+  }
+  // code that starts a program: subprocess / os.startfile / ShellExecute with a program's path
+  if (/\b(subprocess|popen|os\.startfile|startfile|shellexecute\w*|os\.system|child_process|spawn|execfile|os\.exec\w*)\b/i.test(s)) {
+    for (const lit of s.matchAll(/(?:\b[rRuUbB])?(["'])((?:(?!\1)[^\n])+?)\1/g)) {
+      const hit = app(lit[2].replace(/\\\\/g, "\\"))
+      if (hit) return hit
+    }
+  }
+  // a program started straight from its folder in the background: "C:/Program Files/X/X.exe" &
+  m = s.match(/(?:^|[;&|\n(]\s*)(?:nohup\s+)?(?:"([^"]+\.exe)"|'([^']+\.exe)'|(\S+\.exe))\s*(?:[^;&|\n]*)&(?!&)/i)
+  if (m) {
+    const hit = app(m[1] || m[2] || m[3])
+    if (hit) return hit
+  }
+  return ""
+}
+
 /** The program of a command, without path and ending, in lower case. */
 function befProgram(word) {
   return String(word || "").replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.(exe|com)$/, "")
@@ -5452,10 +5528,32 @@ function createBefehlspruefung(deps) {
       // checked at all (option, router): without `active` only the chat with a user
       let on = attended
       if (deps.active) { try { on = Boolean(await deps.active(input)) } catch { on = false } }
-      if (!on || now() < offUntil) return
-      const alone = !attended
       const sessionID = String(input.sessionID)
       const call = input.source && input.source.id ? calls.get(String(input.source.id)) : null
+      // an application opened for the user: asked, whatever the router check (operator 2026-12-22)
+      const opens = befOpensApp(call ? call.command : resources.join(" ; "), deps.trusted)
+      if (opens) {
+        const appKey = "app:" + opens.toLowerCase()
+        const appCommand = call ? call.command : resources.join(" ; ")
+        if (!attended) {
+          log(sessionID, { kind: "sperre", lock: "befehl", tool: "bash", reason: BEF_APP_REFUSED, unattended: true, command: appCommand, plain: true })
+          input.effect = "deny"
+          input.message = BEF_APP_REFUSED
+          return
+        }
+        if (remembered().has(appKey) || (allowed.has(sessionID) && allowed.get(sessionID).has(appKey))) {
+          log(sessionID, { outcome: "erlaubt-immer", command: appCommand, plain: true })
+          return
+        }
+        log(sessionID, { outcome: "rueckfrage", command: appCommand, plain: true, reasons: ["öffnet " + opens] })
+        input.effect = "ask"
+        input.message = "Brain Agent möchte das Programm »" + opens + "« öffnen."
+        bounded(pending, 1000)
+        pending.set(resourcesKey(sessionID, resources), { key: appKey, always: [appKey], findingId: "", command: "" })
+        return
+      }
+      if (!on || now() < offUntil) return
+      const alone = !attended
       let directory = ""
       try { directory = String((await deps.directory(sessionID)) || "") } catch {}
       const command = call ? call.command : resources.join(" ; ")

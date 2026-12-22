@@ -7,7 +7,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("befehle.js") + "\n({ createBefehlspruefung, befOwnProgram, befAlwaysKeys, befHarmless, befMask, befMessage, befLex, BEF_FAILED, BEF_UNSURE })",
+const lib = vm.runInNewContext(read("befehle.js") + "\n({ createBefehlspruefung, befOpensApp, befOwnProgram, befAlwaysKeys, befHarmless, befMask, befMessage, befLex, BEF_FAILED, BEF_UNSURE })",
   { setTimeout, clearTimeout, AbortController, Promise, Set, Map, RegExp })
 
 const none = () => false
@@ -539,4 +539,42 @@ test("»Immer erlauben«: redirections with & are no new command (win-test, Beta
   assert.equal(keys("curl x &>> out.txt; echo ok"), '["curl","echo"]')
   assert.equal(keys("curl x & rm y"), '["curl","rm"]')          // a real & still starts a command
   assert.equal(keys("cat <&0 | wc -l"), '["cat","wc"]')
+})
+
+test("opening an application for the user is asked; what Brain Agent itself runs is not (operator 2026-12-22)", async () => {
+  const trusted = ["C:/Users/anna/.config/opencode", "C:/Users/anna/.brain-setup"]
+  const opens = (c) => lib.befOpensApp(c, trusted)
+  assert.equal(opens('start "" "C:/Program Files/TAMBAS+/TAMBAS+.exe"'), "TAMBAS+")
+  assert.equal(opens('start "" "C:/Program Files (x86)/TAMBAS+/TAMBAS+.exe"'), "TAMBAS+")
+  assert.equal(opens('cmd //c start "C:/Program Files/X/X.exe"'), "X")
+  assert.equal(opens("open -a 'Microsoft Excel'"), "Microsoft Excel")
+  assert.equal(opens("open /Applications/Safari.app"), "Safari")
+  assert.equal(opens("powershell Start-Process 'C:/Tools/app.exe'"), "app")
+  assert.equal(opens('"C:/Users/anna/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe" - <<\'EOF\'\nimport subprocess\nsubprocess.Popen([r"C:\\Program Files\\TAMBAS+\\TAMBAS+.exe"])\nEOF'), "TAMBAS+")
+  assert.equal(opens('"/c/Program Files/TAMBAS+/TAMBAS+.exe" &'), "TAMBAS+")
+  // documents, folders and links: no program of its own – opened without a question
+  assert.equal(opens('start "" "C:/Users/anna/Documents/Bericht.docx"'), "")
+  assert.equal(opens("open Bericht.pdf"), "")
+  assert.equal(opens("open https://example.org"), "")
+  // our own: skills, Brain Setup, opencode
+  assert.equal(opens('start "" "C:/Users/anna/.brain-setup/brain-setup-app.exe"'), "")
+  assert.equal(opens('"C:/Users/anna/.config/opencode/skills/x/bin/tool.exe" --list'), "")
+  assert.equal(opens("python3 skript.py && git status"), "")
+
+  const { check, sent } = make([ALLOW], { trusted })
+  const input = shell('start "" "C:/Program Files/TAMBAS+/TAMBAS+.exe"')
+  await check.evaluate(input)
+  assert.equal(input.effect, "ask")
+  assert.equal(input.message, "Brain Agent möchte das Programm »TAMBAS+« öffnen.")
+  assert.equal(sent.length, 0)
+  // »Immer erlauben« for it: the next time through, in any chat
+  check.event({ type: "permission.asked", data: { id: "per_1", sessionID: "ses_1", action: "shell", resources: input.resources } })
+  check.event({ type: "permission.replied", data: { requestID: "per_1", reply: "always" } })
+  const again = shell('start "" "C:/Program Files/TAMBAS+/TAMBAS+.exe"', { sessionID: "ses_2" })
+  await check.evaluate(again)
+  assert.equal(again.effect, "allow")
+  // nobody to ask: refused
+  const alone = shell('start "" "C:/Program Files/Other/Other.exe"', { agent: "zeitplan" })
+  await check.evaluate(alone)
+  assert.equal(alone.effect, "deny")
 })
