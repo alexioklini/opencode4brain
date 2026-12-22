@@ -1368,10 +1368,11 @@
         belege[sid] = belege[sid] || {};
         belege[sid][amid] = { running: true };
         belRedraw(sid, amid);
-        rpc('belegeNachholen', { sessionID: sid, messageID: amid }, S.dir).then(function () {
+        rpc('belegeNachholen', { sessionID: sid, messageID: amid }, S.dir).then(function (r) {
           // done: its entry comes with the window's next »belege« (possibly under the round's last
-          // answer); nothing to check in it – the buttons again
+          // answer); nothing to check in it – the buttons again, and a word why (mac/win-test, Beta 269)
           if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
+          if (r && r.ok !== false && r.geprueft === false) banner('In dieser Antwort gibt es nichts zu prüfen.');
         }).catch(function () {
           if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
           banner('Die Belege konnten nicht geprüft werden.');

@@ -969,7 +969,9 @@ function createBelege(deps) {
   // »zitate« (Brain Agent since Beta 266): the quick check only asks whether a claim names its origin;
   // »stuetzt«: the former check whether the source backs it (the library's default, its tests)
   const zitate = deps.mode === "zitate"
-  const turns = new Map()     // sessionID → {user, since, sources, written}
+  const turns = new Map()
+  const offTurns = new Map()   // »sessionID messageID« → the round of an answer left unchecked (switch off)
+  // sessionID → {user, since, sources, written}
   // sessionID → Set of AbortController: every check of the chat that runs. A new turn does not stop
   // the check of the answer before (it finishes in the background within its own time limits).
   const running = new Map()
@@ -1417,7 +1419,13 @@ function createBelege(deps) {
       if (gate) {
         let on = true
         try { on = (await deps.chatOn(id, { research: Boolean(turn.research) })) !== false } catch { on = true }
-        if (!on) return null
+        // off: the round is kept per answer as well – a later request of the same session (opencode's
+        // summary, small model) replaces the turn (mac/win-test, Beta 269: the catch-up said »ohne Quelle«)
+        if (!on) {
+          offTurns.set(id + " " + answer.messageID, turn)
+          if (offTurns.size > 100) offTurns.delete(offTurns.keys().next().value)
+          return null
+        }
         if (turns.get(id) === turn) turns.delete(id)
       }
       // files first known: without sources and files nothing at all (no log, no router)
@@ -1521,7 +1529,27 @@ function createBelege(deps) {
     // newest, the kept round is that one – win-test, Beta 268: rebuilt from the stored chat it had no
     // sources and every claim was »ohne Quelle«)
     let newestID = ""
-    if (mid && turns.has(id)) { try { const a = belAnswer(await deps.messages(id)); newestID = a ? a.messageID : "" } catch {} }
+    try { const a = belAnswer(await deps.messages(id)); newestID = a ? a.messageID : "" } catch {}
+    // the round kept when its answer was not checked: as it was
+    const keptTurn = offTurns.get(id + " " + (mid || newestID))
+    if (keptTurn) {
+      offTurns.delete(id + " " + (mid || newestID))
+      const was = turns.get(id)
+      turns.set(id, keptTurn)
+      let entry = null
+      if ((mid || newestID) === newestID) entry = await finished(id, { force: true })
+      else {
+        let stored = null
+        try { stored = await deps.messages(id) } catch { stored = null }
+        const list = Array.isArray(stored) ? stored : []
+        const at = list.findIndex((m) => belMessageID(m) === mid)
+        let end = at + 1
+        while (end < list.length && belRole(list[end]) !== "user") end++
+        entry = await finished(id, { force: true, stored: list.slice(0, end) })
+      }
+      if (was && was !== keptTurn && !turns.has(id)) turns.set(id, was)
+      return { ok: true, geprueft: Boolean(entry) }
+    }
     if (turns.has(id) && (!mid || mid === newestID)) {
       const entry = await finished(id, { force: true })
       return { ok: true, geprueft: Boolean(entry) }

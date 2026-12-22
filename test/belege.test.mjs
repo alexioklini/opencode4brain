@@ -1356,3 +1356,17 @@ test("catchUp(messageID) of the newest answer takes the kept round with its sour
   assert.equal(logged.length, 1)
   assert.ok(!logged[0][1].quellenlos, "the round read a source")
 })
+
+test("switched off, a later request of the same session replaces the turn: the catch-up still takes the answer's own round (mac/win-test, Beta 269)", async () => {
+  let on = false
+  const { belege, logged } = setup({ extra: { rounds: new Map(), chatOn: async () => on } })
+  await belege.remember(request())
+  assert.equal(await belege.finished("ses_1"), null)
+  // opencode's summary request: no tools, another user message
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "sum", content: [{ type: "text", text: "Fasse den Chat in einem Satz zusammen." }] }] })
+  on = true
+  const caught = plain(await belege.catchUp("ses_1", ""))
+  assert.equal(caught.ok, true)
+  assert.equal(logged.length, 1)
+  assert.ok(!logged[0][1].quellenlos, "the answer's round read a source")
+})
