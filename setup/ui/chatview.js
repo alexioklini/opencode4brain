@@ -266,8 +266,8 @@
   function belCount(e) {
     var c = e.counts || {}, files = 0;
     (e.dateien || []).forEach(function (f) { files += f && f.befunde ? f.befunde.length : 0; });
-    var open = (c.ohne || 0) + (c.widerspruch || 0) + files;
-    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || files ? 'bad' : c.ohne ? 'warn' : c.belegt ? 'ok' : '';
+    var open = (c.ohne || 0) + (c.widerspruch || 0) + (c.ungelesen || 0) + files;
+    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || c.ungelesen || files ? 'bad' : c.ohne ? 'warn' : c.belegt || c.zitiert ? 'ok' : '';
     return { open: open, level: level, files: files };
   }
   function belWords(e, k) {
@@ -298,7 +298,8 @@
   // The checked sentences in the answer's text: red wavy a contradiction, orange dotted no proof,
   // faint what is belegt. Found by their letters and digits (spaces, Markdown and case left out); a
   // sentence that is not found has none. Inline spans only: selecting and copying stay as they were.
-  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt' };
+  // the quick check since Beta 266 (entry art »zitate«): mit Quelle / ohne Quellenangabe / Quelle nicht gelesen
+  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen' };
   function belKey(t) { return String(t || '').toLowerCase().replace(/[\s*_`#>|\u00ad\u200b]+/g, ''); }
   function belUnderline(el, id) {
     var e = S && belege[S.id] && belege[S.id][id];
@@ -351,10 +352,11 @@
       var mid = x.s0 > 0 ? node.splitText(x.s0) : node;
       var span = document.createElement('span');
       span.className = 'cv-bel-u';
-      span.setAttribute('data-status', x.a.status);
+      // the colours of the former statuses: a source named but not read red, cited faint
+      span.setAttribute('data-status', x.a.status === 'ungelesen' ? 'widerspruch' : x.a.status === 'zitiert' ? 'belegt' : x.a.status);
       span.setAttribute('data-msg', id);
       span.setAttribute('data-n', String(x.n));
-      if (x.lead && x.a.status !== 'belegt') { span.tabIndex = 0; span.setAttribute('aria-label', BEL_U_WORDS[x.a.status] + ': ' + x.a.text); }
+      if (x.lead && x.a.status !== 'belegt' && x.a.status !== 'zitiert') { span.tabIndex = 0; span.setAttribute('aria-label', (e.art === 'zitate' && x.a.status === 'ohne' ? 'ohne Quellenangabe' : BEL_U_WORDS[x.a.status]) + ': ' + x.a.text); }
       mid.parentNode.insertBefore(span, mid);
       span.appendChild(mid);
     });

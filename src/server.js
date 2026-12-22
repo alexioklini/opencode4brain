@@ -605,6 +605,8 @@ const plugin = {
     }
     const belege = createBelege({
       active: async () => belegeOn,
+      // the quick check: whether claims name their origin (operator 22.12.2026); »stuetzt« the former one
+      mode: options.belegeMode === "stuetzt" ? "stuetzt" : "zitate",
       autoAll: options.belegeAutoAll !== false,
       request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),

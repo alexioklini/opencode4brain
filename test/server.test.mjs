@@ -1121,7 +1121,7 @@ test("Belege: after the turn the router judges masked text only, the chat's file
     },
   }
   const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_answer", content: [{ type: "text", text: BEL_ANSWER }] }]
-  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false, belegeMode: "stuetzt" }
   const host = await load(options, { script, config, event: stream, context: () => stored })
   const off = await load({ ...options, belege: false }, { script, config: fs.mkdtempSync(path.join(os.tmpdir(), "belege-off-")) })
   try {
@@ -1154,6 +1154,50 @@ test("Belege: after the turn the router judges masked text only, the chat's file
   }
 })
 
+test("Belege, quick check (Beta 266): only whether claims name their origin – no »stuetzt« at the router", async () => {
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "belege-cfg-"))
+  const stream = eventStub()
+  const routerCalls = []
+  const script = {
+    "POST /v1/belege-check": (body) => {
+      routerCalls.push(body)
+      const results = {}
+      for (const it of body.items) {
+        if (body.kind === "aussagen") results[it.id] = { p: 0.9 }
+        else results[it.id] = /4,53/.test(it.claim)
+          ? { choice: "widersprochen", p: { gestuetzt: 0.05, widersprochen: 0.9, nicht_erwaehnt: 0.05 } }
+          : { choice: "gestuetzt", p: { gestuetzt: 0.95, widersprochen: 0.02, nicht_erwaehnt: 0.03 } }
+      }
+      return { decision: "ok", model: "clef", cached: false, results }
+    },
+  }
+  const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_answer_q", content: [{ type: "text", text: BEL_ANSWER }] }]
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const host = await load(options, { script, config, event: stream, context: () => stored })
+  const off = await load({ ...options, belege: false }, { script, config: fs.mkdtempSync(path.join(os.tmpdir(), "belege-off-")) })
+  try {
+    const input = belRequest()
+    await host.hooks.context(input)
+    // the same request with the check switched off: not one byte differs (cache)
+    const without = belRequest()
+    await off.hooks.context(without)
+    assert.equal(JSON.stringify(input), JSON.stringify(without))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    stream.push({ type: "session.idle", data: { sessionID: "ses_bel" } })
+    const file = path.join(config, "opencode", "opencode4brain", "belege", "ses_bel.jsonl")
+    for (let i = 0; i < 100 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    const entry = JSON.parse(fs.readFileSync(file, "utf8").trim())
+    assert.equal(entry.messageID, "msg_answer_q")
+    assert.equal(entry.art, "zitate")
+    assert.ok(entry.aussagen.length >= 1 && entry.aussagen.every((a) => ["zitiert", "ohne", "ungelesen"].includes(a.status)), JSON.stringify(entry.aussagen))
+    assert.ok(!routerCalls.some((c) => c.kind === "stuetzt"), "no judging at the router")
+    assert.ok(!entry.aussagen.some((a) => a.status === "widerspruch" || a.status === "belegt"))
+  } finally {
+    host.restore()
+    off.restore()
+  }
+})
+
 test("Belege with a PDF read as a file (Beta 255: never »belegt«): the plugin gets its text on the device with doc2md, »belegt« with S. 2", async (t) => {
   const env = process.env.OPENCODE_PYTHON_ENV || path.join(os.homedir(), ".config", "opencode", "python-env")
   const python = path.join(env, process.platform === "win32" ? "venv/Scripts/python.exe" : "venv/bin/python")
@@ -1179,7 +1223,7 @@ test("Belege with a PDF read as a file (Beta 255: never »belegt«): the plugin 
   const answer = "Im dritten Quartal 2026 stieg der Umsatz auf 4,35 Mio. Euro (Vorjahr 3,90 Mio.)."
   const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_pdf", content: [{ type: "text", text: answer }] }]
   const sessions = { ses_pdf: { id: "ses_pdf", location: { directory: chat } } }
-  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false, belegeMode: "stuetzt" }
   const host = await load(options, { script, config, event: stream, sessions, context: () => stored })
   try {
     // what opencode 2.6.4's read gives for a PDF: one line of text and the file itself
@@ -1233,7 +1277,7 @@ test("Belege of written reports: a .docx and a workbook the turn wrote are check
   const answer = Array.from({ length: 34 }, (_, i) => `Die Kennzahl ${i + 1} beträgt ${100 + i} Euro.`).join(" ") + " Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro."
   const stored = [{ type: "user", id: "m1" }, { type: "assistant", id: "msg_rep", content: [{ type: "text", text: answer }] }]
   const sessions = { ses_rep: { id: "ses_rep", location: { directory: chat } } }
-  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false, belegeAutoAll: false }
+  const options = { ...OPTIONS, baseURL: "http://router.test/v1", apiKey: "lr-test", contentCheck: false, shellCheck: false, belegeAutoAll: false, belegeMode: "stuetzt" }
   const host = await load(options, { script, config, event: stream, sessions, context: () => stored })
   try {
     const input = { sessionID: "ses_rep", model: { providerID: "llmrouter", modelID: "rhapsody-4.1" }, system: [], messages: [

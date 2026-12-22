@@ -6412,6 +6412,42 @@ function belNumber(raw) {
 // »(quartalsbericht.pdf, S. 2)«, »(bericht.docx, Abschnitt Ergebnis, Absatz 3)«, »(S. 2)«, »(planung.xlsx, Blatt Plan, B7)«
 const BEL_CITATION = /\((?=[^()\n]{0,200}\))(?=[^()\n]*(?:\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b|\b(?:S\.|Seite|Seiten|Zeile|Zelle|Blatt|Folie|Abschnitt|Absatz|Tabelle|Spalte)\s*[\dA-Z]))[^()\n]*\)/giu
 
+// Where a sentence names its origin (the quick check since Beta 266, operator 22.12.2026: whether it
+// cites, not whether the source backs it – that is »Gründlich prüfen«): a place in brackets
+// (BEL_CITATION), a link or address, a file name, or »laut …« / »Quelle: …« / »gemäß …«.
+const BEL_CITE_WORDS = /(?:^|[\s(„»"])(?:laut|lt\.|gemäß|gem\.|zufolge|quelle:|quellen:|siehe|vgl\.|nach angaben (?:von|der|des))\s/iu
+const BEL_CITE_ADDRESS = /\]\(\s*<?(?:https?:|file:|\/|[a-z]:[\\/])|https?:\/\/\S+|(?:^|[\s(])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:at|de|ch|com|org|net|eu|io|in|gv\.at|info|gov)(?:\/\S*)?(?=[\s),.;:]|$)/iu
+const BEL_CITE_FILE = /(?:^|[\s(„»"'`\/\\])([^\s()„»"'`\/\\]{1,120}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?|json))(?=$|[\s),.;:«“"'`])/giu
+
+/** The citation of a sentence: {cited, files: [file names it names]} – none: cited false. */
+function belCitation(sentence) {
+  const text = String(sentence || "")
+  const files = [...text.matchAll(BEL_CITE_FILE)].map((m) => m[1])
+  const place = new RegExp(BEL_CITATION.source, "iu").test(text)
+  const cited = place || files.length > 0 || BEL_CITE_ADDRESS.test(text) || BEL_CITE_WORDS.test(text)
+  return { cited, files }
+}
+
+/** The quick check of one claim: »zitiert« (names its origin, and a file it names was read in the
+ *  chat), »ungelesen« (names a file the chat never read), »ohne« (no origin at all). */
+function belCiteStatus(claim, sources) {
+  const c = belCitation(claim)
+  if (!c.cited) return "ohne"
+  if (c.files.length && sources) {
+    const base = (f) => String(f || "").replace(/\\/g, "/").split("/").pop().toLowerCase()
+    const known = new Set()
+    for (const s of sources) for (const f of [s.name, s.path, s.origin]) if (f) {
+      const b = base(f)
+      known.add(b)
+      known.add(b.replace(/(\.[0-9a-f]{8})?\.md$/, ""))   // a text version names its original
+    }
+    const stem = (f) => base(f).replace(/\.[a-z0-9]{1,5}$/, "")
+    const read = (f) => known.has(base(f)) || [...known].some((k) => k.replace(/\.[a-z0-9]{1,5}$/, "") === stem(f))
+    if (!c.files.some(read)) return "ungelesen"
+  }
+  return "zitiert"
+}
+
 function belFacts(text) {
   // a link's target is no figure (Beta 262: »[Termin](brain-mail:termin/<140 hex>)« in a calendar answer)
   const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").replace(/\]\(\s*<?[^()\s>]*>?\s*\)/g, "]")
@@ -6985,9 +7021,9 @@ function belFileBlocks(text, file) {
 }
 
 function belCounts(claims) {
-  const c = { belegt: 0, ohne: 0, widerspruch: 0, offen: 0 }
+  const c = { belegt: 0, ohne: 0, widerspruch: 0, offen: 0, zitiert: 0, ungelesen: 0 }
   for (const one of claims || []) if (c[one.status] !== undefined) c[one.status]++
-  if (!c.offen) delete c.offen
+  for (const k of ["offen", "zitiert", "ungelesen"]) if (!c[k]) delete c[k]
   return c
 }
 
@@ -7000,6 +7036,10 @@ function belSummary(entry) {
   // nothing was read in the chat: the claims come from the model itself
   if (entry.quellenlos) {
     if (c.ohne) parts.push(c.ohne + (c.ohne === 1 ? " Aussage ohne Quelle" : " Aussagen ohne Quelle"))
+  } else if (entry.art === "zitate") {
+    if (c.zitiert) parts.push(c.zitiert + " mit Quelle")
+    if (c.ohne) parts.push(c.ohne + " ohne Quellenangabe")
+    if (c.ungelesen) parts.push(c.ungelesen + " Quelle nicht gelesen")
   } else {
     if (c.belegt) parts.push(c.belegt + " belegt")
     if (c.ohne) parts.push(c.ohne + " ohne Beleg")
@@ -7138,6 +7178,9 @@ function createBelege(deps) {
   const fileTimeoutMs = Number(deps.fileTimeoutMs) > 0 ? Number(deps.fileTimeoutMs) : BEL_FILE_TIMEOUT_MS
   const totalMs = Number(deps.totalMs) > 0 ? Number(deps.totalMs) : BEL_TOTAL_MS
   const allMs = Number(deps.allMs) > 0 ? Number(deps.allMs) : BEL_ALL_MS
+  // »zitate« (Brain Agent since Beta 266): the quick check only asks whether a claim names its origin;
+  // »stuetzt«: the former check whether the source backs it (the library's default, its tests)
+  const zitate = deps.mode === "zitate"
   const turns = new Map()     // sessionID → {user, since, sources, written}
   // sessionID → Set of AbortController: every check of the chat that runs. A new turn does not stop
   // the check of the answer before (it finishes in the background within its own time limits).
@@ -7452,10 +7495,16 @@ function createBelege(deps) {
   }
 
   async function checkClaims(sessionID, turn, answer, signal, written) {
-    const prepared = await prepareClaims(sessionID, turn, answer, signal, written)
+    const prepared = await prepareClaims(sessionID, turn, answer, signal, zitate ? [] : written)
     const { sources, items, sourceless } = prepared
     if (prepared.off) return { claims: [], off: true }
     if (!items.length) return { claims: [], off: false, sourceless }
+    // the quick check (Beta 266): does each claim name its origin – every claim, no router call
+    // beyond the claims' sorting above; whether the source backs it is »Gründlich prüfen«
+    if (zitate) {
+      const claims = items.filter((one) => one.p !== null).map((one) => ({ ...belItemBase(one), status: sourceless ? "ohne" : belCiteStatus(one.text, sources) }))
+      return { claims, off: false, sourceless }
+    }
     const first = belFirst(items)
     const judged = first.length ? await judgeClaims(first, sources, signal) : []
     if (judged === null) return { claims: [], off: true }
@@ -7616,7 +7665,7 @@ function createBelege(deps) {
         if (!failed) await present(id, claims)
         entry = failed
           ? { kind: "pruefung", messageID: answer.messageID, status: "nicht-geprueft", counts: belCounts([]), aussagen: [], dateien }
-          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}) }
+          : { kind: "pruefung", messageID: answer.messageID, status: "fertig", counts: belCounts(claims), aussagen: claims, dateien, ...(sourceless ? { quellenlos: true } : {}), ...(zitate ? { art: "zitate" } : {}) }
         if (!failed) coverage(entry)
         // the pre-check's counters (numbers only, no texts)
         const vor = belVorTally(claims)
@@ -9389,6 +9438,8 @@ const plugin = {
     }
     const belege = createBelege({
       active: async () => belegeOn,
+      // the quick check: whether claims name their origin (operator 22.12.2026); »stuetzt« the former one
+      mode: options.belegeMode === "stuetzt" ? "stuetzt" : "zitate",
       autoAll: options.belegeAutoAll !== false,
       request: belRequest,
       kinds: (sessionID) => messageKinds(sessionID),

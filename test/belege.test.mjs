@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1198,4 +1198,16 @@ test("the Prüfer may look at a folder or file in the shell, nothing more (opera
   assert.ok(!lib.belPrueferCommandOk("ls > out.txt", pre))
   assert.ok(!lib.belPrueferCommandOk("ls $HOME", pre))
   assert.ok(!lib.belPrueferCommandOk("rm -rf .opencode/work/belege/", pre))
+})
+
+test("quick check: a claim names its origin – zitiert, ungelesen, ohne (Beta 266)", () => {
+  const src = [{ id: "q0", name: "quartalsbericht.pdf", path: "/w/.opencode/files/quartalsbericht.1a2b3c4d.md", origin: "quartalsbericht.pdf" }, { id: "q1", name: "wttr.in", path: "" }]
+  const s = (t) => lib.belCiteStatus(t, src)
+  assert.equal(s("Der Umsatz lag bei 4,35 Mio. Euro (quartalsbericht.pdf, S. 2)."), "zitiert")
+  assert.equal(s("Laut Quartalsbericht lag der Umsatz bei 4,35 Mio. Euro."), "zitiert")
+  assert.equal(s("Aktuell 4 °C, gefühlt 2 °C (wttr.in)."), "zitiert")
+  assert.equal(s("Aktuell 4 °C ([wttr.in](https://wttr.in/Wien))."), "zitiert")
+  assert.equal(s("Der Umsatz lag bei 4,53 Mio. Euro (bericht.docx, Abschnitt Ergebnis)."), "ungelesen")
+  assert.equal(s("Der Umsatz lag bei 4,35 Mio. Euro."), "ohne")
+  assert.equal(s("Die Sitzung ist am 15.12.2026."), "ohne")
 })
