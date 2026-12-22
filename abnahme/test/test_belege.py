@@ -245,7 +245,11 @@ if __name__ == "__main__":
 
 class TestDerived(unittest.TestCase):
     def test_difference_is_not_looked_for(self):
-        from belege import faelle as f
+        # abnahme/belege/faelle.py under its own name: other areas have a faelle.py too
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("belege_faelle", os.path.join(ROOT, "belege", "faelle.py"))
+        f = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(f)
         text = "Laut Quartalsbericht 4,35 Mio. Euro, in bericht.docx 4,53 Mio. Euro – also 0,18 Mio. Euro mehr."
         self.assertEqual(f.derived(text), {"018"})
         self.assertEqual(f.derived("Umsatz 4,35 Mio. Euro im Jahr 2026"), set())
