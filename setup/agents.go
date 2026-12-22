@@ -8,6 +8,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -151,7 +152,7 @@ func (e *env) specialAgent(id string) (*specialAgent, error) {
 			return &defs[i], nil
 		}
 	}
-	return nil, fmt.Errorf("unbekannter Agent %q", id)
+	return nil, errors.New("gibt es nicht mehr – wurde gelöscht oder ist nicht mehr freigegeben")
 }
 
 var placeholder = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|([^}]*))?\}\}`)

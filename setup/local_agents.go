@@ -19,6 +19,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -189,7 +190,7 @@ func (e *env) findAgent(key string, draft bool) (*specialAgent, error) {
 		l := d.agent(id)
 		switch {
 		case l == nil:
-			return nil, fmt.Errorf("unbekannter eigener Agent %q", id)
+			return nil, errors.New("gibt es nicht mehr – wurde gelöscht")
 		case draft:
 			def := l.Draft
 			def.ID, def.Scope, def.Draft, def.Version = id, localScope, true, l.lastVersion()+1
