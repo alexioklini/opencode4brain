@@ -1702,8 +1702,12 @@ function createBelegeDetail(deps) {
   }
 }
 
-/** The Prüfer may run belege.py and nothing else: no second command, no redirection, no variable. */
+/** The Prüfer may run belege.py and nothing else: no second command, no redirection, no variable –
+ *  besides looking at a folder or file (ls, dir, cat, head …: one command, nothing else on the line;
+ *  the Prüfer listed its helper folder with »ls -la .opencode/work/belege/«, operator 22.12.2026). */
 function belPrueferCommandOk(command, prefix) {
+  if (/^\s*(?:ls|dir|cat|head|tail|wc|stat|file|type)(?:\s+(?:-[A-Za-z0-9]+|"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`$"'\n\r]+))*\s*$/.test(String(command || ""))
+    && !/\.\.[\\/]/.test(String(command))) return true
   // the interpreter and the script may stand in quotes, with \ or / (Beta 257 on Windows: the model
   // wrote »"C:/…/python.exe" "C:/…/belege.py" pruefen …« and four calls were locked for that alone)
   const words = (text) => [...String(text || "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)]
@@ -1750,6 +1754,8 @@ permissions:
   - { action: glob, resource: "*", effect: allow }
   - { action: grep, resource: "*", effect: allow }
   - { action: list, resource: "*", effect: allow }
+  - { action: shell, resource: "ls *", effect: allow }
+  - { action: shell, resource: "dir *", effect: allow }
   - { action: shell, resource: ${yamlQ(prefix + " *")}, effect: allow }
   - { action: shell, resource: ${yamlQ(`"${python}" "${script}" *`)}, effect: allow }
   - { action: write, resource: "*.opencode/work/belege/*", effect: allow }
@@ -1758,6 +1764,8 @@ permissions:
 ${BEL_MARK}
 Du bist der Prüfer. Du prüfst eine Antwort des Assistenten und die Dateien dazu gründlich und
 schreibst einen Prüfbericht. Du änderst nie eine Datei des Nutzers.
+Ordner und Dateien siehst du dir nur mit den Werkzeugen list, glob und read an, nie über die Shell
+(kein ls, dir, cat); die Shell nur für belege.py.
 
 1. Dein Auftrag ist eine Zeile »Prüfauftrag <Kennung>«, darunter vielleicht Dateien. Lies zuerst
    \`.opencode/work/belege/pruefauftrag-<Kennung>.md\` im Ordner des Chats: Frage, Antwort, Ergebnis

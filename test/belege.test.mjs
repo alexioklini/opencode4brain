@@ -1188,3 +1188,14 @@ test("a source named in brackets is no figure; a »Quellen« list is no claim (B
   const h = [...lib.belSentences("Verantwortlich ist Hans Peter Wimmer (quartalsbericht.pdf, S. 2).\n\n## Quellen\n\n1. quartalsbericht.pdf – Quartalsbericht Q3 2026, 3 Seiten")]
   assert.equal(h.length, 1)
 })
+
+test("the Prüfer may look at a folder or file in the shell, nothing more (operator 22.12.2026)", () => {
+  const pre = ["/env/python", "/skills/belege/scripts/belege.py"]
+  assert.ok(lib.belPrueferCommandOk("ls -la .opencode/work/belege/", pre))
+  assert.ok(lib.belPrueferCommandOk('cat ".opencode/work/belege/bericht.json"', pre))
+  assert.ok(!lib.belPrueferCommandOk("ls -la .opencode/work/belege/ && rm x", pre))
+  assert.ok(!lib.belPrueferCommandOk("cat ../../etc/passwd", pre))
+  assert.ok(!lib.belPrueferCommandOk("ls > out.txt", pre))
+  assert.ok(!lib.belPrueferCommandOk("ls $HOME", pre))
+  assert.ok(!lib.belPrueferCommandOk("rm -rf .opencode/work/belege/", pre))
+})
