@@ -17,7 +17,8 @@ import chatfall  # noqa: E402
 # The title bar's button »Belege« (setup/ui/belege.js): its popover names the chat's checks; while
 # one runs it says »Belege werden geprüft …«, when it is done »Geprüft: …«. The plugin stops a check
 # after 20 s (»nicht geprüft«), 120 s leave room for the answer's last step.
-CHECKED = [{"klicke": "Belege", "max_s": 20}, {"warte_auf_text": "Geprüft:", "max_s": 120}]
+# On Windows the OCR often misses the small green »Geprüft:« line, so the counts that come with it also count.
+CHECKED = [{"klicke": "Belege", "max_s": 20}, {"warte_auf_text": "Geprüft:", "oder": ["mit Quelle anzeigen", "ohne Quellenangabe"], "max_s": 120}]
 # one answer: its line in the popover shows also what is belegt, with the quote and page
 # (beta 262: what is belegt is folded, »n belegt anzeigen« opens it)
 ANSWER = CHECKED + [{"klicke": "Antwort 1", "max_s": 10}, {"warte": 1}, {"klicke": "mit Quelle anzeigen", "max_s": 10}, {"warte": 1}]
