@@ -249,7 +249,7 @@ const PII_TOKEN = /\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]/g
 const PII_MODEL_NOTE = [
   "Values in this conversation may arrive replaced by placeholders such as [[PERSON_1]] or [[EMAIL_ADDRESS_2v2]]; that is done for you, to protect personal data.",
   "This matters only where you see such a placeholder. Where there is none, nothing is masked: work as usual, do not look for personal data, do not mask or withhold anything yourself, and never write a placeholder of your own.",
-  "Treat a placeholder you were given as the real value: copy it exactly, character for character, wherever that value is needed (answers, file paths, commands, tool arguments).",
+  "Treat a placeholder you were given as the real value: copy it exactly, character for character, wherever that value is needed (answers, file paths, commands, tool arguments, also inside code and scripts you write). The real value is put in by itself before the file is written or the command runs: never take a placeholder apart, build it from pieces or escape it.",
   "The same number means the same person or thing; a suffix like v2 is another spelling of it.",
   "Files and programs hold the real values; what a tool shows you is masked again. So a placeholder is never found in a file (grep, Python): that is correct, do not repair it.",
   "To search for such a value in a shell command, use fixed-string search (grep -F, rg -F) or the grep tool.",

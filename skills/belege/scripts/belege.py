@@ -143,8 +143,15 @@ def check_table(rows, where, sheet=None, cell=None):
             got = parse_number(grid[r][c])
             if got is None:
                 continue
-            values = [parse_number(grid[k][c]) for k in range(start, r)]
-            values = [v for v in values if v is not None]
+            # the block right above only: an empty row or a heading ends it (win-test, Beta 289: key
+            # figures at the top of the sheet were added to a total further down)
+            values = []
+            for k in range(r - 1, start - 1, -1):
+                v = parse_number(grid[k][c])
+                if v is not None:
+                    values.append(v)
+                elif len(values) > 1 and (all(x in (None, "") for x in grid[k]) or (isinstance(grid[k][c], str) and re.search(r"[^\W\d_]{2}", grid[k][c]))):
+                    break
             if len(values) < 2:
                 # right after another total (»Summe«, then »Gesamt«): all rows that are no total
                 values = [parse_number(grid[k][c]) for k in range(header + 1, r) if not TOTAL.match(label(k))]
@@ -173,6 +180,11 @@ def check_table(rows, where, sheet=None, cell=None):
                 continue
             total = sum(v[0] for v in values)
             dec = max(v[1] for v in values)
+            # »Quote« or »%« alone are mostly rates of their own (mac-test, Beta 289: one per month, 173 %
+            # together): only a near miss of 100 is a finding; a column »Anteil« always
+            near = total if total > 1.5 else total * 100
+            if not re.search("anteil", head, re.I) and not 85 <= near <= 115:
+                continue
             whole = 1.0 if all(abs(v[0]) <= 1 for v in values) and total <= 1.5 else 100.0
             unit = 10 ** (-dec) / 2
             if whole == 1.0 and dec <= 2:

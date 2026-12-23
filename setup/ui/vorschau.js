@@ -219,5 +219,9 @@
     else { var p = asked[k]; p.then(function (files) { p.files = files; if (hold.isConnected) fill(files); }); }
   }
 
-  window.brainFiles = { attach: attach, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
+  // a chat is opened: its files are looked up anew (one deleted meanwhile kept its card, Beta 289)
+  function fresh(session) {
+    [asked, content].forEach(function (o) { Object.keys(o).forEach(function (k) { if (k.indexOf(session + '\n') === 0 || k.indexOf(session + '|') === 0) delete o[k]; }); });
+  }
+  window.brainFiles = { attach: attach, fresh: fresh, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
 })();

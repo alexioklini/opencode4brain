@@ -13,6 +13,14 @@
         {
           "titel": "Vorschau von Excel-Dateien",
           "text": "Formeln, deren Ergebnis noch nicht berechnet ist, erkennst du am Zeichen ƒ. Beim Öffnen in Excel steht dort der Wert."
+        },
+        {
+          "titel": "Dateivorschau",
+          "text": "Hast du eine Datei gelöscht, verschwindet ihre Karte, sobald du den Chat wieder öffnest."
+        },
+        {
+          "titel": "Belege in Tabellen",
+          "text": "Mehrere Tabellen auf einem Blatt und Quoten je Zeile führen nicht mehr zu falschen Summen-Hinweisen."
         }
       ]
     },

@@ -74,6 +74,12 @@ test("previews: one card per file the chat made, a picture's formats together, l
     await page.click('.vs-view[aria-label^="text.docx"]')
     await page.waitForFunction(() => /Keine Vorschau möglich/.test(document.querySelector(".vs-body").textContent))
     await page.keyboard.press("Escape")
+    // another chat and back: a file that is gone has no card any more
+    srv.set({ files: { [D + "plan.xlsx"]: { art: "tabelle", inhalt: { art: "tabelle", blaetter: [{ name: "Plan", zeilen: [["a"]] }] } } } })
+    await page.evaluate(() => window.postMessage({ brain: "open", session: "ses_empty" }, "*"))
+    await page.waitForFunction(() => !document.querySelector(".vs-card"))
+    await page.evaluate(() => window.postMessage({ brain: "open", session: "ses_custom" }, "*"))
+    await page.waitForFunction(() => document.querySelectorAll(".vs-card").length === 1)
     assert.equal(await page.evaluate(() => window.bad), undefined, "nothing in a file runs")
     assert.deepEqual(errors, [])
   } finally { srv.close(); await b.close(); fs.rmSync(tmp, { recursive: true, force: true }) }

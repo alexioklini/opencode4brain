@@ -65,6 +65,14 @@ class Files(unittest.TestCase):
         self.assertIn("ist ein Dienstag", texts)
         self.assertIn("sind 10,0 %, nicht 12 %", texts)
 
+    def test_blocks_of_one_sheet_and_rates_are_no_shares(self):
+        rows = [["Kredite", None], ["Volumen", 285700], ["Mittel", 18], [None, None], ["Monat", "Anzahl"], ["Okt", 5], ["Nov", 6], ["Dez", 7], ["Gesamt", 18]]
+        self.assertEqual(belege.check_table(rows, "a.xlsx"), [])
+        rows[-1][1] = 19
+        self.assertEqual([f["text"] for f in belege.check_table(rows, "a.xlsx")], ["Gesamt 19, gerechnet 18"])
+        self.assertEqual(belege.check_table([["Monat", "Quote %"], ["Okt", 57.1], ["Nov", 58.0], ["Dez", 58.2]], "a.xlsx"), [])
+        self.assertEqual(len(belege.check_table([["Branche", "Prozent"], ["Bau", 31], ["Handel", 22], ["Rest", 45]], "a.xlsx")), 1)
+
     def test_correct_markdown_has_no_findings(self):
         p = self.write("ok.md", "\n".join([
             "| Bereich | Betrag | Anteil % |", "|---|---|---|",
