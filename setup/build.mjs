@@ -55,6 +55,8 @@ import { codesignArgs, drOK, leaf as signingLeaf, plan as signingPlan, requireme
 const here = path.dirname(fileURLToPath(import.meta.url))
 const out = path.join(here, "..", "release", "setup")
 const version = readFileSync(path.join(here, "version.txt"), "utf8").trim()
+// an empty one was built into the programs and the addresses once (setup 0.41.2, never handed out)
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`setup/version.txt: »${version}« is no version`)
 const key = process.env.BRAIN_SETUP_KEY || path.join(os.homedir(), ".config", "opencode4brain", "setup-signing.key")
 const release = `https://github.com/alexioklini/opencode4brain/releases/download/setup-v${version}/`
 // macOS needs cgo (menu bar, window); Windows gets a console program ("-cli", brain-setup.exe)

@@ -2110,14 +2110,14 @@ fehlgeschlagene Chats stehen wie bisher oben unter »Braucht dich«.
 - **Standardprojekt:** »Neuer Chat« beginnt dort. Ohne Standardprojekt wie bisher: eigener Ordner je Chat.
 - **Projekte der Teams (seit 0.41.1):** Für jedes Team des Nutzers legt die App einmal ein Projekt mit dem Namen des Teams und
   Standardeinstellungen an, auch für ein später dazukommendes Team. Jeder Chat darin hat seinen eigenen Unterordner (seit
-  0.41.2). Beim ersten Mal wird das erste Team (Reihenfolge des Routers) Standard, wenn der Nutzer noch keines hat. Ohne
+  0.41.3). Beim ersten Mal wird das erste Team (Reihenfolge des Routers) Standard, wenn der Nutzer noch keines hat. Ohne
   Team entsteht keines. Gelöschte kommen nicht wieder; ein Projekt gleichen Namens bleibt, wie es ist
   (`ensureTeamProjects`, vermerkt unter `teamprojekte`).
 - **Arbeitsordner:** Vorgabe ist der Ordner des Projekts `<Basisordner>/Projekte/<Name>`, angelegt beim Speichern (gibt es ihn schon,
-  »<Name> (2)«); ein anderer lässt sich wählen. »Eigener Unterordner für jeden Chat« (`jeChat`, seit 0.41.2) legt jedem Chat
+  »<Name> (2)«); ein anderer lässt sich wählen. »Eigener Unterordner für jeden Chat« (`jeChat`, seit 0.41.3) legt jedem Chat
   einen Ordner `<Zeit>` darin an, sonst teilen sich die Chats den Ordner. Beim Umbenennen behält der Ordner seinen Namen. Beim Löschen des
   Projekts geht er nur mit, wenn er leer ist und kein Chat darin arbeitet.
-- **Basisordner (seit 0.41.2, `basisordner.go`):** Unter ihm entstehen `Projekte/<Name>` und `Chats/<Zeit>`. Vorgabe `~/Brain Agent`; der Nutzer
+- **Basisordner (seit 0.41.3, `basisordner.go`):** Unter ihm entstehen `Projekte/<Name>` und `Chats/<Zeit>`. Vorgabe `~/Brain Agent`; der Nutzer
   wählt ihn bei der Einrichtung (Schritt »Ordner für Projekte und Chats«) oder in den Einstellungen (`settings.json`:
   `basisordner`, frühere unter `fruehereBasisordner`). Vorhandene Ordner bleiben, wo sie sind; nur leere, unbenutzte
   Projektordner ziehen um. Ist er nicht erreichbar (Laufwerk nicht verbunden), entsteht kein Chat, und die Meldung nennt
