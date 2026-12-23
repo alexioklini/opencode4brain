@@ -291,6 +291,8 @@ function belCiteStatus(claim, sources) {
 function belFacts(text) {
   // a link's target is no figure (Beta 262: »[Termin](brain-mail:termin/<140 hex>)« in a calendar answer)
   const s = String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").replace(/\]\(\s*<?[^()\s>]*>?\s*\)/g, "]")
+    // nor are the digits of a file's name (»Tilgungsplan_120000_Euro.xlsx«, Beta 291)
+    .replace(BEL_FILE_NAMES, " ")
     // digits spoken of as digits are no figures (»die Ziffern 3 und 5 sind vertauscht«, Beta 263 win)
     .replace(/\b(ziffern?|stellen?)\s+\d(?:\s*(?:,|und|&|\/)\s*\d)*(?!\d)/giu, "$1")
     // a source named in brackets is no figure of the claim (»4,35 Mio. Euro (quartalsbericht.pdf, S. 2)«,
@@ -1432,7 +1434,8 @@ function createBelege(deps) {
     // the quick check (Beta 266): does each claim name its origin – every claim, no router call
     // beyond the claims' sorting above; whether the source backs it is »Gründlich prüfen«
     if (zitate) {
-      const known = [...(sources || []), ...(turn.chatFiles || []).map((path) => ({ path }))]
+      // also what this turn wrote: a sentence that names it is not »Quelle nicht gelesen« (both VMs, Beta 291)
+      const known = [...(sources || []), ...[...(turn.chatFiles || []), ...(written || [])].map((path) => ({ path }))]
       const status = (text) => {
         if (!sourceless) return belCiteStatus(text, known)
         // nothing read this round: a claim naming a file the chat read before still names its origin

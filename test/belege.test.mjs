@@ -1481,3 +1481,9 @@ test("switched on again: an answer that has its check is not checked anew", asyn
   assert.equal(router.calls.length, calls)
   assert.equal(logged.length, 1)
 })
+
+// both VMs, Beta 291: »Die Excel-Datei ist erstellt: Tilgungsplan_120000_….xlsx« was »Quelle nicht gelesen«
+test("the digits of a file's name are no figures; a file the turn wrote is known", () => {
+  assert.deepEqual(plain(lib.belFacts("Die Datei ist erstellt: Tilgungsplan_120000_Euro_15_Jahre.xlsx")), [])
+  assert.equal(lib.belFacts("In plan-2026.xlsx stehen 12 Kredite.").length, 1)
+})

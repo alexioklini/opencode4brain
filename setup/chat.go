@@ -349,7 +349,7 @@ func (a *appServer) chatsView() (map[string]any, error) {
 		if projects.find(mine) == nil {
 			mine = ""
 		}
-		c := &chatItem{Project: mine, ID: s.ID, Title: s.Title, Directory: s.dir(), Created: s.Time.Created, Updated: s.Time.Updated, State: "idle",
+		c := &chatItem{Project: mine, ID: s.ID, Title: plainTitle(s.Title), Directory: s.dir(), Created: s.Time.Created, Updated: s.Time.Updated, State: "idle",
 			hidden: hiddenRun(s.Metadata)}
 		if c.Updated == 0 {
 			c.Updated = c.Created
@@ -558,6 +558,25 @@ func (a *appServer) followUpInChat(key, runID, question, context string) (map[st
 	}
 	return map[string]any{"id": id}, nil
 }
+
+// plainTitle: the title a model gave the chat, without what small models put around it (»Title: …«,
+// »**…**«, quotes; both VMs, Beta 291).
+func plainTitle(t string) string {
+	out := strings.TrimSpace(titleLead.ReplaceAllString(strings.TrimSpace(t), ""))
+	out = strings.TrimSpace(strings.TrimLeft(out, "#"))
+	// only a pair around the whole title goes, never marks inside it
+	for _, m := range []string{"**", "__", "`", "\""} {
+		if len(out) > 2*len(m) && strings.HasPrefix(out, m) && strings.HasSuffix(out, m) && strings.Count(out, m) == 2 {
+			out = strings.TrimSpace(out[len(m) : len(out)-len(m)])
+		}
+	}
+	if out = strings.TrimSpace(titleLead.ReplaceAllString(out, "")); out == "" {
+		return t
+	}
+	return out
+}
+
+var titleLead = regexp.MustCompile(`(?i)^(\*\*)?(chat[- ]?)?(title|titel)(\*\*)?\s*:(\*\*)?\s*`)
 
 // chatEmpty: nobody wrote in the chat yet.
 func (e *env) chatEmpty(id string) (bool, error) {

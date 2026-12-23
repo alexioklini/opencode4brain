@@ -372,3 +372,12 @@ func TestChatTitlesById(t *testing.T) {
 		t.Errorf("titles: %v", titles)
 	}
 }
+
+func TestPlainTitle(t *testing.T) {
+	for in, want := range map[string]string{"Title: Kreditantrag": "Kreditantrag", "**Tilgungsplan 2026**": "Tilgungsplan 2026", "**Titel:** Bericht": "Bericht",
+		"# Umsatz": "Umsatz", "\"Zitat\"": "Zitat", "Bericht **neu**": "Bericht **neu**", "Titelverteidigung im Verein": "Titelverteidigung im Verein", "Title:": "Title:", "": "", "A \"B\"": "A \"B\""} {
+		if got := plainTitle(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

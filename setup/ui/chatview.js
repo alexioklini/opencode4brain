@@ -1429,18 +1429,19 @@
       post({ brain: 'belege-open', session: S.id, message: mark.getAttribute('data-msg') });
       return;
     }
-    // an underlined sentence: the popover at that claim (a selection being made is left alone)
-    var under = ev.target.closest && ev.target.closest('.cv-bel-u');
-    if (under && S && !(window.getSelection && String(window.getSelection()).length)) {
-      belTipHide(false);
-      post({ brain: 'belege-open', session: S.id, message: under.getAttribute('data-msg'), claim: Number(under.getAttribute('data-n')) });
-      return;
-    }
+    // a link first, also inside an underlined sentence: it opens its file (mac-test, Beta 291: »Belege« opened)
     var a = ev.target.closest && ev.target.closest('a');
     if (a) {
       ev.preventDefault();
       var out = linkOut(a.getAttribute('data-href') || a.getAttribute('href'));
       if (out) post({ brain: 'link', url: out });
+      return;
+    }
+    // an underlined sentence: the popover at that claim (a selection being made is left alone)
+    var under = ev.target.closest && ev.target.closest('.cv-bel-u');
+    if (under && S && !(window.getSelection && String(window.getSelection()).length)) {
+      belTipHide(false);
+      post({ brain: 'belege-open', session: S.id, message: under.getAttribute('data-msg'), claim: Number(under.getAttribute('data-n')) });
       return;
     }
     var copy = ev.target.closest && ev.target.closest('.cv-copy');

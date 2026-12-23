@@ -165,6 +165,10 @@ test("chat view: under an answer only a marker »Belege« – it pulses while th
     await send([BEL_FULL(at += 1000)])
     await until(() => !document.querySelector(".cv-bel-running"))
     assert.equal((await mark()).label, "Belege: 1 belegt · 1 Widerspruch · 1 Befund in Dateien")
+    // a link inside an underlined sentence opens its file, not »Belege« (mac-test, Beta 291)
+    await page.evaluate(() => { const u = document.querySelector(".cv-bel-u"), l = document.createElement("a"); l.id = "probe"; l.setAttribute("data-href", "/Users/x/a.pptx"); l.textContent = "a.pptx"; u.appendChild(l); l.click(); l.remove() })
+    await until(() => window.saidToWindow.some((x) => x && x.brain === "link"))
+    assert.deepEqual(await page.evaluate(() => [window.saidToWindow.filter((x) => x.brain === "link").map((x) => x.url), window.saidToWindow.some((x) => x.brain === "belege-open")]), [["file:///Users/x/a.pptx"], false])
     // »In diesem Chat prüfen« off: the underlines go though there are findings, the marker stays; on: back
     const lines = () => page.$$eval(".cv-bel-u", (x) => x.length)
     const shown = await lines()
