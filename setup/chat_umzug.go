@@ -10,7 +10,8 @@ package main
 //	               nobody changed since – go into the new results folder, with their subfolders
 //	               below the old one, and its work folder into the new one. Nothing is overwritten
 //	               (»Brief (2).docx«); on the same drive renamed, else copied, checked and the old
-//	               one deleted. What fails stays and is counted. The plugin's note gets the new
+//	               one deleted. From a folder made for this chat alone also what it wrote right
+//	               into it. What fails stays and is counted. The plugin's note gets the new
 //	               paths (links, deletion). Not while the chat works.
 //	Liegen lassen  the old folder (or, for the personal folder, the old results folder) becomes a
 //	               folder of this chat, read only, so it still reads its old files.
@@ -136,6 +137,7 @@ type chatMovePlanned struct {
 	results   []string // the chat's own results in the old results folder, unchanged since
 	work      string   // its work folder with files in it ("" when none or the same as the new one)
 	workFiles int
+	old, neu  string // the folders themselves: files the chat wrote right into its own old one go along
 }
 
 func (e *env) chatMovePlan(id, old, to string) chatMovePlanned {
@@ -150,6 +152,28 @@ func (e *env) chatMovePlan(id, old, to string) chatMovePlanned {
 				k = strings.ToLower(file)
 			}
 			if seen[k] || !inAnyFolder(k, []string{p.from.Results}) || (p.from.WorkExists && inAnyFolder(k, []string{p.from.Work})) {
+				continue
+			}
+			seen[k] = true
+			if chatResultUnchanged(r.Path, r.Size, r.Modified) {
+				p.results = append(p.results, file)
+			}
+		}
+	}
+	// a folder made for this chat: what it wrote beside its results folder would stay there unseen and
+	// without access (mac-test and win-test, Beta 286). In a folder the user chose it stays: there it
+	// may be the user's own file, changed by the chat.
+	if e.ownChatFolder(old) && !same(old, to) {
+		p.old, p.neu = filepath.Clean(old), filepath.Clean(to)
+		seen := map[string]bool{}
+		for _, r := range e.readChatFiles(id).Results {
+			file := filepath.Clean(filepath.FromSlash(r.Path))
+			k := file
+			if runtime.GOOS != "linux" {
+				k = strings.ToLower(file)
+			}
+			if seen[k] || !inAnyFolder(k, []string{p.old}) || inAnyFolder(k, []string{filepath.Join(p.old, ".opencode")}) ||
+				(p.from.Results != "" && inAnyFolder(k, []string{p.from.Results})) || (p.from.WorkExists && inAnyFolder(k, []string{p.from.Work})) {
 				continue
 			}
 			seen[k] = true
@@ -181,18 +205,25 @@ func (e *env) chatMoveFiles(id string, p chatMovePlanned) (chatMoveCount, int) {
 		return p
 	}
 	for _, file := range p.results {
+		base, direct := p.to.Results, false
 		rel, err := filepath.Rel(p.from.Results, file)
+		if (err != nil || strings.HasPrefix(rel, "..")) && p.old != "" {
+			base, direct = p.neu, true
+			rel, err = filepath.Rel(p.old, file)
+		}
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		target, err := moveFileSafe(file, filepath.Join(p.to.Results, rel))
+		target, err := moveFileSafe(file, filepath.Join(base, rel))
 		if err != nil {
 			failed++
 			continue
 		}
 		renamed[key(file)] = target
 		done.count++
-		done.results++
+		if !direct {
+			done.results++
+		}
 	}
 	if p.work != "" {
 		_ = filepath.Walk(p.work, func(path string, info os.FileInfo, err error) error {

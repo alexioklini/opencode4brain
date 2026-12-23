@@ -28,7 +28,7 @@ function belSwitchLoad(chatID) {
   api('GET', 'belege/schalter?id=' + encodeURIComponent(chatID)).then(function (res) {
     var was = belState.on[chatID];
     belState.on[chatID] = !(res && res.on === false);
-    if (was !== belState.on[chatID]) belPaint(chatID);
+    if (was !== belState.on[chatID]) { belPaint(chatID); belPost(chatID, []); }
   }).catch(function () { /* stays as known */ });
 }
 // »In diesem Chat prüfen« switched: stored; on – the last answer is checked if it was not yet
@@ -36,6 +36,7 @@ function belSwitchSet(chatID, on) {
   var was = belState.on[chatID];
   belState.on[chatID] = on;
   belPaint(chatID);
+  belPost(chatID, []);   // off: the answers' underlines go, on: they are back
   api('POST', 'belege/schalter', { id: chatID, on: on }).then(function (res) {
     belState.on[chatID] = !(res && res.on === false);
     belPaint(chatID);
@@ -43,6 +44,7 @@ function belSwitchSet(chatID, on) {
   }).catch(function (e) {
     belState.on[chatID] = was;
     belPaint(chatID);
+    belPost(chatID, []);
     if (typeof toast === 'function') toast(e.message);
   });
 }
@@ -51,7 +53,7 @@ function belPost(chatID, entries) {
   var f = typeof state !== 'undefined' && state.frame;
   var frame = typeof document !== 'undefined' && document.getElementById('chat-frame');
   if (!f || !f.base || !f.ready || !frame || !frame.contentWindow) return false;
-  frame.contentWindow.postMessage({ brain: 'belege', session: chatID, entries: entries || belAll(chatID), prices: belState.prices }, f.base);
+  frame.contentWindow.postMessage({ brain: 'belege', session: chatID, entries: entries || belAll(chatID), prices: belState.prices, on: belChatOn(chatID) }, f.base);
   return true;
 }
 // the checks and the ones running, as the frame takes them

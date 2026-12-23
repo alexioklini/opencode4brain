@@ -290,6 +290,7 @@
     if (typeof e.summary === 'string' && e.summary) return 'Belege: ' + e.summary + (k.files ? ' · ' + k.files + (k.files === 1 ? ' Befund in Dateien' : ' Befunde in Dateien') : '');
     return 'Belege: ' + k.open + ' offen';
   }
+  var belOff = {};     // chat → true: »In diesem Chat prüfen« is off
   var belAsked = {};   // »sessionID messageID« → »Belege prüfen« clicked under it
   function belegeHtml(id) {
     var e = S && belege[S.id] && belege[S.id][id];
@@ -339,6 +340,9 @@
   function belUnderline(el, id) {
     var e = S && belege[S.id] && belege[S.id][id];
     if (!e || e.running || !Array.isArray(e.aussagen)) return;
+    // the check switched off in this chat: no underlines (the marker still opens what was found) –
+    // only an answer checked by hand since then has them
+    if (belOff[S.id] && !belAsked[S.id + ' ' + id]) return;
     var boxes = el.querySelectorAll('.cv-text');
     if (!boxes.length) return;
     // the text nodes of the answer and, letter by letter, where each kept character stands
@@ -466,6 +470,12 @@
       // only what changed is drawn anew: the same checks again redrew every answer (flicker)
       if (JSON.stringify(mine[e.messageID] || null) !== before) changed[e.messageID] = true;
     });
+    if (typeof d.on === 'boolean' && d.on === !!belOff[sid]) {
+      belOff[sid] = !d.on;
+      if (!d.on) Object.keys(belAsked).forEach(function (k) { if (k.indexOf(sid + ' ') === 0) delete belAsked[k]; });
+      Object.keys(mine).forEach(function (id) { changed[id] = true; });
+      belTipHide(false);
+    }
     Object.keys(changed).forEach(function (id) { belRedraw(sid, id); });
   }
 
@@ -1403,7 +1413,10 @@
           if (belege[sid] && belege[sid][amid] && belege[sid][amid].running) { delete belege[sid][amid]; belRedraw(sid, amid); }
           banner('Die Belege konnten nicht geprüft werden.');
         });
-      } else post({ brain: 'belege-gruendlich', session: sid, message: amid, umfang: belText(S.msgs[amid]).length });
+      } else {
+        belAsked[sid + ' ' + amid] = true;
+        post({ brain: 'belege-gruendlich', session: sid, message: amid, umfang: belText(S.msgs[amid]).length });
+      }
       return;
     }
     var mark = ev.target.closest && ev.target.closest('.cv-bel-mark');

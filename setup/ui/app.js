@@ -673,13 +673,26 @@ function drawSide() {
     if (typeof drawHome === 'function' && drawHome.areas != null && drawHome.areas !== homeAreas().map(function (a) { return a.id; }).join()) redrawHome();
     return;
   }
+  // the open chat was in sight and the list is sorted anew (it works now, or has answered): it stays in
+  // sight (both VMs, Beta 286: gone below a project's chats until the answer was there). Whoever
+  // scrolled away from it stays where they are.
+  var seen = chatBox && inSight(chatBox, chatBox.querySelector('.chat-item.on'));
   drawSide.last = whole;
   list.innerHTML = whole;
   $('side-nav').scrollTop = navScroll;
   $('side-chats').scrollTop = chatScroll;
+  var open = seen && $('side-chats').querySelector('.chat-item.on');
+  if (open && !inSight($('side-chats'), open)) open.scrollIntoView({ block: 'nearest' });
   bindSide();
   // an area came or went (Besprechung, Übersetzungen, KI-Applikationen load later): the start page's cards follow
   if (typeof drawHome === 'function' && drawHome.areas != null && drawHome.areas !== homeAreas().map(function (a) { return a.id; }).join()) redrawHome();
+}
+
+// Whether the row is wholly visible in its scrolling box.
+function inSight(box, row) {
+  if (!box || !row) return false;
+  var b = box.getBoundingClientRect(), r = row.getBoundingClientRect();
+  return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
 }
 
 function bindGo(root) {

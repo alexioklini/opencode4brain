@@ -926,16 +926,20 @@ async function piiFileParts(request, convert, images) {
   const out = { dokumente: 0, ohneText: 0, bilder: 0, bilderRaus: 0, andere: 0 }
   const messages = request && Array.isArray(request.messages) ? request.messages : []
   // the pictures first, asked together
-  const pictures = []
+  const pictures = [], readBy = new Map()
   for (const message of messages) {
     for (const part of Array.isArray(message && message.content) ? message.content : []) {
       if (part && (part.type === "file" || part.type === "media") && piiFileOf(part).kind === "bild") pictures.push(part)
       if (part && part.type === "tool-result" && part.result && part.result.type === "content" && Array.isArray(part.result.value))
-        for (const piece of part.result.value) if (piece && piece.type === "file" && piiFileOf(piece).kind === "bild") pictures.push(piece)
+        for (const piece of part.result.value) if (piece && piece.type === "file" && piiFileOf(piece).kind === "bild") { pictures.push(piece); readBy.set(piece, part.id || part.toolCallId || "") }
     }
   }
+  // which file a picture was read from (the call's own path): server.js knows the ones the chat made
+  const paths = new Map()
+  if (readBy.size) for (const message of messages) for (const part of Array.isArray(message && message.content) ? message.content : [])
+    if (part && part.type === "tool-call" && String(part.name || part.toolName || "").toLowerCase() === "read" && part.input && typeof part.input === "object") paths.set(part.id || part.toolCallId || "", piiToolPath(part.input))
   let allowed = []
-  if (pictures.length && images) { try { allowed = await images(pictures.map(piiFileOf)) } catch { allowed = [] } }
+  if (pictures.length && images) { try { allowed = await images(pictures.map((part) => ({ ...piiFileOf(part), path: (readBy.has(part) && paths.get(readBy.get(part))) || "" }))) } catch { allowed = [] } }
   const keep = new Set(pictures.filter((_, n) => Array.isArray(allowed) && allowed[n] === true))
   const swap = async (part) => {
     const file = piiFileOf(part)

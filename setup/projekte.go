@@ -1070,13 +1070,28 @@ func (a *appServer) archiveProject(id string, on bool) (map[string]any, error) {
 			}
 		}
 	}
-	went, failed := []string{}, 0
+	went, refused := []string{}, []string{}
 	for _, s := range list {
 		if e.oc("PATCH", "/api/session/"+url.PathEscape(s.ID), map[string]any{"archived": on}, nil) != nil {
-			failed++
+			refused = append(refused, s.ID)
 			continue
 		}
 		went = append(went, s.ID)
+	}
+	// one that is gone meanwhile did not fail: the window discards an empty chat as it leaves it
+	// (win-test, Beta 286: »1 Chat ließen sich nicht archivieren«)
+	failed := 0
+	if len(refused) > 0 {
+		there := map[string]bool{}
+		a, b, err := e.projectChats(id)
+		for _, s := range append(a, b...) {
+			there[s.ID] = true
+		}
+		for _, one := range refused {
+			if err != nil || there[one] {
+				failed++
+			}
+		}
 	}
 	_, err = e.changeProjects(func(d *projectData) error {
 		p := d.find(id)
@@ -1095,7 +1110,7 @@ func (a *appServer) archiveProject(id string, on bool) (map[string]any, error) {
 		}
 		return nil
 	})
-	return map[string]any{"chats": len(list) - failed, "fehler": failed}, err
+	return map[string]any{"chats": len(list) - len(refused), "fehler": failed}, err
 }
 
 // deleteProject: the project alone (how nil), or with all its chats as chat/delete does it. While

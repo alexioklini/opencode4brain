@@ -183,6 +183,36 @@ func TestChatMoveTakesFiles(t *testing.T) {
 	}
 }
 
+// Both VMs, Beta 286: a file the chat wrote right into its own folder stayed behind without a word.
+func TestChatMoveTakesFilesBesideTheResults(t *testing.T) {
+	h, d := newMoveHost(t)
+	neu := d.path("Projekte", "Neu")
+	os.MkdirAll(neu, 0o755)
+	old := filepath.Join(h.e.baseHome(), "Chats", "2026-12-23 16.00.00")
+	h.chat("s-own", old)
+	h.file("s-own", filepath.Join(old, "notiz.txt"), "notiz", true)
+	h.file("s-own", filepath.Join(old, "Daten", "a.csv"), "1;2", true)
+	h.file("s-own", filepath.Join(old, "Ergebnisse", "Brief.docx"), "brief", true)
+	h.file("s-own", filepath.Join(old, "vom-nutzer.txt"), "x", false)
+	if got, _, err := h.move("s-own", neu, ""); err != nil || got.Ask == nil || got.Ask.Results != 3 {
+		t.Fatalf("asked: %+v %v", got, err)
+	}
+	if got, _, err := h.move("s-own", neu, "move"); err != nil || got.Moved != 3 || got.Failed != 0 {
+		t.Fatalf("moved: %+v %v", got, err)
+	}
+	if read(t, filepath.Join(neu, "notiz.txt")) != "notiz" || read(t, filepath.Join(neu, "Daten", "a.csv")) != "1;2" ||
+		read(t, filepath.Join(neu, "Ergebnisse", "Brief.docx")) != "brief" || read(t, filepath.Join(old, "vom-nutzer.txt")) != "x" {
+		t.Error("files are not where they belong")
+	}
+	// a folder the user chose: a file changed there is not taken away
+	chosen := d.path("Meine Akten")
+	h.chat("s-user", chosen)
+	h.file("s-user", filepath.Join(chosen, "liste.txt"), "geändert", true)
+	if got, _, err := h.move("s-user", neu, "move"); err != nil || got.Moved != 0 || read(t, filepath.Join(chosen, "liste.txt")) != "geändert" {
+		t.Errorf("the user's folder: %+v %v", got, err)
+	}
+}
+
 // »Liegen lassen«: the old folder becomes a folder of the chat, read only; the files stay.
 func TestChatMoveLeavesFiles(t *testing.T) {
 	h, d := newMoveHost(t)

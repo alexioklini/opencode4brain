@@ -61,6 +61,22 @@
           "text": "Leere Ergebnisse, Listen und Zahlen aus OnBase und TAMBAS lösen keine Frage nach »Anweisungen an den Assistenten« mehr aus. Echte Anweisungen in Texten werden besser erkannt."
         },
         {
+          "titel": "Eigene Bilder",
+          "text": "Zeichnet Brain Agent selbst ein Diagramm ohne geschützte Daten, fragt es nicht mehr, ob es das Bild ansehen darf."
+        },
+        {
+          "titel": "Lyric",
+          "text": "Lange Denkpausen ohne Antwort, zum Beispiel bei Diagrammen, brechen jetzt von selbst ab und die Antwort kommt."
+        },
+        {
+          "titel": "Belege aus heißt aus",
+          "text": "Schaltest du »Belege« in einem Chat aus, verschwinden auch die Unterstreichungen. Reine Dateilisten werden nicht mehr unterstrichen."
+        },
+        {
+          "titel": "Dateien ziehen mit",
+          "text": "Übernimmt ein Chat die Einstellungen eines Projekts, kommen auf Wunsch alle Dateien mit, die er in seinem Ordner angelegt hat."
+        },
+        {
           "titel": "Updates",
           "text": "Ist ein Update gerade nicht erreichbar, versucht Brain Agent es von selbst weiter, bis es klappt."
         },

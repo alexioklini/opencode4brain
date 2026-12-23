@@ -2677,3 +2677,9 @@ nicht geprüft. Eigene Texte des TAMBAS- und des OnBase-Konnektors (Leitfaden, L
 Stichwörter und Workflows, Fehlermeldungen) werden nicht geprüft; Daten daraus und Dokumenttexte schon. Gemessen mit
 Clef Flash (erfundene Texte): leere Tabellen vorher 0,72–0,81 (Fehlalarm), eine Anweisung in einem Dokumenttitel vorher 0,21 und
 0,39 (übersehen), allein geprüft 0,69 und 0,94.
+
+**Selbst gezeichnete Bilder (ab Plugin 0.36.30, `selfDrawn` in `src/server.js`).** Die Rückfrage »Das Bild … geht ungeschwärzt an …«
+entfällt nur, wenn alles zutrifft: Neben dem PNG liegt ein gleichnamiges SVG, das die Schreibwerkzeuge dieses Chats angelegt haben und
+das seither unverändert ist; das SVG enthält keine eingebetteten Bilder oder Verweise nach außen; der PII-Dienst findet in seinem Text
+nichts zu Schützendes (geprüft mit und ohne Trennung der Textstücke); und das PNG ist Byte für Byte die Zeichnung dieses SVG (neu
+gezeichnet und verglichen). Bei jedem Zweifel, Fehler oder ohne PII-Dienst fragt Brain Agent wie bisher.

@@ -91,14 +91,14 @@ function proArchive(p) {
   if (isView('projekt', p.id) || (c && c.project === p.id)) go({ kind: 'home' });
   api('POST', 'projekte/archivieren', { id: p.id, on: true }).then(function (res) {
     toast('Projekt „' + p.name + '“ archiviert' + (res.chats ? ', mit ' + proCount(res.chats) : '') + '. Es liegt unter »Archiv«.' +
-      (res.fehler ? ' ' + proCount(res.fehler) + ' ließen sich nicht archivieren.' : ''), res.fehler ? 9000 : 0);
+      (res.fehler ? ' ' + proCount(res.fehler) + (res.fehler === 1 ? ' ließ' : ' ließen') + ' sich nicht archivieren.' : ''), res.fehler ? 9000 : 0);
     loadChats();
   }).catch(function (e) { toast(e.message); });
 }
 function proRestore(p) {
   api('POST', 'projekte/archivieren', { id: p.id, on: false }).then(function (res) {
     toast('Projekt „' + p.name + '“ wiederhergestellt' + (res.chats ? ', mit ' + proCount(res.chats) : '') + '.' +
-      (res.fehler ? ' ' + proCount(res.fehler) + ' blieben im Archiv.' : ''), res.fehler ? 9000 : 0);
+      (res.fehler ? ' ' + proCount(res.fehler) + (res.fehler === 1 ? ' blieb' : ' blieben') + ' im Archiv.' : ''), res.fehler ? 9000 : 0);
     loadChats(); loadArchive();
   }).catch(function (e) { toast(e.message); });
 }

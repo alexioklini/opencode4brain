@@ -1456,3 +1456,12 @@ test("quick check: chains, a unit from the header, percent against a share; an e
     "Der Anteil von A liegt bei 58 %.",
   ]) assert.equal(lib.belFromPool(no, pool), false, no)
 })
+
+// Bank, 23.12.2026: the list of the diagrams was underlined as »ohne Quellenangabe«.
+test("sentences: lines that only name files are left out, one that says something stays", () => {
+  assert.deepEqual(plain(lib.belSentences(["**Dateien** (je SVG-Quelle und PNG, beide im Ergebnisse-Ordner):", "",
+    "- [zustandsdiagramm-wpb01-2.svg](Ergebnisse/zustandsdiagramm-wpb01-2.svg) · [PNG](Ergebnisse/zustandsdiagramm-wpb01-2.png)",
+    "- `bericht (geprüft).docx`", "- [foto.jpg](foto.jpg), [ton.mp3](ton.mp3)", "",
+    "- [umsatz.xlsx](umsatz.xlsx): 12 % mehr Umsatz im Jahr 2026"].join("\n"))),
+    ["umsatz.xlsx: 12 % mehr Umsatz im Jahr 2026"])
+})

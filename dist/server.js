@@ -929,16 +929,20 @@ async function piiFileParts(request, convert, images) {
   const out = { dokumente: 0, ohneText: 0, bilder: 0, bilderRaus: 0, andere: 0 }
   const messages = request && Array.isArray(request.messages) ? request.messages : []
   // the pictures first, asked together
-  const pictures = []
+  const pictures = [], readBy = new Map()
   for (const message of messages) {
     for (const part of Array.isArray(message && message.content) ? message.content : []) {
       if (part && (part.type === "file" || part.type === "media") && piiFileOf(part).kind === "bild") pictures.push(part)
       if (part && part.type === "tool-result" && part.result && part.result.type === "content" && Array.isArray(part.result.value))
-        for (const piece of part.result.value) if (piece && piece.type === "file" && piiFileOf(piece).kind === "bild") pictures.push(piece)
+        for (const piece of part.result.value) if (piece && piece.type === "file" && piiFileOf(piece).kind === "bild") { pictures.push(piece); readBy.set(piece, part.id || part.toolCallId || "") }
     }
   }
+  // which file a picture was read from (the call's own path): server.js knows the ones the chat made
+  const paths = new Map()
+  if (readBy.size) for (const message of messages) for (const part of Array.isArray(message && message.content) ? message.content : [])
+    if (part && part.type === "tool-call" && String(part.name || part.toolName || "").toLowerCase() === "read" && part.input && typeof part.input === "object") paths.set(part.id || part.toolCallId || "", piiToolPath(part.input))
   let allowed = []
-  if (pictures.length && images) { try { allowed = await images(pictures.map(piiFileOf)) } catch { allowed = [] } }
+  if (pictures.length && images) { try { allowed = await images(pictures.map((part) => ({ ...piiFileOf(part), path: (readBy.has(part) && paths.get(readBy.get(part))) || "" }))) } catch { allowed = [] } }
   const keep = new Set(pictures.filter((_, n) => Array.isArray(allowed) && allowed[n] === true))
   const swap = async (part) => {
     const file = piiFileOf(part)
@@ -2936,6 +2940,23 @@ function officeEnvDir(env = process.env, home = os.homedir(), platform = process
   if (env.XDG_CONFIG_HOME) return path.join(env.XDG_CONFIG_HOME, "opencode", "python-env")
   if (platform === "win32" && env.APPDATA) return path.join(env.APPDATA, "opencode", "python-env")
   return path.join(home, ".config", "opencode", "python-env")
+}
+
+/**
+ * The words of an SVG, twice (parts apart and joined, a name may be split over two <tspan>), or null
+ * when it could show something its text does not say: a picture or another file inside, a DTD.
+ */
+function svgTexts(svg) {
+  const s = String(svg || "").replace(/<!--[\s\S]*?-->/g, "")
+  if (!/<svg[\s>]/i.test(s) || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet|<\s*(?:\w+:)?(?:image|feImage|foreignObject|script|iframe)\b|@import|data:/i.test(s)) return null
+  for (const m of s.matchAll(/\bhref\s*=\s*(["'])\s*([^"']*)\1/gi)) if (!m[2].startsWith("#")) return null
+  for (const m of s.matchAll(/url\(\s*["']?\s*([^)"']*)/gi)) if (!m[1].startsWith("#")) return null
+  const plain = (joint) => s.replace(/<style\b[\s\S]*?<\/style\s*>/gi, joint).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;"))
+    .replace(/<[^>]*>/g, joint)
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ").trim()
+  return [plain(" "), plain("")]
 }
 
 // The interpreter the skill names (the one with the libraries) and the one it is built from.
@@ -6564,6 +6585,17 @@ const BEL_ABBREV = new Set(["z", "b", "d", "h", "u", "a", "s", "ca", "bzw", "ggf
   "mo", "di", "mi", "do", "fr", "sa", "so", "st", "str", "ff", "f", "i", "e", "v", "o", "zzgl", "max", "min", "rd", "bspw", "lt", "gem"])
 const BEL_COURTESY = /^(die (gründliche )?prüfung ist (abgeschlossen|fertig)|gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
 
+/** A line that only names files (»[a.svg](a.svg) · [PNG](a.png)«, Bank 23.12.2026) states nothing. */
+const BEL_FILE_NAMES = /[^\s\[\](){}·,;|]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|json|svg|png|jpe?g|gif|webp|html?|mp3|wav|m4a|mp4|zip)\b/gi
+function belFileLine(line) {
+  const t = String(line).replace(/\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "`$1`")
+    // a whole name between marks may hold blanks and brackets: »bericht (geprüft).docx«
+    .replace(/`+([^`\n]+\.[a-z\d]{2,5})`+/gi, (_, name) => " " + name.replace(/[^\p{L}\d.]+/gu, "_") + " ").replace(/[*_`]/g, "")
+  if (!(t.match(BEL_FILE_NAMES) || []).length) return false
+  const rest = t.replace(BEL_FILE_NAMES, " ").replace(/\b(?:PDF|SVG|PNG|JPE?G|GIF|WEBP|DOCX|XLSX|PPTX|CSV|HTML|MD|Word|Excel|PowerPoint|und)\b/g, " ")
+  return !/[\p{L}\d]/u.test(rest)
+}
+
 /** Markdown answer → plain lines: no code blocks, headings, separators; table rows as »cell – cell«. */
 function belPlain(markdown) {
   const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n")
@@ -6590,6 +6622,7 @@ function belPlain(markdown) {
       out.push("")
       continue
     }
+    if (belFileLine(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ""))) { out.push(""); continue }
     out.push(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s*>\s?/, ""))
   }
   return out.join("\n")
@@ -11135,13 +11168,50 @@ const plugin = {
       })
       try { child.stdin.end(m[2]) } catch { resolve("") }
     })
+    // A picture this chat drew itself (operator 2026-12-23): no question when its source is an SVG the
+    // chat's own tools wrote, that SVG holds nothing the vault would mask, and the picture is that
+    // SVG drawn anew, byte for byte. Its words are then what the model may read as text anyway.
+    // Anything else – a doubt, an error, no vault – is asked as before.
+    const drawnHere = new Map()   // png|mtime|size|svg mtime → true | false
+    const drawScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "infografik", "scripts", "render.py")
+    async function selfDrawn(sessionID, file) {
+      const given = String(file.path || "").replace(/^~(?=[\\/]|$)/, os.homedir())
+      if (!/\.png$/i.test(given) || !belVault) return false
+      const png = path.resolve((await writePlaces(sessionID))[0] || process.cwd(), given), svg = png.replace(/\.png$/i, ".svg")
+      let dir = ""
+      try {
+        if (!(await ownFile(sessionID, svg))) return false
+        const a = fs.statSync(png), b = fs.statSync(svg)
+        if (b.size > 2 * 1024 * 1024) return false
+        const key = [png, a.mtimeMs, a.size, b.mtimeMs, b.size].join("|")
+        if (drawnHere.has(key)) return drawnHere.get(key)
+        const texts = svgTexts(fs.readFileSync(svg, "utf8"))
+        let ok = false
+        if (texts) {
+          const got = await belVault.anonymize(await vaultSession(sessionID), texts.map((text) => ({ text, mode: "full", source: "Bild" })), false, false, [], { auto: true })
+          ok = Boolean(got && Array.isArray(got.texts) && got.texts.length === texts.length && got.texts.every((text, n) => text === texts[n]))
+        }
+        if (ok) {
+          const bytes = fs.readFileSync(png)
+          dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-bild-"))
+          const copy = path.join(dir, "bild.png")
+          const drawn = await new Promise((resolve) => execFile(officeInterpreter(officeEnvDir()), [drawScript, svg, "--out", copy, "--like", png], { timeout: 15000, windowsHide: true }, (error) => resolve(!error)))
+          ok = drawn && fs.readFileSync(copy).equals(bytes)
+        }
+        if (drawnHere.size > 200) drawnHere.clear()
+        drawnHere.set(key, ok)
+        return ok
+      } catch { return false } finally { if (dir) try { fs.rmSync(dir, { recursive: true, force: true }) } catch {} }
+    }
     async function imagesAllowed(input, files) {
       if (!(await chatAttended(input).catch(() => false))) return files.map(() => false)
       const root = await secRoot(input.sessionID).catch(() => input.sessionID)
       let known = imageAnswers.get(root)
       if (!known) { known = new Map(); imageAnswers.set(root, known); if (imageAnswers.size > 300) imageAnswers.delete(imageAnswers.keys().next().value) }
       const keys = files.map(imageKey)
-      const open = [...new Set(keys.filter((k) => !known.has(k)))]
+      let open = [...new Set(keys.filter((k) => !known.has(k)))]
+      for (const k of open) if (await selfDrawn(input.sessionID, files[keys.indexOf(k)])) known.set(k, true)
+      open = open.filter((k) => !known.has(k))
       if (open.length) {
         const items = await Promise.all(open.map(async (k) => {
           const file = files[keys.indexOf(k)]

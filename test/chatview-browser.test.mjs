@@ -165,6 +165,17 @@ test("chat view: under an answer only a marker »Belege« – it pulses while th
     await send([BEL_FULL(at += 1000)])
     await until(() => !document.querySelector(".cv-bel-running"))
     assert.equal((await mark()).label, "Belege: 1 belegt · 1 Widerspruch · 1 Befund in Dateien")
+    // »In diesem Chat prüfen« off: the underlines go though there are findings, the marker stays; on: back
+    const lines = () => page.$$eval(".cv-bel-u", (x) => x.length)
+    const shown = await lines()
+    assert.ok(shown > 0)
+    const turn = (on) => page.evaluate((on) => window.postMessage({ brain: "belege", session: "ses_custom", entries: [], on }, "*"), on)
+    await turn(false)
+    await until(() => !document.querySelector(".cv-bel-u"))
+    assert.equal((await mark()).level, "bad")
+    assert.match(await page.textContent(".cv-text"), /4,53 Mio\. Euro/)
+    await turn(true)
+    await until((n) => document.querySelectorAll(".cv-bel-u").length === n, shown)
     // a click: the window opens its popover for this answer
     await page.click(".cv-bel-mark")
     await until(() => window.saidToWindow.some((x) => x && x.brain === "belege-open"))

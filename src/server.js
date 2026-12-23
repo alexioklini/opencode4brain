@@ -1431,13 +1431,50 @@ const plugin = {
       })
       try { child.stdin.end(m[2]) } catch { resolve("") }
     })
+    // A picture this chat drew itself (operator 2026-12-23): no question when its source is an SVG the
+    // chat's own tools wrote, that SVG holds nothing the vault would mask, and the picture is that
+    // SVG drawn anew, byte for byte. Its words are then what the model may read as text anyway.
+    // Anything else – a doubt, an error, no vault – is asked as before.
+    const drawnHere = new Map()   // png|mtime|size|svg mtime → true | false
+    const drawScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "infografik", "scripts", "render.py")
+    async function selfDrawn(sessionID, file) {
+      const given = String(file.path || "").replace(/^~(?=[\\/]|$)/, os.homedir())
+      if (!/\.png$/i.test(given) || !belVault) return false
+      const png = path.resolve((await writePlaces(sessionID))[0] || process.cwd(), given), svg = png.replace(/\.png$/i, ".svg")
+      let dir = ""
+      try {
+        if (!(await ownFile(sessionID, svg))) return false
+        const a = fs.statSync(png), b = fs.statSync(svg)
+        if (b.size > 2 * 1024 * 1024) return false
+        const key = [png, a.mtimeMs, a.size, b.mtimeMs, b.size].join("|")
+        if (drawnHere.has(key)) return drawnHere.get(key)
+        const texts = svgTexts(fs.readFileSync(svg, "utf8"))
+        let ok = false
+        if (texts) {
+          const got = await belVault.anonymize(await vaultSession(sessionID), texts.map((text) => ({ text, mode: "full", source: "Bild" })), false, false, [], { auto: true })
+          ok = Boolean(got && Array.isArray(got.texts) && got.texts.length === texts.length && got.texts.every((text, n) => text === texts[n]))
+        }
+        if (ok) {
+          const bytes = fs.readFileSync(png)
+          dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-bild-"))
+          const copy = path.join(dir, "bild.png")
+          const drawn = await new Promise((resolve) => execFile(officeInterpreter(officeEnvDir()), [drawScript, svg, "--out", copy, "--like", png], { timeout: 15000, windowsHide: true }, (error) => resolve(!error)))
+          ok = drawn && fs.readFileSync(copy).equals(bytes)
+        }
+        if (drawnHere.size > 200) drawnHere.clear()
+        drawnHere.set(key, ok)
+        return ok
+      } catch { return false } finally { if (dir) try { fs.rmSync(dir, { recursive: true, force: true }) } catch {} }
+    }
     async function imagesAllowed(input, files) {
       if (!(await chatAttended(input).catch(() => false))) return files.map(() => false)
       const root = await secRoot(input.sessionID).catch(() => input.sessionID)
       let known = imageAnswers.get(root)
       if (!known) { known = new Map(); imageAnswers.set(root, known); if (imageAnswers.size > 300) imageAnswers.delete(imageAnswers.keys().next().value) }
       const keys = files.map(imageKey)
-      const open = [...new Set(keys.filter((k) => !known.has(k)))]
+      let open = [...new Set(keys.filter((k) => !known.has(k)))]
+      for (const k of open) if (await selfDrawn(input.sessionID, files[keys.indexOf(k)])) known.set(k, true)
+      open = open.filter((k) => !known.has(k))
       if (open.length) {
         const items = await Promise.all(open.map(async (k) => {
           const file = files[keys.indexOf(k)]

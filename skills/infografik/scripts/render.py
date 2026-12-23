@@ -139,6 +139,7 @@ def main():
     p.add_argument("svg")
     p.add_argument("--out", help="PNG file (default: beside the SVG)")
     p.add_argument("--scale", type=float, default=2.0, help="PNG zoom, 1 to 4 (default 2)")
+    p.add_argument("--like", help=argparse.SUPPRESS)  # the plugin: at the zoom of this PNG, to compare both
     p.add_argument("--pdf", action="store_true", help="also write a PDF beside the PNG")
     a = p.parse_args()
 
@@ -151,6 +152,8 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
 
     w, h = svg_size(svg_file)
+    if a.like:
+        a.scale = struct.unpack(">I", Path(a.like).read_bytes()[16:20])[0] / w
     render_png(svg_file, out, a.scale, w, h)
     if a.pdf:
         render_pdf(svg_file, out.with_suffix(".pdf"), w, h)

@@ -318,3 +318,30 @@ test("»Neuer Chat« twice leaves one empty chat; the open chat is in sight belo
     assert.deepEqual(w.errors, [])
   } finally { await w.end() }
 })
+
+// both VMs, Beta 286: after sending, the open chat went out of sight below its project until the answer came
+test("projects: the open chat stays in sight when the list is sorted anew; whoever scrolled away stays there", async (t) => {
+  const w = await open(t, { projekte: TWO })
+  if (!w) return
+  try {
+    const { page } = w
+    await page.setViewportSize({ width: 1200, height: 520 })
+    await page.click('[data-chat="ses_a1"]')
+    const look = () => page.evaluate(() => ({ seen: inSight(document.querySelector("#side-chats"), document.querySelector(".chat-item.on")), top: document.querySelector("#side-chats").scrollTop }))
+    // the same list, the open chat now last and others before it
+    const resort = (n) => page.evaluate((n) => {
+      const mine = state.chats.find((c) => c.id === "ses_a1"), rest = state.chats.filter((c) => c.id !== "ses_a1" && !c.id.startsWith("ses_x"))
+      const more = Array.from({ length: n }, (_, i) => ({ ...mine, id: "ses_x" + i, title: "Chat " + i, updated: mine.updated + 1000 + i }))
+      state.chats = [...more, mine, ...rest]
+      drawSide()
+    }, n)
+    assert.equal((await look()).seen, true)
+    await resort(6)
+    assert.equal((await look()).seen, true, "still in sight")
+    await page.evaluate(() => { document.querySelector("#side-chats").scrollTop = 0 })
+    assert.equal((await look()).seen, false)
+    await resort(7)
+    assert.deepEqual(await look(), { seen: false, top: 0 }, "not pulled back")
+    assert.deepEqual(w.errors, [])
+  } finally { await w.end() }
+})

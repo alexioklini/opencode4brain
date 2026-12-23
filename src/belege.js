@@ -72,6 +72,17 @@ const BEL_ABBREV = new Set(["z", "b", "d", "h", "u", "a", "s", "ca", "bzw", "ggf
   "mo", "di", "mi", "do", "fr", "sa", "so", "st", "str", "ff", "f", "i", "e", "v", "o", "zzgl", "max", "min", "rd", "bspw", "lt", "gem"])
 const BEL_COURTESY = /^(die (gründliche )?prüfung ist (abgeschlossen|fertig)|gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
 
+/** A line that only names files (»[a.svg](a.svg) · [PNG](a.png)«, Bank 23.12.2026) states nothing. */
+const BEL_FILE_NAMES = /[^\s\[\](){}·,;|]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|json|svg|png|jpe?g|gif|webp|html?|mp3|wav|m4a|mp4|zip)\b/gi
+function belFileLine(line) {
+  const t = String(line).replace(/\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "`$1`")
+    // a whole name between marks may hold blanks and brackets: »bericht (geprüft).docx«
+    .replace(/`+([^`\n]+\.[a-z\d]{2,5})`+/gi, (_, name) => " " + name.replace(/[^\p{L}\d.]+/gu, "_") + " ").replace(/[*_`]/g, "")
+  if (!(t.match(BEL_FILE_NAMES) || []).length) return false
+  const rest = t.replace(BEL_FILE_NAMES, " ").replace(/\b(?:PDF|SVG|PNG|JPE?G|GIF|WEBP|DOCX|XLSX|PPTX|CSV|HTML|MD|Word|Excel|PowerPoint|und)\b/g, " ")
+  return !/[\p{L}\d]/u.test(rest)
+}
+
 /** Markdown answer → plain lines: no code blocks, headings, separators; table rows as »cell – cell«. */
 function belPlain(markdown) {
   const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n")
@@ -98,6 +109,7 @@ function belPlain(markdown) {
       out.push("")
       continue
     }
+    if (belFileLine(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ""))) { out.push(""); continue }
     out.push(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s*>\s?/, ""))
   }
   return out.join("\n")

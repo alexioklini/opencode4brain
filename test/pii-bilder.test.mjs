@@ -27,7 +27,7 @@ async function host(sessions) {
   globalThis.fetch = async (url, init = {}) => {
     const { pathname } = new URL(url)
     if (/^\/v1\/sessions\/.+\/tokens$/.test(pathname)) return new Response(JSON.stringify({ tokens: {} }), { status: 200 })
-    if (pathname === "/v1/anonymize") return new Response(JSON.stringify({ texts: JSON.parse(init.body).items.map((item) => item.text), review: null }), { status: 200 })
+    if (pathname === "/v1/anonymize") return new Response(JSON.stringify({ texts: JSON.parse(init.body).items.map((item) => item.text.replaceAll("Hans Muster", "[[PERSON_1]]")), review: null }), { status: 200 })
     return new Response("{}", { status: 404 })
   }
   const events = []
@@ -166,3 +166,41 @@ test("a document's text version: marked pages also for one page, and not worded 
   assert.equal(core.piiDocumentText("a.docx", "Text"), "Datei »a.docx« als Text, auf diesem Gerät gelesen:\n\nText")
 })
 
+
+// operator 2026-12-23: a diagram the chat drew itself was asked about like a foreign scan. A stand-in
+// for the skill's renderer: »draws« the bytes in bild.bin beside the SVG.
+test("a picture the chat drew from its own SVG goes without a question – only if nothing in it is protected and it is that drawing", async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(os.tmpdir() + "/pii-eigen-"))
+  const env = dir + "/env"
+  fs.mkdirSync(env + "/venv/bin", { recursive: true })
+  fs.writeFileSync(env + "/venv/bin/python", `#!/bin/sh\nshift; svg="$1"; cp "$(dirname "$svg")/bild.bin" "$3"\n`, { mode: 0o755 })
+  process.env.OPENCODE_PYTHON_ENV = env
+  const own = { ses_eigen: { id: "ses_eigen", agent: "Chat", directory: dir, location: { directory: dir } } }
+  const h = await host({ ...sessions, ...own })
+  const bytes = (uri) => Buffer.from(uri.split(",")[1], "base64")
+  let n = 0
+  const run = async ({ text = "Prüfung läuft", svgBody = "", written = true, drawn = PNG, shown = PNG }) => {
+    const name = "d" + ++n, svg = `${dir}/${name}/bild.svg`, png = `${dir}/${name}/bild.png`
+    fs.mkdirSync(dir + "/" + name)
+    fs.writeFileSync(svg, `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">${svgBody}<text>${text}</text></svg>`)
+    fs.writeFileSync(`${dir}/${name}/bild.bin`, bytes(drawn)); fs.writeFileSync(png, bytes(shown))
+    if (written) { await h.hooks["execute.after"]({ tool: "write", status: "completed", sessionID: "ses_eigen", input: { path: svg }, result: {} }); await wait(60) }
+    const input = request("ses_eigen", shown + "#" + n)   // another picture for the chat each time
+    input.messages[1].content[0].input = { path: png }
+    h.events.length = 0
+    const held = h.hooks.context(input)
+    for (let i = 0; i < 100 && !h.events.some((e) => e.name === "frage"); i++) { await wait(10); if (await Promise.race([held.then(() => true), wait(0).then(() => false)])) break }
+    const asked = h.events.some((e) => e.name === "frage")
+    if (asked) { const open = await h.methods.fragen({ sessionID: "ses_eigen" }); await h.methods.antworten({ id: open.fragen[0].id, answers: { [open.fragen[0].items[0].id]: "nein" } }) }
+    await held
+    return asked ? "gefragt" : pieces(input)[1].type
+  }
+  try {
+    assert.equal(await run({}), "file", "its own drawing")
+    assert.equal(await run({ text: "Hans Muster" }), "gefragt", "a name in it")
+    assert.equal(await run({ text: "Hans <tspan>Mus</tspan><tspan>ter</tspan>" }), "gefragt", "a name in pieces")
+    assert.equal(await run({ svgBody: '<image href="scan.png"/>' }), "gefragt", "a picture inside")
+    assert.equal(await run({ written: false }), "gefragt", "an SVG from elsewhere")
+    assert.equal(await run({ drawn: OTHER }), "gefragt", "another picture under its name")
+  } finally { delete process.env.OPENCODE_PYTHON_ENV; fs.rmSync(dir, { recursive: true, force: true }) }
+})

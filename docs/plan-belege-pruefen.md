@@ -624,3 +624,7 @@ dabei nicht beteiligt. Seit Beta 279 gilt:
   »Tsd.« nennt); ein **Prozentwert gegen den Anteil** (»48 %« gegen 0,48). Eine Aussage, die sich selbst
   als **Schätzung** ausweist (»geschätzt«, »Schätzung«, »vermutlich«, »angenommen«, »ohne Quelle«), zählt nie
   aus dem Gelesenen als »mit Quelle« (win-test 280: »etwa 80 Tsd. €« traf zufällig eine Zelle 80).
+
+**Nachtrag 23.12.2026 (Beta 287):** Ist »In diesem Chat prüfen« aus, zeigt der Chat keine Unterstreichungen, auch wenn es Befunde gibt; der Punkt
+unter der Antwort bleibt und öffnet sie. Beim Einschalten sind sie wieder da. Eine danach von Hand geprüfte Antwort zeigt ihre
+Unterstreichungen. Zeilen, die nur Dateien nennen (auch Bilder, »a.svg · PNG«), zählen nicht als Aussage.

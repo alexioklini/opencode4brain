@@ -51,6 +51,23 @@ function officeEnvDir(env = process.env, home = os.homedir(), platform = process
   return path.join(home, ".config", "opencode", "python-env")
 }
 
+/**
+ * The words of an SVG, twice (parts apart and joined, a name may be split over two <tspan>), or null
+ * when it could show something its text does not say: a picture or another file inside, a DTD.
+ */
+function svgTexts(svg) {
+  const s = String(svg || "").replace(/<!--[\s\S]*?-->/g, "")
+  if (!/<svg[\s>]/i.test(s) || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet|<\s*(?:\w+:)?(?:image|feImage|foreignObject|script|iframe)\b|@import|data:/i.test(s)) return null
+  for (const m of s.matchAll(/\bhref\s*=\s*(["'])\s*([^"']*)\1/gi)) if (!m[2].startsWith("#")) return null
+  for (const m of s.matchAll(/url\(\s*["']?\s*([^)"']*)/gi)) if (!m[1].startsWith("#")) return null
+  const plain = (joint) => s.replace(/<style\b[\s\S]*?<\/style\s*>/gi, joint).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;"))
+    .replace(/<[^>]*>/g, joint)
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ").trim()
+  return [plain(" "), plain("")]
+}
+
 // The interpreter the skill names (the one with the libraries) and the one it is built from.
 function officeInterpreter(envDir, platform = process.platform) {
   return platform === "win32" ? path.join(envDir, "venv", "Scripts", "python.exe") : path.join(envDir, "venv", "bin", "python")
