@@ -49,6 +49,10 @@ var (
 	// A failed update is tried agentRetries times in all, agentRetryWait × attempt apart.
 	agentRetries   = 3
 	agentRetryWait = 5 * time.Minute
+	// A file that cannot be loaded says nothing about the version (Beta 284: the manifest was out 37 s
+	// before the files; both test devices used up their attempts in 15 s and stayed on the old
+	// state): tried on until it is there, at first soon, then every hour.
+	agentLoadWaits = []time.Duration{time.Minute, 2 * time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour}
 	// forcedPatience: how long a forced update waits for a newer state to show before it counts
 	// as »already current« – only where the manifest came from GitHub (a copy of up to five
 	// minutes); the router's is fresh.
@@ -127,6 +131,9 @@ type agentInfo struct {
 	TriesSerial int64  `json:"triesSerial,omitempty"`
 	Tries       int    `json:"tries,omitempty"`
 	RetryAt     string `json:"retryAt,omitempty"`
+	// Loads: attempts at LoadsSerial that only failed because a file could not be loaded.
+	LoadsSerial int64 `json:"loadsSerial,omitempty"`
+	Loads       int   `json:"loads,omitempty"`
 	// Resume: chats an update interrupted; they are told to go on once it is through.
 	Resume []string `json:"resume,omitempty"`
 	// LastAck: the last answer to a forced update; Unsent while the router did not get it.
@@ -508,7 +515,11 @@ func (a *agent) check() {
 	// A failed attempt is tried again a while later.
 	if a.info.TriesSerial == m.Serial && a.info.RetryAt != "" {
 		if retry, err := time.Parse(time.RFC3339, a.info.RetryAt); err == nil && now.Before(retry) {
-			a.set("waiting", fmt.Sprintf("Update hat nicht geklappt – neuer Versuch um %s.", clock(retry)))
+			text := "Update hat nicht geklappt – neuer Versuch um %s."
+			if a.info.LoadsSerial == m.Serial {
+				text = "Update noch nicht ladbar – neuer Versuch um %s."
+			}
+			a.set("waiting", fmt.Sprintf(text, clock(retry)))
 			if retry.Before(a.nextCheck) {
 				a.nextCheck = retry
 			}
@@ -710,6 +721,7 @@ func (a *agent) update(forced bool) {
 	case exitOK:
 		a.info.Pending = nil
 		a.info.Tries, a.info.TriesSerial, a.info.RetryAt = 0, 0, ""
+		a.info.Loads, a.info.LoadsSerial = 0, 0
 		a.set("updated", fmt.Sprintf("Update um %s eingespielt.", clock(now)))
 		a.notice("updated", fmt.Sprintf("updated-%d", serial), "Brain-Agent aktualisiert",
 			"Update eingespielt.")
@@ -727,6 +739,10 @@ func (a *agent) update(forced bool) {
 		}
 	default:
 		reason := orDefault(lastLines(out.String(), "✗", 3), "unbekannter Fehler")
+		if commandID == "" && onlyDownloads(out.String()) {
+			a.loadAgain(serial, now)
+			break
+		}
 		if a.retry(serial, commandID, reason, now) {
 			break
 		}
@@ -766,6 +782,44 @@ func (a *agent) retry(serial int64, commandID, reason string, now time.Time) boo
 	}
 	a.set("waiting", fmt.Sprintf("Update hat nicht geklappt – neuer Versuch um %s.", clock(at)))
 	return true
+}
+
+// takenBack ends the lines about what a failed run put back (apply.go).
+const takenBack = "zurückgenommen"
+
+// onlyDownloads: the run failed, and nothing in it but files that could not be loaded (a wrong
+// checksum is another matter).
+func onlyDownloads(out string) bool {
+	found := false
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); !strings.HasPrefix(line, "✗") {
+			continue
+		}
+		if strings.HasSuffix(line, takenBack) {
+			continue // what the run then did: the version before again
+		}
+		if !strings.Contains(line, notLoaded) || strings.Contains(line, "Prüfsumme") {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// loadAgain plans the next attempt when files were missing; the state never counts as failed for it.
+// A newer state is looked for meanwhile as always.
+func (a *agent) loadAgain(serial int64, now time.Time) {
+	if a.info.LoadsSerial != serial {
+		a.info.LoadsSerial, a.info.Loads = serial, 0
+	}
+	at := now.Add(agentLoadWaits[min(a.info.Loads, len(agentLoadWaits)-1)])
+	a.info.Loads++
+	a.info.TriesSerial, a.info.RetryAt = serial, at.Format(time.RFC3339)
+	if at.Before(a.nextCheck) {
+		a.nextCheck = at
+		a.info.NextCheck = a.info.RetryAt
+	}
+	a.set("waiting", fmt.Sprintf("Update noch nicht ladbar – neuer Versuch um %s.", clock(at)))
 }
 
 // lastLines: the lines of a run's output that start with mark, joined, without the mark.

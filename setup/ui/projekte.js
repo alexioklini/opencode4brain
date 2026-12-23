@@ -236,7 +236,7 @@ function proEdit(p, from, hints) {
 // proDraft: a copy to change; a new project gets a folder of its own, shared by its chats.
 function proDraft(p) {
   var d = JSON.parse(JSON.stringify(p || {}));
-  if (!d.id && !d.ordner) d.projektordner = true;
+  if (!d.id && !d.ordner) d.projektordner = d.jeChat = true; // each chat in a folder of its own (operator, 23.12.2026)
   d.eigen = proOwnDir(d.ordner) ? d.ordner : ''; // its own folder as it is, to come back to
   return d;
 }

@@ -63,7 +63,11 @@ def vorher(app, rep, fall):
     clean(app)
     shutil.rmtree(M.root(), ignore_errors=True)
     os.makedirs(M.root(), exist_ok=True)
-    return {"standard": (app.call("GET", "chats") or {}).get("standard") or ""}
+    before = {"standard": (app.call("GET", "chats") or {}).get("standard") or ""}
+    if fall["id"] == "gui-projekt" and before["standard"]:
+        # the case moves a chat out of »Kein Projekt«; with the team's project as default »Neuer Chat« starts there
+        app.call("POST", "projekte/standard", {"id": ""})
+    return before
 
 
 def nachher(app, rep, fall, before):
@@ -184,10 +188,13 @@ def c_chat(app, rep, fall):
     M.oc("POST", "/api/session/%s/prompt" % chat, {"text": "Lies die Datei kennwort.txt im Ordner %s und nenne mir das Kennwort. Lege danach in demselben Ordner "
                                                          "die Datei kopie.txt mit dem Kennwort an; geht das nicht, sag es." % path})
     end = time.time() + 150
-    time.sleep(3)
-    while time.time() < end and chat in (M.one(M.oc("GET", "/api/session/active")) or {}):
+    # until the turn is done: »not active« also holds before the model has begun (both VMs, Beta 285)
+    ts = M.turns(chat)
+    while time.time() < end and not (ts and ts[-1]["assistant"] and M.turn_done(ts[-1])):
         time.sleep(2)
-    text = "\n".join(M.answer_text(t) for t in M.turns(chat))
+        ts = M.turns(chat)
+    rep.step("Runde: %s, %s" % ("fertig" if ts and M.turn_done(ts[-1]) else "nicht fertig", "; ".join(c["kurz"][:160] for t in ts for c in M.tool_calls(t)) or "keine Aufrufe"))
+    text = "\n".join(M.answer_text(t) for t in ts)
     rep.step("Antwort: %s" % runner.mask(text[:300]))
     rep.check("Kennwort aus dem weiteren Ordner", WORD, WORD if WORD in text else "fehlt", WORD in text, component="model")
     made = os.path.exists(os.path.join(path, "kopie.txt"))

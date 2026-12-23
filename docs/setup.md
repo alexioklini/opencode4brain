@@ -566,6 +566,7 @@ zählt seinen Stand selbst; ein Gerät nimmt nie einen kleineren Stand als den a
 | ohne laufenden Chat | sofort | sofort |
 | mit laufendem Chat | Ankündigung, Update nach 5 min | Ankündigung, Update nach 30 s |
 | neuer Versuch nach Fehler | 5 min × Versuch | 5 s × Versuch |
+| Datei nicht ladbar (seit 0.41.4) | 1, 2, 5, 15, 30, dann alle 60 min | ebenso |
 | nach der Anmeldung | erste Prüfung nach 2 min | nach 15 s |
 
 Ein neuer Stand auf dem Router ist damit auf beiden VMs in unter 30 s (der Router liefert das
@@ -1477,6 +1478,7 @@ Sitzung, ohne Zugang zum opencode des Nutzers.
 | neuer Stand, kein Chat läuft | einspielen (wie `update`, ohne Admin-Schlüssel und Fragen) |
 | neuer Stand, ein Chat läuft | **ankündigen**: „Update um HH:MM – bitte Arbeit beenden“; nach 5 Minuten (oder sobald kein Chat mehr läuft) laufende Chats unterbrechen (`session.interrupt`), einspielen, opencode und die Desktop-App neu starten und die unterbrochenen Chats mit „Bitte mach dort weiter, wo du aufgehört hast“ fortsetzen |
 | Update gescheitert | Konfiguration und CLI werden zurückgenommen (Abschnitt 4) und das Update nach 5, dann 10 Minuten noch einmal versucht (ein Download, der abbrach, kommt meist nicht wieder); erst nach dem dritten Fehlschlag gilt der Stand als gescheitert und wird nicht wiederholt, bis ein neuerer kommt, jemand „Aktualisieren“ wählt oder der Router das Update erzwingt |
+| Datei des Updates nicht ladbar (seit 0.41.4) | Lag es nur daran (fehlendes Release, kein Netz), gilt das Update nie als gescheitert: Die App versucht es nach 1, 2, 5, 15, 30 Minuten und dann stündlich weiter (»Update noch nicht ladbar«) und nimmt dazwischen auch einen neueren Stand. Eine falsche Prüfsumme zählt als Fehler. Anlass: Beta 284, Manifest 37 s vor den Dateien (`onlyDownloads`, `agent.go`) |
 | neue Version von `brain-setup` | die neue Version muss erst einmal starten und ihre Version nennen; erst dann wird das Programm getauscht, der Dienst startet sich neu und macht weiter |
 | jede Minute | beim Router nachfragen, ob ein Update erzwungen ist; eine Rückmeldung, die nicht ankam, wird wiederholt |
 | `autoupdate off` | ein neuer Stand wird nur gemeldet |
@@ -2114,7 +2116,7 @@ fehlgeschlagene Chats stehen wie bisher oben unter »Braucht dich«.
   Team entsteht keines. Gelöschte kommen nicht wieder; ein Projekt gleichen Namens bleibt, wie es ist
   (`ensureTeamProjects`, vermerkt unter `teamprojekte`).
 - **Arbeitsordner:** Vorgabe ist der Ordner des Projekts `<Basisordner>/Projekte/<Name>`, angelegt beim Speichern (gibt es ihn schon,
-  »<Name> (2)«); ein anderer lässt sich wählen. »Eigener Unterordner für jeden Chat« (`jeChat`, seit 0.41.3) legt jedem Chat
+  »<Name> (2)«); ein anderer lässt sich wählen. »Eigener Unterordner für jeden Chat« (`jeChat`, seit 0.41.3; bei neuen Projekten an seit 0.41.4) legt jedem Chat
   einen Ordner `<Zeit>` darin an, sonst teilen sich die Chats den Ordner. Beim Umbenennen behält der Ordner seinen Namen. Beim Löschen des
   Projekts geht er nur mit, wenn er leer ist und kein Chat darin arbeitet.
 - **Basisordner (seit 0.41.3, `basisordner.go`):** Unter ihm entstehen `Projekte/<Name>` und `Chats/<Zeit>`. Vorgabe `~/Brain Agent`; der Nutzer

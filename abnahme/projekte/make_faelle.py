@@ -33,7 +33,9 @@ CASES = [
     {"id": "gui-projekt", "title": "Fenster: Projekt anlegen, Chat hineinverschieben, Liste links", "platforms": "both", "requires": ["host"],
      "limit_s": 180, "schaetzung_s": 80, "code": "gui", "pruefe": "p_fenster",
      "expected": "»Neu« öffnet die Seite des Projekts; nach »Speichern« steht es links; ein neuer Chat lässt sich über »Kein Projekt« hineinverschieben und steht dann darunter",
-     "schritte": [{"fenster": True}, {"klicke": "Neu", "linkes": True, "wort": True}, {"warte_auf_text": "Neues Projekt", "max_s": 15},
+     "schritte": [{"fenster": True}, {"warte_auf_text": "Projekte", "max_s": 20},
+                  # by its exact name: »linkes« took »Neuer Chat« (win-test, Beta 285)
+                  {"klicke": "Neu"}, {"warte_auf_text": "Neues Projekt", "max_s": 15},
                   {"warte_auf_text": "Belege prüfen", "max_s": 40}, {"screenshot": "seite"},
                   {"klicke": "Name", "rechtes": True, "wort": True}, {"tippe": NAME}, {"klicke": "Speichern", "rechtes": True},
                   {"warte_bis_weg": "Neues Projekt", "max_s": 20}, {"warte_auf_text": NAME, "max_s": 10}, {"screenshot": "liste"},

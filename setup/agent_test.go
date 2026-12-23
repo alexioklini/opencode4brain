@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -457,5 +459,50 @@ func TestOwnAnnouncementSurvivesTheCommandPoll(t *testing.T) {
 	}
 	if strings.Contains(d.read(".brain-setup", "log.txt"), "zurückgenommen") {
 		t.Fatal("logged as taken back at the router")
+	}
+}
+
+// Files that cannot be loaded (the manifest was out before them, no network) never use up the
+// attempts: tried on with growing waits, taken as soon as they are there. A newer state counts anew.
+func TestAgentKeepsTryingMissingFiles(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:9")
+	d.agentManifest(2, "2.4.4", "v2", "http://127.0.0.1:9")
+	d.lastChat(time.Hour)
+	files := filepath.Join(d.source, "files")
+	away := files + ".weg"
+	if err := os.Rename(files, away); err != nil {
+		t.Fatal(err)
+	}
+	a := d.agent()
+	last := time.Duration(0)
+	for try := 1; try <= len(agentLoadWaits)+2; try++ {
+		a.check()
+		if a.info.State != "waiting" || !strings.Contains(a.info.Text, "noch nicht ladbar") || d.env().loadState().FailedSerial != 0 || a.info.Loads != try {
+			t.Fatalf("attempt %d: %s: %s (%d)\n%s", try, a.info.State, a.info.Text, a.info.Loads, d.read(".brain-setup", "log.txt"))
+		}
+		at, _ := time.Parse(time.RFC3339, a.info.RetryAt)
+		if wait := time.Until(at); wait < last-2*time.Second || wait > time.Hour+time.Second {
+			t.Fatalf("attempt %d waits %s after %s", try, wait, last)
+		} else {
+			last = wait
+		}
+		a.check() // before its time: nothing
+		if a.info.Loads != try {
+			t.Fatal("did not wait")
+		}
+		a.info.RetryAt = time.Now().Add(-time.Second).Format(time.RFC3339)
+	}
+	os.Rename(away, files)
+	a.check()
+	if a.info.State != "updated" || a.info.Loads != 0 {
+		t.Fatalf("once the files are there: %s: %s", a.info.State, a.info.Text)
+	}
+	for out, want := range map[string]bool{
+		"✗ a.zip nicht zu bekommen: HTTP 404\n✓ x": true, "✗ a.zip nicht zu bekommen: x: Prüfsumme stimmt nicht": false,
+		"✗ a.zip nicht zu bekommen: HTTP 404\n✗ opencode antwortet nicht": false, "✓ alles": false} {
+		if onlyDownloads(out) != want {
+			t.Errorf("%q: want %v", out, want)
+		}
 	}
 }

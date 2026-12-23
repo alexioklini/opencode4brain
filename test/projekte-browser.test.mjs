@@ -252,3 +252,20 @@ test("projects: with an empty team project the newest chat is whole in sight at 
     assert.deepEqual(see.order, ["prj_t", "prj_a"], "the default first")
   } finally { await w.end() }
 })
+
+test("projects: a new project gives each chat a folder of its own", async (t) => {
+  const w = await open(t, { projekte: TWO })
+  if (!w) return
+  try {
+    const { page } = w
+    await page.click("[data-pro-new]")
+    await page.waitForSelector("#pro-each")
+    assert.equal(await page.isChecked("#pro-each"), true)
+    await page.fill("#pro-name", "Neu")
+    await page.click("#pro-save")
+    await page.waitForSelector('[data-pro="prj_3"]')
+    const p = w.posts("projekte/speichern").at(-1).projekt
+    assert.deepEqual([p.projektordner, p.jeChat], [true, true])
+    assert.deepEqual(w.errors, [])
+  } finally { await w.end() }
+})

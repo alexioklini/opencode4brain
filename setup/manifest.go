@@ -447,6 +447,10 @@ func fileSHA256(path string) (string, error) {
 // (every source but GitHub) are asked first under files/<name>; the checksum comes from the
 // signed manifest, so it does not matter who delivers the bytes.
 // onBytes, if given, hears how far a download is (done, total in bytes); done < 0 says it broke off.
+// notLoaded marks a file no source gave; the update service tells such a failure from a bad version
+// by it (agent.go onlyDownloads).
+const notLoaded = "nicht zu bekommen"
+
 func fetchArtifact(a artifact, sources []string, dir string, progress func(string), onBytes func(done, total int64)) (string, error) {
 	if a.File == "" || a.File != filepath.Base(a.File) || len(a.SHA256) != 64 {
 		return "", fmt.Errorf("ungültiger Eintrag im Manifest: %q", a.File)
@@ -523,7 +527,7 @@ func fetchArtifact(a artifact, sources []string, dir string, progress func(strin
 		}
 		return dest, nil
 	}
-	return "", fmt.Errorf("%s nicht zu bekommen: %s", a.File, strings.Join(problems, "; "))
+	return "", fmt.Errorf("%s "+notLoaded+": %s", a.File, strings.Join(problems, "; "))
 }
 
 // compareVersions orders dotted numbers: -1, 0 or 1.

@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 286,
+      "datum": "2026-12-23",
+      "titel": "Zuverlässigere Updates",
+      "punkte": [
+        {
+          "titel": "Updates",
+          "text": "Ist ein Update gerade nicht erreichbar, versucht Brain Agent es von selbst weiter, bis es klappt. Bisher musstest du es dann von Hand anstoßen."
+        },
+        {
+          "titel": "Neue Projekte",
+          "text": "In einem neuen Projekt bekommt jeder Chat seinen eigenen Unterordner. Sollen alle Chats dieselben Dateien sehen, schaltest du das im Projekt aus."
+        }
+      ]
+    },
+    {
       "beta": 285,
       "datum": "2026-12-23",
       "titel": "Ordner für Projekte und Chats",
