@@ -117,7 +117,7 @@ def close_sum(a, b, decimals):
 
 # ---------- tables (any format) ----------
 
-def check_table(rows, where, sheet=None, cell=None):
+def check_table(rows, where, sheet=None, cell=None, formula=None):
     """rows: list of lists of cell texts/values. Totals and shares. → findings.
     `cell(r, c)` names a cell (Excel) or None for a table of a text."""
     out = []
@@ -145,6 +145,11 @@ def check_table(rows, where, sheet=None, cell=None):
                 continue
             # the block right above only: an empty row or a heading ends it (win-test, Beta 289: key
             # figures at the top of the sheet were added to a total further down)
+            # a formula that adds nothing up is right by itself: »=E19« (the rest at the end), »=C27/B27« (a
+            # rate) – only typed figures and sums are checked against the rows (Beta 290)
+            f = formula(r, c) if formula else None
+            if isinstance(f, str) and f.startswith("=") and not re.search(r"\b(SUM|SUBTOTAL|AGGREGATE)\(", f, re.I) and not re.fullmatch(r"=[\s$A-Z0-9+]*\+[\s$A-Z0-9+]*", f):
+                continue
             values = []
             for k in range(r - 1, start - 1, -1):
                 v = parse_number(grid[k][c])
@@ -283,7 +288,7 @@ def check_xlsx(path):
                 row.append(v if v is not None else (None if isinstance(f, str) and f.startswith("=") else f))
             rows.append(row)
         # trailing empty rows/columns away; the grid starts at A1 (cell names stay right)
-        out += check_table(rows, "", ws.title, lambda r, c: f"{get_column_letter(c + 1)}{r + 1}")
+        out += check_table(rows, "", ws.title, lambda r, c: f"{get_column_letter(c + 1)}{r + 1}", lambda r, c: ws.cell(r + 1, c + 1).value)
         # SUM formulas: stored value and range
         for row in ws.iter_rows():
             for cell in row:

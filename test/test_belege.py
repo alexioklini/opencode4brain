@@ -75,6 +75,12 @@ class Files(unittest.TestCase):
         two = [["Region", "Betrag"], ["Ost", 5], ["West", 6], ["Summe", 11], [None, None, None, None], ["Monat", "Anfragen", "Erledigt", "Quote"],
                ["Okt", 10, 8, 0.8], ["Nov", 20, 15, 0.75], ["Dez", 30, 27, 0.9], ["Gesamt", 60, 50, 0.8333]]
         self.assertEqual(belege.check_table(two, "a.xlsx"), [])
+        # the rest of a loan and other formulas that add nothing up; a wrong sum is still found
+        plan = [["Jahr", "Tilgung", "Restschuld"], [1, 40, 60], [2, 60, 0], ["Gesamt", 100, 0]]
+        text = {(3, 1): "=SUM(B2:B3)", (3, 2): "=C3"}
+        self.assertEqual(belege.check_table(plan, "a.xlsx", None, None, lambda r, c: text.get((r, c))), [])
+        plan[-1][1] = 101
+        self.assertEqual(len(belege.check_table(plan, "a.xlsx", None, None, lambda r, c: text.get((r, c)))), 1)
         two[-1][1] = 61
         self.assertEqual([f["text"] for f in belege.check_table(two, "a.xlsx")], ["Gesamt 61, gerechnet 60"])
         self.assertEqual(len(belege.check_table([["Branche", "Prozent"], ["Bau", 31], ["Handel", 22], ["Rest", 45]], "a.xlsx")), 1)

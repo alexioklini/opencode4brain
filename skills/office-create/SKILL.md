@@ -11,7 +11,7 @@ You write **one Markdown file**; a program turns it into the designed document. 
 2. Run with the `shell` tool: `__PYTHON__ __MKDOC__ <file.md> --to pdf --out <folder for results>`
    `--to` is `docx`, `pptx` or `pdf`; several with commas (`--to docx,pdf`). Without the system note leave `--out` away.
 3. It prints `ok: <path>` per file. An `error line N` means nothing was written: correct that line and run again. Act on a `warning` that a slide holds too much.
-4. **`ok` means done: tell the user the full path and stop.** The program sets sizes, breaks and colours and checks them itself. Do not convert the result into pictures, do not open or measure its pages, do not polish it unasked. To change the document, change the Markdown file and run again.
+4. **`ok` means done: tell the user the path exactly as the `ok:` line prints it and stop.** The program sets sizes, breaks and colours and checks them itself. Do not convert the result into pictures, do not open or measure its pages, do not polish it unasked. To change the document, change the Markdown file and run again.
 
 This page describes the whole format. Do not read the program's files and do not look for LibreOffice or other programs. Three calls are enough: `skill`, `write`, `shell`.
 

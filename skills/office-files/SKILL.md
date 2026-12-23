@@ -45,7 +45,7 @@ Not installed: PyMuPDF, OCR, LibreOffice.
 
 A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python – but only if it is in your list of skills. If it is not, it is switched off for this chat: do not call it and do not look for its files; write the document with `python-docx` / `python-pptx` as below, plain but complete: one short script, headings and paragraphs, no own styles or helpers. The rest of this section is for Excel and for changing files.
 
-Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `__PYTHON__ script.py`. Not `-c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
+Write a short script to a file (`write`, in the helper folder; never named like a library – `inspect.py`, `copy.py`, `docx.py` break the imports – but e.g. `aendere_liste.py`) and run it with the `shell` tool: `__PYTHON__ script.py`. Not `-c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
 - **One script, one run, done.** When the script ran without an error, tell the user the path and stop. Check only with a line at the end of the same script (sheet names, number of rows, one computed value). Do not turn the file into a PDF or pictures, do not look for LibreOffice, do not read the source of a library, do not write test files, do not polish unasked.
 - A folder for the result that may not exist yet: create it in the same command as the script (`mkdir -p "<folder>" && __PYTHON__ script.py`); do not read or list it first.

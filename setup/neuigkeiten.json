@@ -12,11 +12,19 @@
         },
         {
           "titel": "Belege in Tabellen",
-          "text": "Quoten und Durchschnitte in einer Summenzeile werden nicht mehr als falsche Summe gemeldet, auch wenn mehrere Tabellen auf einem Blatt stehen."
+          "text": "Quoten, Restschuld und andere gerechnete Werte in einer Summenzeile werden nicht mehr als falsche Summe gemeldet. Echte Rechenfehler findet die Prüfung weiterhin."
         },
         {
           "titel": "Namen in Dateien",
           "text": "Platzhalter, die es in deinem Chat gar nicht gibt, landen nicht mehr in einer Datei."
+        },
+        {
+          "titel": "Präsentationen",
+          "text": "Auf vollen Folien liegen Text und Zahlen in Karten nicht mehr übereinander."
+        },
+        {
+          "titel": "Kein langes Warten mehr",
+          "text": "Hört ein Modell mitten in der Antwort auf zu senden, wird die Anfrage nach spätestens zweieinhalb Minuten von selbst neu gestellt oder abgebrochen."
         }
       ]
     },

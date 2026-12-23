@@ -305,13 +305,16 @@ def render(doc, out_file):
             items = b["items"]
             cw = (w - GAP * (len(items) - 1)) / len(items)
             tops = [t.accent, t.primary, t.highlight, t.accent]
+            # squeezed on a full slide: without the row of icons, else value and text lay over each other
+            # (mac-test, Beta 290)
+            icons = h > natural(unit, w) - 0.25
             for n, k in enumerate(items):
                 cx = x + n * (cw + GAP)
                 box(s, cx, y, cw, h, t.white, t.line, radius=0.16)
                 box(s, cx, y, cw, 0.09, tops[n % 4], radius=0.04)
                 pad = 0.34
-                top = y + 0.38
-                if k["icon"]:
+                top = y + (0.38 if icons else 0.2)
+                if k["icon"] and icons:
                     color, tint = doc.kpi_colors(n)
                     badge(s, k["icon"], cx + pad, top, 0.66, tint, color)
                     text(s, cx + cw - 1.2, top, 0.86, 0.66, f"{n + 1:02d}", size=30, color=t.primary_l, bold=True, align="r", anchor="m")
