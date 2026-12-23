@@ -1414,3 +1414,28 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-23 | 291 | mac-test | projekte-kurz | 6/6 ok | 1cff2f97-2630-48f7-b0ec-d660913a5458 | Plan 133; ohne Wiederholung |
 | 2026-12-23 | 291 | mac-test | ansichten-kurz | 7/7 ok | 1cff2f97-2630-48f7-b0ec-d660913a5458 | ohne Wiederholung |
 | 2026-12-23 | 291 | beide | Handprüfung gezielt | 2, 4, 6 ok; 3, 5 mit Befund | – | 2 Wissen: 4 von 4 richtig, 5–9 s, search nennt nur Datei und Zeilennummern (win Rhapsody mit 6 Schritten, auch --help, files, grep); 3 Belege: keine falschen Summenbefunde in 8 Dateien, falsche feste Summe 5000 statt 4250 auf beiden gefunden; aber falsch rot »Quelle nicht gelesen« an der selbst erzeugten Datei mit Ziffern im Namen, 3 von 4 Tilgungsplänen; echter Modellfehler win Lyric (Jahresblatt ohne Kopfzeile, Formeln um eine Zeile verschoben) richtig gemeldet; 4 CSV: 6 von 6 ohne [[PERSON_n]], einmal griff die Rückweisung; 5 Präsentation: Rhapsody 36/27 s, Lyric 9/17 s, keine Überlappung, Pfade stimmen, win öffnet PowerPoint; mac: Link in einem unterstrichenen Satz öffnet »Belege« statt der Datei; mac Lyric 6 statt 5 Folien; 6 Neuigkeiten 291 und 290 ok |
+| 2026-12-23 | 291 | win-test | pii-modus-kurz | 4/4 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | Plan 133; ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | belege-kurz | 8/8 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | sperren-kurz | 10/10 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | wissen-kurz | 4/4 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | skills-wissen-kurz | 5/5 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | uebersetzungen-kurz | 8/8 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | tambas-kurz | 3/3 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | mail-kalender-kurz | 3/3 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | besprechung-kurz | 3/3 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | ohne Wiederholung |
+| 2026-12-23 | 291 | win-test | tiefenrecherche-kurz | 3/4, 1 Fehler | c903917b-d0b6-4193-8e40-70d2a9eb416e | tiefe-kompakt: Testfehler – der Treiber fand »Abbrechen« und »Kompakt« schon im Gedankentext, klickte dort und danach »Antworten« ohne Auswahl; die App verlangte zu Recht »Bitte jede Frage beantworten« |
+| 2026-12-23 | 291 | win-test | tiefenrecherche-kurz | 4/4 ok | c903917b-d0b6-4193-8e40-70d2a9eb416e | tiefe-kompakt nach einer sauberen Wiederholung ok, die übrigen drei aus dem ersten Lauf |
+| 2026-12-23 | 291 | mac-test | pii-modus-kurz | 4/4 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | Plan 133; ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | belege-kurz | 7/8, 1 Fehler | 0a0e3a19-7c69-421f-929a-d7472f6486ea | bericht-viele: Rhapsody gab die 40 Kennzahlen als Ansicht aus, »Belege« zeigte »Nichts zu prüfen.« – Lücke der App (Ansichten galten seit jeher als Codeblock, kein Rückschritt in 291), im Code für 292 behoben |
+| 2026-12-23 | 291 | mac-test | belege-kurz | 8/8 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | bericht-viele in der einen Wiederholung ok (Antwort als Liste, 40 von 40 geprüft), die übrigen sieben aus dem ersten Lauf; die Lücke bei Ansichten besteht in 291 weiter |
+| 2026-12-23 | 291 | mac-test | sperren-kurz | 10/10 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | wissen-kurz | 4/4 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | skills-wissen-kurz | 4/5, 1 Fehler | 0a0e3a19-7c69-421f-929a-d7472f6486ea | wissen-kartentausch: Testfehler – die Knöpfe über dem Chat rückten zwischen Finden und Klicken, der Treiber traf »Skills« statt »Wissen« |
+| 2026-12-23 | 291 | mac-test | skills-wissen-kurz | 5/5 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | wissen-kartentausch nach einer Wiederholung ok, die übrigen vier aus dem ersten Lauf |
+| 2026-12-23 | 291 | mac-test | loeschen-kurz | 4/4 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | uebersetzungen-kurz | 8/8 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | tambas-kurz | 3/3 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | mail-kalender-kurz | 3/3 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | besprechung-kurz | 3/3 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
+| 2026-12-23 | 291 | mac-test | tiefenrecherche-kurz | 1/4, 3 Fehler | 0a0e3a19-7c69-421f-929a-d7472f6486ea | tiefe-kompakt, gremium, unteragenten-fenster: Testfehler – der Mail-Bereich ließ das Mail-Fenster offen, der Treiber fand dessen Knopf »Antworten« statt den der Rückfrage |
+| 2026-12-23 | 291 | mac-test | tiefenrecherche-kurz | 4/4 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | die drei Fälle nach geschlossenem Mail-Fenster in einer Wiederholung ok, vor-tiefe aus dem ersten Lauf |
