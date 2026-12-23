@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 287,
+  "serial": 288,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-23",
   "setup": {
-    "version": "0.41.5",
+    "version": "0.41.6",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.41.5-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.5/brain-setup-darwin-arm64",
-        "sha256": "01408f43558bb9da11414de34e699921ec90ae3ede13fb2c09dc202ce67f3a37",
+        "file": "brain-setup-0.41.6-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-darwin-arm64",
+        "sha256": "8fdb3fd4d25eb92d2d8cdaa9a830c5221d3c3105f3fe2af3417ddcc714b1321e",
         "size": 14848240
       },
       "darwin-x64": {
-        "file": "brain-setup-0.41.5-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.5/brain-setup-darwin-x64",
-        "sha256": "aad5e4aedf231dce78f3b7c878a7e74e7a7750d0d2480bc439cfe42a7c107760",
+        "file": "brain-setup-0.41.6-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-darwin-x64",
+        "sha256": "ee8c28a7f0bd4081648604ef423c79ac61be2c1ba8ddb9351064459f4532b65e",
         "size": 15949120
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.41.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.5/brain-setup-cli-windows-x64.zip",
-        "sha256": "f4b2badb521dfe856ef69c286a7f74d2133044f4739b5517cc7333092a42ed2b",
-        "size": 7612601
+        "file": "brain-setup-cli-0.41.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-cli-windows-x64.zip",
+        "sha256": "1780ca772de9e53198df02e3657b2fff69f43122da0a85924635d9ca3a8d05ec",
+        "size": 7612410
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.41.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.5/brain-setup-cli-windows-arm64.zip",
-        "sha256": "c6bf5a95cb2d7eab6522bff337ce174f623b02eef01775eb5cea157360aa3249",
-        "size": 7063002
+        "file": "brain-setup-cli-0.41.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-cli-windows-arm64.zip",
+        "sha256": "68054a1159e070a7b42c2c1c6e447e19c2433bdd1a4ae02929257e853333e2ec",
+        "size": 7062945
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.41.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.5/brain-setup-app-windows-x64.zip",
-        "sha256": "357cab23efb911c163346aaaa01aea64e6e644dd1c6d52afeab4aabf4425bfba",
-        "size": 7612880
+        "file": "brain-setup-app-0.41.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-app-windows-x64.zip",
+        "sha256": "58821e36e93ce5a69aa48160322021be966a12c53d0b362a03f38f046a544f33",
+        "size": 7612775
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.41.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.5/brain-setup-app-windows-arm64.zip",
-        "sha256": "74b55c9ee70587e20532acebf20ca179157184c418d3d52a2e8827ad8b7645db",
-        "size": 7063149
+        "file": "brain-setup-app-0.41.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-app-windows-arm64.zip",
+        "sha256": "fa393435fd98bb62c5fe2015261b19b0d3aed154fc77500d73684bb0e832c244",
+        "size": 7063020
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.30",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.31",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.30": {
-        "file": "opencode4brain-0.36.30.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.30/opencode4brain-0.36.30.zip",
-        "sha256": "ad1cb196f5f2c8c163e81167b544bdb9338b116058359eee96d69ec415b65011",
-        "size": 1273685
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.31": {
+        "file": "opencode4brain-0.36.31.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.31/opencode4brain-0.36.31.zip",
+        "sha256": "08d3e8ff51c4d6713b9e0dbd587fa5e58901e709b822b93f2a17473677e0c11c",
+        "size": 1274238
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
         "file": "opencode-wiki-2.0.17.zip",
@@ -548,7 +548,7 @@
     },
     "skills": {
       "infografik": {
-        "mode": "ask"
+        "mode": "always"
       },
       "recherche": {
         "mode": "always"
@@ -592,6 +592,25 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 288,
+      "datum": "2026-12-23",
+      "titel": "Diagramme in jedem Chat",
+      "punkte": [
+        {
+          "titel": "Diagramme",
+          "text": "Du kannst jetzt in jedem Chat um ein Diagramm bitten. Bisher musstest du die Infografik dafür erst einschalten."
+        },
+        {
+          "titel": "Belege",
+          "text": "Schaltest du »Belege« in einem Chat wieder ein, sind die Unterstreichungen sofort zurück. Dateilisten mit Beschriftung werden nicht mehr unterstrichen."
+        },
+        {
+          "titel": "Chat unter Windows",
+          "text": "Der waagrechte Rollbalken am unteren Rand ist weg."
+        }
+      ]
+    },
     {
       "beta": 287,
       "datum": "2026-12-23",
@@ -1379,21 +1398,6 @@
         {
           "titel": "Klare Antwort",
           "text": "Gibt es beim Aktualisieren nichts Neues, verschwindet »Update wird vorbereitet« und Brain-Agent sagt, dass es auf dem neuesten Stand ist."
-        }
-      ]
-    },
-    {
-      "beta": 244,
-      "datum": "2026-12-20",
-      "titel": "Kleine Korrekturen",
-      "punkte": [
-        {
-          "titel": "Neuigkeiten wieder erreichbar",
-          "text": "Ein Klick auf »Stand …« oben links öffnet wieder die Neuigkeiten."
-        },
-        {
-          "titel": "Aktualisieren ohne neue Version",
-          "text": "Gibt es nichts Neues, sagt Brain-Agent das jetzt – der Hinweis »Update wird vorbereitet« bleibt nicht mehr stehen."
         }
       ]
     }
