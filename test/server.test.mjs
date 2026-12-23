@@ -418,6 +418,23 @@ test("title, compaction and generate requests are masked without asking", async 
   }
 })
 
+// mac-test, Beta 290: Lyric gave two invented customers [[PERSON_4]] and [[PERSON_5]]; they stood in the CSV
+test("a placeholder the model made up is not written into a file, said once", async () => {
+  const host = await load(OPTIONS)
+  try {
+    await host.hooks.context(request())
+    const before = (input) => host.hooks["execute.before"]({ sessionID: "ses_1", tool: "write", input })
+    const known = { path: "a.csv", content: "Name\n[[PERSON_1]]\n" }
+    const call = { sessionID: "ses_1", tool: "write", input: known }
+    await host.hooks["execute.before"](call)
+    assert.ok(!call.input.content.includes("[["), call.input.content)
+    await assert.rejects(before({ path: "a.csv", content: "[[PERSON_1]]\n[[PERSON_77]]\n" }), /\[\[PERSON_77\]\] is no placeholder of this chat/)
+    await before({ path: "a.md", content: "So sieht ein Platzhalter aus: [[PERSON_77]]" })   // on purpose
+  } finally {
+    host.restore()
+  }
+})
+
 test("a subagent uses the vault of the chat that started it", async () => {
   const host = await load(OPTIONS, { sessions: { ses_child: { id: "ses_child", parentID: "ses_mid" }, ses_mid: { id: "ses_mid", parentID: "ses_root" } } })
   try {

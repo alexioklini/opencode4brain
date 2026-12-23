@@ -160,9 +160,12 @@ def check_table(rows, where, sheet=None, cell=None):
                 continue
             want = sum(v[0] for v in values)
             dec = max([got[1]] + [v[1] for v in values])
-            head = str(grid[header][c]).strip() if header >= 0 and grid[header][c] is not None else ""
-            if SHARE.search(head) or (sheet is not None and False):
-                continue  # shares: see below
+            # the heading of this block: the nearest text above in the column (a sheet may hold several
+            # tables; the rate below a second table was added up, both VMs, Beta 290)
+            head = next((str(grid[k][c]).strip() for k in range(r - 1, -1, -1) if isinstance(grid[k][c], str) and parse_number(grid[k][c]) is None
+                         and grid[k][c].strip()), "")
+            if SHARE.search(head) or re.search(r"\b(durchschnitt|schnitt|mittelwert|zinssatz|satz|kurs|preis|marge|rendite)|\b(je|pro)\b", head, re.I):
+                continue  # rates, averages and prices are not added up; shares: see below
             if not close_sum(got[0], want, got[1]):
                 out.append({"art": "summe", "where": _where(where, sheet, place(r, c)), **at(r, c),
                             "text": f"{label(r) or 'Summe'} {fmt(got[0], got[1])}, gerechnet {fmt(want, dec)}"})

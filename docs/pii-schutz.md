@@ -2683,3 +2683,7 @@ entfällt nur, wenn alles zutrifft: Neben dem PNG liegt ein gleichnamiges SVG, d
 das seither unverändert ist; das SVG enthält keine eingebetteten Bilder oder Verweise nach außen; der PII-Dienst findet in seinem Text
 nichts zu Schützendes (geprüft mit und ohne Trennung der Textstücke); und das PNG ist Byte für Byte die Zeichnung dieses SVG (neu
 gezeichnet und verglichen). Bei jedem Zweifel, Fehler oder ohne PII-Dienst fragt Brain Agent wie bisher.
+
+**Erfundene Platzhalter (ab Plugin 0.36.34).** Schreibt das Modell mit einem Schreibwerkzeug einen Platzhalter in eine Datei, den der Tresor
+des Chats nicht kennt, wird das Schreiben einmal je Platzhalter abgelehnt, mit dem Hinweis, einen erfundenen Namen als Namen zu
+schreiben. Beim zweiten Mal gilt es als Absicht (etwa eine Anleitung über Platzhalter). Befehle in der Shell prüft das nicht.

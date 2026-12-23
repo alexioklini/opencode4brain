@@ -71,6 +71,12 @@ class Files(unittest.TestCase):
         rows[-1][1] = 19
         self.assertEqual([f["text"] for f in belege.check_table(rows, "a.xlsx")], ["Gesamt 19, gerechnet 18"])
         self.assertEqual(belege.check_table([["Monat", "Quote %"], ["Okt", 57.1], ["Nov", 58.0], ["Dez", 58.2]], "a.xlsx"), [])
+        # the rate in the total row of a second table is no sum (both VMs, Beta 290)
+        two = [["Region", "Betrag"], ["Ost", 5], ["West", 6], ["Summe", 11], [None, None, None, None], ["Monat", "Anfragen", "Erledigt", "Quote"],
+               ["Okt", 10, 8, 0.8], ["Nov", 20, 15, 0.75], ["Dez", 30, 27, 0.9], ["Gesamt", 60, 50, 0.8333]]
+        self.assertEqual(belege.check_table(two, "a.xlsx"), [])
+        two[-1][1] = 61
+        self.assertEqual([f["text"] for f in belege.check_table(two, "a.xlsx")], ["Gesamt 61, gerechnet 60"])
         self.assertEqual(len(belege.check_table([["Branche", "Prozent"], ["Bau", 31], ["Handel", 22], ["Rest", 45]], "a.xlsx")), 1)
 
     def test_correct_markdown_has_no_findings(self):

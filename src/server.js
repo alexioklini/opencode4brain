@@ -1691,6 +1691,7 @@ const plugin = {
       // … and for the check of risky commands (befehle.js), which asks the router after this hook.
       shellCheck.remember(input)
     })
+    const toldUnknown = new Set()   // chat + placeholder the model made up, said once
     async function beforeTool(input) {
       // Stored login data first: the model reads why it may not, before anything else happens.
       const locked = await lockCheck(input)
@@ -1713,6 +1714,7 @@ const plugin = {
       const args = piiClone(input.input)
       const only = piiTokensIn(typeof args === "string" ? args : JSON.stringify(args === undefined ? "" : args))
       if (!only.length) return
+      let invented = ""
       await guarded(async () => {
         const map = await vault.tokens(await vaultSession(input.sessionID), only)
         const name = String(input.tool || input.name || "")
@@ -1722,7 +1724,17 @@ const plugin = {
           piiStrings(args, (text, set) => { if (text.includes("[[")) set(piiRestoreText(text, map, false)) }, () => {})
           input.input = args
         }
+        // A placeholder the model made up (mac-test, Beta 290: [[PERSON_4]] for an invented customer) would
+        // stand in the user's file as it is. Said once per placeholder; written again on purpose it goes.
+        if (!PII_WRITE_TOOLS.includes(name.toLowerCase()) || !input.input || typeof input.input !== "object") return
+        const fresh = ["content", "newString", "new_string"].map((k) => input.input[k]).filter((v) => typeof v === "string").join("\n")
+        const unknown = piiTokensIn(fresh).filter((token) => !Object.prototype.hasOwnProperty.call(map, token) && !toldUnknown.has(input.sessionID + token))
+        if (!unknown.length) return
+        for (const token of unknown) toldUnknown.add(input.sessionID + token)
+        if (toldUnknown.size > 2000) toldUnknown.clear()
+        invented = `Not written: ${unknown.join(", ")} ${unknown.length > 1 ? "are no placeholders" : "is no placeholder"} of this chat; it would stand in the file like that. Only placeholders you were given turn into values. Write an invented person or company as a plain name, then write the file again.`
       })
+      if (invented) throw new Error(invented)
     }
     await mailPassHooks()
   },
