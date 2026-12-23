@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 288,
+  "serial": 289,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-23",
   "setup": {
-    "version": "0.41.6",
+    "version": "0.42.0",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.41.6-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-darwin-arm64",
-        "sha256": "8fdb3fd4d25eb92d2d8cdaa9a830c5221d3c3105f3fe2af3417ddcc714b1321e",
-        "size": 14848240
+        "file": "brain-setup-0.42.0-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-darwin-arm64",
+        "sha256": "218b4de919427891ca22458e7e9e7240938e7571568a4f1589df6ae818e68b46",
+        "size": 14963200
       },
       "darwin-x64": {
-        "file": "brain-setup-0.41.6-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-darwin-x64",
-        "sha256": "ee8c28a7f0bd4081648604ef423c79ac61be2c1ba8ddb9351064459f4532b65e",
-        "size": 15949120
+        "file": "brain-setup-0.42.0-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-darwin-x64",
+        "sha256": "1702d853790a2053454376b25afdc36c1ecc8093acf7ac4622422dd29e108749",
+        "size": 16073008
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.41.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-cli-windows-x64.zip",
-        "sha256": "1780ca772de9e53198df02e3657b2fff69f43122da0a85924635d9ca3a8d05ec",
-        "size": 7612410
+        "file": "brain-setup-cli-0.42.0-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-cli-windows-x64.zip",
+        "sha256": "b8e056c6e986335cc995e0ec3c18c9117054cea501cd5e6d5ecc0532e6a0c635",
+        "size": 7702228
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.41.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-cli-windows-arm64.zip",
-        "sha256": "68054a1159e070a7b42c2c1c6e447e19c2433bdd1a4ae02929257e853333e2ec",
-        "size": 7062945
+        "file": "brain-setup-cli-0.42.0-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-cli-windows-arm64.zip",
+        "sha256": "8a8e90b301ae33e12f0e3feced6d75f72f0a2bb3fcaeea3a34363f8ff5bf5afe",
+        "size": 7146941
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.41.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-app-windows-x64.zip",
-        "sha256": "58821e36e93ce5a69aa48160322021be966a12c53d0b362a03f38f046a544f33",
-        "size": 7612775
+        "file": "brain-setup-app-0.42.0-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-app-windows-x64.zip",
+        "sha256": "4538b46a63068fbd877adf127ece80116c1b2e160076a8f25fdb271c34823b4a",
+        "size": 7702109
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.41.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.6/brain-setup-app-windows-arm64.zip",
-        "sha256": "fa393435fd98bb62c5fe2015261b19b0d3aed154fc77500d73684bb0e832c244",
-        "size": 7063020
+        "file": "brain-setup-app-0.42.0-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-app-windows-arm64.zip",
+        "sha256": "c2da5fda4c1a68524e8ceecbe15922ac5205ef856c8a483d6224faa77529fe74",
+        "size": 7147325
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.31",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.32",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.31": {
-        "file": "opencode4brain-0.36.31.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.31/opencode4brain-0.36.31.zip",
-        "sha256": "08d3e8ff51c4d6713b9e0dbd587fa5e58901e709b822b93f2a17473677e0c11c",
-        "size": 1274238
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.32": {
+        "file": "opencode4brain-0.36.32.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.32/opencode4brain-0.36.32.zip",
+        "sha256": "6269a71ae73bceeb5ab1820efa08bf6cdea3c398bcbfb6820ac3ed565a1e351c",
+        "size": 1274319
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
         "file": "opencode-wiki-2.0.17.zip",
@@ -592,6 +592,28 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 289,
+      "datum": "2026-12-23",
+      "titel": "Dateien direkt im Chat ansehen",
+      "punkte": [
+        {
+          "titel": "Vorschau unter der Antwort",
+          "text": "Erstellt Brain Agent Dateien, siehst du sie gleich unter der Antwort: Bilder, PDF, Tabellen, Word, PowerPoint und Texte. Ein Klick zeigt die Datei groß, bei PDF Seite für Seite und bei Excel Blatt für Blatt. Mit »Öffnen« geht sie im passenden Programm auf. Ton und Video spielst du direkt ab.",
+          "art": "neu",
+          "bild": "vorschau.webp",
+          "bildtext": "Vier Dateien als Vorschaukarten unter einer Antwort"
+        },
+        {
+          "titel": "Nur auf deinem Gerät",
+          "text": "Die Vorschau entsteht auf deinem Rechner. Dafür geht nichts an ein Modell."
+        },
+        {
+          "titel": "Word und PowerPoint",
+          "text": "Die Vorschau zeigt den Inhalt, nicht das genaue Layout. Das siehst du mit »Öffnen«."
+        }
+      ]
+    },
     {
       "beta": 288,
       "datum": "2026-12-23",
@@ -1387,17 +1409,6 @@
         {
           "titel": "Klarer im Chat",
           "text": "Statt langer Programmpfade steht dort, welche Fähigkeit genutzt wurde, etwa »Mail & Kalender«."
-        }
-      ]
-    },
-    {
-      "beta": 245,
-      "datum": "2026-12-20",
-      "titel": "Aktualisieren ohne neue Version",
-      "punkte": [
-        {
-          "titel": "Klare Antwort",
-          "text": "Gibt es beim Aktualisieren nichts Neues, verschwindet »Update wird vorbereitet« und Brain-Agent sagt, dass es auf dem neuesten Stand ist."
         }
       ]
     }
