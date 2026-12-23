@@ -189,7 +189,20 @@ function proChatItems(c, full) {
 // Moving only files the chat elsewhere; one nobody wrote in yet is as good as new and takes the
 // project's settings at once.
 function proMove(c, id) {
-  if (id && c.id === state.fresh) { proTake(c, id); return; }
+  proEmpty(c).then(function (empty) {
+    if (id && empty) proTake(c, id); else proFile(c, id);
+  });
+}
+// proEmpty: »Neuer Chat« opened it and nobody wrote in it yet – the window alone does not know when
+// the first message went out (win-test and mac-test, Beta 285), so the service is asked.
+function proEmpty(c) {
+  if (c.id !== state.fresh) return Promise.resolve(false);
+  return api('POST', 'chat/leer', { id: c.id }).then(function (res) {
+    if (!res.leer && state.fresh === c.id) state.fresh = '';
+    return !!res.leer;
+  }, function () { return false; });
+}
+function proFile(c, id) {
   api('POST', 'chat/projekt', { id: c.id, project: id }).then(function () {
     c.project = id;
     if (id) store('open.pro.' + id, '1');
@@ -220,9 +233,9 @@ function proTake(c, id, files) {
 
 function proFromChat(c) {
   // an empty chat goes when its page is left: the project then starts a new one
-  var fresh = c.id === state.fresh;
-  api('POST', 'projekte/aus-chat', { id: c.id }).then(function (res) {
-    proEdit(res.projekt, fresh ? { start: true } : { chat: c.id }, res.hinweise);
+  Promise.all([api('POST', 'projekte/aus-chat', { id: c.id }), proEmpty(c)]).then(function (got) {
+    var res = got[0];
+    proEdit(res.projekt, got[1] ? { start: true } : { chat: c.id }, res.hinweise);
   }).catch(function (e) { toast(e.message); });
 }
 

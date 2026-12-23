@@ -194,6 +194,13 @@ export function start(ui, port = 0) {
           st.belegeSchalter = got.id ? { ...now, on: !!got.on, eigen: true } : { ...now, vorgabe: got.what || now.vorgabe }
           return json(res, st.belegeSchalter)
         }
+        if (req.method === "POST" && k === "chat/leer") return json(res, { leer: !(st.written || []).includes(JSON.parse(body).id) })
+        if (req.method === "POST" && k === "chat/discard") {
+          const id = JSON.parse(body).id
+          st.posts.push({ k, body: { id } })
+          if (!(st.written || []).includes(id)) st.extra = st.extra.filter((c) => c.id !== id)
+          return json(res, { ok: true })
+        }
         if (req.method === "POST" && k === "choose") return json(res, { dir: st.choose || "" })
         if (req.method === "POST" && k === "basisordner") {
           st.basis = JSON.parse(body).dir
@@ -236,7 +243,7 @@ export function start(ui, port = 0) {
             return json(res, { directory: (got.apply && p && p.ordner) || "/Users/x/Brain/Chats/2026-12-18", hinweise: [] })
           }
           if (k === "chat/new") {
-            const project = got.project === "standard" ? pro.standard : got.project || "", id = "ses_neu" + (st.extra.length + 1)
+            const project = got.project === "standard" ? pro.standard : got.project || "", id = "ses_neu" + (st.made = (st.made || 0) + 1)
             pro.chats[id] = project
             const directory = (pro.projekte.find((x) => x.id === project) || {}).ordner || "/Users/x/Brain/Chats/neu"
             st.extra.unshift({ id, title: "", updated: Date.now(), created: Date.now(), directory, state: "idle" })
@@ -289,6 +296,7 @@ export function start(ui, port = 0) {
         if ("ask" in o) st.ask = o.ask
         if (o.skills) st.skills = o.skills
         if (o.choose) st.choose = o.choose
+        if (o.written) st.written = o.written   // chats somebody wrote in (chat/leer, chat/discard)
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if (Array.isArray(o.fragen)) st.fragen = o.fragen

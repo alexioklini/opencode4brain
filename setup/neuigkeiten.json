@@ -21,6 +21,10 @@
         {
           "titel": "Kanal wechseln",
           "text": "Im Admin-Bereich lässt sich ein Gerät zwischen Stable und Beta umstellen, in beide Richtungen."
+        },
+        {
+          "titel": "Projekte",
+          "text": "Ein Chat, in dem du schon geschrieben hast, behält beim Verschieben seine Einstellungen und geht mit, wenn du ihn als Projekt speicherst. Leere Chats bleiben nicht mehr in der Liste stehen."
         }
       ]
     },

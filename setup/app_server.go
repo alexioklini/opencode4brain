@@ -920,7 +920,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		// Projects (projekte.go): the user's own, no key.
 		a.projectAction(w, path, req)
 		return
-	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/unarchive", "chat/delete", "chat/archived", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
+	case "chat/new", "chat/leer", "chat/discard", "chat/rename", "chat/archive", "chat/unarchive", "chat/delete", "chat/archived", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
 		a.chatAction(w, path, req)
 		return
 	case "automations/pause", "automations/resume", "automations/run", "automations/delete":

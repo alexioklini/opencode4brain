@@ -986,6 +986,9 @@ function go(view) {
   drawSide();
   drawFoot();
   drawPane();
+  // the open chat in sight, also below a project with many chats (mac-test, Beta 285)
+  var on = view.kind === 'chat' && $('side-chats') && $('side-chats').querySelector('.chat-item.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
 }
 
 function drawPane() {
@@ -1350,7 +1353,13 @@ function newChat(project) {
     toast('Ordner nicht mehr da – der Chat bekommt einen eigenen Ordner');
     return api('POST', 'chat/new', { dir: '' });
   }).then(function (res) {
+    // the empty chat before it goes: go() below looks only at the newest one
+    var old = state.fresh;
     state.fresh = res.id;
+    if (old && old !== res.id) {
+      state.chats = (state.chats || []).filter(function (c) { return c.id !== old || c.title; });
+      api('POST', 'chat/discard', { id: old }).then(loadChats).catch(function () { /* stays */ });
+    }
     if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: res.directory || state.dir || state.home, project: res.project || '', updated: Date.now(), state: 'idle' });
     if (res.project) store('open.pro.' + res.project, '1');
     if (res.hinweise && res.hinweise.length) toast(res.hinweise.join(' '), 9000);

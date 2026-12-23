@@ -559,6 +559,23 @@ func (a *appServer) followUpInChat(key, runID, question, context string) (map[st
 	return map[string]any{"id": id}, nil
 }
 
+// chatEmpty: nobody wrote in the chat yet.
+func (e *env) chatEmpty(id string) (bool, error) {
+	var messages []struct {
+		Type string `json:"type"`
+	}
+	if err := e.oc("GET", "/api/session/"+url.PathEscape(id)+"/message?limit=50", nil, &messages); err != nil {
+		return false, err
+	}
+	for _, m := range messages {
+		// another model, agent or folder leaves an entry of its own: still nobody wrote in it
+		if m.Type != "model-switched" && m.Type != "agent-selected" && m.Type != "location-switched" {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // discardChat removes a chat »Neuer Chat« opened and nobody wrote in.
 func (a *appServer) discardChat(id string) error {
 	a.chat.mu.Lock()
@@ -568,17 +585,8 @@ func (a *appServer) discardChat(id string) error {
 	if !fresh {
 		return nil
 	}
-	var messages []struct {
-		Type string `json:"type"`
-	}
-	if err := a.base.oc("GET", "/api/session/"+url.PathEscape(id)+"/message?limit=50", nil, &messages); err != nil {
+	if empty, err := a.base.chatEmpty(id); err != nil || !empty {
 		return err
-	}
-	for _, m := range messages {
-		// another model, agent or folder leaves an entry of its own: still nobody wrote in it
-		if m.Type != "model-switched" && m.Type != "agent-selected" && m.Type != "location-switched" {
-			return nil
-		}
 	}
 	var s ocSession
 	_ = a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s)
@@ -632,6 +640,12 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 		}
 		fail(w, 400, err.Error())
 		return
+	case "chat/leer":
+		var empty bool
+		if empty, err = e.chatEmpty(req.ID); err == nil {
+			answer(w, 200, map[string]bool{"leer": empty})
+			return
+		}
 	case "chat/discard":
 		err = a.discardChat(req.ID)
 	case "chat/rename":

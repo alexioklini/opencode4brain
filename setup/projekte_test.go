@@ -391,12 +391,18 @@ func TestDiscardAfterModelSwitch(t *testing.T) {
 	w := newProjectWorld(t)
 	chat := w.ok("chat/new", map[string]any{})["id"].(string)
 	w.messages[chat] = `[{"type":"model-switched"}]`
+	if w.ok("chat/leer", map[string]any{"id": chat})["leer"] != true {
+		t.Fatal("not empty")
+	}
 	w.ok("chat/discard", map[string]any{"id": chat})
 	if w.sessions[chat] != nil {
 		t.Fatal("an empty chat stayed")
 	}
 	chat = w.ok("chat/new", map[string]any{})["id"].(string)
 	w.messages[chat] = `[{"type":"model-switched"},{"type":"user"}]`
+	if w.ok("chat/leer", map[string]any{"id": chat})["leer"] != false {
+		t.Fatal("empty with a message")
+	}
 	w.ok("chat/discard", map[string]any{"id": chat})
 	if w.sessions[chat] == nil {
 		t.Fatal("a chat with a message is gone")

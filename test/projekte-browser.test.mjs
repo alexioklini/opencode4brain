@@ -269,3 +269,52 @@ test("projects: a new project gives each chat a folder of its own", async (t) =>
     assert.deepEqual(w.errors, [])
   } finally { await w.end() }
 })
+
+test("projects: a new chat somebody wrote in is no empty one any more – moved it keeps its settings, saved as a project it goes along", async (t) => {
+  const w = await open(t, { projekte: TWO })
+  if (!w) return
+  try {
+    const { page } = w
+    await page.click("[data-new] .item-main")
+    await page.waitForSelector('[data-chat="ses_neu1"]')
+    w.srv.set({ written: ["ses_neu1"] })
+    await page.click("#chat-projekt")
+    await w.item("Kreditprüfung")
+    await page.waitForSelector('.pro-chats [data-chat="ses_neu1"]')
+    assert.deepEqual(w.posts("chat/projekt"), [{ id: "ses_neu1", project: "prj_k" }])
+    await page.click("#chat-projekt")
+    await w.item("Als neues Projekt speichern")
+    await page.waitForSelector("#pro-name")
+    await page.fill("#pro-name", "Aus dem Chat")
+    await page.click("#pro-save")
+    await page.waitForFunction(() => (document.querySelector("#chat-projekt") || {}).textContent?.includes("Aus dem Chat"))
+    assert.equal(w.posts("chat/new").length, 1, "no second chat")
+    assert.equal(w.posts("chat/projekt").at(-1).id, "ses_neu1")
+    assert.deepEqual(w.errors, [])
+  } finally { await w.end() }
+})
+
+test("»Neuer Chat« twice leaves one empty chat; the open chat is in sight below a project with many", async (t) => {
+  const w = await open(t, { projekte: { ...TWO, chats: { ses_a1: "prj_k", ses_a2: "prj_k", ses_a3: "prj_k" } } })
+  if (!w) return
+  try {
+    const { page } = w
+    await page.setViewportSize({ width: 1400, height: 692 })
+    await page.click("[data-new] .item-main")
+    await page.waitForSelector('[data-chat="ses_neu1"]')
+    await page.waitForTimeout(300)
+    await page.click("[data-new] .item-main")
+    await page.waitForSelector('[data-chat="ses_neu2"]')
+    await page.waitForFunction(() => !document.querySelector('[data-chat="ses_neu1"]'))
+    await page.waitForTimeout(4500) // the list asked anew
+    assert.equal(await page.$('[data-chat="ses_neu1"]'), null)
+    assert.deepEqual(w.posts("chat/discard"), [{ id: "ses_neu1" }])
+    await page.locator('[data-chat="ses_a4"]').click()
+    const see = await page.evaluate(() => {
+      const box = document.querySelector("#side-chats").getBoundingClientRect(), row = document.querySelector(".chat-item.on").getBoundingClientRect()
+      return row.top >= box.top - 1 && row.bottom <= box.bottom + 1
+    })
+    assert.ok(see)
+    assert.deepEqual(w.errors, [])
+  } finally { await w.end() }
+})
