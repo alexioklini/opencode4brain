@@ -227,8 +227,9 @@ type chatItem struct {
 	Error     string `json:"error,omitempty"` // why a run failed
 	Agent     string `json:"agent,omitempty"` // the specialised agent that started it
 	Trigger   string `json:"trigger,omitempty"`
-	Due       string `json:"due,omitempty"`  // »Chats aufräumen« deletes it then (aufraeumen.go)
-	Kept      bool   `json:"kept,omitempty"` // marked »Behalten«
+	Due       string `json:"due,omitempty"`     // »Chats aufräumen« deletes it then (aufraeumen.go)
+	Kept      bool   `json:"kept,omitempty"`    // marked »Behalten«
+	Project   string `json:"project,omitempty"` // its project (projekte.go); one that is gone counts as none
 	hidden    bool   // a run kept out of the list (hiddenRun)
 }
 
@@ -332,6 +333,11 @@ func (a *appServer) chatsView() (map[string]any, error) {
 	items := []*chatItem{}
 	byID := map[string]*chatItem{}
 	opened := e.openedChats()
+	projects, projectsErr := e.loadProjects()
+	if projectsErr != nil {
+		projects = &projectData{Projects: []project{}}
+	}
+	projects = projects.active()
 	for _, s := range list {
 		if s.ParentID != "" || s.Time.Archived != 0 {
 			continue
@@ -339,7 +345,11 @@ func (a *appServer) chatsView() (map[string]any, error) {
 		if setup, _ := s.Metadata["setup"].(bool); setup {
 			continue // the session that sets up an event automation
 		}
-		c := &chatItem{ID: s.ID, Title: s.Title, Directory: s.dir(), Created: s.Time.Created, Updated: s.Time.Updated, State: "idle",
+		mine, _ := s.Metadata[projectKey].(string)
+		if projects.find(mine) == nil {
+			mine = ""
+		}
+		c := &chatItem{Project: mine, ID: s.ID, Title: s.Title, Directory: s.dir(), Created: s.Time.Created, Updated: s.Time.Updated, State: "idle",
 			hidden: hiddenRun(s.Metadata)}
 		if c.Updated == 0 {
 			c.Updated = c.Created
@@ -421,7 +431,11 @@ func (a *appServer) chatsView() (map[string]any, error) {
 	for _, c := range items {
 		c.Due, c.Kept = dues[c.ID], kept[c.ID]
 	}
-	return map[string]any{"chats": items, "folders": folders, "home": e.home}, nil
+	view := map[string]any{"chats": items, "folders": folders, "home": e.home, "projekte": projects.Projects, "standard": projects.Default}
+	if projectsErr != nil {
+		view["projekteFehler"] = projectsErr.Error()
+	}
+	return view, nil
 }
 
 // chatTitles: the titles of chats by id, for the remembered PII decisions of single chats that
@@ -554,15 +568,24 @@ func (a *appServer) discardChat(id string) error {
 	if !fresh {
 		return nil
 	}
-	var messages []json.RawMessage
-	if err := a.base.oc("GET", "/api/session/"+url.PathEscape(id)+"/message?limit=1", nil, &messages); err != nil || len(messages) > 0 {
+	var messages []struct {
+		Type string `json:"type"`
+	}
+	if err := a.base.oc("GET", "/api/session/"+url.PathEscape(id)+"/message?limit=50", nil, &messages); err != nil {
 		return err
+	}
+	for _, m := range messages {
+		// another model, agent or folder leaves an entry of its own: still nobody wrote in it
+		if m.Type != "model-switched" && m.Type != "agent-selected" && m.Type != "location-switched" {
+			return nil
+		}
 	}
 	var s ocSession
 	_ = a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s)
 	if err := a.base.oc("DELETE", "/api/session/"+url.PathEscape(id), nil, nil); err != nil {
 		return err
 	}
+	_ = os.Remove(filepath.Join(a.base.configDir(), "llm-wiki-chats", id+".json")) // a project's knowledge
 	// its own folder goes with it while nothing is in it (os.Remove leaves a full one)
 	if dir := s.dir(); dir != "" && filepath.Dir(dir) == a.base.chatsHome() {
 		_ = os.Remove(dir)
@@ -576,8 +599,20 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 	switch path {
 	case "chat/new":
 		var id, dir string
-		if id, dir, err = a.newChat(req.Dir); err == nil {
-			answer(w, 200, map[string]string{"id": id, "directory": dir})
+		hints := []string{}
+		if req.Project == "standard" {
+			req.Project = "" // the default project; without one, a chat without a project
+			if d, derr := e.loadProjects(); derr == nil {
+				req.Project = d.Default
+			}
+		}
+		if req.Project != "" {
+			id, dir, hints, err = a.newProjectChat(req.Project)
+		} else {
+			id, dir, err = a.newChat(req.Dir)
+		}
+		if err == nil {
+			answer(w, 200, map[string]any{"id": id, "directory": dir, "project": req.Project, "hinweise": hints})
 			return
 		}
 	case "chat/change", "chat/followup":
@@ -633,14 +668,22 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 		var list []ocSession
 		if err = e.oc("GET", "/api/session?limit=400&order=desc&archived=true&parentID=null", nil, &list); err == nil {
 			items := []map[string]any{}
+			known, _ := e.loadProjects()
+			if known == nil {
+				known = &projectData{}
+			}
 			for _, s := range list {
 				if s.ParentID != "" || s.Time.Archived == 0 {
 					continue
 				}
 				used := max(s.Time.Updated, s.Time.Viewed, s.Time.Idle, s.Time.Created)
 				items = append(items, map[string]any{"id": s.ID, "title": s.Title, "directory": s.dir(), "used": used, "archived": s.Time.Archived})
+				id, _ := s.Metadata[projectKey].(string)
+				if p := known.find(id); p != nil {
+					items[len(items)-1]["projekt"] = p.Name
+				}
 			}
-			answer(w, 200, map[string]any{"chats": items})
+			answer(w, 200, map[string]any{"chats": items, "projekte": e.archivedProjects(list)})
 			return
 		}
 	case "chat/unarchive":

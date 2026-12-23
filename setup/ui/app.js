@@ -16,6 +16,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1', wissen: store('open.wissen') === '1' },
   wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
   frame: { base: '', key: '', frontend: '', ready: false, pending: '', session: '' }, fresh: '',
+  projects: null, projectsError: '', defProject: '', pro: null, // projects (projekte.js)
   boards: null, bview: null, bsel: {}, btab: '', bpreview: undefined,
   faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null, events: null }, fchat: { skills: {}, connectors: {} },
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
@@ -539,6 +540,8 @@ function chatItem(c) {
     : c.state === 'failed' ? '<span class="text-err">' + esc(c.error || 'Fehlgeschlagen') + '</span>'
     : c.due && !c.kept ? '<span class="text-warn">wird am ' + esc(new Date(c.due).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })) + ' gelöscht</span>'
     : (def ? esc(def.name) + ' · ' : '') + esc(lastPart(c.directory));
+  // out of its project's place in the list (»Braucht dich«): which project it is of
+  if (c.state === 'waiting' && proById(c.project)) sub = esc(proById(c.project).name) + ' · ' + sub;
   return '<div class="item chat-item' + (isView('chat', c.id) ? ' on' : '') + (c.unread ? ' unread' : '') + '" data-chat="' + esc(c.id) + '" role="link" tabindex="0">' +
     '<span class="item-i">' + (def ? agentIcon(def, 26) : '<span class="chat-i">' + icon('chat') + '</span>') + (mark ? '<span class="mark ' + mark + '"></span>' : '') + '</span>' +
     '<span class="item-main"><span class="item-title">' + esc(chatTitle(c)) + '</span><span class="item-sub">' + sub + '</span></span>' +
@@ -579,10 +582,15 @@ function section(id, tileName, color, label, count, open) {
     '<button class="chev' + (open ? ' open' : '') + '" data-toggle="' + id + '" title="' + (open ? 'Zuklappen' : 'Aufklappen') + '">' + icon('chevron') + '</button></div>';
 }
 
+// where »Neuer Chat« begins: the default project, else the folder last chosen, else its own folder
+function newChatPlace() {
+  var p = proById(state.defProject);
+  return p ? p.name : state.dir && state.dir !== state.home ? lastPart(state.dir) : 'eigenem Ordner';
+}
 function drawSide() {
   var html = '', searching = !!state.q.trim();
   html += '<div class="item menu-item new-chat' + (isView('home') ? ' on' : '') + '" data-new role="button" tabindex="0">' + tile('plus', 'brand') +
-    '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(state.dir && state.dir !== state.home ? lastPart(state.dir) : 'eigenem Ordner') + '</span></span>' +
+    '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(newChatPlace()) + '</span></span>' +
     '<button class="more-btn show" id="new-menu" title="Ordner wählen und weitere Möglichkeiten">' + icon('folder') + '</button></div>';
   html += meetingSide(); // »Besprechung mitschreiben« (besprechung.js)
 
@@ -625,11 +633,13 @@ function drawSide() {
   }
   var chats = filteredChats();
   var top = chats.filter(attention).sort(function (x, y) { return RANK[x.state] - RANK[y.state] || y.updated - x.updated; });
-  var needs = top.filter(function (c) { return c.state !== 'busy'; }), busy = top.filter(function (c) { return c.state === 'busy'; });
+  // a running chat of a project stays below its project
+  var needs = top.filter(function (c) { return c.state !== 'busy'; }), busy = top.filter(function (c) { return c.state === 'busy' && !proById(c.project); });
   if (needs.length) html += '<div class="group attn">' + icon('bell') + 'Braucht dich<span class="count">' + needs.length + '</span></div>' + needs.map(chatItem).join('');
   if (busy.length) html += '<div class="group">Läuft<span class="count">' + busy.length + '</span></div>' + busy.map(chatItem).join('');
-  var rest = chats.filter(function (c) { return !attention(c); });
+  var rest = chats.filter(function (c) { return !attention(c) && !proById(c.project); });
   if (state.chats) {
+    html += proSide(chats.filter(function (c) { return needs.indexOf(c) < 0; }), searching);
     // Archiv and Papierkorb sit in the heading's row (operator, 2026-12-18): the foot keeps room for
     // Einstellungen and Admin, the chats keep theirs
     html += '<div class="group chats-head">Chats<span class="group-links">' +
@@ -672,6 +682,7 @@ function bindSide() {
   bindGo(list);
   bindWissenSide(list);
   bindMeetingSide(list);
+  bindProSide(list);
   list.querySelectorAll('[data-toggle]').forEach(function (b) {
     b.onclick = function (ev) {
       ev.stopPropagation();
@@ -770,11 +781,17 @@ function newMenu(anchor) {
   var dirs = outsideFolders(), cur = state.dir || state.home;
   if (cur && cur !== state.home && !isChatFolder(cur) && dirs.indexOf(cur) < 0) dirs.unshift(cur);
   dirs.unshift(state.home);
-  var items = [{ head: 'Neuer Chat in …' }].concat(dirs.slice(0, 9).map(function (d) {
-    return { label: shortPath(d), icon: 'folder', check: d === cur, act: function () { setDir(d); newChat(); } };
+  var items = [];
+  if ((state.projects || []).length) {
+    items = [{ head: 'Neuer Chat im Projekt …' }].concat(state.projects.map(function (p) {
+      return { label: p.name, icon: 'project', check: p.id === state.defProject, act: function () { newChat(p.id); } };
+    }), [{ sep: true }]);
+  }
+  items = items.concat([{ head: items.length ? 'Ohne Projekt in …' : 'Neuer Chat in …' }], dirs.slice(0, 9).map(function (d) {
+    return { label: shortPath(d), icon: 'folder', check: d === cur && !state.defProject, act: function () { setDir(d); newChat(''); } };
   }));
   items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
-    choose('folder').then(function (d) { if (d) { setDir(d); newChat(); } }).catch(function (e) { toast(e.message); });
+    choose('folder').then(function (d) { if (d) { setDir(d); newChat(''); } }).catch(function (e) { toast(e.message); });
   } });
   items.push({ sep: true });
   items.push({ label: 'Stattdessen im Terminal', icon: 'terminal', act: function () { openOutside('cli'); } });
@@ -801,6 +818,7 @@ function chatMenu(anchor, id) {
     { label: 'Umbenennen …', icon: 'pencil', act: function () { renameChat(c); } },
     { label: 'Im Terminal weiterführen', icon: 'terminal', act: function () { chatCall('terminal', c, 'Der Chat öffnet sich im Terminal …'); } },
     { label: 'Ordner öffnen', icon: 'folder', act: function () { chatCall('folder', c); } },
+    { label: 'In Projekt verschieben …', icon: 'project', act: function () { popup(anchor, proChatItems(c)); } },
     { sep: true },
     { label: 'Archivieren (nur ausblenden)', icon: 'archive', act: function () {
       chatCall('archive', c, '„' + chatTitle(c) + '“ archiviert. Sie finden den Chat unter »Archiv«.').then(function () {
@@ -866,27 +884,30 @@ function bindListSearch(id, key, redraw) {
 }
 function archivePage() {
   var all = state.archived, q = state.archivedQ || '';
-  var list = all && all.filter(function (c) { return listMatches(q, [c.title || 'Ohne Titel']); });
+  var list = all && all.filter(function (c) { return listMatches(q, [c.title || 'Ohne Titel', c.projekt || '']); });
+  var pros = all ? proArchiveRows() : '';
   var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Keine archivierten Chats.</p>' :
     !list.length ? '<p class="muted">Kein archivierter Chat passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (c) {
       return '<div class="list-row"><span class="list-main"><b>' + esc(c.title || 'Ohne Titel') + '</b>' +
-        '<span class="muted">zuletzt benutzt ' + esc(new Date(c.used).toLocaleDateString('de-DE')) + '</span></span>' +
+        '<span class="muted">' + (c.projekt ? esc(c.projekt) + ' · ' : '') + 'zuletzt benutzt ' + esc(new Date(c.used).toLocaleDateString('de-DE')) + '</span></span>' +
         '<button class="btn" data-arch-back="' + esc(c.id) + '">Wiederherstellen</button>' +
         '<button class="btn btn-danger" data-arch-del="' + esc(c.id) + '">Löschen …</button></div>';
     }).join('') + '</div>';
   return pageHead('Archiv', 'Archivierte Chats sind nur ausgeblendet, nicht gelöscht.',
     all && all.length ? '<button class="btn btn-danger" data-arch-all>Alle löschen …</button>' : '') +
-    (all && all.length ? listSearch('arch-q', q, 'Archiv durchsuchen …') : '') + rows;
+    (all && (all.length || (state.archivedProjects || []).length) ? listSearch('arch-q', q, 'Archiv durchsuchen …') : '') + pros + rows;
 }
 function loadArchive() {
   return api('POST', 'chat/archived', {}).then(function (res) {
     state.archived = (res && res.chats) || [];
+    state.archivedProjects = (res && res.projekte) || [];
     if (state.view.kind === 'archiv') { $('main').innerHTML = archivePage(); bindArchive(); }
   }).catch(function (e) { toast(e.message); });
 }
 function bindArchive() {
   var main = $('main');
+  bindProArchive(main);
   bindListSearch('arch-q', 'archivedQ', function () { if (state.view.kind === 'archiv') { $('main').innerHTML = archivePage(); bindArchive(); } });
   main.querySelectorAll('[data-arch-back]').forEach(function (b) {
     b.onclick = function () {
@@ -953,7 +974,7 @@ function go(view) {
     api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
   }
   state.view = view;
-  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' || view.kind === 'board' || view.kind === 'skill' || view.kind === 'connector' ? view : { kind: view.kind }));
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' || view.kind === 'board' || view.kind === 'skill' || view.kind === 'connector' || view.kind === 'projekt' ? view : { kind: view.kind }));
   drawSide();
   drawFoot();
   drawPane();
@@ -988,6 +1009,7 @@ function drawPane() {
   else if (v.kind === 'connector') { $('main').innerHTML = connectorPage(v.id); bindConnector(v.id); }
   else if (v.kind === 'uebersetzungen') { $('main').innerHTML = uePage(); bindUe(); }
   else if (v.kind === 'besprechung') { $('main').innerHTML = meetingPage(); bindMeetingPage(); }
+  else if (v.kind === 'projekt') { $('main').innerHTML = proPage(); bindPro(); }
   else if (v.kind === 'papierkorb') { state.bin = null; $('main').innerHTML = binPage(); loadBin(); }
   else if (v.kind === 'neuigkeiten') { $('main').innerHTML = newsPage(); loadNews(); }
   else if (v.kind === 'archiv') { state.archived = null; $('main').innerHTML = archivePage(); loadArchive(); }
@@ -1038,7 +1060,7 @@ function homePage() {
   drawHome.areas = areas.map(function (a) { return a.id; }).join();
   return '<div class="welcome"><div class="hello-art" aria-hidden="true" data-look="' + esc(lookNow()) + '">' + h.art(lookNow()) + '</div>' +
     '<h1 class="welcome-hello">' + esc(g.title) + '</h1><p class="welcome-sub">' + esc(g.sub) + '</p>' +
-    '<p class="welcome-dir">Ordner: <b>' + esc(shortPath(state.dir || state.home)) + '</b></p>' +
+    '<p class="welcome-dir">' + (proById(state.defProject) ? 'Projekt: <b>' + esc(newChatPlace()) : 'Ordner: <b>' + esc(shortPath(state.dir || state.home))) + '</b></p>' +
     '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
     '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
     '<nav class="welcome-hints" aria-label="Bereiche" style="--cols:' + homeCols(areas.length) + '">' + areas.map(homeCard).join('') + '</nav></div>';
@@ -1301,24 +1323,29 @@ function bindPage() {
   var n = main.querySelector('[data-act-new]');
   if (n) n.onclick = function () { newChat(); };
   var d = main.querySelector('[data-act-dir]');
-  if (d) d.onclick = function () { choose('folder').then(function (x) { if (x) { setDir(x); newChat(); } }).catch(function (e) { toast(e.message); }); };
+  if (d) d.onclick = function () { choose('folder').then(function (x) { if (x) { setDir(x); newChat(''); } }).catch(function (e) { toast(e.message); }); };
 }
 
 // ---- the chat: opencode's interface in a frame ------------------------------------------------
 
-function newChat() {
+// project: the one the chat starts in; '' none; nothing given: the default project, if there is one
+// (the service knows it, also before the list is loaded).
+function newChat(project) {
   if (newChat.busy) return;
   newChat.busy = true;
   var dir = state.dir;
-  api('POST', 'chat/new', { dir: dir }).catch(function (e) {
+  if (project === undefined) project = 'standard';
+  api('POST', 'chat/new', { dir: dir, project: project }).catch(function (e) {
     // The remembered folder is gone (moved, deleted): the new chat starts in the personal folder.
-    if (!dir) throw e;
+    if (!dir || (project && (project !== 'standard' || state.defProject))) throw e;
     setDir('');
     toast('Ordner nicht mehr da – der Chat bekommt einen eigenen Ordner');
     return api('POST', 'chat/new', { dir: '' });
   }).then(function (res) {
     state.fresh = res.id;
-    if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: res.directory || state.dir || state.home, updated: Date.now(), state: 'idle' });
+    if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: res.directory || state.dir || state.home, project: res.project || '', updated: Date.now(), state: 'idle' });
+    if (res.project) store('open.pro.' + res.project, '1');
+    if (res.hinweise && res.hinweise.length) toast(res.hinweise.join(' '), 9000);
     go({ kind: 'chat', id: res.id, focus: true });
     loadChats();
   }).catch(function (e) { toast(e.message); }).then(function () { newChat.busy = false; });
@@ -1329,7 +1356,9 @@ function drawChatBar(id) {
   var c = (state.chats || []).filter(function (x) { return x.id === id; })[0];
   var bar = $('chat-bar');
   if (!c) { bar.innerHTML = ''; return; }
-  bar.innerHTML = '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>';
+  bar.innerHTML = '';
+  proBarButton(bar, c); // its project (projekte.js), then its folder
+  bar.insertAdjacentHTML('beforeend', '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>');
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
   secBarButton(bar, c.id);
@@ -1767,6 +1796,12 @@ function loadChats() {
     else if (fresh) state.chats.unshift(fresh);
     state.folders = res.folders || [];
     state.home = res.home || '';
+    var first = state.projects === null, before = state.defProject;
+    state.projects = res.projekte || [];
+    state.projectsError = res.projekteFehler || '';
+    state.defProject = res.standard || '';
+    if (first) redrawPage(['projekt']);
+    if (before !== state.defProject) redrawHome();
     state.chatsError = '';
   }).catch(function (e) { state.chatsError = e.message; if (!state.chats) state.chats = null; })
     .then(function () {
@@ -1776,7 +1811,7 @@ function loadChats() {
       // reloaded the checks and redrew the answers each time (Bank, 22.12.2026)
       if (isView('chat') && !$('popup')) {
         var bc = (state.chats || []).filter(function (x) { return x.id === state.view.id; })[0];
-        var sig = state.view.id + ' ' + JSON.stringify(bc || null);
+        var sig = state.view.id + ' ' + JSON.stringify([bc || null, bc && proById(bc.project)]);
         if (sig !== loadChats.barSig || !$('chat-bar').firstChild) { loadChats.barSig = sig; drawChatBar(state.view.id); }
       }
       if (loadChats.again) { loadChats.again = false; loadChats(); }

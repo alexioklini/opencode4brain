@@ -58,6 +58,13 @@
     load();
   }
 
+  // the model with how much it thinks: a chat of a project starts with both (projekte.go)
+  function ownModel(info) {
+    if (!info.model || !info.model.id) return;
+    S.model = { id: info.model.id, providerID: info.model.providerID };
+    if (info.model.variant && info.model.variant !== 'default') S.model.variant = info.model.variant;
+  }
+
   function load() {
     var gen = S.gen;
     Promise.all([
@@ -73,7 +80,7 @@
         loadFragen(S.dir);
         S.title = info.title || '';
         // the chat's own model and agent, as the service keeps them for the next answer
-        if (info.model && info.model.id) S.model = { id: info.model.id, providerID: info.model.providerID };
+        ownModel(info);
         if (info.agent) S.agent = info.agent;
       }
       S.busy = !!(r[2] && r[2].data && r[2].data[S.id]);
@@ -1758,6 +1765,18 @@
     if (ev.origin !== PARENT || !ev.data) return;
     var d = ev.data;
     if (d.brain === 'open' && d.session) { openSession(String(d.session)); if (d.focus) input.focus(); }
+    else if (d.brain === 'settings' && S && d.session === S.id) {
+      // the chat took over a project's settings: folder and model anew, what is typed stays
+      var at = S.gen;
+      call('GET', sp('')).then(function (r) {
+        var info = r && (r.data || r);
+        if (at !== S.gen || !info) return;
+        S.dir = (info.location && info.location.directory) || info.directory || S.dir;
+        ownModel(info);
+        chooserLabels();
+        usage({ model: true });
+      }).catch(function () { /* the labels follow with the next answer */ });
+    }
     else if (d.brain === 'skill-on-done') { if (skillWait) skillWait(); }
     else if (d.brain === 'scheme' && /^(system|light|dark|auto)$/.test(d.scheme)) { CONF.scheme = d.scheme === 'system' ? 'auto' : d.scheme; applyScheme(CONF.scheme); if (d.theme) applyLook(d.theme); }
     else if (d.brain === 'hello' && typeof d.name === 'string') {

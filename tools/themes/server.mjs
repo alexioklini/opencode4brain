@@ -13,6 +13,8 @@
 //   /__set?ctx=30&budget=21   the context of the chat in % of 128.000 and the budget used today in %
 //   (title bar, kontext.js); set({ usage, costs }) for other numbers
 //   set({ belege: {entries, berichte} }): what GET /api/belege answers (title bar »Belege«, belege.js);
+//   set({ projekte: { projekte, standard, chats: { <chat>: <project> } } }): projects (projekte.go); what the
+//   window sends to them is kept and answered (saved().posts), as the service does
 //   windowEvent(kind, data): one event of the service to the window (/api/events), e.g. "belege"
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
@@ -86,11 +88,15 @@ export function costsAt(pct) {
     budget: { state: "running", usd_per_eur: 1.17, amount_eur: 2400, spent_eur: 900, per_working_day_eur: day,
       me: { today: period("today", 0, 1), week: period("week", 31, 3), last_7_days: period("7", 40, 5), last_30_days: period("30", 150, 20) } } }
 }
+const PRO_OPTIONS = { dsgvo: true, dsgvoAuto: false, belege: "recherche", fehlt: ["Konnektoren"], konnektoren: [], connectors: [],
+  modelle: [{ id: "rhapsody", providerID: "brain", name: "Rhapsody", variants: ["high", "low"] }, { id: "epos", providerID: "brain", name: "Epos", variants: ["high", "low", "medium"] }, { id: "canto", providerID: "brain", name: "Canto", variants: [] }],
+  skills: [{ name: "office", title: "Office-Dateien", description: "Word, Excel und PowerPoint lesen und ändern", preset: true }, { name: "tiefenrecherche", title: "Tiefenrecherche", description: "Gründlich recherchieren", preset: false }],
+  wissen: [{ name: "Kreditrichtlinien", description: "Interne Regeln", preset: false }] }
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
   const st = { thinking: "current", short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, fragen: [], got: [], posts: [],
-    usage: usageAt(42), costs: costsAt(21) }
+    usage: usageAt(42), costs: costsAt(21), pro: { projekte: [], standard: "", chats: {} }, extra: [], ask: false }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -106,7 +112,7 @@ export function start(ui, port = 0) {
   const api = {
     status: () => ({ ...status, costs: st.costs }),
     "chat/usage": () => st.usage,
-    chats: () => ({ chats, folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
+    chats: () => ({ chats: [...st.extra, ...chats].filter((c) => !(st.weg || []).includes(c.id) && !(st.pro.archiv || []).some((p) => p.id === st.pro.chats[c.id])).map((c) => ({ ...c, ...((st.dirs || {})[c.id] ? { directory: st.dirs[c.id] } : {}), project: st.pro.chats[c.id] || "" })), projekte: st.pro.projekte, standard: st.pro.standard, folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
     chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({ ...status, costs: st.costs }), cleanup: () => ({ period: "30d", source: "manifest" }),
@@ -185,6 +191,50 @@ export function start(ui, port = 0) {
           st.belegeSchalter = got.id ? { ...now, on: !!got.on, eigen: true } : { ...now, vorgabe: got.what || now.vorgabe }
           return json(res, st.belegeSchalter)
         }
+        if (k === "chat/archived") {
+          const pro = st.pro, list = chats.filter((c) => (pro.archiv || []).some((p) => p.id === pro.chats[c.id]))
+          return json(res, { projekte: (pro.archiv || []).map((p) => ({ id: p.id, name: p.name, chats: list.filter((c) => pro.chats[c.id] === p.id).length })),
+            chats: list.map((c) => ({ id: c.id, title: c.title, used: c.updated, projekt: pro.archiv.find((p) => p.id === pro.chats[c.id]).name })) })
+        }
+        if (req.method === "POST" && (k.startsWith("projekte/") || k === "chat/projekt" || k === "chat/new")) {
+          const got = JSON.parse(body || "{}"), pro = st.pro
+          st.posts.push({ k, body: got })
+          if (k === "projekte/optionen") return json(res, PRO_OPTIONS)
+          if (k === "projekte/standard") pro.standard = got.id
+          const mine = Object.keys(pro.chats).filter((c) => pro.chats[c] === got.id)
+          if (k === "projekte/chats") return json(res, { chats: mine.length, archiviert: 0 })
+          if (k === "projekte/archivieren") {
+            const p = [...pro.projekte, ...(pro.archiv || [])].find((x) => x.id === got.id)
+            pro.projekte = pro.projekte.filter((x) => x !== p); pro.archiv = (pro.archiv || []).filter((x) => x !== p)
+            if (got.on) pro.archiv.push(p); else pro.projekte.push(p)
+            return json(res, { chats: mine.length, fehler: 0 })
+          }
+          if (k === "projekte/loeschen" && got.loeschen) st.weg = [...(st.weg || []), ...mine]
+          if (k === "projekte/loeschen") { pro.projekte = pro.projekte.filter((p) => p.id !== got.id); if (pro.standard === got.id) pro.standard = "" }
+          if (k === "projekte/aus-chat") return json(res, { projekt: { ordner: "/Users/x/Projekte/Kredite", modell: { id: "epos", providerID: "brain", name: "Epos", variant: "high" }, skills: { office: false }, dsgvo: "auto" }, hinweise: [] })
+          if (k === "projekte/speichern") {
+            const p = got.projekt
+            if (pro.projekte.some((x) => x.id !== p.id && x.name === p.name)) return send(res, 400, "application/json", JSON.stringify({ error: `Ein Projekt „${p.name}“ gibt es schon.` }))
+            if (!p.id) p.id = "prj_" + (pro.projekte.length + 1)
+            pro.projekte = [...pro.projekte.filter((x) => x.id !== p.id), p]
+            return json(res, { projekt: p })
+          }
+          if (k === "chat/projekt") {
+            if (got.apply && st.ask && !got.files) return json(res, { ask: { ergebnisse: 1, arbeitsdateien: 0 } })
+            pro.chats[got.id] = got.project
+            const p = pro.projekte.find((x) => x.id === got.project)
+            if (got.apply && p && p.ordner) st.dirs = { ...st.dirs, [got.id]: p.ordner }
+            return json(res, { directory: (got.apply && p && p.ordner) || "/Users/x/Brain/Chats/2026-12-18", hinweise: [] })
+          }
+          if (k === "chat/new") {
+            const project = got.project === "standard" ? pro.standard : got.project || "", id = "ses_neu" + (st.extra.length + 1)
+            pro.chats[id] = project
+            const directory = (pro.projekte.find((x) => x.id === project) || {}).ordner || "/Users/x/Brain/Chats/neu"
+            st.extra.unshift({ id, title: "", updated: Date.now(), created: Date.now(), directory, state: "idle" })
+            return json(res, { id, directory, project, hinweise: [] })
+          }
+          return json(res, { ok: true })
+        }
         if (req.method === "POST") {
           let what
           try { what = JSON.parse(body).what } catch {}
@@ -226,6 +276,8 @@ export function start(ui, port = 0) {
       port: got,
       set: (o) => {
         if ("name" in o) st.name = o.name
+        if (o.projekte) st.pro = { projekte: [], standard: "", chats: {}, ...structuredClone(o.projekte) }
+        if ("ask" in o) st.ask = o.ask
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if (Array.isArray(o.fragen)) st.fragen = o.fragen

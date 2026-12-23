@@ -418,17 +418,20 @@ type request struct {
 	Title     string            `json:"title"`
 	Version   int               `json:"version"`
 	Note      string            `json:"note"`
-	Agent     json.RawMessage   `json:"agent"`  // own agents: the draft
-	Exec      json.RawMessage   `json:"exec"`   // own executions
-	Router    json.RawMessage   `json:"router"` // a call to the router (app_router.go)
-	Wissen    json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
-	Pii       json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
-	Fb        json.RawMessage   `json:"fb"`     // a call to the router's /v1/feedback (feedback.go)
-	Form      json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
-	Cap       json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
-	Ue        json.RawMessage   `json:"ue"`     // translations (uebersetzungen.go)
-	Mail      json.RawMessage   `json:"mail"`   // a waiting draft of Mail und Kalender (mail_ausgang.go)
-	Prov      json.RawMessage   `json:"prov"`   // setting the device up from the router (provision.go)
+	Agent     json.RawMessage   `json:"agent"`   // own agents: the draft
+	Exec      json.RawMessage   `json:"exec"`    // own executions
+	Router    json.RawMessage   `json:"router"`  // a call to the router (app_router.go)
+	Wissen    json.RawMessage   `json:"wissen"`  // collections and the knowledge of a chat (wissen.go)
+	Pii       json.RawMessage   `json:"pii"`     // a call of the PII review (pii_review.go)
+	Fb        json.RawMessage   `json:"fb"`      // a call to the router's /v1/feedback (feedback.go)
+	Form      json.RawMessage   `json:"form"`    // the inputs of a view in the chat (board_chat_form.go)
+	Cap       json.RawMessage   `json:"cap"`     // skills and connectors (faehigkeiten.go)
+	Ue        json.RawMessage   `json:"ue"`      // translations (uebersetzungen.go)
+	Mail      json.RawMessage   `json:"mail"`    // a waiting draft of Mail und Kalender (mail_ausgang.go)
+	Prov      json.RawMessage   `json:"prov"`    // setting the device up from the router (provision.go)
+	Project   string            `json:"project"` // chat/new, chat/projekt: the project (projekte.go)
+	Apply     bool              `json:"apply"`   // chat/projekt: with the project's settings
+	Projekt   json.RawMessage   `json:"projekt"` // projekte/speichern
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -900,6 +903,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "chat/folders":
 		// The folders this chat may use besides its own (ordner_chat.go).
 		a.chatFolders(w, req)
+		return
+	case "projekte/optionen", "projekte/speichern", "projekte/standard", "projekte/loeschen", "projekte/ordner", "projekte/archivieren", "projekte/chats", "projekte/aus-chat", "chat/projekt":
+		// Projects (projekte.go): the user's own, no key.
+		a.projectAction(w, path, req)
 		return
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/unarchive", "chat/delete", "chat/archived", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
 		a.chatAction(w, path, req)

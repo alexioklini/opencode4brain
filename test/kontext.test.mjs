@@ -138,7 +138,7 @@ test("the bar above the chat folds buttons to their symbol in a fixed order, the
   const js = read("leiste.js")
   const order = js.match(/var BAR_FOLD = \[([^\]]*)\]/)[1]
   assert.deepEqual(order.split(",").map((s) => s.trim().replace(/'/g, "")),
-    ["#chat-feedback", "#chat-bchat", "#chat-connectors", "#chat-skills", "#chat-wissen", "#chat-belege", "#chat-sicherheit", ".chat-pii", "#chat-dir"])
+    ["#chat-feedback", "#chat-bchat", "#chat-connectors", "#chat-skills", "#chat-wissen", "#chat-belege", "#chat-sicherheit", ".chat-pii", "#chat-dir", "#chat-projekt"])
   // the area on the right never folds; the amount goes only in the last resort (two lines, area > half the bar)
   assert.doesNotMatch(order, /meter/)
   assert.match(js, /bar\.classList\.add\('bar-tight'\)[\s\S]*BAR_METER_SHARE\) \{\n    cost\.classList\.add\('bar-hidden'\)/)

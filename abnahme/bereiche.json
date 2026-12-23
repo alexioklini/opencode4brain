@@ -151,6 +151,16 @@
         "unteragenten-fenster"
       ],
       "hinweis_kurz": "Neu seit Beta 281 (22.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »tiefenrecherche-kurz« dort angehakt ist. Nur erfundene Unterlagen im Ordner des Chats, ohne Web; geprüft an den gespeicherten Nachrichten (task-Aufrufe, »Budget:«, Kostenzeile), den Dateien unter .opencode/work/tiefe/ und der Liste »Unter-Agenten«."
+    },
+    "projekte": {
+      "titel": "Projekte: neuer Chat mit allen Einstellungen, Wirkung ab der ersten Nachricht, verschieben, archivieren, löschen, Fenster",
+      "kurz": [
+        "projekt-einstellungen",
+        "projekt-chat",
+        "projekt-verwalten",
+        "gui-projekt"
+      ],
+      "hinweis_kurz": "Neu seit Beta 283 (23.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »projekte-kurz« dort angehakt ist. Geprüft an den Sitzungen, die der Dienst speichert; jedes Projekt heißt »Abnahme …« und wird mit seinen Chats wieder gelöscht."
     }
   }
 }

@@ -2,6 +2,33 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 283,
+      "datum": "2026-12-23",
+      "titel": "Projekte",
+      "punkte": [
+        {
+          "titel": "Projekte",
+          "text": "Ein Projekt merkt sich, wie ein Chat eingestellt sein soll: Ordner und weitere Ordner, Modell und Denken, Skills, Konnektoren, Wissen, DSGVO und Belege. Links stehen die Projekte mit ihren Chats. Ein neuer Chat im Projekt beginnt mit diesen Einstellungen und lässt sich danach einzeln ändern."
+        },
+        {
+          "titel": "Aus einem Chat ein Projekt machen",
+          "text": "Über dem Chat steht jetzt sein Projekt. Dort verschiebst du ihn in ein anderes, übernimmst dessen Einstellungen oder speicherst die Einstellungen des Chats als neues Projekt."
+        },
+        {
+          "titel": "Standardprojekt",
+          "text": "Mach ein Projekt zum Standard, dann beginnt »Neuer Chat« immer dort. Ohne Standard bleibt alles wie bisher."
+        },
+        {
+          "titel": "Archivieren und löschen",
+          "text": "Ein Projekt lässt sich mit allen Chats archivieren und wiederherstellen. Beim Löschen wählst du, ob nur das Projekt geht oder auch seine Chats; diese liegen dann 30 Tage im Papierkorb."
+        },
+        {
+          "titel": "Unter-Agenten",
+          "text": "Der Knopf »Unter-Agenten« steht nur noch über Chats, die welche hatten."
+        }
+      ]
+    },
+    {
       "beta": 282,
       "datum": "2026-12-23",
       "titel": "Tiefenrecherche und Gremium: Ergebnisse kommen an",

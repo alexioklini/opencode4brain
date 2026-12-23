@@ -714,6 +714,22 @@ an der Liste »Unter-Agenten« der App (`chat/subagents`).
   `arbeit`. Die Fälle ändert `tiefenrecherche/make_faelle.py`, den Selbsttest hat
   `test/test_tiefenrecherche.py`.
 
+## Bereich `projekte`: Projekte
+
+Seit Beta 283 (`docs/setup.md`, 14.5b). Geprüft wird an den Sitzungen, die der Dienst speichert, nicht an dem, was die App
+von sich sagt. Jedes Projekt heißt »Abnahme …« und wird vor und nach jedem Fall samt Chats gelöscht; das
+Standardprojekt des Testnutzers kommt zurück.
+
+| Fall | Kurz | Prüft |
+|---|---|---|
+| `projekt-einstellungen` | ja | ein neuer Chat hat Ordner, weiteren Ordner (nur lesen), Modell und Denken, Skills, DSGVO und Belege des Projekts; »aus Chat« ergibt dasselbe; Standardprojekt; ohne Projekt wie bisher |
+| `projekt-chat` | ja | ein echter Chat liest ab der ersten Nachricht im weiteren Ordner und schreibt dort nichts |
+| `projekt-verwalten` | ja | verschieben ohne Änderung, archivieren und wiederherstellen, löschen allein und mit allen Chats; Dateien im Projektordner bleiben |
+| `gui-projekt` | ja | Projekt im Fenster anlegen, Chat über die Kopfzeile hineinverschieben |
+
+- Die Suite **`projekte-kurz` ist noch nicht in der Router-Gruppe »Abnahme«**.
+- Die Fälle ändert `projekte/make_faelle.py`.
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):

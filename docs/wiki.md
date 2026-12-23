@@ -716,3 +716,6 @@ Die Pläne mit den Entscheidungen des Auftraggebers: [`plan-korpus.md`](plan-kor
 | `wiki/src/create.js` | Sammlung aus dem Side-Panel anlegen (ruft `wiki.py` auf) |
 | `wiki/test/` | Tests: was die App liest (`test_app_views.py`), Listen und Rechte, OCR, Dateiebene und PII-Anmeldung (mit Schein-Dienst), Filter, Status, Wissen je Chat, Übernahme (`test_collections.py`), Regressionen aus dem Review (`test_review_fixes.py`), eine Fassung je Original (`test_shared_versions.py`), `server.js`, Anlegen aus dem Panel; `cache_probe.py`: Probe mit eigenem opencode-Dienst, ob eine geänderte Wahl den Anfang des Chats unverändert lässt |
 | `wiki/README.md` | Installation und Bedienung |
+
+**Projekte (ab brain-setup 0.41.0):** Ein Projekt schaltet Sammlungen für seine neuen Chats an oder aus. brain-setup ruft dafür je
+Sammlung `wiki.py chat --session <id> --set <Name> --on|--off` auf; am Skript ändert sich nichts (docs/setup.md, 14.5b).

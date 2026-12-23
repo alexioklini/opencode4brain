@@ -2085,6 +2085,40 @@ Ergebnis eines Helfers steht im Chat und bleibt, auch wenn seine Sitzung entfern
 Server: `POST /api/chat/subagents|subagents/stop|subagents/tidy` (`unteragenten.go`), Fenster:
 `ui/unteragenten.js`; die Liste wird nur für den offenen Chat abgefragt, alle 3 s, solange einer läuft.
 
+### 14.5b Projekte (seit 0.41.0)
+
+Ein **Projekt** ist eine benannte Vorlage für alles, was die Leiste über einem Chat einstellt: Arbeitsordner,
+weitere Ordner, Skills, Konnektoren, Wissen, »DSGVO«, »Belege«, dazu Modell und Denken; optional eine
+Beschreibung. Links stehen die Projekte über »Chats«, jedes mit seinen Chats darunter. Wartende und
+fehlgeschlagene Chats stehen wie bisher oben unter »Braucht dich«.
+
+- **Neuer Chat im Projekt** (»+« am Projekt, Ordner-Knopf neben »Neuer Chat«): Er beginnt mit den Einstellungen
+  des Projekts und lässt sich danach einzeln ändern. Ordner, Regeln und Modell stehen schon im Aufruf, der den Chat
+  anlegt; Wissen, DSGVO und Belege folgen, bevor das Fenster ihn zeigt. Was nicht geht, sagt ein Hinweis. Fehlt
+  der Ordner des Projekts, entsteht kein Chat.
+- **Ein geändertes Projekt** ändert keinen vorhandenen Chat.
+- **Skills, Konnektoren, Wissen:** Gespeichert wird nur, was vom allgemeinen Stand abweicht. Alles andere folgt weiter
+  den Einstellungen unter »Skills«, »Konnektoren« und »Wissen«. Ein »Aus« des Projekts gilt auch, wenn die Liste
+  der Konnektoren gerade nicht lesbar ist.
+- **Modell:** Gibt es die Kennung nicht mehr, nimmt der Chat das Modell mit demselben Namen ohne Version, sonst
+  das Standardmodell mit Hinweis.
+- **Standardprojekt:** »Neuer Chat« beginnt dort. Ohne Standardprojekt wie bisher: eigener Ordner je Chat.
+- **Knopf »Projekt« über dem Chat:** verschiebt den Chat; seine Einstellungen bleiben. »Einstellungen des Projekts
+  übernehmen« setzt sie um, samt Ordnerwechsel mit der Frage »Mitnehmen / Liegen lassen« (14.5, `chat_umzug.go`). Ein noch
+  leerer Chat übernimmt sie beim Verschieben sofort. »Als neues Projekt speichern …« füllt die Seite eines neuen
+  Projekts aus dem Chat; ein eigener Ordner unter `~/Brain Agent/Chats` wird zu »Eigener Ordner je Chat«.
+- **Archivieren** blendet das Projekt mit allen Chats aus (Seite »Archiv«). »Wiederherstellen« bringt genau die Chats
+  zurück, die mit ihm gingen.
+- **Löschen:** nur das Projekt (seine Chats bleiben, ohne Projekt) oder mit allen Chats, auch den archivierten. Sie
+  liegen dann 30 Tage im Papierkorb. Arbeitet einer gerade, wird nichts gelöscht; lässt sich einer nicht löschen, bleibt
+  das Projekt. Der Arbeitsordner bleibt immer.
+
+Gespeichert in `~/.brain-setup/projekte.json` (für Chats gesperrt, `src/konfig.js`; eine unlesbare Datei wird gemeldet und
+nie überschrieben). Die Zugehörigkeit steht in den Metadaten der Sitzung (`brainProject`). Server: `projekte.go`
+(`POST /api/projekte/optionen|speichern|standard|loeschen|archivieren|chats|ordner|aus-chat`, `chat/projekt`, `chat/new` mit
+`project`: Kennung, `""` oder `"standard"`), Fenster: `ui/projekte.js`. Tests: `projekte_test.go`,
+`test/projekte-browser.test.mjs`, Abnahmebereich `projekte`.
+
 ### 14.6 Fähigkeiten eines Agenten, KI-Applikationen als Ort zum Benutzen (seit 0.20.0, Router ≥ 0.1.290)
 
 Ein Agent hat eine **Eingabe** (die Felder vor dem Start, bisher „Formular“), einen **Auftrag**, seine

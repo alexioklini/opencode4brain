@@ -2657,3 +2657,10 @@ liegen im Ordner des Chats und werden wie andere Arbeitsdateien des Chats behand
 
 
 Seit Plugin 0.36.27 gilt der Bericht eines Unter-Agenten (Werkzeug `subagent`, früher `task`) als eigener Text des Chats. Was der Helfer selbst gelesen hat, prüft die Inhaltsprüfung in seiner eigenen Sitzung.
+
+## Projekte (ab brain-setup 0.41.0)
+
+Ein Projekt kann für seine neuen Chats »Ich entscheide« oder »Automatisch schützen« festlegen; ohne Angabe gilt die
+Vorgabe für neue Chats. brain-setup setzt den Modus des Chats beim Dienst (`PUT /v1/sessions/{id}/mode`), bevor das Fenster den Chat
+zeigt. Antwortet der Dienst nicht, gilt die Vorgabe und das Fenster sagt es. Hat der Administrator den
+Modus festgelegt, bietet das Projekt die Wahl nicht an.
