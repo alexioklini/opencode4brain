@@ -1439,4 +1439,4 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-23 | 291 | mac-test | besprechung-kurz | 3/3 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | ohne Wiederholung |
 | 2026-12-23 | 291 | mac-test | tiefenrecherche-kurz | 1/4, 3 Fehler | 0a0e3a19-7c69-421f-929a-d7472f6486ea | tiefe-kompakt, gremium, unteragenten-fenster: Testfehler – der Mail-Bereich ließ das Mail-Fenster offen, der Treiber fand dessen Knopf »Antworten« statt den der Rückfrage |
 | 2026-12-23 | 291 | mac-test | tiefenrecherche-kurz | 4/4 ok | 0a0e3a19-7c69-421f-929a-d7472f6486ea | die drei Fälle nach geschlossenem Mail-Fenster in einer Wiederholung ok, vor-tiefe aus dem ersten Lauf |
-- **Beta 291 → stable 119** (23.12.2026): alle 12 Bereiche der Gruppe »Abnahme« auf beiden VMs bestanden, Einzelfälle je einmal wiederholt (Ursachen oben); bekannte Lücke: Zahlen in Ansichten prüft »Belege« erst ab 292.
+| 2026-12-23 | 291 | – | alle 12 Bereiche der Gruppe »Abnahme« | freigegeben als stable 119 |  | bekannte Lücke: Zahlen in Ansichten prüft »Belege« erst ab 292 |
