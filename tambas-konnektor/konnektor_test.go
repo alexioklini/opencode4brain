@@ -113,6 +113,7 @@ type fakeDB struct {
 	user, password string
 	asked          []string
 	fail           error
+	hang           bool // a query that never ends by itself
 }
 
 type fakeConn struct{ db *fakeDB }
@@ -120,6 +121,10 @@ type fakeConn struct{ db *fakeDB }
 func (f fakeConn) close() {}
 func (f fakeConn) query(ctx context.Context, q string, max int) ([]string, [][]any, bool, error) {
 	f.db.asked = append(f.db.asked, q)
+	if f.db.hang {
+		<-ctx.Done()
+		return nil, nil, false, sqlError{ctx.Err().Error()}
+	}
 	if f.db.fail != nil {
 		return nil, nil, false, f.db.fail
 	}
@@ -360,5 +365,29 @@ func TestWindows1252CellsAreText(t *testing.T) {
 	}
 	if got := cell([]byte{0x00, 0xff, 0x10}, 200); !strings.HasPrefix(got, "0x") {
 		t.Errorf("binary as text: %q", got)
+	}
+}
+
+// One call never holds the SQL Server longer than the settings say (sql.abfrage_timeout was read but
+// applied to nothing until 23.12.2026).
+func TestCallHasATimeLimit(t *testing.T) {
+	if got := callLimit(testConfig(t, nil)); got != 135*time.Second {
+		t.Errorf("limit %s", got)
+	}
+	was := callLimit
+	callLimit = func(*config) time.Duration { return 50 * time.Millisecond }
+	defer func() { callLimit = was }()
+	db := &fakeDB{user: "anna", password: "Geheim-ä1", hang: true}
+	_, _, url := startService(t, testConfig(t, nil), db)
+	anna := client{t, url, map[string]string{"X-Tambas-User": "anna", "X-Tambas-Password": "Geheim-ä1"}}
+	start := time.Now()
+	if text, isErr := anna.tool("tambas_query", map[string]any{"sql": "SELECT 1 AS a FROM x.y"}); !isErr || text != tooLong {
+		t.Error(text)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if text, isErr := anna.tool("tambas_guide", nil); isErr {
+		t.Error("without the database: ", text)
 	}
 }
