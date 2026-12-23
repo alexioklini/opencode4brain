@@ -163,8 +163,12 @@ class Reading(unittest.TestCase):
     def test_what_small_models_get_wrong(self):
         _, blocks, problems = read("# A\n\n::: callout tip Titel\nText ohne Ende\n\n# B\n\n---\n\n# C\n\nText\n\n---\n")
         self.assertEqual([b["kind"] for b in blocks], ["h1", "callout", "h1", "h1", "text"], "page breaks beside a chapter are dropped")
-        self.assertEqual(len(problems.warnings), 1)
-        self.assertIn("no closing", problems.warnings[0][1])
+        self.assertEqual((problems.errors, problems.warnings), ([], []), "closed by itself, no round for it (since 23.12.2026)")
+        # the slips every model made: columns closed with ':::', a heading in open columns, a block on its opening line
+        _, blocks, problems = read("# A\n\n::: columns\nlinks\n\n::: next\nrechts\n:::\n\n# B\n\n::: banner Titel | Text\n:::\n\n::: columns\neins\n::: next\nzwei\n\n# C\n\nText\n")
+        self.assertEqual(problems.errors, [])
+        self.assertEqual([b["kind"] for b in blocks], ["h1", "columns", "h1", "banner", "columns", "h1", "text"])
+        self.assertEqual([len(b["cols"]) for b in blocks if b["kind"] == "columns"], [2, 2])
         _, blocks, problems = read("# A\n\n::: kpi\n6,1 | Tage | trending-down | hospital\n:::\n")
         self.assertEqual((blocks[1]["items"][0]["delta"], blocks[1]["items"][0]["icon"]), ("", "hospital"), "a second icon name is no text")
         _, _, problems = read("# A\n\n::: kasten\nText\n:::\n")
