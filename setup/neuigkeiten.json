@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 290,
+      "datum": "2026-12-23",
+      "titel": "Office-Dateien deutlich schneller",
+      "punkte": [
+        {
+          "titel": "Berichte, Präsentationen und Excel",
+          "text": "Brain Agent ist fertig, sobald die Datei stimmt, statt sie noch lange zu überarbeiten. Aus mehreren Minuten wird so meist unter eine Minute."
+        },
+        {
+          "titel": "Vorschau von Excel-Dateien",
+          "text": "Formeln, deren Ergebnis noch nicht berechnet ist, erkennst du am Zeichen ƒ. Beim Öffnen in Excel steht dort der Wert."
+        }
+      ]
+    },
+    {
       "beta": 289,
       "datum": "2026-12-23",
       "titel": "Dateien direkt im Chat ansehen",

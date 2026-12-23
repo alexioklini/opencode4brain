@@ -169,7 +169,10 @@
             nav.appendChild(back); nav.appendChild(el('span', '', 'Seite ' + now + ' von ' + c.seiten)); nav.appendChild(on);
             body.appendChild(nav);
           }
-        } else if (c.blaetter) sheets(body, c.blaetter);
+        } else if (c.blaetter) {
+          if (c.ohneWerte) body.appendChild(el('p', 'vs-hint', 'ƒ steht für eine Formel. Ihr Ergebnis siehst du, wenn du die Datei in Excel öffnest.'));
+          sheets(body, c.blaetter);
+        }
         else { textInto(body, c); if (c.mehr) body.appendChild(el('p', 'vs-hint', 'Die Datei geht weiter. Mit »Öffnen« siehst du sie ganz.')); }
       });
     };

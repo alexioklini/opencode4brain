@@ -154,6 +154,7 @@ import openpyxl
 b = openpyxl.Workbook(); s = b.active; s.title = "Plan"
 s.append(["Monat", "Betrag", "Anteil", "Tag"]); s.append(["Jänner", 1234.5, 0.125, datetime.date(2026, 12, 23)])
 s["B2"].number_format = '#,##0.00 "€"'; s["C2"].number_format = "0.0%"; b.create_sheet("Leer"); b.save(d + "plan.xlsx")
+f = openpyxl.Workbook(); g = f.active; g.append([1, 2, "=A1+B1"]); f.save(d + "formel.xlsx")
 import docx
 w = docx.Document(); w.add_heading("Bericht", 1); w.add_paragraph("Größe & Umfang"); w.save(d + "bericht.docx")
 from PIL import Image
@@ -173,6 +174,9 @@ i = Image.new("RGB", (200, 280), "white"); i.save(d + "zwei.pdf", save_all=True,
 	}
 	c := h.content(note("plan.xlsx"), "")
 	if len(c.Sheets) != 2 || strings.Join(c.Sheets[0].Rows[1], "|") != "Jänner|1.234,50 €|12,5 %|23.12.2026" {
+		t.Errorf("%+v", c)
+	}
+	if c = h.content(note("formel.xlsx"), ""); !c.Unset || strings.Join(c.Sheets[0].Rows[0], "|") != "1|2|ƒ" {
 		t.Errorf("%+v", c)
 	}
 	if c = h.content(note("bericht.docx"), ""); !strings.Contains(c.Text, "# Bericht") || !strings.Contains(c.Text, "Größe") {

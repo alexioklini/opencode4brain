@@ -147,13 +147,15 @@ def parse(text, icons, problems):
                 i += 1
                 continue
             if kind in ("end", "ende"):
-                if columns is None:
-                    problems.error(no, "'::: end' without '::: columns' before it.")
                 columns, target = None, root
                 i += 1
                 continue
             if not kind:
-                problems.error(no, "A ':::' line that closes nothing. Remove it.")
+                # Models close the columns with ':::' as every other block (measured 23.12.2026: it cost each
+                # of them a round): it ends them, unless '::: next' or '::: end' follows; else it does nothing.
+                after = next((l.strip().lower() for l in lines[i + 1:] if l.strip()), "")
+                if columns is not None and not re.match(r"^:{3,}\s*(next|weiter|end|ende)\b", after):
+                    columns, target = None, root
                 i += 1
                 continue
             if kind not in FENCED:
@@ -172,8 +174,9 @@ def parse(text, icons, problems):
                 if inner:
                     body.append((i + 1, inner))
                 i += 1
-            if not closed:
-                problems.warn(no, f"'::: {kind}' has no closing ':::' line; it was closed before line {i + 1}.")
+            if not body and args and kind in ("banner", "quote", "callout", "kpi", "cards", "steps", "timeline"):
+                # the whole block written on its opening line
+                body = [(no, args if kind != "callout" else re.sub(r"^(\w+)\s+", "", args))]
             if kind in FENCED:
                 block = fenced(kind, args, body, no, take_icon, icons, problems)
                 if block:
@@ -183,7 +186,6 @@ def parse(text, icons, problems):
         head = re.match(r"^(#{1,4})\s+(.*?)\s*#*$", line)
         if head:
             if columns is not None:
-                problems.error(no, "A heading inside '::: columns'. Close the columns with '::: end' first.")
                 columns, target = None, root
             level = len(head.group(1))
             root.append({"kind": "h1" if level == 1 else "h2", "line": no, "text": plain(head.group(2))})
@@ -247,12 +249,10 @@ def parse(text, icons, problems):
             i += 1
 
     if columns is not None:
-        problems.warn(columns["line"], "'::: columns' has no '::: end'; it was closed at the end of the file.")
+        columns = None
     for block in root:
         if block["kind"] == "columns":
             block["cols"] = [c for c in block["cols"] if c]
-            if len(block["cols"]) < 2:
-                problems.warn(block["line"], "'::: columns' needs two parts, separated by a '::: next' line.")
             if len(block["cols"]) > 3:
                 problems.error(block["line"], "At most three columns.")
     root = [b for b in root if b["kind"] != "columns" or b["cols"]]

@@ -156,7 +156,8 @@ type previewContent struct {
 	Pages  int            `json:"seiten,omitempty"`
 	PNG    string         `json:"png,omitempty"` // base64
 	Sheets []previewSheet `json:"blaetter,omitempty"`
-	Text   string         `json:"text,omitempty"` // Markdown, or plain text (Plain)
+	Unset  bool           `json:"ohneWerte,omitempty"` // formulas nobody calculated yet, shown as ƒ
+	Text   string         `json:"text,omitempty"`      // Markdown, or plain text (Plain)
 	Plain  bool           `json:"einfach,omitempty"`
 	More   bool           `json:"mehr,omitempty"` // the file goes on
 	Error  string         `json:"fehler,omitempty"`
@@ -346,6 +347,8 @@ if ext == ".pdf":
 elif ext in (".xlsx", ".xlsm"):
     import datetime, openpyxl
     book = openpyxl.load_workbook(name, read_only=True, data_only=True)
+    plain = openpyxl.load_workbook(name, read_only=True)
+    missing = [False]
     def show(c):
         v, f = c.value, getattr(c, "number_format", "") or ""
         if v is None: return ""
@@ -365,13 +368,21 @@ elif ext in (".xlsx", ".xlsm"):
     for ws in book.worksheets[:8]:
         if ws.sheet_state != "visible": continue
         got, more = [], False
-        for i, row in enumerate(ws.iter_rows(max_col=cols)):
+        # a file written by a program holds formulas without their values (or with 0 for each):
+        # no figures then, but »ƒ« – Excel calculates them when it opens the file
+        both = []
+        for i, (row, raw) in enumerate(zip(ws.iter_rows(max_col=cols), plain[ws.title].iter_rows(max_col=cols))):
             if i >= rows: more = True; break
-            got.append([show(c) for c in row])
+            both.append([(c, isinstance(f.value, str) and f.value.startswith("=")) for c, f in zip(row, raw)])
+        values = [c.value for r in both for c, f in r if f]
+        unset = len(values) > 2 and all(v in (None, 0) for v in values)
+        for r in both:
+            got.append(["ƒ" if f and (unset or c.value is None) else show(c) for c, f in r])
+        missing[0] = missing[0] or any("ƒ" in r for r in got)
         while got and not any(got[-1]): got.pop()
         wide = max((max((i + 1 for i, x in enumerate(r) if x), default=0) for r in got), default=0)
         sheets.append({"name": ws.title, "zeilen": [r[:wide] for r in got], "mehr": more})
-    out = {"blaetter": sheets}
+    out = {"blaetter": sheets, "ohneWerte": missing[0]}
 else:
     import re
     from markitdown import MarkItDown
