@@ -322,6 +322,8 @@ func (e *env) saveSettings(s *settings) error {
 type state struct {
 	// The newest manifest this device has accepted; an older one is refused afterwards.
 	Serial int64 `json:"serial"`
+	// The same of the channels this device was on before (kanal.go).
+	Serials map[string]int64 `json:"serials,omitempty"`
 	// Defaults as this program last wrote them: a value still equal to it is not the user's own.
 	Defaults map[string]json.RawMessage `json:"defaults,omitempty"`
 	// Managed plugins (without version), to remove one that leaves the manifest.

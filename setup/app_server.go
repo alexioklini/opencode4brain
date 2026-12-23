@@ -1033,6 +1033,13 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			})
 		case "restart":
 			a.start(w, "restart", key, func(e *env) int { return restartAndWait(e) })
+		case "channel":
+			if !knownChannel(req.Channel) {
+				fail(w, 400, "unbekannt")
+				return
+			}
+			to := req.Channel
+			a.start(w, "channel", key, func(e *env) int { return switchChannel(e, to) })
 		case "removeother":
 			a.start(w, "removeother", key, func(e *env) int { return removeForeign(e) })
 		case "credentials":

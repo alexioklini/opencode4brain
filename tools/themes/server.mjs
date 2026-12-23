@@ -254,7 +254,7 @@ export function start(ui, port = 0) {
           const read = { look: st.look, scheme: st.scheme }
           const later = st.got.length % 2 ? st.postDelay : 0
           return setTimeout(() => {
-            st.posts.push({ k, what })
+            st.posts.push({ k, what, ...(k === "run" ? { body: JSON.parse(body) } : {}) })
             if (k === "look") read.look = what
             if (k === "theme") read.scheme = what
             if (k === "look" || k === "theme") Object.assign(st, read)

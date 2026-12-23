@@ -4,8 +4,12 @@
     {
       "beta": 286,
       "datum": "2026-12-23",
-      "titel": "Zuverlässigere Updates",
+      "titel": "OnBase, Kanal wechseln, zuverlässigere Updates",
       "punkte": [
+        {
+          "titel": "OnBase",
+          "text": "Neuer Konnektor: Frag im Chat nach den Dokumenten eines Kunden oder danach, wo ein Vorgang im Workflow steht. Trag dafür unter »Konnektoren → OnBase« deine Zugangsdaten ein und schalte ihn im Chat ein. Vorerst mit Testdaten."
+        },
         {
           "titel": "Updates",
           "text": "Ist ein Update gerade nicht erreichbar, versucht Brain Agent es von selbst weiter, bis es klappt. Bisher musstest du es dann von Hand anstoßen."
@@ -13,6 +17,10 @@
         {
           "titel": "Neue Projekte",
           "text": "In einem neuen Projekt bekommt jeder Chat seinen eigenen Unterordner. Sollen alle Chats dieselben Dateien sehen, schaltest du das im Projekt aus."
+        },
+        {
+          "titel": "Kanal wechseln",
+          "text": "Im Admin-Bereich lässt sich ein Gerät zwischen Stable und Beta umstellen, in beide Richtungen."
         }
       ]
     },

@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// toBeta: the device follows the channel beta, whose manifest is the stable one's under its name.
-func (d *device) toBeta() {
+// asBeta: the channel beta gets the stable one's manifest under its name.
+func (d *device) asBeta() {
 	d.t.Helper()
 	data, err := os.ReadFile(filepath.Join(d.source, "stable.json"))
 	if err != nil {
@@ -20,6 +20,12 @@ func (d *device) toBeta() {
 	text := strings.Replace(string(data), `"channel": "stable"`, `"channel": "beta"`, 1)
 	os.WriteFile(filepath.Join(d.source, "beta.json"), []byte(text), 0o644)
 	os.WriteFile(filepath.Join(d.source, "beta.json.sig"), []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(d.key, []byte(text)))), 0o644)
+}
+
+// toBeta: the device follows the channel beta.
+func (d *device) toBeta() {
+	d.t.Helper()
+	d.asBeta()
 	e := d.env()
 	s := e.loadSettings()
 	s.Channel = "beta"

@@ -556,6 +556,10 @@ den Test-VMs geprüft; nach `stable` kommt er erst mit der Freigabe des Betreibe
 („Stand 60 · Beta“); auf `stable` steht nur der Stand. Den Kanal eines eingerichteten Geräts hält
 `~/.brain-setup/settings.json` (`"channel"`); bei der Einrichtung `--channel beta`. Jeder Kanal
 zählt seinen Stand selbst; ein Gerät nimmt nie einen kleineren Stand als den angewandten an.
+**Wechseln** (seit 0.41.4, `kanal.go`): im Admin-Bereich unter „Einstellungen des Geräts“ → „Kanal“ oder mit
+`brain-setup channel stable|beta` (Admin-Schlüssel nötig). Das Gerät spielt sofort den Stand des anderen Kanals ein. Den Stand des
+verlassenen Kanals merkt es sich (`serials` in `state.json`), damit der Rückweg geht und alte Stände trotzdem abgelehnt
+werden. Ist der andere Kanal nicht erreichbar, ändert sich nichts. `brain-setup` selbst bleibt dabei auf der neueren Fassung.
 
 **Tempo je Kanal** (Update-Dienst, `agent.go`, `paceFor`, seit 0.21.3):
 

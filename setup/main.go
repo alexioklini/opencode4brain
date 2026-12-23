@@ -29,6 +29,7 @@ const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuel
                                     installiert opencode CLI und Brain Agent, legt opencode.json an
   brain-setup update [--force]      bringt alles auf den aktuellen Stand; --force auch während einer Sitzung
   brain-setup status                Zustand des Update-Dienstes: neuer Stand, ausstehend, eingespielt, gescheitert
+  brain-setup channel stable|beta   den Kanal wechseln und seinen Stand einspielen
   brain-setup autoupdate on|off     neue Stände selbst einspielen (Vorgabe) oder nur melden
   brain-setup check                 zeigt, was vom aktuellen Stand abweicht (ändert nichts)
   brain-setup doctor                prüft Installation, Konfiguration, Zugangsdaten und Dienste (ändert nichts)
@@ -157,6 +158,12 @@ func dispatch(e *env, args []string) int {
 		return runnerCommandLine(e, o)
 	case "autoupdate":
 		return autoUpdateCommand(e, o)
+	case "channel":
+		if len(o.values) != 1 {
+			fmt.Fprint(e.out, usage)
+			return exitProblem
+		}
+		return switchChannel(e, o.values[0])
 	case "apple-zugriff":
 		// A script of brain-mail in an instance LaunchServices started (macOS, apple_zugriff.go).
 		return appleZugriffCommand(e, o)
@@ -398,7 +405,8 @@ func install(e *env, o *options, args []string) int {
 			set.Sources = append(set.Sources, defaultSource)
 		}
 	}
-	if c := o.last("channel"); c != "" {
+	if c := o.last("channel"); c != "" && c != set.Channel {
+		st.toChannel(set.Channel, c) // each channel counts its states itself (kanal.go)
 		set.Channel = c
 	}
 	// --no-desktop (scripts of before 0.36.0): nothing to install any more, the choice is kept –
@@ -429,6 +437,7 @@ func install(e *env, o *options, args []string) int {
 		e.say("✗ Einstellungen nicht gespeichert: %v", err)
 		return exitProblem
 	}
+	e.saveState(st)
 	e.say("brain-setup %s liegt in %s (Kanal %s)", version, e.selfPath(), set.Channel)
 	code := runManaged(e, o, args, false, true, credentialStep(false))
 	e.say("")

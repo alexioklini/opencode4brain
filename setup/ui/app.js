@@ -2306,6 +2306,9 @@ function deviceCard(s) {
   return '<section class="card span2"><h2>Einstellungen des Geräts</h2>' +
     '<label class="check-line"><input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '><span>Beim Anmelden starten</span></label>' +
     '<label class="check-line"><input type="checkbox" id="autoupdate"' + (s.auto_update ? ' checked' : '') + '><span>Updates selbst einspielen</span></label>' +
+    '<div class="field" style="margin-top:8px"><label>Kanal</label><div class="seg" id="channel-seg">' + [['stable', 'Stable'], ['beta', 'Beta']].map(function (c) {
+      return '<button data-channel="' + c[0] + '"' + ((s.channel || 'stable') === c[0] ? ' class="on"' : '') + '>' + c[1] + '</button>';
+    }).join('') + '</div><div class="hint">Beta bekommt neue Stände zuerst, zum Testen.</div></div>' +
     '<div class="tools"><button class="btn btn-sm" id="open-config">Konfiguration</button><button class="btn btn-sm" id="open-folder">Ordner</button>' +
     '<button class="btn btn-sm" id="open-log">Protokoll</button></div></section>';
 }
@@ -2333,9 +2336,30 @@ function bindAdminSwitches() {
       }).catch(function (e) { toast(e.message); });
     });
   };
+  $('channel-seg').querySelectorAll('[data-channel]').forEach(function (b) {
+    b.onclick = function () { if (!b.classList.contains('on')) channelDialog(b.dataset.channel); };
+  });
   $('open-config').onclick = function () { open('config'); };
   $('open-folder').onclick = function () { open('folder'); };
   $('open-log').onclick = function () { open('log'); };
+}
+
+// The other channel (kanal.go): asked first – the device takes that channel's state at once and
+// starts anew.
+function channelDialog(to) {
+  var beta = to === 'beta';
+  sheet('<div class="sheet-head"><div class="sheet-title">Auf ' + (beta ? 'Beta' : 'Stable') + ' wechseln</div></div><div class="sheet-body"><p>' +
+    (beta ? 'Dieses Gerät bekommt dann neue Stände zuerst, bevor sie für alle freigegeben sind.' : 'Dieses Gerät bekommt dann wieder nur freigegebene Stände. Was nur in Beta steckt, fällt weg, bis es freigegeben ist.') +
+    '</p><p class="muted">Brain Agent startet dabei neu. Chats und Einstellungen bleiben.</p></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="ch-no">Abbrechen</button><button class="btn btn-primary" id="ch-ok">Wechseln</button></div></div>');
+  $('ch-no').onclick = closeSheet;
+  $('ch-ok').onclick = function () {
+    withAdmin(function () {
+      var log = progressSheet('Auf ' + (beta ? 'Beta' : 'Stable') + ' wechseln');
+      runOp({ op: 'channel', channel: to }, true, log).then(function (op) { progressDone(op, 'Das Gerät ist jetzt auf ' + (beta ? 'Beta' : 'Stable') + '.'); })
+        .catch(function (e) { progressDone({ code: 1 }); toast(e.message); });
+    });
+  };
 }
 
 function heroCard(s) {

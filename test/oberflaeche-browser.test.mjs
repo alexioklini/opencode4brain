@@ -66,3 +66,32 @@ test("the page »Skills«: 13 entries fit on a 900 pt screen; the search finds b
     assert.equal(await page.evaluate(() => document.activeElement.id), "f-q")
   } finally { srv.close(); await b.close() }
 })
+
+test("admin page: the channel is switched only after a question", async (t) => {
+  const [b, ...rest] = await browsers()
+  for (const x of rest) await x.close()
+  if (!b) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  try {
+    const page = await b.newPage({ viewport: { width: 1360, height: 900 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.waitForSelector("[data-chat]")
+    await page.evaluate(() => { 
+      const v = { installed: "1", want: "1" }   // what the stand-in's status leaves out
+      state.status = new Proxy(state.status, { get: (o, k) => (o[k] !== undefined ? o[k] : k === "desktop" || k === "setup" || k === "app" || k === "program" ? v : undefined) })
+      state.admin = "x"; state.adminUntil = Date.now() + 9e5; go({ kind: "admin" })
+    })
+    await page.waitForSelector("#channel-seg")
+    assert.equal(await page.textContent("#channel-seg .on"), "Beta")
+    await page.locator("#channel-seg").scrollIntoViewIfNeeded()
+    await shot(page, "kanal")
+    await page.click('[data-channel="stable"]')
+    await shot(page, "kanal-frage")
+    assert.equal(srv.saved().posts.filter((p) => p.k === "run").length, 0)
+    await page.click("#ch-ok")
+    await page.waitForSelector("#op-log")
+    await page.waitForTimeout(300)
+    assert.deepEqual(srv.saved().posts.filter((p) => p.k === "run").map((p) => p.body), [{ op: "channel", channel: "stable" }])
+  } finally { srv.close(); await b.close() }
+})
