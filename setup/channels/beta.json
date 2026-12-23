@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 284,
+  "serial": 285,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-23",
   "setup": {
-    "version": "0.41.1",
+    "version": "0.41.3",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.41.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.1/brain-setup-darwin-arm64",
-        "sha256": "7a0c9e4650d85747111476d838eb936665e10ea27deb3021e545caf81719a140",
-        "size": 14372144
+        "file": "brain-setup-0.41.3-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.3/brain-setup-darwin-arm64",
+        "sha256": "f7e424ee07f7444e6fc8157ef03e260e58d2bd3702fd662963d2dd5983695012",
+        "size": 14388576
       },
       "darwin-x64": {
-        "file": "brain-setup-0.41.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.1/brain-setup-darwin-x64",
-        "sha256": "71947f27a1ad731a26e93dd4232f795fdd3ead059094c05d8d93f5872f007810",
-        "size": 15461984
+        "file": "brain-setup-0.41.3-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.3/brain-setup-darwin-x64",
+        "sha256": "f24e4be6d9abca92b7abcc53ea167288f553a20fb9608f6e780eb886da7f3364",
+        "size": 15474384
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.41.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "6fd34fff0fd5e49cff5c4397840d6e368565f874e812463dcbd863b8bb6599a5",
-        "size": 7150039
+        "file": "brain-setup-cli-0.41.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.3/brain-setup-cli-windows-x64.zip",
+        "sha256": "0a73deba55e303ed0496ceac34487886cf5a6d71e6d62ee696cfdc19d18f665e",
+        "size": 7155449
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.41.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "cc023caa31febeb524ea77c3a3beb9da8c5d6c3c068836143cb25c29b6b03548",
-        "size": 6601230
+        "file": "brain-setup-cli-0.41.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.3/brain-setup-cli-windows-arm64.zip",
+        "sha256": "c1a56badc3039e06589513927a1edb436cb917072a34c7c9e96f817fa8cda4fd",
+        "size": 6604183
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.41.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.1/brain-setup-app-windows-x64.zip",
-        "sha256": "b1c48811be3ffd5b5644563e5d05cbf4b34f839d4914675e81baaf4438823ef1",
-        "size": 7150127
+        "file": "brain-setup-app-0.41.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.3/brain-setup-app-windows-x64.zip",
+        "sha256": "15954804a708679bb966333dd7d5dde2be5d738ef1d095ee9fa7c3046d3e77d7",
+        "size": 7155539
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.41.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "5c4fcf1bbc3260caf7afe72ab389e9a0d37dfd702528e8ea44dbedea7b0e8450",
-        "size": 6601289
+        "file": "brain-setup-app-0.41.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.41.3/brain-setup-app-windows-arm64.zip",
+        "sha256": "ff676675a221a93fe07b8f63c8487c8963b798e40be87c1ff6f17f148991f046",
+        "size": 6604292
       }
     }
   },
@@ -313,7 +313,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.28",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.29",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -358,11 +358,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.28": {
-        "file": "opencode4brain-0.36.28.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.28/opencode4brain-0.36.28.zip",
-        "sha256": "fc60aab838deb2ef53f4f78e65352d85572432680462c744630ba02109645d6e",
-        "size": 1265176
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.29": {
+        "file": "opencode4brain-0.36.29.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.29/opencode4brain-0.36.29.zip",
+        "sha256": "b7387b78117a10d06c982d00aab88dd77241eccaa11b9b494392334f9c9403e9",
+        "size": 1265178
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
         "file": "opencode-wiki-2.0.17.zip",
@@ -511,6 +511,21 @@
   },
   "neuigkeiten": [
     {
+      "beta": 285,
+      "datum": "2026-12-23",
+      "titel": "Ordner für Projekte und Chats",
+      "punkte": [
+        {
+          "titel": "Du bestimmst, wo die Ordner liegen",
+          "text": "In den Einstellungen wählst du unter »Ordner für Projekte und Chats«, wo neue Projekte und Chats ihre Ordner bekommen, zum Beispiel auf einem anderen Laufwerk. Vorhandene bleiben, wo sie sind."
+        },
+        {
+          "titel": "Eigener Unterordner je Chat",
+          "text": "In den Projekten deiner Teams hat jeder Chat seinen eigenen Unterordner. Bei jedem Projekt kannst du das umstellen, wenn alle Chats dieselben Dateien sehen sollen."
+        }
+      ]
+    },
+    {
       "beta": 284,
       "datum": "2026-12-23",
       "titel": "Projekte für deine Teams, Python in jedem Chat",
@@ -520,8 +535,8 @@
           "text": "Für jedes deiner Teams gibt es jetzt ein Projekt mit dem Namen des Teams. Neue Chats beginnen im Projekt deines ersten Teams. Das änderst du am Projekt links unter »⋯«."
         },
         {
-          "titel": "Gemeinsamer Ordner",
-          "text": "Ein neues Projekt bekommt einen eigenen Ordner unter »Brain Agent/Projekte«. Alle Chats des Projekts arbeiten darin. Du kannst auch einen anderen Ordner wählen oder jedem Chat seinen eigenen geben."
+          "titel": "Ordner des Projekts",
+          "text": "Ein neues Projekt bekommt einen eigenen Ordner. Du kannst auch einen anderen wählen."
         },
         {
           "titel": "Python in jedem Chat",
@@ -1216,17 +1231,6 @@
         {
           "titel": "Klarer im Chat",
           "text": "Statt langer Programmpfade steht dort, welche Fähigkeit genutzt wurde, etwa »Mail & Kalender«."
-        }
-      ]
-    },
-    {
-      "beta": 245,
-      "datum": "2026-12-20",
-      "titel": "Aktualisieren ohne neue Version",
-      "punkte": [
-        {
-          "titel": "Klare Antwort",
-          "text": "Gibt es beim Aktualisieren nichts Neues, verschwindet »Update wird vorbereitet« und Brain-Agent sagt, dass es auf dem neuesten Stand ist."
         }
       ]
     }
