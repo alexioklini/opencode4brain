@@ -1487,3 +1487,19 @@ test("the digits of a file's name are no figures; a file the turn wrote is known
   assert.deepEqual(plain(lib.belFacts("Die Datei ist erstellt: Tilgungsplan_120000_Euro_15_Jahre.xlsx")), [])
   assert.equal(lib.belFacts("In plan-2026.xlsx stehen 12 Kredite.").length, 1)
 })
+
+// mac-test, Beta 291 bericht-viele: 40 figures in a view, »Nichts zu prüfen.«
+test("the rows and texts of a view are checked like a table, forms and code are not", () => {
+  const view = (v) => "Hier die Kennzahlen:\n\n```brain-ansicht\n" + JSON.stringify(v, null, 1) + "\n```\n\n**Quellen:**\n- jahresbericht.md"
+  const rows = Array.from({ length: 40 }, (_, i) => ({ satz: `Die Filiale ${i + 1} vergab Kredite`, wert: 1200000 + i, quelle: "jahresbericht.md, Abschnitt Filialen", ampel: "ok" }))
+  const said = plain(lib.belSentences(view({ board: 1, title: "K", data: { k: { columns: { satz: "text", wert: "money", quelle: "text", ampel: "tone" }, rows } },
+    layout: [{ type: "tabs", tabs: [{ label: "a", children: [{ type: "table", data: "k", columns: ["satz", "wert"] }] }] }, { type: "chart", kind: "bar", title: "x", x: "k.satz" }, { type: "kpi", label: "Anzahl", value: "count(k)" }] })))
+  assert.equal(said.length, 40)
+  assert.equal(said[0], "Die Filiale 1 vergab Kredite – 1.200.000 € – jahresbericht.md, Abschnitt Filialen.")
+  assert.equal(lib.belCiteStatus(said[0], [{ path: "/x/jahresbericht.md" }]), "zitiert")
+  assert.equal(lib.belCiteStatus(said[0], [{ path: "/x/anderes.md" }]), "ungelesen")
+  assert.deepEqual(plain(lib.belSentences(view({ board: 1, title: "F", layout: [{ type: "input", id: "a", label: "Betrag in Euro", kind: "money", value: 450 }, { type: "letter", title: "Brief", body: "Ihre Rate von 450 Euro wird gestundet." }] }))), [])
+  assert.deepEqual(plain(lib.belSentences(view({ board: 1, title: "T", layout: [{ type: "text", text: "Die Quote lag bei **12,5 %** im März." }, { type: "kpi", label: "Kreditvolumen", value: 4350000, format: "money" }] }))),
+    ["Die Quote lag bei 12,5 % im März.", "Kreditvolumen: 4.350.000 €."])
+  assert.deepEqual(plain(lib.belSentences("```brain-ansicht\n{kaputt\n```\n\n```js\nconst betrag = 1200000 // der Betrag\n```")), [])
+})

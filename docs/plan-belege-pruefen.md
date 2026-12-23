@@ -628,3 +628,8 @@ dabei nicht beteiligt. Seit Beta 279 gilt:
 **Nachtrag 23.12.2026 (Beta 287):** Ist »In diesem Chat prüfen« aus, zeigt der Chat keine Unterstreichungen, auch wenn es Befunde gibt; der Punkt
 unter der Antwort bleibt und öffnet sie. Beim Einschalten sind sie wieder da. Eine danach von Hand geprüfte Antwort zeigt ihre
 Unterstreichungen. Zeilen, die nur Dateien nennen (auch Bilder, »a.svg · PNG«), zählen nicht als Aussage.
+
+**Nachtrag 23.12.2026 (Beta 292):** Auch Ansichten werden geprüft: jede Zeile einer gezeigten Tabelle, Liste oder eines Diagramms wie eine
+Tabellenzeile, dazu Texte und fest eingetragene Kennzahlen (`belViewLines`). Formulare, Entwürfe und gerechnete Werte nicht. Bis Beta 291 galten
+Ansichten als Codeblock, unter 40 Zahlen stand »Nichts zu prüfen« (mac-test, bericht-viele). Dateien, die die Antwort selbst erzeugt hat, sind
+bekannt und nicht mehr »Quelle nicht gelesen«.

@@ -92,9 +92,61 @@ function belFileLine(line) {
   return !/\p{L}/u.test(bare)
 }
 
+/** What a view (```brain-ansicht) states, as lines like those of a table: the rows it shows, its texts and
+ *  typed key figures. Not: forms, drafts, what an expression works out (it follows from the rows).
+ *  Until Beta 291 a view was skipped as code and »Nichts zu prüfen« stood under 40 figures. */
+function belViewLines(body) {
+  let view
+  try { view = JSON.parse(body) } catch { return [] }
+  if (!view || typeof view !== "object" || !Array.isArray(view.layout)) return []
+  const data = view.data && typeof view.data === "object" ? view.data : {}
+  const out = [], done = new Set()
+  const say = (text) => out.push(text.replace(/\s+/g, " ").trim().replace(/[.\s]*$/, "."), "")
+  const cell = (v, type) => {
+    if (v === null || v === undefined || typeof v === "object" || type === "tone" || type === "bool") return ""
+    if (typeof v === "number") return v.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + (type === "money" ? " €" : type === "percent" ? " %" : "")
+    const month = type === "month" && /^(\d{4})-(\d{2})$/.exec(v)
+    return month ? month[2] + "/" + month[1] : String(v).trim()
+  }
+  const rows = (name, only) => {
+    const set = data[name]
+    if (done.has(name) || !set || !Array.isArray(set.rows)) return
+    done.add(name)
+    const types = set.columns && typeof set.columns === "object" ? set.columns : {}
+    for (const row of set.rows) {
+      if (!row || typeof row !== "object") continue
+      // every column, also one the table does not show: that is where the origin may stand
+      const names = [...new Set([...(only || []), ...Object.keys(types), ...Object.keys(row)])].filter((k) => k in row)
+      const cells = names.map((k) => cell(row[k], types[k])).filter(Boolean)
+      if (cells.length) say(cells.join(" – "))
+    }
+  }
+  const charts = []
+  const walk = (blocks, depth) => {
+    if (!Array.isArray(blocks) || depth > 8) return
+    for (const b of blocks) {
+      if (!b || typeof b !== "object") continue
+      if (b.type === "table" || b.type === "list") rows(String(b.data), Array.isArray(b.columns) ? b.columns.filter((c) => typeof c === "string") : null)
+      else if (b.type === "chart") charts.push(String(b.x || "").split(".")[0])
+      else if (b.type === "text" && typeof b.text === "string") out.push(b.text, "")
+      else if (b.type === "kpi" && /^\s*-?\d+(?:\.\d+)?\s*$/.test(String(b.value))) say(String(b.label || "") + ": " + cell(Number(b.value), b.format))
+      walk(b.children, depth + 1)
+      if (Array.isArray(b.tabs)) for (const t of b.tabs) walk(t && t.children, depth + 1)
+    }
+  }
+  walk(view.layout, 0)
+  for (const name of charts) rows(name, null)
+  return out
+}
+
+/** Views in an answer become their lines; everything else stays as it is. */
+function belViews(markdown) {
+  return String(markdown || "").replace(/\r\n?/g, "\n").replace(/^[ \t]*(```+|~~~+)[ \t]*brain-ansicht[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm, (_, f, body) => "\n" + belViewLines(body).join("\n") + "\n")
+}
+
 /** Markdown answer → plain lines: no code blocks, headings, separators; table rows as »cell – cell«. */
 function belPlain(markdown) {
-  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n")
+  const lines = belViews(markdown).split("\n")
   const out = []
   let fence = false, skip = false
   for (let i = 0; i < lines.length; i++) {
