@@ -2667,3 +2667,6 @@ Modus festgelegt, bietet das Projekt die Wahl nicht an.
 
 Seit Plugin 0.36.28 führt `python` in der Shell eines Chats zur gemeinsamen Umgebung. Am Schutz ändert das nichts:
 Programme lesen echte Werte, ihre Ausgabe geht gedeckt an das Modell, und die Befehlsprüfung sieht denselben Befehl wie bisher.
+
+Der Basisordner für Projekte und Chats (ab brain-setup 0.41.2) ändert am Schutz nichts: Ein Chat sieht weiter nur seinen eigenen Ordner und
+die für ihn freigegebenen. In Teamprojekten hat jeder Chat einen eigenen Unterordner.

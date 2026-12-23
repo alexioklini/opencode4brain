@@ -580,6 +580,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		case "chat/titles":
 			// Titles of chats for the remembered PII decisions (ui/pii.js): ids separated by commas.
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
+		case "basisordner":
+			answer(w, 200, a.baseView())
 		case "hello":
 			// The first name the empty chat greets with (hello.go): "" = without.
 			answer(w, 200, map[string]string{"name": a.helloName()})
@@ -904,6 +906,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "chat/folders":
 		// The folders this chat may use besides its own (ordner_chat.go).
 		a.chatFolders(w, req)
+		return
+	case "basisordner":
+		// Where the folders of projects and chats are made (basisordner.go): the user's own choice.
+		view, err := a.setBase(req.Dir)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		answer(w, 200, view)
 		return
 	case "projekte/optionen", "projekte/speichern", "projekte/standard", "projekte/loeschen", "projekte/ordner", "projekte/archivieren", "projekte/chats", "projekte/aus-chat", "chat/projekt":
 		// Projects (projekte.go): the user's own, no key.

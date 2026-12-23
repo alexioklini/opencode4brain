@@ -431,7 +431,7 @@ func (a *appServer) chatsView() (map[string]any, error) {
 	for _, c := range items {
 		c.Due, c.Kept = dues[c.ID], kept[c.ID]
 	}
-	view := map[string]any{"chats": items, "folders": folders, "home": e.home, "projekte": projects.Projects, "standard": projects.Default}
+	view := map[string]any{"chats": items, "folders": folders, "home": e.home, "projekte": projects.Projects, "standard": projects.Default, "basis": e.baseHomes()}
 	if projectsErr != nil {
 		view["projekteFehler"] = projectsErr.Error()
 	}
@@ -587,7 +587,7 @@ func (a *appServer) discardChat(id string) error {
 	}
 	_ = os.Remove(filepath.Join(a.base.configDir(), "llm-wiki-chats", id+".json")) // a project's knowledge
 	// its own folder goes with it while nothing is in it (os.Remove leaves a full one)
-	if dir := s.dir(); dir != "" && filepath.Dir(dir) == a.base.chatsHome() {
+	if dir := s.dir(); a.base.ownChatFolder(dir) {
 		_ = os.Remove(dir)
 	}
 	return nil

@@ -237,12 +237,11 @@ function proDraft(p) {
   return d;
 }
 function proOwnDir(dir) {
-  var home = state.home || '';
-  return !!dir && !!home && dir.slice(0, home.length) === home && /^[\\/]Brain Agent[\\/]Projekte[\\/][^\\/]+$/.test(dir.slice(home.length));
+  return /^[\\/]Projekte[\\/][^\\/]+$/.test(baseRest(dir));
 }
 // what is typed as the folder's name, as projekte.go projectFolderName makes it (shown only)
 function proOwnPath(d) {
-  return 'Brain Agent/Projekte/' + (String(d.name || '').replace(/[<>:"\/\\|?*]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || '…');
+  return shortPath((state.bases || [])[0] || 'Brain Agent') + '/Projekte/' + (String(d.name || '').replace(/[<>:"\/\\|?*]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || '…');
 }
 
 function proLoadOptions(ed) {
@@ -279,9 +278,10 @@ function proPage() {
     '<label class="check-line"><input type="checkbox" id="pro-std"' + (ed.std ? ' checked' : '') + '><span>Standard: »Neuer Chat« beginnt in diesem Projekt</span></label></div>';
   var place = d.projektordner || proOwnDir(d.ordner) ? 'projekt' : d.ordner ? 'wahl' : 'chat';
   html += '<div class="card"><h2>Ordner</h2>' +
-    '<div class="field"><label for="pro-dir">Arbeitsordner</label><div class="pro-row"><select id="pro-dir">' + opt('projekt', 'Gemeinsamer Ordner des Projekts', place) + opt('chat', 'Eigener Ordner je Chat', place) +
+    '<div class="field"><label for="pro-dir">Arbeitsordner</label><div class="pro-row"><select id="pro-dir">' + opt('projekt', 'Ordner des Projekts', place) + (place === 'chat' ? opt('chat', 'Eigener Ordner je Chat', place) : '') +
       (place === 'wahl' ? opt('wahl', 'Gewählter Ordner', place) : '') + opt('neu', 'Anderer Ordner …', place) + '</select>' +
-      (place === 'chat' ? '' : '<span class="pro-path" id="pro-dir-path">' + icon('folder') + '<span>' + esc(d.projektordner ? proOwnPath(d) : shortPath(d.ordner)) + '</span></span>') + '</div></div>' +
+      (place === 'chat' ? '' : '<span class="pro-path" id="pro-dir-path">' + icon('folder') + '<span>' + esc(d.projektordner ? proOwnPath(d) : shortPath(d.ordner)) + '</span></span>') + '</div>' +
+      (place === 'chat' ? '' : '<label class="check-line"><input type="checkbox" id="pro-each"' + (d.jeChat ? ' checked' : '') + '><span>Eigener Unterordner für jeden Chat<br><span class="hint">Aus: Alle Chats des Projekts arbeiten im selben Ordner und sehen dieselben Dateien.</span></span></label>') + '</div>' +
     '<div class="field"><label>Weitere Ordner</label>' + (d.weitere || []).map(function (f, i) {
       var how = f.off ? 'off' : f.write ? 'write' : 'read';
       return '<div class="pro-row"><span class="pro-path" title="' + esc(f.path) + '">' + icon('folder') + esc(shortPath(f.path)) + '</span>' +
@@ -331,13 +331,14 @@ function bindPro() {
     var v = $('pro-dir').value;
     if (v === 'neu') {
       proDraw(); // cancelled, the choice stays as it was
-      pick(function (x) { d.projektordner = false; d.ordner = x === state.home ? '' : x; });
+      pick(function (x) { if (x === state.home) { toast('Den ganzen persönlichen Ordner bitte nicht – wähle einen Ordner darin.'); return; } d.projektordner = false; d.ordner = x; });
       return;
     }
     d.projektordner = v === 'projekt' && !d.eigen;
     d.ordner = v === 'projekt' ? d.eigen : '';
     proDraw();
   };
+  if ($('pro-each')) $('pro-each').onchange = function () { d.jeChat = $('pro-each').checked; };
   $('pro-add').onclick = function () {
     pick(function (x) {
       d.weitere = d.weitere || [];

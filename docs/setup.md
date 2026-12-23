@@ -2109,12 +2109,19 @@ fehlgeschlagene Chats stehen wie bisher oben unter »Braucht dich«.
   das Standardmodell mit Hinweis.
 - **Standardprojekt:** »Neuer Chat« beginnt dort. Ohne Standardprojekt wie bisher: eigener Ordner je Chat.
 - **Projekte der Teams (seit 0.41.1):** Für jedes Team des Nutzers legt die App einmal ein Projekt mit dem Namen des Teams und
-  Standardeinstellungen an, auch für ein später dazukommendes Team. Beim ersten Mal wird das erste Team (Reihenfolge des
-  Routers) Standard, wenn der Nutzer noch keines hat. Ohne Team entsteht keines. Gelöschte kommen nicht wieder; ein Projekt
-  gleichen Namens bleibt, wie es ist (`ensureTeamProjects`, vermerkt unter `teamprojekte`).
-- **Arbeitsordner (seit 0.41.1):** Vorgabe ist ein gemeinsamer Ordner `~/Brain Agent/Projekte/<Name>`, angelegt beim Speichern (gibt
-  es ihn schon, »<Name> (2)«). Zur Wahl stehen auch »Eigener Ordner je Chat« und ein anderer Ordner. Beim Umbenennen behält er
-  seinen Namen. Beim Löschen des Projekts geht er nur mit, wenn er leer ist und kein Chat darin arbeitet.
+  Standardeinstellungen an, auch für ein später dazukommendes Team. Jeder Chat darin hat seinen eigenen Unterordner (seit
+  0.41.2). Beim ersten Mal wird das erste Team (Reihenfolge des Routers) Standard, wenn der Nutzer noch keines hat. Ohne
+  Team entsteht keines. Gelöschte kommen nicht wieder; ein Projekt gleichen Namens bleibt, wie es ist
+  (`ensureTeamProjects`, vermerkt unter `teamprojekte`).
+- **Arbeitsordner:** Vorgabe ist der Ordner des Projekts `<Basisordner>/Projekte/<Name>`, angelegt beim Speichern (gibt es ihn schon,
+  »<Name> (2)«); ein anderer lässt sich wählen. »Eigener Unterordner für jeden Chat« (`jeChat`, seit 0.41.2) legt jedem Chat
+  einen Ordner `<Zeit>` darin an, sonst teilen sich die Chats den Ordner. Beim Umbenennen behält der Ordner seinen Namen. Beim Löschen des
+  Projekts geht er nur mit, wenn er leer ist und kein Chat darin arbeitet.
+- **Basisordner (seit 0.41.2, `basisordner.go`):** Unter ihm entstehen `Projekte/<Name>` und `Chats/<Zeit>`. Vorgabe `~/Brain Agent`; der Nutzer
+  wählt ihn bei der Einrichtung (Schritt »Ordner für Projekte und Chats«) oder in den Einstellungen (`settings.json`:
+  `basisordner`, frühere unter `fruehereBasisordner`). Vorhandene Ordner bleiben, wo sie sind; nur leere, unbenutzte
+  Projektordner ziehen um. Ist er nicht erreichbar (Laufwerk nicht verbunden), entsteht kein Chat, und die Meldung nennt
+  die Einstellungen. API: `GET`/`POST /api/basisordner` (`dir`, leer = Vorgabe).
 - **Knopf »Projekt« über dem Chat:** verschiebt den Chat; seine Einstellungen bleiben. »Einstellungen des Projekts
   übernehmen« setzt sie um, samt Ordnerwechsel mit der Frage »Mitnehmen / Liegen lassen« (14.5, `chat_umzug.go`). Ein noch
   leerer Chat übernimmt sie beim Verschieben sofort. »Als neues Projekt speichern …« füllt die Seite eines neuen

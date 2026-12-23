@@ -15,11 +15,11 @@ package main
 //   - A new chat gets folder, rules and model with the very call that creates it, so it never
 //     exists without its restrictions. Knowledge, »DSGVO« and »Belege« live elsewhere and follow
 //     before the window gets the chat; what fails is said (hinweise), never swallowed.
-//   - The working folder of a new project is one of its own, ~/Brain Agent/Projekte/<name>, shared by its
-//     chats (operator, 2026-12-23); made when the project is saved, it keeps its name when the project
+//   - The working folder of a new project is one of its own, <base>/Projekte/<name> (basisordner.go),
+//     shared by its chats or with a folder of its own in it for each chat (PerChat); made when the project is saved, it keeps its name when the project
 //     gets another one, and goes with it only while nothing is in it and no chat works there.
 //   - For each of their teams the user gets a project named after it (ensureTeamProjects), the first
-//     one as the default. Without a team there is none; deleted or archived it does not come back.
+//     one as the default, each chat with a folder of its own. Without a team there is none; deleted or archived it does not come back.
 //   - Archiving a project hides it with all its chats; restoring it brings back exactly the chats that
 //     went with it. Deleting takes the project alone (its chats stay) or all its chats as well, the
 //     archived ones too – each into the wastebasket like any deleted chat. The folder always stays.
@@ -63,7 +63,8 @@ type project struct {
 	ID          string          `json:"id"`
 	Name        string          `json:"name"`
 	Description string          `json:"beschreibung,omitempty"`
-	Dir         string          `json:"ordner,omitempty"` // "" = every chat gets a folder of its own
+	Dir         string          `json:"ordner,omitempty"` // "" = a folder for each chat below <base>/Chats
+	PerChat     bool            `json:"jeChat,omitempty"` // each chat in a new folder of its own in Dir
 	Folders     []chatFolder    `json:"weitere,omitempty"`
 	Model       *projectModel   `json:"modell,omitempty"`
 	Skills      map[string]bool `json:"skills,omitempty"`
@@ -151,14 +152,6 @@ func (e *env) project(id string) (*project, error) {
 		return p, nil
 	}
 	return nil, errors.New(projectGone)
-}
-
-// projectsHome: where the projects' own folders lie.
-func (e *env) projectsHome() string { return filepath.Join(e.home, "Brain Agent", "Projekte") }
-
-// ownProjectDir: this folder was made for a project (not one the user chose elsewhere).
-func (e *env) ownProjectDir(dir string) bool {
-	return dir != "" && strings.EqualFold(filepath.Dir(filepath.Clean(dir)), e.projectsHome())
 }
 
 var (
@@ -254,7 +247,7 @@ func (a *appServer) ensureTeamProjects(u *userInfo) {
 				if id, err = newProjectID(); err != nil {
 					return err
 				}
-				d.Projects = append(d.Projects, project{ID: id, Name: team, Dir: dir})
+				d.Projects = append(d.Projects, project{ID: id, Name: team, Dir: dir, PerChat: true})
 			}
 			d.Teams = append(d.Teams, team)
 			if first && d.Default == "" && d.active().find(id) != nil {
@@ -300,6 +293,7 @@ func (e *env) checkProject(p *project) error {
 		p.Dir = filepath.Clean(e.expandHome(p.Dir))
 		if p.Dir == filepath.Clean(e.home) {
 			p.Dir = "" // never the whole personal folder (workDir)
+			p.PerChat = false
 		} else if !filepath.IsAbs(p.Dir) || !e.projectDirThere(p.Dir) {
 			return fmt.Errorf("Ordner nicht gefunden: %s", p.Dir)
 		}
@@ -600,6 +594,16 @@ func projectMeta(meta map[string]any, p *project, folders bool) map[string]any {
 	return out
 }
 
+// ownFolders: each chat of the project gets a new folder; chatParent: below this one.
+func (p *project) ownFolders() bool { return p.PerChat || p.Dir == "" }
+
+func (e *env) chatParent(p *project) string {
+	if p.Dir == "" {
+		return e.chatsHome()
+	}
+	return p.Dir
+}
+
 // newProjectChat: an empty chat with the project's settings.
 func (a *appServer) newProjectChat(id string) (string, string, []string, error) {
 	e := a.base
@@ -626,14 +630,17 @@ func (a *appServer) newProjectChat(id string) (string, string, []string, error) 
 			hints = append(hints, hint)
 		}
 	}
-	dir, err := e.workDir(p.Dir)
+	dir := p.Dir
+	if p.ownFolders() {
+		dir, err = e.ownChatDirIn(e.chatParent(p))
+	}
 	if err != nil {
 		return "", "", nil, err
 	}
 	create["location"] = map[string]string{"directory": dir}
 	var s ocSession
 	if err := e.oc("POST", "/api/session", create, &s); err != nil {
-		if p.Dir == "" {
+		if p.ownFolders() {
 			_ = os.Remove(dir) // the folder made for this chat, still empty
 		}
 		return "", "", nil, err
@@ -780,28 +787,31 @@ func (a *appServer) chatToProject(id, to string, apply bool, files string) (map[
 	}
 	// the folder first: it may ask, or refuse while the chat works
 	dir, released := s.dir(), ""
-	target := p.Dir
-	own := dir != "" && filepath.Dir(filepath.Clean(dir)) == e.chatsHome()
+	target, own := p.Dir, p.ownFolders()
+	there := dir != "" && strings.EqualFold(filepath.Clean(target), filepath.Clean(dir))
+	if own { // it has one already
+		there = e.ownChatFolder(dir) && strings.EqualFold(filepath.Dir(filepath.Clean(dir)), e.chatParent(p))
+	}
 	hints := []string{}
-	if move := (target != "" && !strings.EqualFold(filepath.Clean(target), filepath.Clean(dir))) || (target == "" && !own); move {
+	if !there {
 		if !e.projectDirThere(target) {
 			return nil, 400, fmt.Errorf("Der Ordner des Projekts „%s“ ist nicht mehr da: %s", p.Name, target)
 		}
-		if target == "" && files == "" {
+		if own && files == "" {
 			// asked before a folder is made for the chat
-			if plan := e.chatMovePlan(id, dir, filepath.Join(e.chatsHome(), "neu")); len(plan.results) > 0 || plan.workFiles > 0 {
+			if plan := e.chatMovePlan(id, dir, filepath.Join(e.chatParent(p), "neu")); len(plan.results) > 0 || plan.workFiles > 0 {
 				return map[string]any{"ask": chatMoveAsk{Results: len(plan.results), Work: plan.workFiles}}, 200, nil
 			}
 		}
-		if target == "" {
+		if own {
 			var err error
-			if target, err = e.ownChatDir(); err != nil {
+			if target, err = e.ownChatDirIn(e.chatParent(p)); err != nil {
 				return nil, 500, err
 			}
 		}
 		moved, code, err := a.moveChat(id, target, files)
 		if err != nil {
-			if p.Dir == "" {
+			if own {
 				_ = os.Remove(target)
 			}
 			return nil, code, err
@@ -885,7 +895,9 @@ func (a *appServer) projectFromChat(id string) (*project, []string, error) {
 		return nil, nil, err
 	}
 	p, hints := &project{Folders: chatFolderList(s.Permissions, s.Metadata)}, []string{}
-	if dir := s.dir(); dir != "" && filepath.Dir(filepath.Clean(dir)) != e.chatsHome() && filepath.Clean(dir) != filepath.Clean(e.home) {
+	if dir := s.dir(); e.ownChatFolder(dir) {
+		p.PerChat = true
+	} else if dir != "" && filepath.Clean(dir) != filepath.Clean(e.home) {
 		p.Dir = dir
 	}
 	if s.Model != nil && s.Model.ID != "" {
@@ -1152,15 +1164,16 @@ func (a *appServer) deleteProject(id string, how *chatDeleteHow) (map[string]any
 	return out, err
 }
 
-// chatsWorkIn: a chat – in a project or not, archived or not – has this folder; also when that is
-// not known.
+// chatsWorkIn: a chat – in a project or not, archived or not – has this folder or one in it; also
+// when that is not known.
 func (e *env) chatsWorkIn(dir string) bool {
 	all, err := e.allChats()
 	if err != nil || len(all) >= 400 { // allChats sees one page
 		return true
 	}
+	at := strings.ToLower(filepath.Clean(dir))
 	for _, s := range all {
-		if strings.EqualFold(filepath.Clean(s.dir()), filepath.Clean(dir)) {
+		if d := strings.ToLower(filepath.Clean(s.dir())); d == at || strings.HasPrefix(d, at+string(filepath.Separator)) {
 			return true
 		}
 	}

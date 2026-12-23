@@ -197,7 +197,7 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 		_ = os.Remove(e.belFile(one)) // and its »Belege« (belege.go)
 	}
 	// its own folder goes once nothing is left in it (empty folders aside)
-	if dir != "" && filepath.Dir(dir) == e.chatsHome() && how.Work {
+	if e.ownChatFolder(dir) && how.Work {
 		removeIfEmpty(dir)
 	}
 	e.say("Chat gelöscht: %d Arbeitsdateien, %d Ergebnisse, Papierkorb %s%s", out.Work, out.Results,

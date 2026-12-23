@@ -130,7 +130,8 @@ test("projects: a chat's settings become a project, changed on its page; only wh
     // the chat's chosen folder is the project's; else its own shared one, or one per chat
     assert.equal(await page.inputValue("#pro-dir"), "wahl")
     await page.selectOption("#pro-dir", "projekt")
-    assert.equal((await page.textContent("#pro-dir-path")).trim(), "Brain Agent/Projekte/Berichte")
+    assert.equal((await page.textContent("#pro-dir-path")).trim(), "~/Brain Agent/Projekte/Berichte")
+    await page.check("#pro-each")
     await page.click('[data-pro-open="skills"]')
     assert.equal(await page.inputValue("#pro-name"), "Berichte", "what is typed survives a click")
     await w.shot("seite")
@@ -144,7 +145,7 @@ test("projects: a chat's settings become a project, changed on its page; only wh
     await page.click("#pro-save")
     await page.waitForSelector('.pro-chats [data-chat="ses_a2"]')
     const saved = w.posts("projekte/speichern").at(-1).projekt
-    assert.deepEqual([saved.projektordner, saved.ordner], [true, ""])
+    assert.deepEqual([saved.projektordner, saved.ordner, saved.jeChat], [true, "", true])
     assert.deepEqual([saved.name, saved.skills, saved.modell, saved.belege, saved.dsgvo], ["Berichte", { tiefenrecherche: true }, { id: "rhapsody", providerID: "brain", name: "Rhapsody", variant: "low" }, false, "auto"])
     assert.equal(w.posts("projekte/standard").length, 1)
     assert.equal(w.posts("chat/projekt").at(-1).id, "ses_a2")
@@ -209,6 +210,29 @@ test("projects: archived with its chats and brought back; deleted alone or with 
     await page.click("#pro-del-ok")
     await page.waitForFunction(() => !document.querySelector("[data-pro]") && document.querySelector('[data-chat="ses_a4"]'))
     assert.deepEqual(w.posts("projekte/loeschen"), [{ id: "prj_k", loeschen: { papierkorb: true, arbeitsdateien: true, ergebnisse: false } }, { id: "prj_v" }])
+    assert.deepEqual(w.errors, [])
+  } finally { await w.end() }
+})
+
+test("settings: the base folder of projects and chats is chosen and given back", async (t) => {
+  const w = await open(t, { projekte: TWO, choose: "/Volumes/Daten/Arbeit" })
+  if (!w) return
+  try {
+    const { page } = w
+    await page.click('[data-go="settings"]')
+    await page.waitForSelector("#base-pick")
+    assert.equal((await page.textContent("#base-path")).trim(), "~/Brain Agent")
+    await page.click("#base-pick")
+    await page.waitForFunction(() => document.querySelector("#base-path").textContent.includes("/Volumes/Daten/Arbeit"))
+    await page.locator("#base-card").scrollIntoViewIfNeeded()
+    await w.shot("basis")
+    // a new project shows its place there
+    await page.waitForFunction(() => baseRest("/Volumes/Daten/Arbeit/Projekte/X") === "/Projekte/X")
+    assert.deepEqual(await page.evaluate(() => ["/Volumes/Daten/Arbeit/Chats/2026-12-23 10.00.00", "/Users/x/Brain/Brain Agent/Chats/alt", "/Volumes/Daten/Arbeit/Projekte/X/2026-12-23 10.00.00 (2)", "/Volumes/Daten/Arbeit/Projekte/X", "/Users/x/Projekte/Kredite"].map(isChatFolder)), [true, true, true, false, false])
+    await page.click('[data-go="settings"]')
+    await page.click("#base-std")
+    await page.waitForFunction(() => document.querySelector("#base-path").textContent.includes("~/Brain Agent"))
+    assert.deepEqual(w.posts("basisordner"), [{ dir: "/Volumes/Daten/Arbeit" }, { dir: "" }])
     assert.deepEqual(w.errors, [])
   } finally { await w.end() }
 })

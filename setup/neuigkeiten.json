@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 285,
+      "datum": "2026-12-23",
+      "titel": "Ordner für Projekte und Chats",
+      "punkte": [
+        {
+          "titel": "Du bestimmst, wo die Ordner liegen",
+          "text": "In den Einstellungen wählst du unter »Ordner für Projekte und Chats«, wo neue Projekte und Chats ihre Ordner bekommen, zum Beispiel auf einem anderen Laufwerk. Vorhandene bleiben, wo sie sind."
+        },
+        {
+          "titel": "Eigener Unterordner je Chat",
+          "text": "In den Projekten deiner Teams hat jeder Chat seinen eigenen Unterordner. Bei jedem Projekt kannst du das umstellen, wenn alle Chats dieselben Dateien sehen sollen."
+        }
+      ]
+    },
+    {
       "beta": 284,
       "datum": "2026-12-23",
       "titel": "Projekte für deine Teams, Python in jedem Chat",
@@ -11,8 +26,8 @@
           "text": "Für jedes deiner Teams gibt es jetzt ein Projekt mit dem Namen des Teams. Neue Chats beginnen im Projekt deines ersten Teams. Das änderst du am Projekt links unter »⋯«."
         },
         {
-          "titel": "Gemeinsamer Ordner",
-          "text": "Ein neues Projekt bekommt einen eigenen Ordner unter »Brain Agent/Projekte«. Alle Chats des Projekts arbeiten darin. Du kannst auch einen anderen Ordner wählen oder jedem Chat seinen eigenen geben."
+          "titel": "Ordner des Projekts",
+          "text": "Ein neues Projekt bekommt einen eigenen Ordner. Du kannst auch einen anderen wählen."
         },
         {
           "titel": "Python in jedem Chat",

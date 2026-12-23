@@ -112,12 +112,13 @@ export function start(ui, port = 0) {
   const api = {
     status: () => ({ ...status, costs: st.costs }),
     "chat/usage": () => st.usage,
-    chats: () => ({ chats: [...st.extra, ...chats].filter((c) => !(st.weg || []).includes(c.id) && !(st.pro.archiv || []).some((p) => p.id === st.pro.chats[c.id])).map((c) => ({ ...c, ...((st.dirs || {})[c.id] ? { directory: st.dirs[c.id] } : {}), project: st.pro.chats[c.id] || "" })), projekte: st.pro.projekte, standard: st.pro.standard, folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
+    chats: () => ({ chats: [...st.extra, ...chats].filter((c) => !(st.weg || []).includes(c.id) && !(st.pro.archiv || []).some((p) => p.id === st.pro.chats[c.id])).map((c) => ({ ...c, ...((st.dirs || {})[c.id] ? { directory: st.dirs[c.id] } : {}), project: st.pro.chats[c.id] || "" })), projekte: st.pro.projekte, standard: st.pro.standard, basis: [st.basis || "/Users/x/Brain/Brain Agent", "/Users/x/Brain/Brain Agent"], folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
     chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({ ...status, costs: st.costs }), cleanup: () => ({ period: "30d", source: "manifest" }),
     // set({ skills: [...names] }): the page »Skills«
     skills: () => ({ skills: (st.skills || []).map((n) => ({ id: n.toLowerCase(), name: n, description: "", mode: "always", given: true })) }),
+    basisordner: () => ({ ordner: st.basis || "/Users/x/Brain/Brain Agent", vorgabe: "/Users/x/Brain/Brain Agent", eigen: !!st.basis, erreichbar: true }),
     hello: () => ({ name: st.name }),
     belege: () => st.belege || { entries: [] },
     // »Belege automatisch prüfen« / »In diesem Chat prüfen« (belege_schalter.go); set({ belegeSchalter })
@@ -192,6 +193,12 @@ export function start(ui, port = 0) {
           const now = st.belegeSchalter || { vorgabe: "recherche", on: true, eigen: false }
           st.belegeSchalter = got.id ? { ...now, on: !!got.on, eigen: true } : { ...now, vorgabe: got.what || now.vorgabe }
           return json(res, st.belegeSchalter)
+        }
+        if (req.method === "POST" && k === "choose") return json(res, { dir: st.choose || "" })
+        if (req.method === "POST" && k === "basisordner") {
+          st.basis = JSON.parse(body).dir
+          st.posts.push({ k, body: JSON.parse(body) })
+          return json(res, api.basisordner())
         }
         if (k === "chat/archived") {
           const pro = st.pro, list = chats.filter((c) => (pro.archiv || []).some((p) => p.id === pro.chats[c.id]))
@@ -281,6 +288,7 @@ export function start(ui, port = 0) {
         if (o.projekte) st.pro = { projekte: [], standard: "", chats: {}, ...structuredClone(o.projekte) }
         if ("ask" in o) st.ask = o.ask
         if (o.skills) st.skills = o.skills
+        if (o.choose) st.choose = o.choose
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if (Array.isArray(o.fragen)) st.fragen = o.fragen

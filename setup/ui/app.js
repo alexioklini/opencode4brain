@@ -134,9 +134,16 @@ function shortPath(dir) {
 // A chat's own folder (~/Brain Agent/Chats/<Zeit>): not offered in the folder lists – it belongs to
 // one chat; the lists show only outside folders (operator, 2026-12-18).
 function isChatFolder(dir) {
-  var home = state.home || '';
-  if (!dir || !home || dir.indexOf(home) !== 0) return false;
-  return /^[\\/]Brain Agent[\\/]Chats[\\/][^\\/]+[\\/]?$/.test(dir.slice(home.length));
+  var rest = baseRest(dir);
+  if (/^[\\/]Chats[\\/][^\\/]+[\\/]?$/.test(rest)) return true;
+  // a chat's folder in a project's (projekte.go, »Eigener Unterordner je Chat«)
+  var own = /^(.*)[\\/]\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d( \(\d+\))?[\\/]?$/.exec(dir || '');
+  return !!own && (/^[\\/]Projekte[\\/][^\\/]+$/.test(baseRest(own[1])) || (state.projects || []).some(function (p) { return p.jeChat && p.ordner === own[1]; }));
+}
+// what follows a base folder (now or a former one, basisordner.go) in the path; '' when it is not below one
+function baseRest(dir) {
+  var hit = (state.bases || []).filter(function (b) { return dir && dir.toLowerCase().indexOf(b.toLowerCase()) === 0; })[0];
+  return hit ? dir.slice(hit.length) : '';
 }
 // Folders in use by chats now, then the ones chosen lately on this device (a chat moved away from a
 // folder still offers it); without the chats' own folders and the personal folder.
@@ -365,6 +372,7 @@ function render() {
   if ($('thinking-seg')) bindThinking();
   if ($('frontend-seg')) bindFrontend();
   if ($('belege-seg')) bindBelegeDefault();
+  if ($('base-card')) bindBase($('base-card'));
   if ($('piichat-seg')) bindPiiChat();
   else if (isView('settings') && !piiState.mode && !state.piiAsked) {
     // the card needs the PII state; a settings page drawn before it came (mac-test 257–263:
@@ -1707,6 +1715,25 @@ function bindPiiChat() {
   });
 }
 
+// ---- the base folder of projects and chats (basisordner.go): in the settings and in the setup -------
+function baseCard() { return '<section class="card span2"><h2>Ordner für Projekte und Chats</h2><div id="base-card">' + baseHtml() + '</div></section>'; }
+function baseHtml() {
+  var b = state.base;
+  if (!b) return '<div class="muted">…</div>';
+  return '<div class="pro-row"><span class="pro-path" id="base-path">' + icon('folder') + '<span>' + esc(shortPath(b.ordner)) + '</span></span>' +
+    (b.eigen ? '<button class="btn btn-sm" id="base-std">Vorgabe verwenden</button>' : '') + '<button class="btn btn-sm" id="base-pick">Wählen …</button></div>' +
+    (b.erreichbar ? '' : '<div class="callout warn">' + icon('alert') + '<span>Der Ordner ist gerade nicht erreichbar. Neue Chats brauchen ihn.</span></div>') +
+    '<div class="muted">Neue Projekte und Chats bekommen ihre Ordner hier. Vorhandene bleiben, wo sie sind.</div>';
+}
+function bindBase(box) {
+  var show = function (b) { state.base = b; if (box.isConnected) { box.innerHTML = baseHtml(); bindBase(box); } };
+  if (!state.base) { api('GET', 'basisordner').then(show).catch(function (e) { box.textContent = e.message; }); return; }
+  var set = function (dir) { api('POST', 'basisordner', { dir: dir }).then(function (b) { show(b); toast('Neue Projekte und Chats kommen in ' + shortPath(b.ordner) + '.'); loadChats(); }).catch(function (e) { toast(e.message, 9000); }); };
+  box.querySelector('#base-pick').onclick = function () { choose('folder').then(function (d) { if (d) set(d); }).catch(function (e) { toast(e.message); }); };
+  var std = box.querySelector('#base-std');
+  if (std) std.onclick = function () { set(''); };
+}
+
 // ---- »Belege automatisch prüfen«: Immer, Bei Recherchen (default), Aus (belege_schalter.go); each
 // chat switches in the popover of its button »Belege«
 var BELEGE_VORGABE = [['immer', 'Immer'], ['recherche', 'Bei Recherchen'], ['aus', 'Aus']];
@@ -1800,6 +1827,7 @@ function loadChats() {
     state.projects = res.projekte || [];
     state.projectsError = res.projekteFehler || '';
     state.defProject = res.standard || '';
+    state.bases = res.basis || [];
     if (first) redrawPage(['projekt']);
     if (before !== state.defProject) redrawHome();
     state.chatsError = '';
@@ -2006,7 +2034,7 @@ function settingsView(s) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') +
         (c[3] === 'python-retry' ? '<div style="margin-top:6px"><button class="btn btn-sm" data-act="restart-user" title="Brain Agent startet dazu neu">Erneut versuchen</button></div>' : '') + '</span></li>';
-    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + belegeCard() + cleanupCard() + schemeCard() + '</div>';
+    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + belegeCard() + baseCard() + cleanupCard() + schemeCard() + '</div>';
 }
 
 // »Chats aufräumen« (aufraeumen.go): after how long unused chats go, and what goes with them.
@@ -2947,6 +2975,11 @@ function setupWizard() {
     },
     adminStep(),
     credentialsStep(true),
+    {
+      title: 'Ordner für Projekte und Chats',
+      enter: function (body) { body.innerHTML = '<div id="wz-base">' + baseHtml() + '</div>'; bindBase($('wz-base')); },
+      leave: function () { return true; },
+    },
     runStep('Installation', 'Das kann einige Minuten dauern.', function (ctx, log) {
       return runOp({ op: 'install', values: ctx.values, on: ctx.autostart, source: ctx.source, channel: ctx.channel }, true, log)
         .then(function (op) { return op.code; });

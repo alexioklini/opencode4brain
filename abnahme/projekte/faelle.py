@@ -87,20 +87,52 @@ def c_team(app, rep, fall):
     teams = ((app.call("GET", "status") or {}).get("user") or {}).get("teams") or []
     teams = list(dict.fromkeys(teams))
     rep.check("Teams des Nutzers", "mindestens eines", ", ".join(teams) or "keines", bool(teams), component="app")
-    home = os.path.join(os.path.expanduser("~"), "Brain Agent", "Projekte")
+    home = os.path.join(app.call("GET", "basisordner")["ordner"], "Projekte")
     for team in teams:
         p = next((x for x in (app.call("GET", "chats") or {}).get("projekte") or [] if x["name"].lower() == team.lower()), None)
         rep.check("Projekt des Teams %s" % team, "da", "da" if p else "fehlt", bool(p), component="app")
         if p:
-            rep.check("Ordner", "unter Brain Agent/Projekte, vorhanden", p.get("ordner") or "keiner",
+            rep.check("Ordner", "unter <Basis>/Projekte, vorhanden", p.get("ordner") or "keiner",
                       bool(p.get("ordner")) and same(os.path.dirname(p["ordner"]), home) and os.path.isdir(p["ordner"]), component="app")
-            rep.check("Sonstige Einstellungen", "keine", ", ".join(k for k in p if k not in ("id", "name", "ordner")) or "keine",
-                      not [k for k in p if k not in ("id", "name", "ordner")], component="app")
+            rep.check("Eigener Unterordner je Chat", "an", str(p.get("jeChat")), p.get("jeChat") is True, component="app")
+            one = new_chat(app, p["id"])
+            rep.check("Ordner eines neuen Chats", "ein eigener im Projektordner", one.get("directory") or "", same(os.path.dirname(one["directory"]), p["ordner"]), component="app")
+            app.call("POST", "chat/discard", {"id": one["id"]})
+            rep.check("Ordner des leeren Chats", "weg", "da" if os.path.isdir(one["directory"]) else "weg", not os.path.isdir(one["directory"]), component="app")
+            rep.check("Sonstige Einstellungen", "keine", ", ".join(k for k in p if k not in ("id", "name", "ordner", "jeChat")) or "keine",
+                      not [k for k in p if k not in ("id", "name", "ordner", "jeChat")], component="app")
     mine = app.call("POST", "projekte/speichern", {"projekt": {"name": PREFIX + "Ordner: neu", "projektordner": True}})["projekt"]
     rep.check("Ordner eines neuen Projekts", "ABN Ordner neu", os.path.basename(mine.get("ordner") or ""), os.path.isdir(mine.get("ordner") or "")
               and os.path.basename(mine["ordner"]).startswith("ABN Ordner neu"), component="app")
     app.call("POST", "projekte/loeschen", {"id": mine["id"]})
     rep.check("Leerer Ordner nach dem Löschen", "weg", "da" if os.path.isdir(mine["ordner"]) else "weg", not os.path.isdir(mine["ordner"]), component="app")
+    return {}
+
+
+def c_basis(app, rep, fall):
+    before = app.call("GET", "basisordner")
+    old = new_chat(app, "")
+    other = folder("Basis Umlaut ä")
+    try:
+        app.call("POST", "basisordner", {"dir": other})
+        chat = new_chat(app, "")
+        rep.check("Neuer Chat", "im gewählten Ordner unter Chats", chat["directory"], same(os.path.dirname(chat["directory"]), os.path.join(other, "Chats")), component="app")
+        p = app.call("POST", "projekte/speichern", {"projekt": {"name": PREFIX + "Basis", "projektordner": True}})["projekt"]
+        rep.check("Neues Projekt", "im gewählten Ordner unter Projekte", p["ordner"], same(os.path.dirname(p["ordner"]), os.path.join(other, "Projekte")), component="app")
+        rep.check("Vorhandener Chat", "bleibt", directory(session(old["id"])), same(directory(session(old["id"])), old["directory"]) and os.path.isdir(old["directory"]), component="app")
+        try:
+            app.call("POST", "basisordner", {"dir": os.path.join(other, "gibt es nicht")})
+            refused = False
+        except Exception as error:
+            refused = "nicht gefunden" in str(error)
+        rep.check("Ordner, den es nicht gibt", "abgelehnt", "abgelehnt" if refused else "angenommen", refused, component="app")
+        app.call("POST", "projekte/loeschen", {"id": p["id"]})
+        app.call("POST", "chat/discard", {"id": chat["id"]})
+    finally:
+        app.call("POST", "basisordner", {"dir": before["ordner"] if before["eigen"] else ""})
+        app.call("POST", "chat/discard", {"id": old["id"]})
+    now = app.call("GET", "basisordner")
+    rep.check("Danach", before["ordner"], now["ordner"], now["ordner"] == before["ordner"], component="app")
     return {}
 
 

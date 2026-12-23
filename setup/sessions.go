@@ -159,28 +159,3 @@ func (e *env) workDir(dir string) (string, error) {
 	}
 	return filepath.Clean(dir), nil
 }
-
-// chatsHome: where chats without a folder of their own work – each in a new folder below it
-// (operator's decision 2026-12-17: never the whole personal folder, which made every folder in it
-// reachable for the chat).
-func (e *env) chatsHome() string { return filepath.Join(e.home, "Brain Agent", "Chats") }
-
-// ownChatDir makes a new, empty folder for one chat: »~/Brain Agent/Chats/2026-12-17 14.05.33«,
-// with » (2)« … when that name is taken.
-func (e *env) ownChatDir() (string, error) {
-	base := filepath.Join(e.chatsHome(), e.now().Format("2006-01-02 15.04.05"))
-	dir := base
-	for n := 2; ; n++ {
-		if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-			return "", fmt.Errorf("Ordner für den Chat nicht anzulegen: %v", err)
-		}
-		err := os.Mkdir(dir, 0o755)
-		if err == nil {
-			return dir, nil
-		}
-		if !os.IsExist(err) || n > 99 {
-			return "", fmt.Errorf("Ordner für den Chat nicht anzulegen: %v", err)
-		}
-		dir = fmt.Sprintf("%s (%d)", base, n)
-	}
-}

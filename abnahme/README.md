@@ -722,7 +722,8 @@ Standardprojekt des Testnutzers kommt zurück.
 
 | Fall | Kurz | Prüft |
 |---|---|---|
-| `projekt-team` | ja | je Team des Nutzers ein Projekt mit Ordner und Standardeinstellungen; ein neues Projekt bekommt seinen Ordner, leer geht er mit |
+| `projekt-team` | ja | je Team des Nutzers ein Projekt mit Ordner, eigenem Unterordner je Chat und Standardeinstellungen; ein neues Projekt bekommt seinen Ordner, leer geht er mit |
+| `basisordner` | ja | anderer Basisordner für neue Chats und Projekte, vorhandene bleiben, zurück zur Vorgabe |
 | `projekt-einstellungen` | ja | ein neuer Chat hat Ordner, weiteren Ordner (nur lesen), Modell und Denken, Skills, DSGVO und Belege des Projekts; »aus Chat« ergibt dasselbe; Standardprojekt; ohne Projekt wie bisher |
 | `projekt-chat` | ja | ein echter Chat liest ab der ersten Nachricht im weiteren Ordner und schreibt dort nichts |
 | `projekt-verwalten` | ja | verschieben ohne Änderung, archivieren und wiederherstellen, löschen allein und mit allen Chats; Dateien im Projektordner bleiben |

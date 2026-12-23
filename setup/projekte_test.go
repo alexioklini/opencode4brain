@@ -640,7 +640,7 @@ func TestTeamProjects(t *testing.T) {
 		t.Fatalf("made: %s", names())
 	}
 	res := w.ok("chat/new", map[string]any{"project": "standard"})
-	if res["directory"] != filepath.Join(w.app.base.projectsHome(), "Risiko") || w.text(res["id"].(string), "permissions") != "null" || w.text(res["id"].(string), "model") != "null" {
+	if dir := res["directory"].(string); filepath.Dir(dir) != filepath.Join(w.app.base.projectsHome(), "Risiko") || !chatFolderName.MatchString(filepath.Base(dir)) || w.text(res["id"].(string), "permissions") != "null" || w.text(res["id"].(string), "model") != "null" {
 		t.Fatalf("a chat with default settings: %v", w.sessions[res["id"].(string)])
 	}
 	// deleted, and no default: both stay the user's choice, also when a team is added
@@ -659,4 +659,86 @@ func TestTeamProjects(t *testing.T) {
 	if p, _ := w.app.base.project(id); names() != "Kredit,Meins*,Risiko" || p.PII != "auto" {
 		t.Fatalf("beside own ones: %s %+v", names(), p)
 	}
+}
+
+// Each chat of a project with its own folder in the project's: an empty one goes with its chat, a
+// chat moved there gets one, one that has it keeps it.
+func TestProjectChatFolders(t *testing.T) {
+	w := newProjectWorld(t)
+	id := w.save(map[string]any{"name": "Team", "projektordner": true, "jeChat": true})
+	p, _ := w.app.base.project(id)
+	a, b := w.ok("chat/new", map[string]any{"project": id}), w.ok("chat/new", map[string]any{"project": id})
+	da, db := a["directory"].(string), b["directory"].(string)
+	if da == db || filepath.Dir(da) != p.Dir || filepath.Dir(db) != p.Dir || !w.app.base.ownChatFolder(da) {
+		t.Fatalf("%s %s in %s", da, db, p.Dir)
+	}
+	w.ok("chat/discard", map[string]any{"id": b["id"]})
+	if exists(db) {
+		t.Fatal("the folder of an empty chat stayed")
+	}
+	if res := w.ok("chat/projekt", map[string]any{"id": a["id"], "project": id, "apply": true}); res["directory"] != da {
+		t.Fatalf("a chat that has its folder moved: %v", res)
+	}
+	free := w.ok("chat/new", map[string]any{"project": ""})
+	res := w.ok("chat/projekt", map[string]any{"id": free["id"], "project": id, "apply": true})
+	if dir := res["directory"].(string); filepath.Dir(dir) != p.Dir || !isDir(dir) {
+		t.Fatalf("moved there: %v", res)
+	}
+	draft := w.ok("projekte/aus-chat", map[string]any{"id": a["id"]})["projekt"].(map[string]any)
+	if draft["jeChat"] != true || draft["ordner"] != nil {
+		t.Fatalf("draft: %v", draft)
+	}
+	w.ok("projekte/loeschen", map[string]any{"id": id}) // alone: its chats work below its folder
+	if !isDir(p.Dir) {
+		t.Fatal("the folder of chats that stay is gone")
+	}
+}
+
+func TestBaseFolder(t *testing.T) {
+	w := newProjectWorld(t)
+	e := w.app.base
+	std := filepath.Join(e.home, "Brain Agent")
+	if v := w.app.baseView(); v["ordner"] != std || v["eigen"] != false {
+		t.Fatalf("default: %v", v)
+	}
+	w.app.ensureTeamProjects(&userInfo{Name: "anna", Teams: []string{"Kredit", "Risiko"}})
+	used := w.ok("chat/new", map[string]any{"project": "standard"})["directory"].(string) // Kredit is in use
+	old := w.ok("chat/new", map[string]any{"project": ""})
+	other := w.folder("Laufwerk H")
+	for _, bad := range []string{w.d.path("fehlt"), "relativ", e.base} {
+		if code, _ := w.post("basisordner", map[string]any{"dir": bad}); code != 400 {
+			t.Fatalf("taken: %s", bad)
+		}
+	}
+	if v := w.ok("basisordner", map[string]any{"dir": other}); v["ordner"] != other || v["eigen"] != true {
+		t.Fatalf("%v", v)
+	}
+	d, _ := e.loadProjects()
+	for _, p := range d.Projects {
+		want := filepath.Join(map[bool]string{true: std, false: other}[p.Name == "Kredit"], "Projekte", p.Name)
+		if p.Dir != want || !isDir(p.Dir) {
+			t.Fatalf("%s: %s, want %s", p.Name, p.Dir, want)
+		}
+	}
+	if exists(filepath.Join(std, "Projekte", "Risiko")) || !isDir(used) {
+		t.Fatal("the unused folder stayed, or the used one went")
+	}
+	// new ones there; a chat's folder below the former base is still known as its own
+	if dir := w.ok("chat/new", map[string]any{"project": ""})["directory"].(string); filepath.Dir(dir) != filepath.Join(other, "Chats") {
+		t.Fatalf("new chat: %s", dir)
+	}
+	w.ok("chat/discard", map[string]any{"id": old["id"]})
+	if exists(old["directory"].(string)) {
+		t.Fatal("the folder of an empty chat below the former base stayed")
+	}
+	// the base is away (a drive not connected): said, and nothing made elsewhere
+	os.RemoveAll(other)
+	put(t, other, "kein Ordner")
+	if code, out := w.post("chat/new", map[string]any{"project": ""}); code == 200 || !strings.Contains(fmt.Sprint(out["error"]), "Basisordner") {
+		t.Fatalf("base away: %d %v", code, out)
+	}
+	if v := w.ok("basisordner", map[string]any{"dir": ""}); v["ordner"] != std {
+		t.Fatalf("back: %v", v)
+	}
+	w.ok("chat/new", map[string]any{"project": ""})
 }

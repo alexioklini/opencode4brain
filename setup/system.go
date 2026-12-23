@@ -260,6 +260,10 @@ type settings struct {
 	// Look: the theme chosen on this device (look.go; empty: the manifest's, else »brain«). »Theme«
 	// above is older and means light/dark.
 	Look string `json:"look,omitempty"`
+	// Base: where the folders of projects and chats are made (basisordner.go; empty: ~/Brain Agent),
+	// and the ones chosen before.
+	Base        string   `json:"basisordner,omitempty"`
+	FormerBases []string `json:"fruehereBasisordner,omitempty"`
 }
 
 // theme: "light", "dark" or "auto" (as the system).
