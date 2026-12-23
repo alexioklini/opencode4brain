@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 289,
+  "serial": 290,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-23",
   "setup": {
-    "version": "0.42.0",
+    "version": "0.42.1",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.0-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-darwin-arm64",
-        "sha256": "218b4de919427891ca22458e7e9e7240938e7571568a4f1589df6ae818e68b46",
+        "file": "brain-setup-0.42.1-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.1/brain-setup-darwin-arm64",
+        "sha256": "077874066b5929d0d6871e64ed623d6e154c53a521510350262cebcbcd52eea1",
         "size": 14963200
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.0-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-darwin-x64",
-        "sha256": "1702d853790a2053454376b25afdc36c1ecc8093acf7ac4622422dd29e108749",
-        "size": 16073008
+        "file": "brain-setup-0.42.1-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.1/brain-setup-darwin-x64",
+        "sha256": "ec585904b116cafa1481cfbcc4f2f3be156c4e7c529f44062541a382c8608e11",
+        "size": 16077136
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-cli-windows-x64.zip",
-        "sha256": "b8e056c6e986335cc995e0ec3c18c9117054cea501cd5e6d5ecc0532e6a0c635",
-        "size": 7702228
+        "file": "brain-setup-cli-0.42.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.1/brain-setup-cli-windows-x64.zip",
+        "sha256": "9af23125689d9b6bbe3053e3fea87574346a4d91af9fd42decf8fb2a52fdb58d",
+        "size": 7703954
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-cli-windows-arm64.zip",
-        "sha256": "8a8e90b301ae33e12f0e3feced6d75f72f0a2bb3fcaeea3a34363f8ff5bf5afe",
-        "size": 7146941
+        "file": "brain-setup-cli-0.42.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.1/brain-setup-cli-windows-arm64.zip",
+        "sha256": "2ef05fd46534a2b987a0a272e2d919b83d222db6f38a019a354e8e2748d3cfa6",
+        "size": 7147663
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-app-windows-x64.zip",
-        "sha256": "4538b46a63068fbd877adf127ece80116c1b2e160076a8f25fdb271c34823b4a",
-        "size": 7702109
+        "file": "brain-setup-app-0.42.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.1/brain-setup-app-windows-x64.zip",
+        "sha256": "e6f7ec443ef2f6a0c8a94be55e7b6d7e6cee84a9b885e23d40e5c685d9b519f8",
+        "size": 7703712
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.0/brain-setup-app-windows-arm64.zip",
-        "sha256": "c2da5fda4c1a68524e8ceecbe15922ac5205ef856c8a483d6224faa77529fe74",
-        "size": 7147325
+        "file": "brain-setup-app-0.42.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.1/brain-setup-app-windows-arm64.zip",
+        "sha256": "c88ea0cf6818f60a68a50f418a58f9f27f78ea8d66e475f3b1084c0071ec4eff",
+        "size": 7146858
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.32",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.33",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.32": {
-        "file": "opencode4brain-0.36.32.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.32/opencode4brain-0.36.32.zip",
-        "sha256": "6269a71ae73bceeb5ab1820efa08bf6cdea3c398bcbfb6820ac3ed565a1e351c",
-        "size": 1274319
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.33": {
+        "file": "opencode4brain-0.36.33.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.33/opencode4brain-0.36.33.zip",
+        "sha256": "7a80f358368a265533ec61f5823efede5e4ae56fefcbe39da1a91653c95dbaf3",
+        "size": 1276760
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.17::path:wiki": {
         "file": "opencode-wiki-2.0.17.zip",
@@ -592,6 +592,29 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 290,
+      "datum": "2026-12-23",
+      "titel": "Office-Dateien deutlich schneller",
+      "punkte": [
+        {
+          "titel": "Berichte, Präsentationen und Excel",
+          "text": "Brain Agent ist fertig, sobald die Datei stimmt, statt sie noch lange zu überarbeiten. Aus mehreren Minuten wird so meist unter eine Minute."
+        },
+        {
+          "titel": "Vorschau von Excel-Dateien",
+          "text": "Formeln, deren Ergebnis noch nicht berechnet ist, erkennst du am Zeichen ƒ. Beim Öffnen in Excel steht dort der Wert."
+        },
+        {
+          "titel": "Dateivorschau",
+          "text": "Hast du eine Datei gelöscht, verschwindet ihre Karte, sobald du den Chat wieder öffnest."
+        },
+        {
+          "titel": "Belege in Tabellen",
+          "text": "Mehrere Tabellen auf einem Blatt und Quoten je Zeile führen nicht mehr zu falschen Summen-Hinweisen."
+        }
+      ]
+    },
     {
       "beta": 289,
       "datum": "2026-12-23",
@@ -1390,25 +1413,6 @@
         {
           "titel": "Weniger unnötige Rückfragen",
           "text": "Hilfsdateien im Temp-Ordner lösen keine Rückfrage mehr aus; beim Laden einer Fähigkeit steht ihr Name im Chat."
-        }
-      ]
-    },
-    {
-      "beta": 246,
-      "datum": "2026-12-20",
-      "titel": "Weniger Rückfragen",
-      "punkte": [
-        {
-          "titel": "Fähigkeiten ohne Rückfrage",
-          "text": "Mail & Kalender und andere eingebaute Fähigkeiten fragen nicht mehr »Darf der Agent das?«."
-        },
-        {
-          "titel": "»Immer erlauben« gilt wirklich immer",
-          "text": "Hast du ein Programm einmal mit »Immer erlauben« bestätigt, läuft es von da an in allen Chats ohne Rückfrage – egal mit welchen Angaben."
-        },
-        {
-          "titel": "Klarer im Chat",
-          "text": "Statt langer Programmpfade steht dort, welche Fähigkeit genutzt wurde, etwa »Mail & Kalender«."
         }
       ]
     }
