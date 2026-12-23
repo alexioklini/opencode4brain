@@ -56,3 +56,12 @@ func TestSwitchChannel(t *testing.T) {
 	d.expect(d.run("channel", "stable"), exitProblem)
 	is("beta", 41, "v41")
 }
+
+// The new version a run at the terminal starts keeps the terminal; from the app it stays hidden.
+func TestSuccessorKeepsTheTerminal(t *testing.T) {
+	for _, c := range []struct{ gui, interactive, hidden bool }{{false, true, false}, {true, false, true}, {true, true, true}, {false, false, true}} {
+		if got := hideSuccessor(&env{gui: c.gui, interactive: c.interactive}); got != c.hidden {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}

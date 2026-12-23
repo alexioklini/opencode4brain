@@ -679,7 +679,7 @@ func (a *agent) update(forced bool) {
 		a.set("updating", "Das Update wird eingespielt …")
 	}
 	a.save()
-	e.say("Update-Dienst: spiele den neuen Stand ein%s", map[bool]string{true: " (vom Router erzwungen)", false: ""}[forced])
+	e.say("Update-Dienst: spiele den neuen Stand ein%s", map[bool]string{true: " (ohne auf Chats zu warten)", false: ""}[forced])
 
 	var out bytes.Buffer
 	run := *e

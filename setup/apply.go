@@ -120,7 +120,9 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	if e.gui {
 		cmd.Stdin = nil
 	}
-	hideWindow(cmd)
+	if hideSuccessor(e) {
+		hideWindow(cmd)
+	}
 	if err := cmd.Run(); err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
 			return true, exit.ExitCode(), ""
@@ -130,6 +132,11 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	}
 	return true, exitOK, ""
 }
+
+// hideSuccessor: the new version runs without a console window when the app started this one. At a
+// terminal it needs this very console: hidden it asked for the access data where nobody saw it and
+// waited for ever, holding the lock (Windows, Bank 23.12.2026: »install --channel beta«).
+func hideSuccessor(e *env) bool { return e.gui || !e.interactive }
 
 // isBusy says whether a session is running that a restart would interrupt. A deadline in
 // the manifest or --force ends the waiting.
