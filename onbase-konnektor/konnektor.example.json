@@ -1,0 +1,36 @@
+{
+  "sql": {
+    "server": "sqlserver.bank.local",
+    "port": 1433,
+    "datenbank": "OnBase",
+    "schema": "hsi",
+    "treiber": "ODBC Driver 18 for SQL Server",
+    "verschluesseln": true,
+    "zertifikat_vertrauen": false,
+    "anmeldung": "sql",
+    "anmelde_timeout": 15,
+    "abfrage_timeout": 120
+  },
+  "onbase": {
+    "kunden_keywords": ["Kundennummer"],
+    "inhalte_lesen": false,
+    "inhalt_max_bytes": 2097152
+  },
+  "dienst": {
+    "host": "0.0.0.0",
+    "port": 8791,
+    "tls_zertifikat": "",
+    "tls_schluessel": "",
+    "router": "",
+    "oeffentliche_url": "http://wpbsvr09:8791/mcp",
+    "protokoll": ""
+  },
+  "grenzen": {
+    "zeilen": 200,
+    "zeilen_max": 2000,
+    "zellen_breite": 200,
+    "text_max": 20000,
+    "sperre_versuche": 5,
+    "sperre_sekunden": 300
+  }
+}
