@@ -1461,7 +1461,9 @@ test("quick check: chains, a unit from the header, percent against a share; an e
 test("sentences: lines that only name files are left out, one that says something stays", () => {
   assert.deepEqual(plain(lib.belSentences(["**Dateien** (je SVG-Quelle und PNG, beide im Ergebnisse-Ordner):", "",
     "- [zustandsdiagramm-wpb01-2.svg](Ergebnisse/zustandsdiagramm-wpb01-2.svg) · [PNG](Ergebnisse/zustandsdiagramm-wpb01-2.png)",
-    "- `bericht (geprüft).docx`", "- [foto.jpg](foto.jpg), [ton.mp3](ton.mp3)", "",
+    "- `bericht (geprüft).docx`", "- **SVG (bearbeitbar):** `/Users/x/Brain Agent/Chats/2026-12-23 17.45.00/Ergebnisse/antrag.svg`", "- Bearbeitbare Quelle: [antrag.json](antrag.json)", "- PDF: antrag.pdf (zum Drucken)", "- [foto.jpg](foto.jpg), [ton.mp3](ton.mp3)", "",
     "- [umsatz.xlsx](umsatz.xlsx): 12 % mehr Umsatz im Jahr 2026"].join("\n"))),
     ["umsatz.xlsx: 12 % mehr Umsatz im Jahr 2026"])
+  assert.equal(lib.belSentences("- Der Kredit wurde laut vertrag.pdf im März genehmigt.").length, 1)
+  assert.equal(lib.belSentences("- Kündigungsfrist 3 Monate: vertrag.pdf").length, 1)
 })

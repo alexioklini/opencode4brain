@@ -80,7 +80,11 @@ function belFileLine(line) {
     .replace(/`+([^`\n]+\.[a-z\d]{2,5})`+/gi, (_, name) => " " + name.replace(/[^\p{L}\d.]+/gu, "_") + " ").replace(/[*_`]/g, "")
   if (!(t.match(BEL_FILE_NAMES) || []).length) return false
   const rest = t.replace(BEL_FILE_NAMES, " ").replace(/\b(?:PDF|SVG|PNG|JPE?G|GIF|WEBP|DOCX|XLSX|PPTX|CSV|HTML|MD|Word|Excel|PowerPoint|und)\b/g, " ")
-  return !/[\p{L}\d]/u.test(rest)
+  // a short label before the names or a remark in brackets says nothing either: »SVG (bearbeitbar): …«,
+  // »Bearbeitbare Quelle: …« (mac-test, Beta 287); with a figure in it the line may state something
+  if (/\d/.test(rest)) return false
+  const bare = rest.replace(/\([^()]*\)/g, " ").replace(/^([^:]{0,40}):/, (all, label) => ((label.match(/\p{L}+/gu) || []).length <= 3 ? " " : all))
+  return !/\p{L}/u.test(bare)
 }
 
 /** Markdown answer → plain lines: no code blocks, headings, separators; table rows as »cell – cell«. */
