@@ -41,6 +41,15 @@ func TestNewsFileReadsAndIsWrittenForPeople(t *testing.T) {
 			t.Fatalf("incomplete entry %+v", e)
 		}
 		for _, p := range e.Points {
+			// what is new is shown: the picture is there, with a text for those who cannot see it
+			if (p.Art == "neu") != (p.Image != "") || (p.Image != "") != (p.Alt != "") || (p.Art != "" && p.Art != "neu") {
+				t.Fatalf("entry %d, %s: art, bild and bildtext belong together", e.Beta, p.Title)
+			}
+			if p.Image != "" {
+				if _, err := uiFiles.ReadFile("ui/neuigkeiten/" + p.Image); err != nil {
+					t.Fatalf("entry %d, %s: %v", e.Beta, p.Title, err)
+				}
+			}
 			for _, inner := range []string{"Plugin", "Manifest", "opencode", "brain-setup", "Router 0.", "setup 0."} {
 				if strings.Contains(p.Text+p.Title, inner) {
 					t.Fatalf("entry %d names an internal (%s): %s", e.Beta, inner, p.Title)

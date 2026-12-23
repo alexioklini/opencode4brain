@@ -2104,6 +2104,16 @@ function newsUnseen() {
   if (!seen) { localStorage.setItem(NEWS_SEEN, String(s.applied)); return false; }   // a first start: nothing to point at
   return s.applied > seen;
 }
+// What is new comes with its picture, improvements and fixes as a list. A picture this version does
+// not have (the news of the next update) is left out.
+function newsPoints(points) {
+  var big = points.filter(function (p) { return p.art === 'neu'; }), small = points.filter(function (p) { return p.art !== 'neu'; });
+  return big.map(function (p) {
+    var pic = /^[a-z0-9-]+\.webp$/.test(p.bild || '') ? '<img class="news-pic" src="/static/neuigkeiten/' + p.bild + '" alt="' + esc(p.bildtext || p.titel) + '" onerror="this.remove()">' : '';
+    return '<div class="news-point news-big"><div class="news-point-title">' + esc(p.titel) + '</div><div>' + esc(p.text) + '</div>' + pic + '</div>';
+  }).join('') + (!small.length ? '' : (big.length ? '<div class="news-more">Verbesserungen und Fehlerbehebungen</div>' : '') +
+    '<ul class="news-list">' + small.map(function (p) { return '<li><b>' + esc(p.titel) + ':</b> ' + esc(p.text) + '</li>'; }).join('') + '</ul>');
+}
 function newsPage() {
   var n = state.news;
   if (!n) return pageHead('Neuigkeiten', '') + '<div class="loading"><div class="spinner"></div></div>';
@@ -2113,7 +2123,7 @@ function newsPage() {
     return '<div class="card news-card' + (coming ? ' news-coming' : '') + '">' +
       '<div class="news-head"><b>' + esc(e.titel) + '</b><span class="muted">' +
       (coming ? 'kommt mit dem nächsten Update' : new Date(e.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
-      e.punkte.map(function (p) { return '<div class="news-point"><div class="news-point-title">' + esc(p.titel) + '</div><div>' + esc(p.text) + '</div></div>'; }).join('') +
+      newsPoints(e.punkte || []) +
       '</div>';
   }).join('');
   return pageHead('Neuigkeiten', 'Was Brain Agent neu kann – das Neueste zuerst.') + html;

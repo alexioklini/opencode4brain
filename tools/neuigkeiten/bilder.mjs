@@ -1,0 +1,164 @@
+// The pictures of »Neuigkeiten« (setup/ui/neuigkeiten/*.webp): the real window with invented data
+// (tools/themes/server.mjs), cut to what the text talks about. Needs Chrome, playwright-core
+// (PLAYWRIGHT_CORE=…/index.mjs, or npm i in tools/themes), cwebp and python3.
+//
+//   node tools/neuigkeiten/bilder.mjs [name …]      then look at every picture before committing it
+import { execFileSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { start } from "../themes/server.mjs"
+
+const at = (p) => fileURLToPath(new URL(p, import.meta.url))
+const pw = await import(process.env.PLAYWRIGHT_CORE || at("../themes/node_modules/playwright-core/index.mjs"))
+const b = await pw.chromium.launch({ executablePath: process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" })
+const out = at("../../setup/ui/neuigkeiten"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "neuigkeiten-"))
+const only = process.argv.slice(2)
+const ui = at("../../setup/ui")
+
+const PRO = { projekte: [
+  { id: "prj_t", name: "Kreditabteilung", ordner: "/Users/x/Brain/Brain Agent/Projekte/Kreditabteilung", jeChat: true },
+  { id: "prj_k", name: "Quartalsbericht", ordner: "/Users/x/Brain/Brain Agent/Projekte/Quartalsbericht" }, { id: "prj_v", name: "Vorstand" }],
+  standard: "prj_t", chats: { ses_a1: "prj_k", ses_a2: "prj_t", ses_a3: "prj_t", ses_a4: "prj_v" } }
+
+async function save(name, page, clip) {
+  const png = path.join(tmp, name + ".png")
+  await page.screenshot({ path: png, clip })
+  execFileSync("cwebp", ["-quiet", "-q", "82", png, "-o", path.join(out, name + ".webp")])
+  console.log(name, Math.round(fs.statSync(path.join(out, name + ".webp")).size / 1024) + " KB")
+}
+async function window_(set = {}, size = { width: 1180, height: 760 }) {
+  const srv = await start(ui)
+  srv.set({ projekte: PRO, ...set })
+  const page = await b.newPage({ viewport: size, deviceScaleFactor: 2 })
+  await page.goto(`http://127.0.0.1:${srv.port}/`)
+  await page.waitForSelector("[data-chat]")
+  return { srv, page, end: async () => { await page.close(); srv.close() } }
+}
+const box = (page, sel) => page.locator(sel).first().boundingBox()
+const around = (r, m = 16) => ({ x: Math.max(0, r.x - m), y: Math.max(0, r.y - m), width: r.width + 2 * m, height: r.height + 2 * m })
+/** What several boxes span together. */
+const span = (...r) => { const x = Math.min(...r.map((q) => q.x)), y = Math.min(...r.map((q) => q.y)); return { x, y, width: Math.max(...r.map((q) => q.x + q.width)) - x, height: Math.max(...r.map((q) => q.y + q.height)) - y } }
+const settle = (page) => page.waitForTimeout(700)
+
+/** A view of the skills »Tiefenrecherche«/»Gremium«, made by the skill's own script. */
+async function view(name, kind, input, height) {
+  const file = path.join(tmp, name + ".json")
+  fs.writeFileSync(file, JSON.stringify(input))
+  const text = execFileSync("python3", [at("../../skills/tiefenrecherche/scripts/tiefe.py"), "ansicht", kind, file], { encoding: "utf8" })
+  const board = JSON.parse(text.split("\n")[1]), a = "../../ansichten/skills/brain-ansichten/ui/"
+  const page = await b.newPage({ viewport: { width: 780, height: 1400 }, deviceScaleFactor: 2 })
+  await page.setContent(`<style>body{margin:0;padding:18px;background:#fff;font:15px -apple-system,sans-serif}</style><style>${fs.readFileSync(at(a + "board.css"), "utf8")}</style><div id="h"></div>`)
+  await page.addScriptTag({ content: fs.readFileSync(at(a + "board.js"), "utf8") })
+  await page.evaluate((x) => window.drawBoard(document.getElementById("h"), x, {}), board)
+  await settle(page)
+  await save(name, page, { x: 0, y: 0, width: 780, height: Math.min(height, await page.evaluate(() => document.body.scrollHeight)) })
+  await page.close()
+}
+
+const pictures = {
+  async projekte() {
+    const w = await window_({}, { width: 1180, height: 900 })
+    await w.page.route("**/api/session/*/message*", (r) => r.fulfill({ json: { data: [
+      { id: "msg_1", type: "user", text: "Fass mir das Kreditportfolio für den Quartalsbericht zusammen.", time: { created: Date.now() - 9000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: "Das Portfolio umfasst **30 Kredite**. Die größten Risiken:\n\n1. Ein Drittel entfällt auf die Baubranche.\n2. Zwei Kredite haben ein schwaches Rating.\n3. Fünf Kredite laufen im nächsten Quartal aus.\n\nIm Vergleich zum Vorquartal:\n\n| | Q3 | Q4 |\n|---|---|---|\n| Kredite | 28 | 30 |\n| Anteil Bau | 29 % | 31 % |\n| Schwaches Rating | 1 | 2 |\n\nDer Anteil der Baubranche ist also leicht gestiegen. Dazu kommt ein weiterer Kredit mit schwachem Rating.\n\n**Mein Vorschlag:** eine Seite mit den drei Risiken, der Tabelle und einem kurzen Ausblick.\n\nSoll ich daraus eine Seite für den Bericht machen?" }], time: { created: Date.now() - 8000, completed: Date.now() - 1000 } }] } }))
+    await w.page.route("**/api/session/*/permission*", (r) => r.fulfill({ json: [] }))
+    await w.page.click('[data-chat="ses_a1"]')
+    await w.page.waitForSelector("#chat-projekt")
+    await settle(w.page)
+    // from the heading »Projekte« down, with the start of the chat beside it
+    const from = (await box(w.page, '#side-chats')).y, last = await w.page.locator("[data-chat]").last().boundingBox()
+    await save("projekte", w.page, { x: 0, y: from - 6, width: 700, height: Math.min(900 - from, last.y + last.height - from + 24) })
+    await w.end()
+  },
+  async "projekt-menue"() {
+    const w = await window_()
+    await w.page.click('[data-chat="ses_a2"]')
+    await w.page.waitForSelector("#chat-projekt")
+    await w.page.click("#chat-projekt")
+    await w.page.addStyleTag({ content: "iframe{visibility:hidden}" }) // the menu alone, not half a chat behind it
+    await settle(w.page)
+    const pop = await box(w.page, "#popup"), btn = await box(w.page, "#chat-projekt")
+    const r = span(pop, btn)
+    await save("projekt-menue", w.page, { x: Math.max(0, btn.x - 24), y: 0, width: 720, height: r.y + r.height + 20 })
+    await w.end()
+  },
+  async "projekt-seite"() {
+    const w = await window_({}, { width: 1060, height: 1000 })
+    await w.page.hover('[data-pro="prj_k"]')
+    await w.page.click('[data-pro-menu="prj_k"]')
+    await settle(w.page)
+    await w.page.click('#popup button:has-text("Bearbeiten")')
+    await w.page.waitForSelector("#pro-model")
+    await settle(w.page)
+    const main = await box(w.page, "#main")
+    await save("projekt-seite", w.page, { x: main.x, y: main.y, width: Math.min(main.width, 800), height: 640 })
+    await w.end()
+  },
+  async onbase() {
+    const now = Date.now()
+    const w = await window_({ messages: [
+      { id: "msg_1", type: "user", text: "Welche Dokumente hat die Muster GmbH in OnBase, und wo steht die Kreditprüfung?", time: { created: now - 9000 } },
+      { id: "msg_2", type: "assistant", content: [
+        { type: "text", text: "Zur **Muster GmbH** liegen vier Dokumente in OnBase:\n\n| Dokument | Art | Datum |\n|---|---|---|\n| Kreditvertrag 2026 | Vertrag | 12.11.2026 |\n| Jahresabschluss 2025 | Bilanz | 30.06.2026 |\n| Vollmacht Geschäftsführung | Vollmacht | 14.03.2026 |\n| Firmenbuchauszug | Auszug | 02.03.2026 |\n\nDie **Kreditprüfung** liegt seit 18. Dezember bei »Zweite Freigabe«. Davor war sie drei Tage bei »Unterlagen prüfen«." }],
+        time: { created: now - 8000, completed: now - 1000 } }] })
+    const page = await b.newPage({ viewport: { width: 780, height: 1000 }, deviceScaleFactor: 2 })
+    await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector("table")
+    await settle(page)
+    const t = await page.evaluate(() => [...document.querySelectorAll("p")].at(-1).getBoundingClientRect().bottom)
+    await save("onbase", page, { x: 0, y: 0, width: 780, height: t + 22 })
+    await page.close(); await w.end()
+  },
+  async ordner() {
+    const w = await window_({ choose: "/Volumes/Daten/Arbeit" })
+    await w.page.click('[data-go="settings"]')
+    await w.page.waitForSelector("#base-pick")
+    await w.page.click("#base-pick")
+    await w.page.waitForFunction(() => document.querySelector("#base-path").textContent.includes("/Volumes/Daten/Arbeit"))
+    await w.page.waitForTimeout(6000) // the toast goes
+    await w.page.locator("#base-card").scrollIntoViewIfNeeded()
+    await settle(w.page)
+    await save("ordner", w.page, around(await box(w.page, "#base-card"), 14))
+    await w.end()
+  },
+  async skills() {
+    const w = await window_({ skills: ["Agenten", "Ansichten", "Dokumente gestalten", "Erklären", "Expertengremium", "Infografik", "Mail und Kalender", "Office-Dateien", "Recherche", "Tiefenrecherche", "Übersetzen"] }, { width: 1060, height: 760 })
+    await w.page.click('#side-nav [data-go="skills"]')
+    await w.page.waitForSelector("[data-fopen]")
+    await settle(w.page)
+    const main = await box(w.page, "#main")
+    await save("skills", w.page, { x: main.x, y: main.y, width: Math.min(800, main.width), height: 520 })
+    await w.end()
+  },
+  tiefenrecherche: () => view("tiefenrecherche", "recherche", { titel: "Wohnbaukredite: Lage und Ausblick", frage: "Wie entwickeln sich Wohnbaukredite in Österreich, und was heißt das für unser Neugeschäft?",
+    kurzfassung: [{ aussage: "Die Nachfrage nach Wohnbaukrediten zieht seit dem Frühjahr wieder an.", sicherheit: "gut belegt" }, { aussage: "Unser Neugeschäft wächst langsamer als der Markt.", sicherheit: "gut belegt" }, { aussage: "Fixzinsen bleiben bei neuen Verträgen die häufigste Wahl.", sicherheit: "teilweise belegt" }],
+    teilfragen: [{ frage: "Wie hat sich der Markt entwickelt?", befund: "Mehr neue Kredite als im Vorjahr, vor allem für gebrauchte Wohnungen.", sicherheit: "belegt" }, { frage: "Wie steht unser Neugeschäft da?", befund: "Leichtes Plus, stärkste Region ist der Süden.", sicherheit: "belegt" }, { frage: "Was erwarten Fachleute für das nächste Jahr?", befund: "Die Einschätzungen gehen auseinander.", sicherheit: "teilweise" }],
+    quellen: [{ titel: "Quartalsbericht Q3.pdf", art: "Datei", datum: "10/2026", wofuer: "Neugeschäft" }, { titel: "Kreditrichtlinien", art: "Wissen", datum: "2026", wofuer: "Vorgaben" }, { titel: "Marktbericht Wohnbau", art: "Web", datum: "11/2026", wofuer: "Marktlage" }] }, 640),
+  gremium: () => view("gremium", "gremium", { titel: "Neue Filiale oder mehr Beratung per Video?", frage: "Sollen wir eine neue Filiale eröffnen oder die Videoberatung ausbauen?",
+    empfehlung: "Zuerst die Videoberatung ausbauen und nach sechs Monaten entscheiden, ob es die Filiale noch braucht.",
+    einig: ["Videoberatung ist schneller und günstiger zu starten.", "Für ältere Kunden bleibt ein Ort in der Nähe wichtig."], strittig: ["Wie viele neue Kunden eine Filiale bringt.", "Ob sechs Monate für eine Entscheidung reichen."],
+    positionen: [{ punkt: "Mit Video beginnen", haltungen: { Epos: "ja", Saga: "ja", Elegy: "ja" } }, { punkt: "Filiale jetzt planen", haltungen: { Epos: "nein", Saga: "ja", Elegy: "später" } }],
+    meinungen: [{ modell: "Epos", text: "Klein anfangen und messen." }, { modell: "Saga", text: "Beides zugleich planen." }, { modell: "Elegy", text: "Erst Video, dann neu bewerten." }] }, 640),
+  async "unter-agenten"() {
+    const w = await window_()
+    const agents = [{ id: "s1", name: "Rechercheur", state: "running", running: true, seconds: 74, task: "Marktberichte zu Wohnbaukrediten suchen und zusammenfassen" },
+      { id: "s2", name: "Rechercheur", state: "running", running: true, seconds: 51, task: "Eigene Quartalsberichte nach dem Neugeschäft durchsehen" },
+      { id: "s3", name: "Prüfer", state: "done", running: false, seconds: 38, task: "Zahlen der Kurzfassung mit den Quellen vergleichen" }]
+    await w.page.route("**/api/chat/subagents", (r) => r.fulfill({ json: { agents } }))
+    await w.page.click('[data-chat="ses_a1"]')
+    await w.page.waitForSelector("#chat-unter:not([hidden])")
+    await w.page.click("#chat-unter")
+    await w.page.waitForSelector(".sub-list")
+    await settle(w.page)
+    const d = await box(w.page, ".pii-sheet")
+    await save("unter-agenten", w.page, around(d, 18))
+    await w.end()
+  },
+}
+
+fs.mkdirSync(out, { recursive: true })
+for (const [name, make] of Object.entries(pictures)) if (!only.length || only.includes(name)) await make().catch((e) => { console.error(name + ": " + String(e.message).slice(0, 500)); process.exitCode = 1 })
+await b.close()
+fs.rmSync(tmp, { recursive: true, force: true })

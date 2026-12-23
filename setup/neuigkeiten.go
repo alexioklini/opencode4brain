@@ -7,9 +7,14 @@ package main
 
 import "encoding/json"
 
+// A point with Art "neu" is a new feature or a change of the window: told with its picture. Every
+// other point is an improvement or a fix and goes into the list below them.
 type newsPoint struct {
 	Title string `json:"titel"`
 	Text  string `json:"text"`
+	Art   string `json:"art,omitempty"`
+	Image string `json:"bild,omitempty"` // a file in ui/neuigkeiten (made by tools/neuigkeiten/bilder.mjs)
+	Alt   string `json:"bildtext,omitempty"`
 }
 
 type newsEntry struct {

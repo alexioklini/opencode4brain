@@ -95,3 +95,24 @@ test("admin page: the channel is switched only after a question", async (t) => {
     assert.deepEqual(srv.saved().posts.filter((p) => p.k === "run").map((p) => p.body), [{ op: "channel", channel: "stable" }])
   } finally { srv.close(); await b.close() }
 })
+
+test("the page »Neuigkeiten«: what is new with its picture, fixes as a list; a picture this version lacks is left out", async (t) => {
+  const [b, ...rest] = await browsers()
+  for (const x of rest) await x.close()
+  if (!b) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  try {
+    const page = await b.newPage({ viewport: { width: 1180, height: 900 } })
+    const neu = (titel, bild) => ({ titel, text: "Text", art: "neu", bild, bildtext: "Bild" })
+    await page.route("**/api/neuigkeiten", (r) => r.fulfill({ json: { kommt: 0, bis: 2, eintraege: [
+      { beta: 2, datum: "2026-12-23", titel: "Neu", punkte: [neu("Projekte", "projekte.webp"), neu("Später", "gibt-es-nicht.webp"), neu("Fremd", "../app.js"), { titel: "Updates", text: "kommen <b>an</b>" }] },
+      { beta: 1, datum: "2026-12-22", titel: "Alt", punkte: [{ titel: "Kleines", text: "behoben" }] }] } }))
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.waitForSelector("[data-chat]")
+    await page.evaluate(() => go({ kind: "neuigkeiten" }))
+    await page.waitForFunction(() => document.querySelectorAll(".news-pic").length === 1 && document.querySelector(".news-pic").naturalWidth > 0)
+    assert.deepEqual(await page.$$eval(".news-list", (x) => x.map((e) => e.textContent)), ["Updates: kommen <b>an</b>", "Kleines: behoben"])
+    assert.equal(await page.$$eval(".news-more", (x) => x.length), 1)
+  } finally { srv.close(); await b.close() }
+})

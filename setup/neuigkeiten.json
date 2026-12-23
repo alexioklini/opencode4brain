@@ -1,110 +1,84 @@
 {
-  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
+  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
       "beta": 287,
       "datum": "2026-12-23",
-      "titel": "Weniger Rückfragen bei Konnektoren",
+      "titel": "Projekte, OnBase und Ordner nach Wahl",
       "punkte": [
         {
-          "titel": "OnBase und TAMBAS",
-          "text": "Leere Ergebnisse, Tabellenlisten und reine Zahlen lösen keine Rückfrage »enthält Anweisungen an den Assistenten« mehr aus. Echte Anweisungen in Texten, zum Beispiel in einem Dokumenttitel, werden dafür zuverlässiger erkannt."
-        }
-      ]
-    },
-    {
-      "beta": 286,
-      "datum": "2026-12-23",
-      "titel": "OnBase, Kanal wechseln, zuverlässigere Updates",
-      "punkte": [
-        {
-          "titel": "OnBase",
-          "text": "Neuer Konnektor: Frag im Chat nach den Dokumenten eines Kunden oder danach, wo ein Vorgang im Workflow steht. Trag dafür unter »Konnektoren → OnBase« deine Zugangsdaten ein und schalte ihn im Chat ein. Vorerst mit Testdaten."
-        },
-        {
-          "titel": "Updates",
-          "text": "Ist ein Update gerade nicht erreichbar, versucht Brain Agent es von selbst weiter, bis es klappt. Bisher musstest du es dann von Hand anstoßen."
-        },
-        {
-          "titel": "Neue Projekte",
-          "text": "In einem neuen Projekt bekommt jeder Chat seinen eigenen Unterordner. Sollen alle Chats dieselben Dateien sehen, schaltest du das im Projekt aus."
-        },
-        {
-          "titel": "Kanal wechseln",
-          "text": "Im Admin-Bereich lässt sich ein Gerät zwischen Stable und Beta umstellen, in beide Richtungen."
-        },
-        {
-          "titel": "Projekte",
-          "text": "Ein Chat, in dem du schon geschrieben hast, behält beim Verschieben seine Einstellungen und geht mit, wenn du ihn als Projekt speicherst. Leere Chats bleiben nicht mehr in der Liste stehen."
-        }
-      ]
-    },
-    {
-      "beta": 285,
-      "datum": "2026-12-23",
-      "titel": "Ordner für Projekte und Chats",
-      "punkte": [
-        {
-          "titel": "Du bestimmst, wo die Ordner liegen",
-          "text": "In den Einstellungen wählst du unter »Ordner für Projekte und Chats«, wo neue Projekte und Chats ihre Ordner bekommen, zum Beispiel auf einem anderen Laufwerk. Vorhandene bleiben, wo sie sind."
-        },
-        {
-          "titel": "Eigener Unterordner je Chat",
-          "text": "In den Projekten deiner Teams hat jeder Chat seinen eigenen Unterordner. Bei jedem Projekt kannst du das umstellen, wenn alle Chats dieselben Dateien sehen sollen."
-        }
-      ]
-    },
-    {
-      "beta": 284,
-      "datum": "2026-12-23",
-      "titel": "Projekte für deine Teams, Python in jedem Chat",
-      "punkte": [
-        {
-          "titel": "Ein Projekt je Team",
-          "text": "Für jedes deiner Teams gibt es jetzt ein Projekt mit dem Namen des Teams. Neue Chats beginnen im Projekt deines ersten Teams. Das änderst du am Projekt links unter »⋯«."
-        },
-        {
-          "titel": "Ordner des Projekts",
-          "text": "Ein neues Projekt bekommt einen eigenen Ordner. Du kannst auch einen anderen wählen."
-        },
-        {
-          "titel": "Python in jedem Chat",
-          "text": "Schreibt der Agent für eine Auswertung ein kleines Programm, zum Beispiel um Mails zu zählen, findet er das mitgelieferte Python jetzt immer. Die Meldung »Python wurde nicht gefunden« entfällt."
-        },
-        {
-          "titel": "Tabellen in Ansichten",
-          "text": "Spalten mit kurzem Text bleiben neben langen Texten lesbar, zum Beispiel »Frage« in der Tiefenrecherche."
-        },
-        {
-          "titel": "Skills und Konnektoren",
-          "text": "Die Listen sind kompakter und zeigen mehr Einträge auf einen Blick. Lange Listen haben eine Suche."
-        }
-      ]
-    },
-    {
-      "beta": 283,
-      "datum": "2026-12-23",
-      "titel": "Projekte",
-      "punkte": [
-        {
-          "titel": "Projekte",
-          "text": "Ein Projekt merkt sich, wie ein Chat eingestellt sein soll: Ordner und weitere Ordner, Modell und Denken, Skills, Konnektoren, Wissen, DSGVO und Belege. Links stehen die Projekte mit ihren Chats. Ein neuer Chat im Projekt beginnt mit diesen Einstellungen und lässt sich danach einzeln ändern."
+          "titel": "Projekte: einmal einstellen, immer so beginnen",
+          "text": "Du arbeitest öfter an derselben Sache? Leg dafür ein Projekt an. Es merkt sich Modell, Ordner, Skills, Konnektoren, Wissen, DSGVO und Belege. Links stehen deine Projekte mit ihren Chats. Mit »+« beginnst du dort einen neuen Chat, der gleich richtig eingestellt ist. Jeden Chat kannst du danach einzeln ändern.",
+          "art": "neu",
+          "bild": "projekte.webp",
+          "bildtext": "Die linke Liste mit Projekten, darunter ihre Chats"
         },
         {
           "titel": "Aus einem Chat ein Projekt machen",
-          "text": "Über dem Chat steht jetzt sein Projekt. Dort verschiebst du ihn in ein anderes, übernimmst dessen Einstellungen oder speicherst die Einstellungen des Chats als neues Projekt."
+          "text": "Passt in einem Chat alles? Klick über dem Chat auf den Projektnamen und wähl »Als neues Projekt speichern«. Im selben Menü verschiebst du den Chat in ein anderes Projekt oder übernimmst dessen Einstellungen.",
+          "art": "neu",
+          "bild": "projekt-menue.webp",
+          "bildtext": "Das Menü des Projekts über dem Chat"
         },
         {
-          "titel": "Standardprojekt",
-          "text": "Mach ein Projekt zum Standard, dann beginnt »Neuer Chat« immer dort. Ohne Standard bleibt alles wie bisher."
+          "titel": "Alles zum Projekt auf einer Seite",
+          "text": "Name, Ordner, Modell und alles Weitere stellst du auf der Seite des Projekts ein. Auf Wunsch hat jeder Chat seinen eigenen Unterordner. Willst du, dass alle Chats dieselben Dateien sehen, schaltest du das dort aus.",
+          "art": "neu",
+          "bild": "projekt-seite.webp",
+          "bildtext": "Die Seite eines Projekts mit Name, Ordner und Modell"
+        },
+        {
+          "titel": "OnBase im Chat fragen",
+          "text": "Frag in deinen Worten, welche Dokumente ein Kunde hat oder wo ein Vorgang gerade steht. Trag dafür unter »Konnektoren → OnBase« deine Zugangsdaten ein und schalte OnBase im Chat ein. Vorerst arbeitet OnBase mit Testdaten.",
+          "art": "neu",
+          "bild": "onbase.webp",
+          "bildtext": "Eine Frage nach den Dokumenten eines Kunden und die Antwort als Tabelle"
+        },
+        {
+          "titel": "Du bestimmst, wo die Ordner liegen",
+          "text": "In den Einstellungen wählst du, wo neue Projekte und Chats ihre Ordner bekommen, zum Beispiel auf einem anderen Laufwerk. Was es schon gibt, bleibt, wo es ist.",
+          "art": "neu",
+          "bild": "ordner.webp",
+          "bildtext": "Die Einstellung »Ordner für Projekte und Chats«"
+        },
+        {
+          "titel": "Skills und Konnektoren schneller finden",
+          "text": "Die Listen sind kompakter und zeigen mehr auf einen Blick. In langen Listen tippst du einfach einen Teil des Namens in die Suche.",
+          "art": "neu",
+          "bild": "skills.webp",
+          "bildtext": "Die Seite »Skills« mit Suche und kompakter Liste"
+        },
+        {
+          "titel": "Ein Projekt je Team",
+          "text": "Für jedes deiner Teams gibt es schon ein Projekt. Neue Chats beginnen im Projekt deines ersten Teams; ein anderes machst du links unter »⋯« zum Standard."
         },
         {
           "titel": "Archivieren und löschen",
-          "text": "Ein Projekt lässt sich mit allen Chats archivieren und wiederherstellen. Beim Löschen wählst du, ob nur das Projekt geht oder auch seine Chats; diese liegen dann 30 Tage im Papierkorb."
+          "text": "Ein Projekt lässt sich mit allen Chats archivieren und wiederherstellen. Beim Löschen wählst du, ob die Chats bleiben oder für 30 Tage in den Papierkorb kommen."
+        },
+        {
+          "titel": "Weniger Rückfragen",
+          "text": "Leere Ergebnisse, Listen und Zahlen aus OnBase und TAMBAS lösen keine Frage nach »Anweisungen an den Assistenten« mehr aus. Echte Anweisungen in Texten werden besser erkannt."
+        },
+        {
+          "titel": "Updates",
+          "text": "Ist ein Update gerade nicht erreichbar, versucht Brain Agent es von selbst weiter, bis es klappt."
+        },
+        {
+          "titel": "Python",
+          "text": "Die Meldung »Python wurde nicht gefunden« in Chats entfällt, zum Beispiel beim Auswerten von Mails."
+        },
+        {
+          "titel": "Tabellen in Ansichten",
+          "text": "Kurze Spalten bleiben neben langen Texten lesbar."
         },
         {
           "titel": "Unter-Agenten",
-          "text": "Der Knopf »Unter-Agenten« steht nur noch über Chats, die welche hatten."
+          "text": "Der Knopf steht nur noch über Chats, die welche hatten."
+        },
+        {
+          "titel": "Stable oder Beta",
+          "text": "Im Admin-Bereich lässt sich ein Gerät zwischen beiden umstellen."
         }
       ]
     },
@@ -130,15 +104,28 @@
       "punkte": [
         {
           "titel": "Tiefenrecherche",
-          "text": "Mit /tiefenrecherche und deiner Frage recherchiert Brain Agent gründlich in deinen Unterlagen, im Wissen und bei öffentlichen Fragen im Web. Vorher siehst du den Plan und wählst Kompakt oder Ausführlich mit dem Höchstbetrag. Das Ergebnis kommt als übersichtliche Ansicht mit Quellen."
+          "text": "Für Fragen, die mehr als eine schnelle Antwort brauchen: Schreib /tiefenrecherche und deine Frage. Brain Agent sucht in deinen Unterlagen, im Wissen und bei öffentlichen Fragen im Web. Vorher siehst du den Plan und den Höchstbetrag. Am Ende bekommst du eine Übersicht mit Kurzfassung, Befunden und Quellen.",
+          "art": "neu",
+          "bild": "tiefenrecherche.webp",
+          "bildtext": "Das Ergebnis einer Tiefenrecherche mit Kurzfassung und Teilfragen"
         },
         {
           "titel": "Expertengremium",
-          "text": "Mit /gremium beantworten mehrere starke Modelle deine Frage unabhängig voneinander. Dein Chatmodell fasst zusammen: Empfehlung, wo sie sich einig sind, wo nicht, und jede Einzelmeinung zum Nachlesen. Die bisherige Auswahl »Epos Expertengremium« in der Modellliste entfällt."
+          "text": "Vor einer wichtigen Entscheidung holst du mit /gremium mehrere Meinungen ein. Mehrere starke Modelle antworten unabhängig voneinander. Du siehst die Empfehlung, wo sie sich einig sind und wo nicht, und kannst jede Meinung nachlesen.",
+          "art": "neu",
+          "bild": "gremium.webp",
+          "bildtext": "Empfehlung, Einigkeit und Streitpunkte eines Expertengremiums"
         },
         {
           "titel": "Unter-Agenten im Blick",
-          "text": "Über dem Chat zeigt der Knopf »Unter-Agenten«, welche Helfer gerade arbeiten oder fertig sind, wie lange sie brauchten und ob etwas schiefging. Du kannst einen laufenden beenden und erledigte entfernen."
+          "text": "Bei großen Aufgaben arbeiten Helfer mit. Der Knopf »Unter-Agenten« über dem Chat zeigt, wer gerade woran arbeitet und wie lange schon. Einen laufenden kannst du beenden.",
+          "art": "neu",
+          "bild": "unter-agenten.webp",
+          "bildtext": "Das Fenster »Unter-Agenten« mit laufenden und fertigen Helfern"
+        },
+        {
+          "titel": "Modellliste",
+          "text": "»Epos Expertengremium« entfällt dort, dafür gibt es jetzt /gremium."
         }
       ]
     },
