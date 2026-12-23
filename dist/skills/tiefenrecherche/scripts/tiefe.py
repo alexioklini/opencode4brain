@@ -164,12 +164,12 @@ def view_recherche(r):
     teil = [{"nr": i + 1, "frage": txt(t.get("frage"), 200), "befund": txt(t.get("befund"), 600),
              "stand": TONE.get(str(t.get("sicherheit", "")).lower(), "warn")} for i, t in enumerate(r.get("teilfragen", []))][:8]
     quellen = [{"titel": txt(q.get("titel"), 160), "art": txt(q.get("art"), 30), "datum": txt(q.get("datum"), 20),
-                "wofuer": txt(q.get("wofuer"), 160)} for q in r.get("quellen", [])][:60]
+                "wofür": txt(q.get("wofuer"), 160)} for q in r.get("quellen", [])][:60]
     offen = [{"punkt": txt(o, 300)} for o in r.get("offen", [])][:10]
     data = {
         "kern": {"columns": {"aussage": "text", "sicherheit": "text"}, "rows": kern},
         "teil": {"columns": {"nr": "number", "frage": "text", "befund": "text", "stand": "tone"}, "rows": teil},
-        "quellen": {"columns": {"titel": "text", "art": "text", "datum": "text", "wofuer": "text"}, "rows": quellen},
+        "quellen": {"columns": {"titel": "text", "art": "text", "datum": "text", "wofür": "text"}, "rows": quellen},
     }
     layout = [{"type": "row", "children": [
         {"type": "kpi", "label": "Teilfragen", "value": "count(teil)"},
@@ -183,7 +183,7 @@ def view_recherche(r):
     if offen:
         data["offen"] = {"columns": {"punkt": "text"}, "rows": offen}
         layout.append({"type": "section", "title": "Offen und widersprüchlich", "children": [{"type": "list", "data": "offen", "text": "punkt"}]})
-    layout.append({"type": "section", "title": "Quellen", "children": [{"type": "table", "data": "quellen", "columns": ["titel", "art", "datum", "wofuer"]}]})
+    layout.append({"type": "section", "title": "Quellen", "children": [{"type": "table", "data": "quellen", "columns": ["titel", "art", "datum", "wofür"]}]})
     if r.get("kosten"):
         layout.append({"type": "text", "text": "Kosten: " + txt(r["kosten"], 80) + (" · Dauer: " + txt(r["dauer"], 40) if r.get("dauer") else "")})
     return {"board": 1, "title": txt(r.get("titel") or "Tiefenrecherche", 120), "data": data, "layout": layout}
