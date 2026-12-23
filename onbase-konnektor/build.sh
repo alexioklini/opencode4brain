@@ -18,5 +18,7 @@ z="onbase-konnektor-$v-windows-x64"
 rm -rf "dist/$z" "dist/$z.zip"
 mkdir "dist/$z"
 cp dist/onbase-konnektor.exe dist/konnektor.example.json dist/SHA256SUMS "dist/$z/"
+# the bank's settings (no password in them), beside the knowledge: only into the ZIP
+if [ -f "$w/konnektor.wpb.json" ]; then cp "$w/konnektor.wpb.json" "dist/$z/konnektor.json"; fi
 (cd dist && zip -qrX "$z.zip" "$z" && rm -rf "$z" && shasum -a 256 "$z.zip" >> SHA256SUMS)
 ls -l dist
