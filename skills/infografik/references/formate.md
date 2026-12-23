@@ -18,7 +18,7 @@ der Inhalt füllt den Bereich dazwischen. Farben, Typo-Verhältnisse und Baustei
 | Inhalt ab y | 205 | 170 | 230 | 175 |
 | Footer-Linie y | 990 | 660 | 985 | 722 |
 | Footer-Baselines | 1022 / 1044 | 686 / 706 | 1017 / 1039 | 750 / 770 |
-| Beispiel | `beispiel-4-augen.svg` | `beispiel-zeitstrahl-quer.svg` | `beispiel-balken-quadrat.svg` | `beispiel-organigramm-a4-quer.svg` |
+| Beispiel | `beispiel-4-augen.svg` | `beispiel-zeitstrahl-quer.svg` | `beispiel-balken-quadrat.svg` | – |
 
 Ohne Pill rückt alles bis „Inhalt ab" um 30 nach oben. Langer Titel: H1 kürzen; erst wenn das
 nicht geht, eine Stufe kleiner (52 → 44, 48 → 40, 40 → 34). Nie zweizeilig in 16:9.

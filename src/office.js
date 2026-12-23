@@ -183,6 +183,7 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
     .replaceAll("__RENDER__", quote(path.join(target, "scripts", "render.py")))
+    .replaceAll("__DIAGRAMM__", quote(path.join(target, "scripts", "diagramm.py")))
     .replaceAll("__BELEGE__", quote(path.join(target, "scripts", "belege.py")))
     .replaceAll("__TIEFE__", quote(path.join(config, "skills", "tiefenrecherche", "scripts", "tiefe.py")))
     .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))

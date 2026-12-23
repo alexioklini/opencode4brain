@@ -3074,6 +3074,7 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
     .replaceAll("__RENDER__", quote(path.join(target, "scripts", "render.py")))
+    .replaceAll("__DIAGRAMM__", quote(path.join(target, "scripts", "diagramm.py")))
     .replaceAll("__BELEGE__", quote(path.join(target, "scripts", "belege.py")))
     .replaceAll("__TIEFE__", quote(path.join(config, "skills", "tiefenrecherche", "scripts", "tiefe.py")))
     .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
@@ -11180,7 +11181,9 @@ const plugin = {
       const png = path.resolve((await writePlaces(sessionID))[0] || process.cwd(), given), svg = png.replace(/\.png$/i, ".svg")
       let dir = ""
       try {
-        if (!(await ownFile(sessionID, svg))) return false
+        // the SVG itself, or the short list (.json) the skill's program diagramm.py drew it from
+        const list = png.replace(/\.png$/i, ".json"), byHand = await ownFile(sessionID, svg)
+        if (!byHand && !(await ownFile(sessionID, list))) return false
         const a = fs.statSync(png), b = fs.statSync(svg)
         if (b.size > 2 * 1024 * 1024) return false
         const key = [png, a.mtimeMs, a.size, b.mtimeMs, b.size].join("|")
@@ -11195,8 +11198,12 @@ const plugin = {
           const bytes = fs.readFileSync(png)
           dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-bild-"))
           const copy = path.join(dir, "bild.png")
-          const drawn = await new Promise((resolve) => execFile(officeInterpreter(officeEnvDir()), [drawScript, svg, "--out", copy, "--like", png], { timeout: 15000, windowsHide: true }, (error) => resolve(!error)))
-          ok = drawn && fs.readFileSync(copy).equals(bytes)
+          const run = (args) => new Promise((resolve) => execFile(officeInterpreter(officeEnvDir()), args, { timeout: 15000, windowsHide: true }, (error) => resolve(!error)))
+          if (!byHand) {
+            const again = path.join(dir, "liste.svg")
+            ok = (await run([path.join(path.dirname(drawScript), "diagramm.py"), list, "--out", again])) && fs.readFileSync(again).equals(fs.readFileSync(svg))
+          }
+          ok = ok && (await run([drawScript, svg, "--out", copy, "--like", png])) && fs.readFileSync(copy).equals(bytes)
         }
         if (drawnHere.size > 200) drawnHere.clear()
         drawnHere.set(key, ok)

@@ -2893,3 +2893,13 @@ der App zum Auftrag aus `log.txt`), `result.json`, `screenshot.png` und die Erge
   Übersetzung, Cloud mit PII-Prüfung (alles schützen; Bankname als Fehlalarm), nur Apple, Canto 4
   und Rhapsody 4.1 zur Wahl, die Leiste „Läuft“, Abbrechen. Selbsttest gegen ein nachgebautes
   `osmates`: `cd abnahme && go test ./...`.
+
+**Denkstufen (ab Beta 287).** Im Manifest stehen je Modell eigene `variants` (`reasoningEffort`), wo »aus« beim Anbieter möglich ist: Rhapsody,
+Lyric, Canto. Eine eigene Liste ersetzt die eingebaute von opencode (low/medium/high), deshalb sind alle vier genannt. Epos, Saga,
+Ballad und Elegy haben kein »aus«: Anbieter lehnen es ab oder denken trotzdem (gemessen 23.12.2026 an beiden Zugängen).
+
+**Skills messen statt vermuten (23.12.2026).** Dieselbe Aufgabe im echten opencode mit altem und neuem Skill: Zustandsdiagramm mit 9 Zuständen und
+14 Übergängen bei Lyric 236 s und 12 Schritte → 9 s; Formular als Ansicht bei Rhapsody 73 s und 19 Schritte → 12 s und 2 Schritte.
+Gründe: unlösbare Regeln (»Pfeile kreuzen sich nie«), Rechnen von Koordinaten durch das Modell, offene Fragen in der Anleitung
+(das Modell las den Quellcode), doppeltes Schreiben. Regeln daraus: Rechnen gehört ins Programm; ein vollständiges Beispiel je
+häufiger Aufgabe; Verhalten in Grenzfällen nennen; sagen, wann Schluss ist.

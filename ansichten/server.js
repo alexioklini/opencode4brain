@@ -110,7 +110,7 @@ function readVersion(file) {
 /**
  * Copies the skill (SKILL.md, scripts/, ui/) when it is missing or comes from an older package.
  * A newer installed version is left alone, so an older copy of the plugin never downgrades it.
- * In SKILL.md `python scripts/ansichten.py` becomes the interpreter and the full path of the
+ * In SKILL.md and references/ `python scripts/ansichten.py` becomes the interpreter and the full path of the
  * installed script.
  */
 export function installAssets({ root = packageRoot, config = configDirectory(), python } = {}) {
@@ -133,9 +133,10 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
   fs.cpSync(path.join(root, "skills", SKILL), skill, {
     recursive: true, force: true, filter: (source) => !/__pycache__|\.pyc$/.test(source),
   })
-  const skillFile = path.join(skill, "SKILL.md")
   const script = shellPath(path.join(skill, "scripts", "ansichten.py"))
-  fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython scripts\/ansichten\.py\b/g, () => `${interpreter} ${script}`))
+  for (const file of [path.join(skill, "SKILL.md"), path.join(skill, "references", "ki-applikation.md")]) {
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/\bpython scripts\/ansichten\.py\b/g, () => `${interpreter} ${script}`))
+  }
   fs.writeFileSync(marker, version + "\n")
   return { changed: true, version, previous: installed, python: interpreter }
 }

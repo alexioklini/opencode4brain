@@ -1,27 +1,6 @@
-# Prozess, Ablauf, Zyklus
+# Zyklus, Kreislauf
 
-Ein Prozess hat Schritte (Boxen), Verbinder (Pfeile) und höchstens eine Entscheidung pro Ebene.
-Kurzer linearer Ablauf in einem Onepager: `onepager.md` (Schritt-Kette).
-
-## Linear
-
-- Waagerecht (bis 5 Schritte, 16:9 / A4 quer): Boxen nach Spaltenformel (`formate.md`) mit Lücke
-  g = 40–50 für die Pfeile. Box `h=110–140 rx=12`, Karte blau; Nummernkreis `r=18` `#e2f1f3`
-  oben links (cx = x+30, cy = y+30), Icon 34 px rechts daneben, Titel 16/700, Text 13,5 (≤ 3 Zeilen).
-- Pfeil: Linie von Boxrand + 6 bis nächste Box − 8, `stroke="#9dbecb" stroke-width="2"`
-  `marker-end="url(#arrow)"` auf Box-Mitte-y.
-- Senkrecht (6–8 Schritte, Hochformat): Boxen volle Breite, `h=64–80`, Abstand 28, Pfeil mittig
-  dazwischen. Mehr als 8 Schritte: in Phasen gruppieren (Pill als Phasen-Titel).
-- Der Schritt, um den es geht (Ergebnis, Freigabe), als Karte teal; alle anderen Karte blau.
-
-## Mit Verzweigung
-
-- Entscheidung als Raute: Quadrat 96 × 96, `transform="rotate(45 cx cy)"`, Fläche weiß, Rand
-  Teal 2 px, Frage 13/700 Navy (höchstens 2 kurze Zeilen, ≤ 12 Zeichen je Zeile) mittig.
-- Ausgänge rechtwinklig (`path d="M… H… V…"`), Beschriftung „ja"/„nein" 12,5/700 Teal dunkel
-  direkt am Ausgang. Der Hauptweg läuft gerade weiter, der Nebenweg zweigt ab.
-- Zusammenführung: Pfeil auf die Box-Mitte des gemeinsamen Schritts. Pfeile kreuzen sich nie;
-  sonst Boxen umsortieren.
+Abläufe, Zustände und Verzweigungen zeichnet `diagramm.py` (Teil A des Skills), nicht von Hand.
 
 ## Zyklus / Kreislauf (3–6 Stationen)
 

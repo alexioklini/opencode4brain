@@ -179,12 +179,13 @@ test("a picture the chat drew from its own SVG goes without a question – only 
   const h = await host({ ...sessions, ...own })
   const bytes = (uri) => Buffer.from(uri.split(",")[1], "base64")
   let n = 0
-  const run = async ({ text = "Prüfung läuft", svgBody = "", written = true, drawn = PNG, shown = PNG }) => {
+  const run = async ({ text = "Prüfung läuft", svgBody = "", written = true, drawn = PNG, shown = PNG, list = false, changed = false }) => {
     const name = "d" + ++n, svg = `${dir}/${name}/bild.svg`, png = `${dir}/${name}/bild.png`
     fs.mkdirSync(dir + "/" + name)
     fs.writeFileSync(svg, `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">${svgBody}<text>${text}</text></svg>`)
     fs.writeFileSync(`${dir}/${name}/bild.bin`, bytes(drawn)); fs.writeFileSync(png, bytes(shown))
-    if (written) { await h.hooks["execute.after"]({ tool: "write", status: "completed", sessionID: "ses_eigen", input: { path: svg }, result: {} }); await wait(60) }
+    if (list) { fs.writeFileSync(`${dir}/${name}/bild.json`, "{}"); fs.writeFileSync(`${dir}/${name}/liste.bin`, changed ? "anders" : fs.readFileSync(svg)) }
+    if (written) { await h.hooks["execute.after"]({ tool: "write", status: "completed", sessionID: "ses_eigen", input: { path: list ? svg.replace(".svg", ".json") : svg }, result: {} }); await wait(60) }
     const input = request("ses_eigen", shown + "#" + n)   // another picture for the chat each time
     input.messages[1].content[0].input = { path: png }
     h.events.length = 0
@@ -202,5 +203,9 @@ test("a picture the chat drew from its own SVG goes without a question – only 
     assert.equal(await run({ svgBody: '<image href="scan.png"/>' }), "gefragt", "a picture inside")
     assert.equal(await run({ written: false }), "gefragt", "an SVG from elsewhere")
     assert.equal(await run({ drawn: OTHER }), "gefragt", "another picture under its name")
+    // drawn by diagramm.py from the list the chat wrote: the SVG must be what the program draws from it
+    fs.writeFileSync(env + "/venv/bin/python", `#!/bin/sh\ncase "$1" in *diagramm.py) cp "$(dirname "$2")/liste.bin" "$4";; *) cp "$(dirname "$2")/bild.bin" "$4" 2>/dev/null || cp "$(dirname "$2")/bild.bin" "$4";; esac\n`, { mode: 0o755 })
+    assert.equal(await run({ list: true }), "file", "from its own list")
+    assert.equal(await run({ list: true, changed: true }), "gefragt", "an SVG that is not that list's")
   } finally { delete process.env.OPENCODE_PYTHON_ENV; fs.rmSync(dir, { recursive: true, force: true }) }
 })

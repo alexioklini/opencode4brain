@@ -35,6 +35,20 @@
           "bildtext": "Eine Frage nach den Dokumenten eines Kunden und die Antwort als Tabelle"
         },
         {
+          "titel": "Abläufe und Zustände als Diagramm",
+          "text": "Beschreib einen Ablauf in deinen Worten und bitte um ein Diagramm. Du bekommst in wenigen Sekunden ein fertiges Bild mit Start, Ende, Rückwegen und Legende, als PNG und zum Weiterbearbeiten als SVG. Auch Organigramme gehen so.",
+          "art": "neu",
+          "bild": "diagramm.webp",
+          "bildtext": "Ein Kreditantrag als Zustandsdiagramm"
+        },
+        {
+          "titel": "Denken ausschalten",
+          "text": "Bei Rhapsody, Lyric und Canto kannst du das Nachdenken neben dem Modell ganz ausschalten. Einfache Aufgaben sind dann schneller fertig. Für schwierige Fragen lässt du es an.",
+          "art": "neu",
+          "bild": "denken.webp",
+          "bildtext": "Die Auswahl der Denkstufe unter dem Eingabefeld"
+        },
+        {
           "titel": "Du bestimmst, wo die Ordner liegen",
           "text": "In den Einstellungen wählst du, wo neue Projekte und Chats ihre Ordner bekommen, zum Beispiel auf einem anderen Laufwerk. Was es schon gibt, bleibt, wo es ist.",
           "art": "neu",
@@ -65,8 +79,8 @@
           "text": "Zeichnet Brain Agent selbst ein Diagramm ohne geschützte Daten, fragt es nicht mehr, ob es das Bild ansehen darf."
         },
         {
-          "titel": "Lyric",
-          "text": "Lange Denkpausen ohne Antwort, zum Beispiel bei Diagrammen, brechen jetzt von selbst ab und die Antwort kommt."
+          "titel": "Weniger Leerlauf beim Nachdenken",
+          "text": "Dreht sich ein Modell beim Nachdenken im Kreis, bricht das jetzt von selbst ab und die Antwort kommt."
         },
         {
           "titel": "Belege aus heißt aus",
@@ -85,8 +99,8 @@
           "text": "Die Meldung »Python wurde nicht gefunden« in Chats entfällt, zum Beispiel beim Auswerten von Mails."
         },
         {
-          "titel": "Tabellen in Ansichten",
-          "text": "Kurze Spalten bleiben neben langen Texten lesbar."
+          "titel": "Ansichten",
+          "text": "Tabellen, Formulare und Diagramme im Chat sind deutlich schneller da. Kurze Spalten bleiben neben langen Texten lesbar."
         },
         {
           "titel": "Unter-Agenten",

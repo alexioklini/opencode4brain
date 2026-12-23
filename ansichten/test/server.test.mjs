@@ -45,8 +45,10 @@ test("first install copies skill, script and renderer and writes the full comman
   }
   const skill = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")
   assert.doesNotMatch(skill, /\bpython scripts\//)
-  assert.ok(skill.includes(`python3 ${shellPath(path.join(dir, "scripts", "ansichten.py"))} schema`))
-  assert.ok(skill.includes(`python3 ${shellPath(path.join(dir, "scripts", "ansichten.py"))} check -`))
+  assert.ok(skill.includes(`python3 ${shellPath(path.join(dir, "scripts", "ansichten.py"))} check <page>`))
+  const page = fs.readFileSync(path.join(dir, "references", "ki-applikation.md"), "utf8")
+  assert.doesNotMatch(page, /\bpython scripts\//)
+  assert.ok(page.includes(`python3 ${shellPath(path.join(dir, "scripts", "ansichten.py"))} schema`))
   assert.equal(fs.readFileSync(path.join(dir, ".opencode-ansichten-version"), "utf8").trim(), version)
   assert.equal(installAssets({ root, config, python: "python3" }).changed, false)
 })
@@ -73,7 +75,7 @@ test("an older, unmarked or incomplete install is replaced, a newer one is kept"
 test("a path with spaces is quoted in the skill", () => {
   const config = path.join(temp(), "with space")
   installAssets({ root, config, python: "py -3" })
-  assert.match(fs.readFileSync(path.join(skillDir(config), "SKILL.md"), "utf8"), /`py -3 "[^"]+ansichten\.py" schema`/)
+  assert.match(fs.readFileSync(path.join(skillDir(config), "SKILL.md"), "utf8"), /`py -3 "[^"]+ansichten\.py" check <page>`/)
 })
 
 test("the installed script runs", { skip: spawnSync("python3", ["--version"]).status !== 0 }, () => {
@@ -119,5 +121,16 @@ test("the skill names the shared Python's fixed path also before it is set up (B
   } finally {
     if (saved === undefined) delete process.env.OPENCODE_PYTHON_ENV
     else process.env.OPENCODE_PYTHON_ENV = saved
+  }
+})
+
+// Bank, 23.12.2026: views took many rounds because the page left things open; the examples must be right.
+test("every example in the skill passes the check", { skip: spawnSync("python3", ["--version"]).status !== 0 }, () => {
+  const text = fs.readFileSync(path.join(root, "skills", "brain-ansichten", "SKILL.md"), "utf8")
+  const blocks = [...text.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1])
+  assert.equal(blocks.length, 3)
+  for (const block of blocks) {
+    const r = spawnSync("python3", [path.join(root, "skills", "brain-ansichten", "scripts", "ansichten.py"), "check", "-"], { input: block, encoding: "utf8" })
+    assert.equal(r.status, 0, r.stdout + r.stderr + block)
   }
 })

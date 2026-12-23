@@ -7,49 +7,85 @@ description: Answer with a view (brain-ansicht) in the Brain-Agent chat – tabl
 
 The Brain-Agent app draws a view from JSON made of fixed blocks – no HTML, no code, no links.
 
-## View or text
+**Write the block straight into your answer: one step, no file, no program.** This page holds all you need. The app checks the block and sends you a list if something is wrong; then answer only with the whole corrected block. Do not run `check` or `schema` for a view in the chat and never read this skill's program files – how things behave is written below.
 
-A view when it helps the user to see or decide:
-- comparisons (offers, options, before and after),
-- numbers in quantity (lists, sums, trends, deadlines),
-- details missing for the task → a form the user fills in; its inputs start EMPTY – no `value` the user has not given (no guessed amount, rate or term),
-- an action with several steps → show what will happen and let the user confirm first,
-- drafts the user checks (letter, mail, text block).
+A view helps to see or decide: comparisons, many numbers or records, missing details (a form), an action with several steps (confirm first), a draft to check. Short answers, explanations and single figures stay text. Workflows and state diagrams with arrows are no view: skill infografik.
 
-Short answers, explanations, a single figure and small talk stay text.
-
-## In the chat
-
-Put the view as a code block into your reply, with the data in the block (`rows`):
+## Form of the block
 
     ```brain-ansicht
-    {"board": 1, "title": "…", "data": {…}, "layout": […]}
+    {"board": 1, "title": "…", "data": {"antraege": {"columns": {"kunde": "text", "betrag": "money"}, "rows": [{"kunde": "Huber", "betrag": 120000}]}}, "layout": [ … ]}
     ```
 
-If `python scripts/ansichten.py` does not start (»Python wurde nicht gefunden«, »not found«), do not look for another Python or search the disk: answer with text and say in one line that views are not ready on this device yet.
+- Column types: `text`, `number`, `money` (120000), `percent` (12.5 = 12,5 %), `date` ("2026-11-28"), `month` ("2026-11"), `bool`, `tone` (`ok` green, `warn` yellow, `bad` red). No value: null. Plain numbers, never "120.000 €".
+- Every block: `{"type": …}` with these fields (`?` = optional):
 
-Read the format once per chat: `python scripts/ansichten.py schema` (blocks, expressions, limits, example). Do not guess fields. Columns of type `percent` take 12.5 for 12,5 % (not 0.125).
+| type | fields |
+| --- | --- |
+| `row`, `section` | `children`; section also `title` |
+| `grid` | `cols`, `children` |
+| `tabs` | `tabs`: [{"label", "children"}] |
+| `kpi` | `label`, `value` (expression), `format`? number/money/percent, `tone`? ok/warn/bad/neutral |
+| `table` | `data`, `columns`?, `sort`? ("-datum" = newest first), `total`? [columns to sum] |
+| `list` | `data`, `text` (column), `detail`? (column) |
+| `chart` | `kind` bar/stacked/line/area/donut, `title`, `x` ("set.column"), `y`? (column to sum; without it rows are counted), `series`? (column: one colour each) |
+| `text` | `text` (simple Markdown) |
+| `input` | `id`, `label`, `kind` text/number/money/percent/date/choice/check/slider, `options`? for choice, `min`/`max` for slider, `value`?, `hint`? |
+| `buttons` | `buttons`: [{"label", "action": "send" or "cancel"}] |
+| `letter` | `title`, `body` with `{{id}}` where an input goes |
+| `checklist` | `id`, `items` [texts] |
 
-## Check – always, also in the chat
+- Expressions: `count(set)`, `count(set, status = 'offen')`, `sum(set.betrag, status = 'offen')`, `avg`, `min`, `max`, `share(set, bedingung)` in percent, `round(x, 2)`, `if(a, b, c)`, `rate(zins_prozent, monate, betrag)` = monthly instalment, `+ - * /`, `= != < > <= >=`, `and`, `or`. An input is `$id`.
+- An empty input has no value, and an expression with it shows –. For a sum that runs along write each part as `if($hotel, $hotel, 0)`.
+- What you can work out yourself, work out and put into `rows` (instalment, difference, total); expressions are for counting, summing and inputs.
+- At most 40 blocks. Usually 3–4 kpi, one chart, one table are enough.
 
-Before you show a view, check it: `python scripts/ansichten.py check -` with the block on stdin, or `python scripts/ansichten.py check <file>`. Fix every problem it lists (code, detail, place) and check again – at most 3 rounds. Still broken after 3: answer with text.
+## Examples – take the nearest and change it
 
-Protected values reach you as placeholders like `[[PERSON_1]]`; copy them character for character, then the user sees the real value. `pii-placeholder` means one was not recognised: use exactly the placeholder from the conversation or leave the value out – never leave a `[[TYPE_n]]` standing.
+Overview (key figures, chart, table):
 
-If the app still finds problems, it sends you their list: answer only with the whole corrected block.
+```json
+{"board": 1, "title": "Dokumente Steiner KG",
+ "data": {"dok": {"columns": {"datum": "date", "titel": "text", "art": "text", "stand": "text", "ampel": "tone"}, "rows": [
+  {"datum": "2026-11-12", "titel": "Kreditvertrag", "art": "Vertrag", "stand": "offen", "ampel": "warn"},
+  {"datum": "2026-06-30", "titel": "Jahresabschluss 2025", "art": "Bilanz", "stand": "geprüft", "ampel": "ok"}]}},
+ "layout": [
+  {"type": "row", "children": [
+   {"type": "kpi", "label": "Dokumente", "value": "count(dok)"},
+   {"type": "kpi", "label": "Offen", "value": "count(dok, stand = 'offen')", "tone": "warn"}]},
+  {"type": "chart", "kind": "bar", "title": "Je Art", "x": "dok.art"},
+  {"type": "table", "data": "dok", "columns": ["datum", "titel", "art", "stand", "ampel"], "sort": "-datum"}]}
+```
 
-## Forms
+Two series over time: one row per month and series, never one column per series – `{"monat": "2026-01", "gruppe": "Privat", "wert": 2.1}` with `{"type": "chart", "kind": "stacked", "title": "Neugeschäft", "x": "gesch.monat", "y": "wert", "series": "gruppe"}`. A table with one column per series gets a second data set.
 
-A view with inputs and `buttons` waits for the user. A button sends the values back as the user's next message: a line like `Weiter – Kunde: Steiner KG · Betrag: 250.000 €`, below it JSON `{"ansicht": title, "knopf": label, "aktion": "send|cancel", "werte": {id: value}}`. Take the values from the JSON and go on with the task; `cancel` means stop. Give every input a clear `label`. A calculator needs no buttons: `kpi` with expressions over `$id` recompute while the user types.
+Form that calculates; inputs start EMPTY (a `value` only if the user gave it):
 
-"Als KI-Applikation speichern": the user asks you to save a view from your answer as a KI-Applikation – see "Saved KI-Applikation".
+```json
+{"board": 1, "title": "Reisekosten", "layout": [
+ {"type": "section", "title": "Reise", "children": [
+  {"type": "row", "children": [{"type": "input", "id": "ziel", "label": "Reiseziel", "kind": "text"}, {"type": "input", "id": "von", "label": "Von", "kind": "date"}]},
+  {"type": "input", "id": "mittel", "label": "Verkehrsmittel", "kind": "choice", "options": ["Bahn", "Auto"]}]},
+ {"type": "row", "children": [{"type": "input", "id": "km", "label": "Kilometer", "kind": "number"}, {"type": "input", "id": "hotel", "label": "Hotel", "kind": "money"}]},
+ {"type": "kpi", "label": "Summe", "value": "if($km, $km * 0.42, 0) + if($hotel, $hotel, 0)", "format": "money"},
+ {"type": "buttons", "buttons": [{"label": "Weiter", "action": "send"}, {"label": "Abbrechen", "action": "cancel"}]}]}
+```
 
-## Saved KI-Applikation
+Draft with confirmation:
 
-A KI-Applikation (reloads its data) is an own agent with output type `board` and its `capabilities`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten (load it: it names the program; do not search for it). Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.
+```json
+{"board": 1, "title": "Brief an Frau Berger", "layout": [
+ {"type": "row", "children": [{"type": "input", "id": "betrag", "label": "Betrag", "kind": "money", "value": 450}, {"type": "input", "id": "termin", "label": "Termin", "kind": "date", "value": "2027-01-15"}]},
+ {"type": "letter", "title": "Ratenstundung", "body": "Sehr geehrte Frau Berger,\n\nwir stunden Ihre Rate von {{betrag}} bis {{termin}}.\n\nMit freundlichen Grüßen"},
+ {"type": "buttons", "buttons": [{"label": "Absenden", "action": "send"}, {"label": "Abbrechen", "action": "cancel"}]}]}
+```
 
-Should it update itself – every morning, or when an event of a connector comes (a new mail, a new file)? Save an execution with mode `schedule` or `event` for it (`exec-save`, skill brain-agenten); each run then reloads it like »Neu laden«. The user can set the same on its page with »Automatisch aktualisieren«.
+A button sends the values as the user's next message, with JSON `{"ansicht": title, "knopf": label, "aktion": "send|cancel", "werte": {id: value}}`. Go on with the task from there; `cancel` means stop. A pure calculator needs no buttons.
 
-Fixed source whose data need no understanding of text (Excel/CSV in the working folder, folder contents, output of an installed program, `wiki.py files|search|grep --wiki <name> --json`)? Then also write a program into the field `fetch`: Python, standard library or the shared environment, no questions, done in 60 s. It runs in the working folder and writes the JSON to the file in `os.environ["BRAIN_DATEN"]` (not to daten.json); `BRAIN_WIKI` is the path of wiki.py (call it with `sys.executable`), `BRAIN_WERTE` the values as JSON. Every reload then runs only the program; the prompt stays as fallback. Try it after going live: `agents board-refresh local:<id>` with the program from the skill brain-agenten.
+Protected values reach you as placeholders like `[[PERSON_1]]`; copy them character for character, the user sees the real value. Never leave an invented `[[TYPE_n]]` standing.
+
+## KI-Applikation
+
+"Als KI-Applikation speichern", a view that reloads its data, a dashboard that updates itself: read `references/ki-applikation.md` in this skill's folder first; there the page is checked with `python scripts/ansichten.py check <page>`.
 
 Talk to the user in plain words ("Ansicht", "KI-Applikation", "Rückfrage") – never JSON, problem codes or paths of this program.

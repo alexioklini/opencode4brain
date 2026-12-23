@@ -141,6 +141,26 @@ const pictures = {
     einig: ["Videoberatung ist schneller und günstiger zu starten.", "Für ältere Kunden bleibt ein Ort in der Nähe wichtig."], strittig: ["Wie viele neue Kunden eine Filiale bringt.", "Ob sechs Monate für eine Entscheidung reichen."],
     positionen: [{ punkt: "Mit Video beginnen", haltungen: { Epos: "ja", Saga: "ja", Elegy: "ja" } }, { punkt: "Filiale jetzt planen", haltungen: { Epos: "nein", Saga: "ja", Elegy: "später" } }],
     meinungen: [{ modell: "Epos", text: "Klein anfangen und messen." }, { modell: "Saga", text: "Beides zugleich planen." }, { modell: "Elegy", text: "Erst Video, dann neu bewerten." }] }, 640),
+  async diagramm() {
+    const dir = fs.mkdtempSync(path.join(tmp, "d-")), script = at("../../skills/infografik/scripts/diagramm.py")
+    const py = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")
+    fs.writeFileSync(path.join(dir, "d.json"), execFileSync(py, [script, "--beispiel"]))
+    execFileSync(py, [script, path.join(dir, "d.json")])
+    execFileSync("cwebp", ["-quiet", "-q", "82", path.join(dir, "d.png"), "-o", path.join(out, "diagramm.webp")])
+    console.log("diagramm")
+  },
+  async denken() {
+    const w = await window_()
+    const page = await b.newPage({ viewport: { width: 780, height: 420 }, deviceScaleFactor: 2 })
+    await page.route("**/api/model*", (r) => r.fulfill({ json: [{ id: "rhapsody-4.1", providerID: "brain", name: "Rhapsody", variants: ["none", "low", "medium", "high"] }] }))
+    await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_empty`)
+    await page.waitForFunction(() => document.querySelector("#cv-variant") && document.querySelector("#cv-variant").style.display !== "none")
+    await page.fill("textarea", "Übersetze diesen Satz ins Englische: Die Unterlagen sind vollständig.").catch(() => {})
+    await page.click("#cv-variant")
+    await settle(page)
+    await save("denken", page, { x: 0, y: 60, width: 780, height: 360 })
+    await page.close(); await w.end()
+  },
   async "unter-agenten"() {
     const w = await window_()
     const agents = [{ id: "s1", name: "Rechercheur", state: "running", running: true, seconds: 74, task: "Marktberichte zu Wohnbaukrediten suchen und zusammenfassen" },
