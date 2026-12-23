@@ -2670,3 +2670,10 @@ Programme lesen echte Werte, ihre Ausgabe geht gedeckt an das Modell, und die Be
 
 Der Basisordner für Projekte und Chats (ab brain-setup 0.41.3) ändert am Schutz nichts: Ein Chat sieht weiter nur seinen eigenen Ordner und
 die für ihn freigegebenen. In Teamprojekten hat jeder Chat einen eigenen Unterordner.
+
+**Inhaltsprüfung bei Konnektoren (ab Plugin 0.36.30, `inhLook` in `src/inhalte.js`).** Von einer Tabelle eines Konnektors gehen nur die
+Zellen mit einigen Wörtern oder einer Adresse an die Prüfung, nicht Spaltennamen, Zahlen und Zeilenzahl. Bleibt nichts übrig, wird
+nicht geprüft. Eigene Texte des TAMBAS- und des OnBase-Konnektors (Leitfaden, Listen der Tabellen, Spalten, Dokumenttypen,
+Stichwörter und Workflows, Fehlermeldungen) werden nicht geprüft; Daten daraus und Dokumenttexte schon. Gemessen mit
+Clef Flash (erfundene Texte): leere Tabellen vorher 0,72–0,81 (Fehlalarm), eine Anweisung in einem Dokumenttitel vorher 0,21 und
+0,39 (übersehen), allein geprüft 0,69 und 0,94.

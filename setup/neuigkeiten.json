@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 287,
+      "datum": "2026-12-23",
+      "titel": "Weniger Rückfragen bei Konnektoren",
+      "punkte": [
+        {
+          "titel": "OnBase und TAMBAS",
+          "text": "Leere Ergebnisse, Tabellenlisten und reine Zahlen lösen keine Rückfrage »enthält Anweisungen an den Assistenten« mehr aus. Echte Anweisungen in Texten, zum Beispiel in einem Dokumenttitel, werden dafür zuverlässiger erkannt."
+        }
+      ]
+    },
+    {
       "beta": 286,
       "datum": "2026-12-23",
       "titel": "OnBase, Kanal wechseln, zuverlässigere Updates",

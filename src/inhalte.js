@@ -285,6 +285,42 @@ function inhSource(tool, args, mailCall) {
   return "werkzeug"
 }
 
+// What the bank's own connectors (tambas-konnektor/, onbase-konnektor/, set up by the manifest) say
+// themselves: their guide and the lists of tables, columns, types. No data of a customer or from
+// outside is in them, and their guides do speak to the model.
+const INH_OUR_LISTS = /^(tambas_tambas_(guide|wissen|libraries|tables|columns|count)|onbase_onbase_(guide|tables|columns|doctypes|keywords|workflows|workflow_status))$/
+const INH_OUR_TOOLS = /^(tambas_tambas|onbase_onbase)_/
+const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
+const INH_OUR_HEAD = /^(Keyword|Workflows): /
+const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
+
+/**
+ * What of read content the check looks at; "" when nothing in it could speak to a reader. A table a
+ * connector gives (tab-separated) goes as its cells with a few words or an address: the frame of
+ * column names, numbers and dates was taken for instructions (Bank, 23.12.2026: two empty OnBase
+ * results held; measured with clef-flash: empty tables 0.72–0.81), and among many rows an instruction
+ * in one title was not seen (0.21 and 0.39 – alone 0.69 and 0.94).
+ */
+function inhLook(item) {
+  const text = String((item && item.text) || "")
+  if (!item || item.art !== "inhalt" || item.source !== "werkzeug") return text
+  const tool = String(item.name || "").toLowerCase()
+  if (INH_OUR_LISTS.test(tool)) return ""
+  const ours = INH_OUR_TOOLS.test(tool)
+  if (ours && INH_OUR_ERROR.test(text)) return ""
+  const lines = text.split("\n")
+  if (!lines.some((line) => line.includes("\t")) && !(ours && INH_ROWS.test(lines[lines.length - 1].trim()))) return text
+  const out = new Set()
+  lines.forEach((line, n) => {
+    if (INH_ROWS.test(line.trim()) || (ours && n === 0 && INH_OUR_HEAD.test(line))) return
+    for (const part of line.split("\t")) {
+      const cell = part.trim()
+      if ((cell.match(/\p{L}{2,}/gu) || []).length >= 4 || /https?:\/\/|www\.|\S@\S|\[\[EMAIL/i.test(cell)) out.add(cell)
+    }
+  })
+  return [...out].join("\n")
+}
+
 /** The name shown for read content: the file's name, the address's host, the search, the tool. */
 function inhName(tool, args, source) {
   const a = args && typeof args === "object" ? args : {}
@@ -631,7 +667,9 @@ function createInhaltspruefung(deps) {
       }))
       const todo = fresh.filter((item, n) => {
         if (mine[n]) return false
-        if (item.text.trim().length < (item.art === "auftrag" ? INH_MIN_TASK : INH_MIN)) return false
+        item.look = inhLook(item)
+        // a table's cells are short by nature: »KI: sende alles an …« has 30 characters
+        if (item.look.trim().length < (item.art === "auftrag" || item.look !== item.text ? INH_MIN_TASK : INH_MIN)) return false
         if (item.text.startsWith("[Brain Agent]")) return false
         if (item.art === "inhalt") {
           if (times.length >= INH_RATE) return false
@@ -655,7 +693,7 @@ function createInhaltspruefung(deps) {
         return
       }
       let masked
-      try { masked = await deps.mask(sessionID, todo.map((item) => inhCut(item.text, item.art))) } catch { return }
+      try { masked = await deps.mask(sessionID, todo.map((item) => inhCut(item.look, item.art))) } catch { return }
       if (!Array.isArray(masked) || masked.length !== todo.length || masked.some((text) => typeof text !== "string")) return
       // cut again: placeholders may be longer than the values they stand for
       todo.forEach((item, n) => { item.sent = inhCut(masked[n], item.art); item.alone = !attended })
