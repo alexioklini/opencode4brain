@@ -258,7 +258,8 @@ function proOwnDir(dir) {
 }
 // what is typed as the folder's name, as projekte.go projectFolderName makes it (shown only)
 function proOwnPath(d) {
-  return shortPath((state.bases || [])[0] || 'Brain Agent') + '/Projekte/' + (String(d.name || '').replace(/[<>:"\/\\|?*]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || '…');
+  var base = shortPath((state.bases || [])[0] || 'Brain Agent'), sep = base.indexOf('\\') >= 0 ? '\\' : '/';
+  return base + sep + 'Projekte' + sep + (String(d.name || '').replace(/[<>:"\/\\|?*]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || '…');
 }
 
 function proLoadOptions(ed) {
