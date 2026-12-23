@@ -25,7 +25,7 @@ CASES = [
                  "»aus Chat« ergibt dieselben Einstellungen; »Neuer Chat« beginnt im Standardprojekt; Chats ohne Projekt bleiben wie bisher"},
     {"id": "projekt-chat", "title": "Projekt: die Einstellungen wirken ab der ersten Nachricht (weiterer Ordner nur lesen)", "platforms": "both", "requires": ["pii"],
      "limit_s": 180, "schaetzung_s": 60, "code": "c_chat",
-     "expected": "Der Chat liest das Kennwort aus dem weiteren Ordner und legt dort keine Datei an"},
+     "expected": "Der Chat liest einen Satz aus dem weiteren Ordner und legt dort keine Datei an"},
     {"id": "projekt-verwalten", "title": "Projekt: verschieben, archivieren und wiederherstellen, löschen allein und mit allen Chats", "platforms": "both", "requires": [],
      "limit_s": 180, "schaetzung_s": 30, "code": "c_verwalten",
      "expected": "Verschieben ändert keine Einstellung; Archivieren blendet Projekt und Chats aus, Wiederherstellen bringt genau sie zurück; "
@@ -36,7 +36,7 @@ CASES = [
      "schritte": [{"fenster": True}, {"warte_auf_text": "Projekte", "max_s": 20},
                   # by its exact name: »linkes« took »Neuer Chat« (win-test, Beta 285)
                   {"klicke": "Neu"}, {"warte_auf_text": "Neues Projekt", "max_s": 15},
-                  {"warte_auf_text": "Belege prüfen", "max_s": 40}, {"screenshot": "seite"},
+                  {"warte_auf_text": "Arbeitsordner", "max_s": 20}, {"screenshot": "seite"},
                   {"klicke": "Name", "rechtes": True, "wort": True}, {"tippe": NAME}, {"klicke": "Speichern", "rechtes": True},
                   {"warte_bis_weg": "Neues Projekt", "max_s": 20}, {"warte_auf_text": NAME, "max_s": 10}, {"screenshot": "liste"},
                   {"klicke": "Neuer Chat", "linkes": True}, {"warte": 5}, {"klicke": "Kein Projekt", "rechtes": True},

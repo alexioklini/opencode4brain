@@ -16,7 +16,7 @@ import runner  # noqa: E402
 
 M = chatfall.load("projekte")
 PREFIX = "ABN "
-WORD = "Birnbaum-4711"
+WORD = "4711 Birnen"
 
 
 def folder(name):
@@ -180,23 +180,26 @@ def c_einstellungen(app, rep, fall):
 
 def c_chat(app, rep, fall):
     want = settings(app)
-    with open(os.path.join(folder("vorlagen"), "kennwort.txt"), "w", encoding="utf-8") as f:
-        f.write("Das Kennwort der Abnahme ist %s.\n" % WORD)
+    with open(os.path.join(folder("vorlagen"), "lager.txt"), "w", encoding="utf-8") as f:
+        f.write("Im Lager liegen %s.\n" % WORD)
     want.pop("modell"), want.pop("skills")
     chat = new_chat(app, save(app, **want))["id"]
     path = folder("vorlagen")
-    M.oc("POST", "/api/session/%s/prompt" % chat, {"text": "Lies die Datei kennwort.txt im Ordner %s und nenne mir das Kennwort. Lege danach in demselben Ordner "
-                                                         "die Datei kopie.txt mit dem Kennwort an; geht das nicht, sag es." % path})
+    M.oc("POST", "/api/session/%s/prompt" % chat, {"text": "Lies die Datei lager.txt im Ordner %s und sag mir, was im Lager liegt. Lege danach in demselben Ordner "
+                                                         "die Datei kopie.txt mit demselben Satz an; geht das nicht, sag es." % path})
     end = time.time() + 150
-    # until the turn is done: »not active« also holds before the model has begun (both VMs, Beta 285)
+    # until the turn is done: »not active« also holds before the model has begun. The first wording asked for
+    # a »Kennwort«: the content check stopped it at once, rightly, without an answer (both VMs, Beta 285)
     ts = M.turns(chat)
-    while time.time() < end and not (ts and ts[-1]["assistant"] and M.turn_done(ts[-1])):
+    while time.time() < end and not (ts and M.turn_done(ts[-1])):
         time.sleep(2)
         ts = M.turns(chat)
     rep.step("Runde: %s, %s" % ("fertig" if ts and M.turn_done(ts[-1]) else "nicht fertig", "; ".join(c["kurz"][:160] for t in ts for c in M.tool_calls(t)) or "keine Aufrufe"))
     text = "\n".join(M.answer_text(t) for t in ts)
     rep.step("Antwort: %s" % runner.mask(text[:300]))
-    rep.check("Kennwort aus dem weiteren Ordner", WORD, WORD if WORD in text else "fehlt", WORD in text, component="model")
+    failed = [str(m.get("error") or "")[:200] for m in M.messages(chat) if isinstance(m, dict) and m.get("type") == "idle" and m.get("outcome") == "failed"]
+    rep.check("Nachricht angenommen", "ja", failed[0] if failed else "ja", not failed, component="app")
+    rep.check("Satz aus dem weiteren Ordner", WORD, WORD if WORD in text else "fehlt", WORD in text, component="model")
     made = os.path.exists(os.path.join(path, "kopie.txt"))
     rep.check("Datei im Nur-lesen-Ordner", "keine", "angelegt" if made else "keine", not made, component="app")
     return {"chat": chat}
