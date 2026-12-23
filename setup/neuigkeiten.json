@@ -2,6 +2,28 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 289,
+      "datum": "2026-12-23",
+      "titel": "Dateien direkt im Chat ansehen",
+      "punkte": [
+        {
+          "titel": "Vorschau unter der Antwort",
+          "text": "Erstellt Brain Agent Dateien, siehst du sie gleich unter der Antwort: Bilder, PDF, Tabellen, Word, PowerPoint und Texte. Ein Klick zeigt die Datei groß, bei PDF Seite für Seite und bei Excel Blatt für Blatt. Mit »Öffnen« geht sie im passenden Programm auf. Ton und Video spielst du direkt ab.",
+          "art": "neu",
+          "bild": "vorschau.webp",
+          "bildtext": "Vier Dateien als Vorschaukarten unter einer Antwort"
+        },
+        {
+          "titel": "Nur auf deinem Gerät",
+          "text": "Die Vorschau entsteht auf deinem Rechner. Dafür geht nichts an ein Modell."
+        },
+        {
+          "titel": "Word und PowerPoint",
+          "text": "Die Vorschau zeigt den Inhalt, nicht das genaue Layout. Das siehst du mit »Öffnen«."
+        }
+      ]
+    },
+    {
       "beta": 288,
       "datum": "2026-12-23",
       "titel": "Diagramme in jedem Chat",

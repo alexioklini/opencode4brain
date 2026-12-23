@@ -96,6 +96,10 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.chatAsset(w, r)
 		return
 	}
+	// the files a chat made, shown below its answer (chat_vorschau.go)
+	if p.previewRoute(w, r, r.URL) {
+		return
+	}
 	switch r.URL.Path {
 	case "/__brain/board":
 		// a view in place of its block (board_inline.go, way A)
@@ -105,7 +109,7 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// the app's own chat view (chat_frontend.go)
 		p.chatPage(w, r)
 		return
-	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js", "/__brain/chatgroups.js", "/__brain/hello.js", "/__brain/hello.css", "/__brain/themes.css", "/__brain/fonts.css":
+	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js", "/__brain/chatgroups.js", "/__brain/vorschau.js", "/__brain/hello.js", "/__brain/hello.css", "/__brain/themes.css", "/__brain/fonts.css":
 		p.chatAsset(w, r)
 		return
 	case "/__brain/board.js", "/__brain/board.css":

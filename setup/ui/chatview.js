@@ -793,6 +793,8 @@
     views(el);
     placeAsks();
     if (m.type === 'assistant' && !m._streaming) belUnderline(el, m.id);
+    // the files the answer names and the chat made: shown below it (vorschau.js)
+    if (m.type === 'assistant' && !m._streaming && S && window.brainFiles) window.brainFiles.attach(el, S.id, m.id, linkOut);
   }
 
   // ---- streaming: only the unfinished end is drawn again ----------------------------------------
@@ -1842,6 +1844,9 @@
       Array.prototype.forEach.call(document.querySelectorAll('.cv-bv[data-sig="' + cssq(d.message + '#' + d.index) + '"]'), function (b) { bvLock(b, false); });
     }
   });
+
+  if (window.brainFiles) window.brainFiles.setup({ md: function (t) { return md.render(t); },
+    open: function (path) { var out = localFile(path); if (out) post({ brain: 'link', url: out }); } });
 
   // ---- start ---------------------------------------------------------------------------------
   var first = new URLSearchParams(location.search).get('session');

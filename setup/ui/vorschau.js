@@ -1,0 +1,220 @@
+/* Brain-Agent: previews of the files a chat made, below the answer that names them (chat_vorschau.go;
+   operator, 2026-12-23). The view hands over each finished answer; its links to files are looked up on
+   the device, and those the chat made itself get a card: a small picture, the first lines or rows.
+   A click shows the file large, in the chat; »Öffnen« hands it to the system. The same picture as SVG
+   and PNG is one card. Nothing of this goes to the model. */
+(function () {
+  'use strict';
+  var SHOWN = 4;                 // cards before »Weitere anzeigen«
+  var ORDER = ['png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'md', 'txt', 'mp4', 'webm', 'mov', 'mp3', 'm4a', 'wav', 'ogg'];
+  var WORDS = { bild: 'Bild', pdf: 'PDF', tabelle: 'Tabelle', text: 'Dokument', ton: 'Ton', video: 'Video' };
+  var asked = {};                // session + paths → Promise of the files
+  var content = {};              // session + path + size + page → Promise of the content
+  var unfolded = {};             // message id → all cards shown
+  var env = null;                // {md, open(path), folder(path)} of the chat view
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  function ext(name) { return (/\.([a-z0-9]+)$/i.exec(name) || ['', ''])[1].toLowerCase(); }
+  function stem(path) { return path.replace(/\.[a-z0-9]+$/i, '').toLowerCase(); }
+  function query(o) { return Object.keys(o).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&'); }
+  function rawUrl(session, f) { return '/__brain/datei?' + query({ session: session, path: f.path, v: f.groesse }); }
+  function size(n) { return n < 1000 ? n + ' Byte' : n < 1e6 ? Math.round(n / 1000) + ' KB' : (n / 1e6).toFixed(1).replace('.', ',') + ' MB'; }
+
+  // the files an answer names: its links, and paths written as code
+  function pathsOf(box, toFile) {
+    var out = [];
+    var take = function (href) {
+      var url = toFile(href), m = url && /^file:\/\/(\/.*)$/.exec(url);
+      if (!m) return;
+      var p; try { p = decodeURIComponent(m[1]); } catch (e) { return; }
+      if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+      if (ORDER.indexOf(ext(p)) >= 0 && out.indexOf(p) < 0) out.push(p);
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('.cv-text a, .cv-text code'), function (n) {
+      if (n.tagName === 'A') return take(n.getAttribute('data-href') || n.getAttribute('href'));
+      var t = n.textContent.trim();
+      if (!n.closest('pre') && t.length < 400 && !/[\n*?<>|"]/.test(t) && /\.[a-z0-9]{2,5}$/i.test(t)) take(t);
+    });
+    return out.slice(0, 40);
+  }
+
+  // [[first, others …]]: one card per picture, whatever formats it lies in
+  function grouped(files) {
+    var by = {}, list = [];
+    files.forEach(function (f) {
+      var k = stem(f.path);
+      if (by[k]) by[k].push(f); else list.push(by[k] = [f]);
+    });
+    list.forEach(function (g) { g.sort(function (a, b) { return ORDER.indexOf(ext(a.name)) - ORDER.indexOf(ext(b.name)); }); });
+    return list;
+  }
+
+  function load(session, f, page) {
+    var k = [session, f.path, f.groesse, page || 1].join('|');
+    if (!content[k]) content[k] = fetch('/__brain/dateiinhalt?' + query({ session: session, path: f.path, seite: page || 1 }), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(function () { delete content[k]; return { fehler: 'Keine Vorschau möglich.' }; });
+    return content[k];
+  }
+
+  function table(sheet, rows, cols) {
+    var t = el('table'), list = (sheet.zeilen || []).slice(0, rows);
+    list.forEach(function (r, i) {
+      var tr = el('tr');
+      r.slice(0, cols).forEach(function (c) {
+        var cell = el(i ? 'td' : 'th', /^-?[\d.]+(,\d+)?( ?[%€])?$/.test(c) ? 'vs-num' : '', c);
+        tr.appendChild(cell);
+      });
+      t.appendChild(tr);
+    });
+    return t;
+  }
+  function textInto(box, c) {
+    if (c.einfach) { box.appendChild(el('pre', 'vs-plain', c.text || '')); return; }
+    var d = el('div', 'vs-md');
+    d.innerHTML = env.md(c.text || '');
+    box.appendChild(d);
+  }
+
+  // the small view on a card
+  function small(session, f, box) {
+    if (f.art === 'bild') {
+      var img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = rawUrl(session, f);
+      img.onerror = function () { img.remove(); box.classList.add('vs-none'); };
+      box.appendChild(img);
+      return;
+    }
+    if (f.art === 'ton' || f.art === 'video') {
+      var play = el(f.art === 'ton' ? 'audio' : 'video'); play.controls = true; play.preload = 'metadata'; play.src = rawUrl(session, f);
+      box.classList.add('vs-play');
+      box.appendChild(play);
+      return;
+    }
+    box.classList.add('vs-load');
+    load(session, f, 1).then(function (c) {
+      box.classList.remove('vs-load');
+      if (c.png) { var i = el('img'); i.alt = ''; i.src = 'data:image/png;base64,' + c.png; box.appendChild(i); box.classList.add('vs-page'); }
+      else if (c.blaetter && c.blaetter.length) box.appendChild(table(c.blaetter[0], 7, 5));
+      else if (c.text) textInto(box, { einfach: c.einfach, text: c.text.slice(0, 700) });
+      else box.classList.add('vs-none');
+    });
+  }
+
+  function card(session, group) {
+    var f = group[0], c = el('div', 'vs-card');
+    var plays = f.art === 'ton' || f.art === 'video';
+    var view = el(plays ? 'div' : 'button', 'vs-view');
+    if (!plays) { view.type = 'button'; view.setAttribute('aria-label', f.name + ' groß ansehen'); view.onclick = function () { large(session, group, view); }; }
+    small(session, f, view);
+    var foot = el('div', 'vs-foot'), name = el('div', 'vs-name', f.name);
+    name.title = f.name;
+    foot.appendChild(name);
+    var row = el('div', 'vs-row');
+    var kind = el('span', 'vs-kind', WORDS[f.art]); kind.title = size(f.groesse); row.appendChild(kind);
+    group.forEach(function (g) {
+      var b = el('button', 'vs-open', group.length > 1 ? ext(g.name).toUpperCase() : 'Öffnen');
+      b.type = 'button'; b.title = g.name + ' öffnen';
+      b.onclick = function () { env.open(g.path); };
+      row.appendChild(b);
+    });
+    foot.appendChild(row);
+    c.appendChild(view); c.appendChild(foot);
+    return c;
+  }
+
+  // ---- large, over the chat ----------------------------------------------------------------------
+  var shut = null;
+  function large(session, group, from) {
+    if (shut) shut();
+    var f = group[0], over = el('div', 'vs-over'), box = el('div', 'vs-box');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', f.name);
+    var head = el('div', 'vs-head');
+    var title = el('b', 'vs-title', f.name);
+    var tools = el('div', 'vs-tools');
+    var button = function (label, act, cls) { var b = el('button', 'cv-btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.onclick = act; return b; };
+    group.forEach(function (g) { tools.appendChild(button(group.length > 1 ? ext(g.name).toUpperCase() + ' öffnen' : 'Öffnen', function () { env.open(g.path); })); });
+    tools.appendChild(button('Ordner zeigen', function () { env.open(f.path.replace(/\/[^/]*$/, '')); }));
+    var x = button('×', function () { shut(); }, 'vs-x'); x.setAttribute('aria-label', 'Schließen');
+    tools.appendChild(x);
+    head.appendChild(title); head.appendChild(tools);
+    var body = el('div', 'vs-body'); body.tabIndex = 0;
+    box.appendChild(head); box.appendChild(body); over.appendChild(box);
+    var key = function (ev) {
+      if (ev.key === 'Escape') { ev.stopPropagation(); shut(); return; }
+      if (ev.key !== 'Tab') return;
+      var all = box.querySelectorAll('button:not(:disabled), [tabindex="0"]'), a = document.activeElement;
+      if (ev.shiftKey && a === all[0]) { ev.preventDefault(); all[all.length - 1].focus(); }
+      else if (!ev.shiftKey && a === all[all.length - 1]) { ev.preventDefault(); all[0].focus(); }
+    };
+    shut = function () { document.removeEventListener('keydown', key, true); over.remove(); shut = null; if (from && from.isConnected) from.focus(); };
+    over.onclick = function (ev) { if (ev.target === over) shut(); };
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(over);
+    x.focus();
+    if (f.art === 'bild') { var img = el('img', 'vs-big'); img.alt = f.name; img.src = rawUrl(session, f); body.appendChild(img); return; }
+    var page = 1;
+    var draw = function () {
+      body.textContent = ''; body.classList.add('vs-load');
+      var now = page;
+      load(session, f, now).then(function (c) {
+        if (!over.isConnected || now !== page) return;
+        body.classList.remove('vs-load');
+        if (c.fehler) { body.appendChild(el('p', 'vs-hint', c.fehler + ' Mit »Öffnen« siehst du die Datei im passenden Programm.')); return; }
+        if (c.png) {
+          var i = el('img', 'vs-big'); i.alt = f.name + ', Seite ' + now; i.src = 'data:image/png;base64,' + c.png; body.appendChild(i);
+          if (c.seiten > 1) {
+            var nav = el('div', 'vs-nav');
+            var back = button('Zurück', function () { page--; draw(); }), on = button('Weiter', function () { page++; draw(); });
+            back.disabled = now <= 1; on.disabled = now >= c.seiten;
+            nav.appendChild(back); nav.appendChild(el('span', '', 'Seite ' + now + ' von ' + c.seiten)); nav.appendChild(on);
+            body.appendChild(nav);
+          }
+        } else if (c.blaetter) sheets(body, c.blaetter);
+        else { textInto(body, c); if (c.mehr) body.appendChild(el('p', 'vs-hint', 'Die Datei geht weiter. Mit »Öffnen« siehst du sie ganz.')); }
+      });
+    };
+    draw();
+  }
+  function sheets(body, list) {
+    var tabs = el('div', 'vs-tabs'), hold = el('div', 'vs-hold');
+    var show = function (n) {
+      hold.textContent = '';
+      Array.prototype.forEach.call(tabs.children, function (b, i) { b.setAttribute('aria-pressed', String(i === n)); });
+      if (!(list[n].zeilen || []).length) { hold.appendChild(el('p', 'vs-hint', 'Dieses Blatt ist leer.')); return; }
+      hold.appendChild(table(list[n], 60, 20));
+      if (list[n].mehr) hold.appendChild(el('p', 'vs-hint', 'Hier stehen die ersten Zeilen. Mit »Öffnen« siehst du alle.'));
+    };
+    if (list.length > 1) { list.forEach(function (s, i) { var b = el('button', 'vs-tab', s.name); b.type = 'button'; b.onclick = function () { show(i); }; tabs.appendChild(b); }); body.appendChild(tabs); }
+    body.appendChild(hold);
+    if (list.length) show(0); else hold.appendChild(el('p', 'vs-hint', 'Die Tabelle ist leer.'));
+  }
+
+  // attach: the cards below a finished answer. A redrawn answer gets the same cards again at once.
+  function attach(box, session, id, toFile) {
+    var paths = pathsOf(box, toFile);
+    if (!paths.length) return;
+    var texts = box.querySelectorAll('.cv-text'), after = texts[texts.length - 1];
+    if (!after) return;
+    var hold = el('div', 'vs-files');
+    after.parentNode.insertBefore(hold, after.nextSibling);
+    var k = session + '\n' + id + '\n' + paths.join('\n');
+    if (!asked[k]) asked[k] = fetch('/__brain/dateien', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: session, paths: paths }) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(function () { delete asked[k]; return []; });
+    var fill = function (files) {
+      var groups = grouped(files || []);
+      if (!groups.length) { hold.remove(); if (!(files || []).length) delete asked[k]; return; }
+      var shown = unfolded[id] ? groups.length : Math.min(SHOWN, groups.length);
+      groups.slice(0, shown).forEach(function (g) { hold.appendChild(card(session, g)); });
+      if (shown < groups.length) {
+        var more = el('button', 'vs-more', (groups.length - shown) + ' weitere anzeigen'); more.type = 'button';
+        more.onclick = function () { unfolded[id] = true; more.remove(); groups.slice(shown).forEach(function (g) { hold.appendChild(card(session, g)); }); };
+        hold.appendChild(more);
+      }
+    };
+    if (asked[k].files) fill(asked[k].files);
+    else { var p = asked[k]; p.then(function (files) { p.files = files; if (hold.isConnected) fill(files); }); }
+  }
+
+  window.brainFiles = { attach: attach, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
+})();

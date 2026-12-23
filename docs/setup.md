@@ -2903,3 +2903,11 @@ Ballad und Elegy haben kein »aus«: Anbieter lehnen es ab oder denken trotzdem 
 Gründe: unlösbare Regeln (»Pfeile kreuzen sich nie«), Rechnen von Koordinaten durch das Modell, offene Fragen in der Anleitung
 (das Modell las den Quellcode), doppeltes Schreiben. Regeln daraus: Rechnen gehört ins Programm; ein vollständiges Beispiel je
 häufiger Aufgabe; Verhalten in Grenzfällen nennen; sagen, wann Schluss ist.
+
+**Dateivorschau im Chat (ab Beta 289, `setup/chat_vorschau.go`, `ui/vorschau.js`).** Unter einer fertigen Antwort steht für jede Datei, die sie nennt und
+die dieser Chat selbst angelegt hat (Liste des Plugins, `~/.brain-setup/chats/<id>.json`), eine Karte: Bilder, PDF (Seite 1), Excel und
+CSV (erste Zeilen), Word, PowerPoint, Markdown und Text, Ton und Video. Zitierte Quellen bekommen keine. Dieselbe Grafik als SVG
+und PNG ist eine Karte, sichtbar sind vier, der Rest auf Klick. Ein Klick zeigt die Datei groß (PDF blättern, Excel-Blätter).
+Adressen hinter dem Cookie des Chats: `POST /__brain/dateien`, `GET /__brain/datei`, `GET /__brain/dateiinhalt`; jede prüft gegen
+die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PDF und Office liest die gemeinsame Python-Umgebung
+(höchstens 40 MB, 25 s, zwei zugleich). Alles bleibt auf dem Gerät.

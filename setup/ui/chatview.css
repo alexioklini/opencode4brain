@@ -219,3 +219,41 @@ button { font: inherit; color: inherit; }
 .cv-bel-act:hover { border-color: var(--muted); color: var(--text); }
 
 .cv-bel-nichts { font-size: 12px; }
+
+/* the files a chat made, below its answer (vorschau.js) */
+.vs-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.vs-files:empty { display: none; }
+.vs-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; min-width: 0; }
+.vs-view { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; height: 140px; padding: 0; border: 0; border-bottom: 1px solid var(--line); background: var(--soft); color: var(--text); overflow: hidden; text-align: left; font: inherit; cursor: zoom-in; position: relative; }
+.vs-view img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vs-view.vs-page img { object-fit: cover; object-position: top; }
+.vs-view.vs-play { cursor: default; align-items: center; justify-content: center; }
+.vs-view audio { width: calc(100% - 16px); } .vs-view video { width: 100%; height: 100%; }
+.vs-view .vs-md, .vs-view .vs-plain { font-size: 11px; line-height: 1.4; padding: 8px 10px; margin: 0; pointer-events: none; }
+.vs-view .vs-md h1, .vs-view .vs-md h2, .vs-view .vs-md h3 { font-size: 13px; margin: 0 0 4px; }
+.vs-view table { align-self: flex-start; font-size: 11px; border-collapse: collapse; pointer-events: none; }
+.vs-view th, .vs-view td { padding: 3px 7px; border: 1px solid var(--line); white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.vs-num { text-align: right; font-variant-numeric: tabular-nums; }
+.vs-plain { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); }
+.vs-none::after { content: 'Keine Vorschau'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12.5px; }
+.vs-load::after { content: 'Wird geladen …'; display: flex; align-items: center; justify-content: center; height: 100%; min-height: 60px; color: var(--muted); font-size: 12.5px; }
+.vs-foot { padding: 8px 10px 9px; }
+.vs-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vs-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.vs-kind { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vs-open, .vs-more, .vs-tab { border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; }
+.vs-open:hover, .vs-more:hover, .vs-tab:hover { background: var(--soft); }
+.vs-more { grid-column: 1 / -1; justify-self: start; padding: 5px 12px; }
+.vs-over { position: fixed; inset: 0; z-index: 60; background: var(--overlay); display: flex; align-items: center; justify-content: center; padding: 18px; }
+.vs-box { background: var(--card); color: var(--text); border-radius: 14px; box-shadow: var(--shadow-menu); width: min(1100px, 100%); height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.vs-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.vs-title { flex: 1; min-width: 60px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vs-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.vs-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+.vs-big { display: block; max-width: 100%; margin: 0 auto; }
+.vs-body table { border-collapse: collapse; font-size: 13px; } .vs-body th, .vs-body td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; vertical-align: top; }
+.vs-body th { background: var(--soft); } .vs-body .vs-num { text-align: right; }
+.vs-hint { color: var(--muted); font-size: 13px; } .vs-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.vs-tab[aria-pressed="true"] { background: var(--soft); font-weight: 600; }
+.vs-nav { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 10px; background: var(--card); font-size: 13px; }
+.vs-md { overflow-wrap: anywhere; line-height: 1.55; } .vs-md table { border-collapse: collapse; } .vs-md th, .vs-md td { border: 1px solid var(--line); padding: 4px 8px; }

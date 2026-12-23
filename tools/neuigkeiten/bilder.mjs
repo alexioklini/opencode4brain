@@ -141,6 +141,28 @@ const pictures = {
     einig: ["Videoberatung ist schneller und günstiger zu starten.", "Für ältere Kunden bleibt ein Ort in der Nähe wichtig."], strittig: ["Wie viele neue Kunden eine Filiale bringt.", "Ob sechs Monate für eine Entscheidung reichen."],
     positionen: [{ punkt: "Mit Video beginnen", haltungen: { Epos: "ja", Saga: "ja", Elegy: "ja" } }, { punkt: "Filiale jetzt planen", haltungen: { Epos: "nein", Saga: "ja", Elegy: "später" } }],
     meinungen: [{ modell: "Epos", text: "Klein anfangen und messen." }, { modell: "Saga", text: "Beides zugleich planen." }, { modell: "Elegy", text: "Erst Video, dann neu bewerten." }] }, 640),
+  async vorschau() {
+    const dir = fs.mkdtempSync(path.join(tmp, "v-")), py = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")
+    const script = at("../../skills/infografik/scripts/diagramm.py"), D = "/Users/x/Brain/Chats/2026-12-18/Ergebnisse/"
+    fs.writeFileSync(path.join(dir, "d.json"), execFileSync(py, [script, "--beispiel"]))
+    execFileSync(py, [script, path.join(dir, "d.json")])
+    const png = fs.readFileSync(path.join(dir, "d.png")).toString("base64"), now = Date.now()
+    const names = [["Kreditantrag.png", ""], ["Kreditliste.xlsx", ""], ["Quartalsbericht.pdf", ""], ["Zusammenfassung.docx", ""]]
+    const w = await window_({ files: {
+      [D + "Kreditantrag.png"]: { art: "bild", raw: path.join(dir, "d.png"), groesse: 116000 }, [D + "Kreditantrag.svg"]: { art: "bild", raw: path.join(dir, "d.svg"), groesse: 9000 },
+      [D + "Kreditliste.xlsx"]: { art: "tabelle", groesse: 14000, inhalt: { art: "tabelle", blaetter: [{ name: "Kredite", zeilen: [["Kunde", "Betrag", "Stand"], ["Muster GmbH", "120.000 €", "offen"], ["Beispiel KG", "80.000 €", "geprüft"], ["Test AG", "45.500 €", "geprüft"], ["Probe OG", "210.000 €", "offen"], ["Demo GmbH", "66.000 €", "geprüft"]] }] } },
+      [D + "Quartalsbericht.pdf"]: { art: "pdf", groesse: 240000, inhalt: { art: "pdf", seiten: 1, png } },
+      [D + "Zusammenfassung.docx"]: { art: "text", groesse: 21000, inhalt: { art: "text", text: "# Zusammenfassung\n\nDas Portfolio umfasst 30 Kredite. Ein Drittel entfällt auf die Baubranche.\n\n- zwei Kredite mit schwachem Rating\n- fünf laufen im nächsten Quartal aus" } } },
+      messages: [{ id: "msg_1", type: "user", text: "Mach mir die Unterlagen für den Quartalsbericht fertig.", time: { created: now - 9000 } },
+        { id: "msg_2", type: "assistant", content: [{ type: "text", text: "Die Unterlagen sind fertig:\n\n" + [`- [Kreditantrag.png](${D}Kreditantrag.png) · [SVG](${D}Kreditantrag.svg)`, ...names.slice(1).map(([n]) => `- [${n}](${D}${n})`)].join("\n") }], time: { created: now - 8000, completed: now - 1000 } }] })
+    const page = await b.newPage({ viewport: { width: 780, height: 1000 }, deviceScaleFactor: 2 })
+    await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForFunction(() => document.querySelectorAll(".vs-card").length === 4)
+    await settle(page)
+    const f = await box(page, ".vs-files"), m = await box(page, ".cv-user")
+    await save("vorschau", page, { x: 0, y: Math.max(0, m.y - 16), width: 780, height: f.y + f.height - m.y + 34 })
+    await page.close(); await w.end()
+  },
   async diagramm() {
     const dir = fs.mkdtempSync(path.join(tmp, "d-")), script = at("../../skills/infografik/scripts/diagramm.py")
     const py = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")

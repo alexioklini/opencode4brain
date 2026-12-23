@@ -154,6 +154,10 @@ export function start(ui, port = 0) {
         const h = readFileSync(path.join(ui, "chatview.html"), "utf8").replaceAll("{{CONFIG}}", JSON.stringify(conf)).replaceAll("{{SCHEME}}", st.scheme).replaceAll("{{LOOK}}", look())
         return send(res, 200, "text/html", h)
       }
+      // the files a chat made (chat_vorschau.go): set({ files: { "<path>": { art, raw?: <file on disk>, inhalt?: {…} } } })
+      if (p === "/__brain/dateien") return json(res, JSON.parse(body).paths.filter((x) => (st.files || {})[x]).map((x) => ({ path: x, name: x.split("/").pop(), art: st.files[x].art, groesse: st.files[x].groesse || 48000 })))
+      if (p === "/__brain/datei") { const f = (st.files || {})[u.searchParams.get("path")]; return f && f.raw ? send(res, 200, TYPES[path.extname(f.raw)] || "application/octet-stream", readFileSync(f.raw)) : send(res, 404, "text/plain", "") }
+      if (p === "/__brain/dateiinhalt") { const f = (st.files || {})[u.searchParams.get("path")]; return f ? json(res, typeof f.inhalt === "function" ? f.inhalt(Number(u.searchParams.get("seite"))) : f.inhalt) : send(res, 404, "text/plain", "") }
       if (p.startsWith("/__brain/")) return file(res, p.slice(9))
       if (p === "/api/event") {
         res.writeHead(200, { "Content-Type": "text/event-stream" }); res.write(": da\n\n")
@@ -295,6 +299,7 @@ export function start(ui, port = 0) {
         if (o.projekte) st.pro = { projekte: [], standard: "", chats: {}, ...structuredClone(o.projekte) }
         if ("ask" in o) st.ask = o.ask
         if (o.skills) st.skills = o.skills
+        if (o.files) st.files = o.files
         if (o.choose) st.choose = o.choose
         if (o.written) st.written = o.written   // chats somebody wrote in (chat/leer, chat/discard)
         if (o.thinking) st.thinking = o.thinking
