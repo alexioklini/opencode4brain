@@ -87,7 +87,8 @@ function belFileLine(line) {
   // (the size of a picture is none: »(1312 × 1164 px)«)
   const sized = rest.replace(/\d+\s*[×x]\s*\d+\s*(?:px|Pixel)?|\d+(?:[.,]\d+)?\s*(?:KB|MB)\b/gi, " ")
   if (/\d/.test(sized)) return false
-  const bare = sized.replace(/\([^()]*\)/g, " ").replace(/^([^:]{0,40}):/, (all, label) => ((label.match(/\p{L}+/gu) || []).length <= 3 ? " " : all))
+  // »… – editierbare Quelle«, »… – Bild, 1312 × 1292 px«: what the file is, without a figure (Beta 288)
+  const bare = sized.replace(/\([^()]*\)/g, " ").replace(/^([^\p{L}]*)[–—-]\s[^–—]{0,90}$/u, "$1").replace(/^([^:]{0,40}):/, (all, label) => ((label.match(/\p{L}+/gu) || []).length <= 3 ? " " : all))
   return !/\p{L}/u.test(bare)
 }
 

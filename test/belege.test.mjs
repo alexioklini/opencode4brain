@@ -1461,12 +1461,13 @@ test("quick check: chains, a unit from the header, percent against a share; an e
 test("sentences: lines that only name files are left out, one that says something stays", () => {
   assert.deepEqual(plain(lib.belSentences(["**Dateien** (je SVG-Quelle und PNG, beide im Ergebnisse-Ordner):", "",
     "- [zustandsdiagramm-wpb01-2.svg](Ergebnisse/zustandsdiagramm-wpb01-2.svg) · [PNG](Ergebnisse/zustandsdiagramm-wpb01-2.png)",
-    "- `bericht (geprüft).docx`", "- **SVG (bearbeitbar):** `/Users/x/Brain Agent/Chats/2026-12-23 17.45.00/Ergebnisse/antrag.svg`", "- Bearbeitbare Quelle: [antrag.json](antrag.json)", "- PDF: antrag.pdf (zum Drucken)", "- [SVG (bearbeitbar)](file:///Users/x/Brain%20Agent/Chats/2026-12-23%2017.50.12/Ergebnisse/a.svg)", "- [PNG (1312 × 1164 px)](file:///Users/x/a.png)", "- [PDF](file:///Users/x/a.pdf)",
+    "- `bericht (geprüft).docx`", "- **SVG (bearbeitbar):** `/Users/x/Brain Agent/Chats/2026-12-23 17.45.00/Ergebnisse/antrag.svg`", "- Bearbeitbare Quelle: [antrag.json](antrag.json)", "- PDF: antrag.pdf (zum Drucken)", "- [SVG (bearbeitbar)](file:///Users/x/Brain%20Agent/Chats/2026-12-23%2017.50.12/Ergebnisse/a.svg)", "- [PNG (1312 × 1164 px)](file:///Users/x/a.png)", "- [PDF](file:///Users/x/a.pdf)", "- [a.png](file:///Users/x/a.png) – Bild, 1440 × 854 px", "- [a.json](file:///Users/x/a.json) – Beschreibung, falls du das Diagramm ändern willst",
     "- [antrag.svg](file:///C:/Users/x/a.svg) (Quelle, bearbeitbar in z. B. Inkscape oder Illustrator)", "- [antrag.png](file:///C:/Users/x/a.png) (1312 × 1368 px)", "- [foto.jpg](foto.jpg), [ton.mp3](ton.mp3)", "",
     "- [umsatz.xlsx](umsatz.xlsx): 12 % mehr Umsatz im Jahr 2026"].join("\n"))),
     ["umsatz.xlsx: 12 % mehr Umsatz im Jahr 2026"])
   assert.equal(lib.belSentences("- Der Kredit wurde laut vertrag.pdf im März genehmigt.").length, 1)
   assert.equal(lib.belSentences("- Kündigungsfrist 3 Monate: vertrag.pdf").length, 1)
+  assert.equal(lib.belSentences("- [vertrag.pdf](vertrag.pdf) – Laufzeit bis 2028, Kündigung 3 Monate vorher").length, 1)
 })
 
 // both VMs, Beta 287: off and on again checked the answer anew, the entry was a duplicate, »wird geprüft« stayed
