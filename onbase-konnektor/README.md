@@ -73,6 +73,9 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `onbase_tables`, `onbase_columns`, `onbase_query` | Erkunden und eine T-SQL-Abfrage (`SELECT`) |
 | `onbase_document_text` | nur mit `onbase.inhalte_lesen`: Text einer Datei (txt, XML, HTML, Unity Forms) |
 
+Findet eine Kundenabfrage nichts, steht unter der leeren Tabelle, was das heißt (ab 1.0.1): keine Dokumente zu dieser
+Kundennummer, nur nicht mehr aktive, oder aktive, die nicht zur Abfrage passen. So sucht das Modell nicht auf anderen Wegen weiter.
+
 Antworten sind tabulatorgetrennt mit Zeilenzahl. Ein offener Aufenthalt in einer Warteschlange hat in
 `hsi.wflog` das Austrittsdatum 1964-01-01 (leeres Datum in OnBase): so erkennt der Konnektor, wo ein
 Dokument jetzt wartet.

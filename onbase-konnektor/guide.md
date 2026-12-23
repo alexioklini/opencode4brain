@@ -19,6 +19,10 @@ SQL Server database, schema `hsi`. Everything here is read-only. Prefer the tool
 Answer the user with titles, types, dates, queues and people – not with internal numbers alone. When
 a list says more rows exist, narrow it (document type, period) instead of raising the limit far.
 
+An empty customer list ends with a note on what it means. "OnBase holds no documents for this customer
+number" and "only inactive ones" are final answers: tell the user so. Do not go on searching by name,
+ISIN, title or other customers' numbers; offer that search and do it only when the user wants it.
+
 ## Documents
 
 - `hsi.itemdata`: one row per document. `itemnum` (the document's number), `itemname` (title),

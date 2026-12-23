@@ -410,3 +410,38 @@ func TestCallHasATimeLimit(t *testing.T) {
 		t.Error("without the database: ", text)
 	}
 }
+
+// Bank, 23.12.2026: »(0 rows)« alone sent the model through 90 queries for a customer OnBase does not have.
+func TestEmptyCustomerListSaysWhy(t *testing.T) {
+	for want, counts := range map[string][][]any{
+		"Note: OnBase holds no documents for this customer number.":                                               nil,
+		"Note: this customer number has no active documents, only 3 inactive ones (deleted or in a purge queue).": {{int64(0), int64(3)}},
+		"Note: this customer number has 12 active documents, none of them matches this request.":                  {{int64(0), int64(3)}, {int64(1), int64(12)}},
+	} {
+		db := keywordDB()
+		keywords := db.answer
+		db.answer = func(q string, args []any) ([]string, [][]any) {
+			switch {
+			case strings.Contains(q, "keytypetable"):
+				return keywords(q, args)
+			case strings.Contains(q, "AS active"):
+				if len(args) != 1 || args[0] != "100001" {
+					t.Error("count with", args)
+				}
+				return []string{"active", "documents"}, counts
+			}
+			return []string{"itemnum", "doctype"}, nil
+		}
+		_, url := startService(t, testConfig(t, nil), db)
+		anna := client{t, url, map[string]string{"X-OnBase-User": "anna", "X-OnBase-Password": "Geheim-ä1"}}
+		for _, tool := range []string{"onbase_customer_documents", "onbase_customer_overview", "onbase_customer_workflows"} {
+			args := map[string]any{"customer": "100001"}
+			if tool == "onbase_customer_documents" {
+				args["doctype"] = "Vertrag"
+			}
+			if text, isErr := anna.tool(tool, args); isErr || !strings.HasSuffix(text, "(0 rows)\n"+want) {
+				t.Errorf("%s: %q", tool, text)
+			}
+		}
+	}
+}

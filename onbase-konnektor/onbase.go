@@ -271,6 +271,35 @@ func customerCondition(ctx context.Context, q querier, c *config, number string)
 	return "(" + strings.Join(parts, " OR ") + ")", args, nil
 }
 
+// emptyNote: what an empty list of a customer means – no document at all, only inactive ones, or
+// active ones the request left out (document type, period, no workflow). "" when the count fails:
+// the list itself was answered. The plugin knows these sentences (INH_OUR_NOTE in src/inhalte.js).
+func emptyNote(ctx context.Context, q querier, schema, cond string, args []any) string {
+	_, rows, _, err := q.query(ctx, fmt.Sprintf(`SELECT CASE WHEN i.status = 0 THEN 1 ELSE 0 END AS active, COUNT(*) AS documents
+FROM %[1]s.itemdata i WHERE %[2]s GROUP BY CASE WHEN i.status = 0 THEN 1 ELSE 0 END`, schema, cond), args, 2)
+	if err != nil {
+		return ""
+	}
+	var active, inactive int64
+	for _, r := range rows {
+		if len(r) < 2 {
+			return ""
+		}
+		if toInt(r[0]) == 1 {
+			active = toInt(r[1])
+		} else {
+			inactive = toInt(r[1])
+		}
+	}
+	switch {
+	case active > 0:
+		return fmt.Sprintf("Note: this customer number has %d active documents, none of them matches this request.", active)
+	case inactive > 0:
+		return fmt.Sprintf("Note: this customer number has no active documents, only %d inactive ones (deleted or in a purge queue).", inactive)
+	}
+	return "Note: OnBase holds no documents for this customer number."
+}
+
 // ---- one document -------------------------------------------------------------------------------
 
 func documentDetails(ctx context.Context, q querier, c *config, itemnum int64) (string, error) {

@@ -6033,6 +6033,7 @@ const INH_OUR_LISTS = /^(tambas_tambas_(guide|wissen|libraries|tables|columns|co
 const INH_OUR_TOOLS = /^(tambas_tambas|onbase_onbase)_/
 const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
+const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
 
 /**
@@ -6053,7 +6054,7 @@ function inhLook(item) {
   if (!lines.some((line) => line.includes("\t")) && !(ours && INH_ROWS.test(lines[lines.length - 1].trim()))) return text
   const out = new Set()
   lines.forEach((line, n) => {
-    if (INH_ROWS.test(line.trim()) || (ours && n === 0 && INH_OUR_HEAD.test(line))) return
+    if (INH_ROWS.test(line.trim()) || (ours && (INH_OUR_NOTE.test(line.trim()) || (n === 0 && INH_OUR_HEAD.test(line))))) return
     for (const part of line.split("\t")) {
       const cell = part.trim()
       if ((cell.match(/\p{L}{2,}/gu) || []).length >= 4 || /https?:\/\/|www\.|\S@\S|\[\[EMAIL/i.test(cell)) out.add(cell)

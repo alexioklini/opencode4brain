@@ -209,7 +209,21 @@ func runTool(ctx context.Context, c *config, n string, args obj, open func() (qu
 		if err != nil {
 			return "", err
 		}
-		all, a := append([]string{cond}, conds...), append(cargs, fargs...)
+		all, a := append([]string{cond}, conds...), append(append([]any{}, cargs...), fargs...)
+		// an empty list says what it means – »(0 rows)« alone sent the model searching on
+		run := func(q string, a []any, max int) (string, error) {
+			cols, rows, more, err := conn.query(ctx, q, a, max)
+			if err != nil {
+				return "", err
+			}
+			text := table(cols, rows, more, w)
+			if len(rows) == 0 {
+				if note := emptyNote(ctx, conn, s, cond, cargs); note != "" {
+					text += "\n" + note
+				}
+			}
+			return text, nil
+		}
 		switch n {
 		case "onbase_customer_documents":
 			return run(qDocuments(s, all, max), a, max)
