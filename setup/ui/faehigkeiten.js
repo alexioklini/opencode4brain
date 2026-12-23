@@ -96,18 +96,19 @@ function faehPage(kind) {
   var head = pageHead(F[kind].title, '', d && d.mayAdd ? '<button class="btn btn-primary" id="f-new">' + icon('plus') + 'Neu</button>' : '');
   if (!d) return head + '<div class="loading small"><div class="spinner"></div></div>';
   var tab = state.faeh.tab[kind] || '';
-  var rows = d.list.slice().sort(fByName).filter(function (x) { return !tab || (tab === 'given') === !!x.given; });
-  var tabs = '<div class="seg">' + F_TABS.map(function (t) {
+  var q = state[kind + 'Q'] || '';
+  var rows = d.list.slice().sort(fByName).filter(function (x) { return (!tab || (tab === 'given') === !!x.given) && listMatches(q, [x.name, x.description || '']); });
+  var tabs = '<div class="f-top"><div class="seg">' + F_TABS.map(function (t) {
     return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-ftab="' + t[0] + '">' + t[1] + '</button>';
-  }).join('') + '</div>';
-  var list = rows.length ? '<div class="card list-card">' + rows.map(function (x) {
+  }).join('') + '</div>' + (d.list.length > 8 || q ? listSearch('f-q', q, F[kind].title + ' durchsuchen …') : '') + '</div>';
+  var list = rows.length ? '<div class="card list-card f-list">' + rows.map(function (x) {
     var st = kind === 'connectors' && x.mode !== 'off' && F_STATE[x.state] ? ' · ' + F_STATE[x.state][2] : '';
-    return '<div class="list-row w-row">' + fIcon(kind) +
+    return '<div class="list-row w-row">' + fIcon(kind, 26) +
       '<span class="list-main" data-fopen="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="muted">' + fOrigin(x) + st + '</span></span>' +
       '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Im Chat">' + fOptions(F_MODES, x.mode) + '</select></span>' +
       '<button class="btn btn-sm" data-fopen="' + esc(x.id) + '">Öffnen</button></div>';
   }).join('') + '</div>'
-    : '<div class="empty-card">' + tile(F[kind].icon, 'slate') + '<div><b>' + (tab ? 'Hier ist nichts.' : 'Noch nichts angelegt') + '</b></div></div>';
+    : '<div class="empty-card">' + tile(F[kind].icon, 'slate') + '<div><b>' + (q ? 'Keine Treffer.' : tab ? 'Hier ist nichts.' : 'Noch nichts angelegt') + '</b></div></div>';
   return head + (error ? '<div class="callout err">' + esc(error) + '</div>' : '') + tabs + list;
 }
 function bindFaeh(kind) {
@@ -116,6 +117,7 @@ function bindFaeh(kind) {
   main.querySelectorAll('[data-ftab]').forEach(function (b) { b.onclick = function () { state.faeh.tab[kind] = b.dataset.ftab; drawPane(); }; });
   main.querySelectorAll('[data-fmode-of]').forEach(function (s) { s.onchange = function () { fSetMode(kind, s.dataset.fmodeOf, s.value); }; });
   main.querySelectorAll('[data-fopen]').forEach(function (b) { b.onclick = function () { state.faeh.draft = null; go({ kind: F[kind].one, id: b.dataset.fopen }); }; });
+  if ($('f-q')) bindListSearch('f-q', kind + 'Q', function () { if (isView(kind)) { main.innerHTML = faehPage(kind); bindFaeh(kind); } });
   if ($('f-new')) $('f-new').onclick = function () { if (kind === 'skills') skillNew(); else connectorSheet(); };
 }
 

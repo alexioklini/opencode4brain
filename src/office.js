@@ -514,7 +514,76 @@ function officeStart(option, env = process.env) {
   }).catch(() => null)
 }
 
+// ---- `python` in the chat's shell ----------------------------------------------------------------
+// The skills that need Python name its fixed path. In any other chat the model writes `python` or
+// `python3` – on Windows the Microsoft Store's stub (»Python wurde nicht gefunden«), on a Mac without
+// Apple's tools a dialog to install them – and then searches the whole disk (Bank WPBNB220,
+// 23.12.2026: counting mails). So these names lead to the shared environment: small starters in
+// python-env/bin, that folder first in the PATH of the shells opencode starts.
+const OFFICE_NO_PIP = "This Python is shared by all chats: packages are not installed into it. Make an environment in the work folder: python -m venv <work folder>/venv"
+
+function officeStarters(envDir, platform = process.platform) {
+  const python = officeSlashes(officeInterpreter(envDir, platform), platform)
+  const sh = `#!/bin/sh
+# opencode4brain: the shared Python under its usual name
+if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then
+  case "$3" in install|uninstall) echo "${OFFICE_NO_PIP}" >&2; exit 1;; esac
+fi
+PYTHONIOENCODING="\${PYTHONIOENCODING:-utf-8}" exec "${python.replace(/["$`\\]/g, "\\$&")}" "$@"
+`
+  const out = { python: sh, python3: sh }
+  if (platform === "win32") {
+    // `py -3 x.py`: the launcher's version switch is not Python's own
+    out.py = sh.replace("if [", 'case "$1" in -3|-3.*) shift;; esac\nif [')
+    // PowerShell and programs that start another through cmd
+    out["python.cmd"] = out["python3.cmd"] = "@echo off\r\nsetlocal\r\nif not defined PYTHONIOENCODING set PYTHONIOENCODING=utf-8\r\n" +
+      `"${officeInterpreter(envDir, platform)}" %*\r\n`
+  }
+  return out
+}
+
+/** Writes the starters (only what differs); the folder, "" when it cannot be written. */
+function officeWriteStarters(envDir, platform = process.platform) {
+  const folder = path.join(envDir, "bin")
+  try {
+    fs.mkdirSync(folder, { recursive: true })
+    for (const [name, text] of Object.entries(officeStarters(envDir, platform))) {
+      const file = path.join(folder, name)
+      let had = null
+      try { had = fs.readFileSync(file, "utf8") } catch {}
+      if (had !== text) {
+        const temp = `${file}.${process.pid}.tmp`
+        fs.writeFileSync(temp, text, { mode: 0o755 })
+        fs.renameSync(temp, file)
+      }
+    }
+    return folder
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * The hook of a new shell: the starters first in its PATH, once the environment is there. The name
+ * of the variable stays as the process has it (Windows: `Path`), so there are never two.
+ */
+function officeShellHook({ envDir = officeEnvDir(), platform = process.platform, env = process.env } = {}) {
+  let folder = null
+  return (shell) => {
+    if (!shell || typeof shell !== "object" || !fs.existsSync(officeInterpreter(envDir, platform))) return
+    if (folder === null) folder = officeWriteStarters(envDir, platform)
+    if (!folder) return
+    if (!shell.env || typeof shell.env !== "object") shell.env = {}
+    const name = [...Object.keys(shell.env), ...Object.keys(env)].find((key) => (platform === "win32" ? key.toUpperCase() : key) === "PATH") || "PATH"
+    const before = shell.env[name] !== undefined ? shell.env[name] : env[name] || ""
+    const mark = platform === "win32" ? ";" : ":"
+    if (String(before).split(mark)[0] === folder) return
+    shell.env[name] = before ? folder + mark + before : folder
+  }
+}
+
 export const office = {
+  starters: officeStarters, writeStarters: officeWriteStarters, shellHook: officeShellHook,
   platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
   installSkill: officeInstallSkill, retireMovedSkills: officeRetireMovedSkills, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
 }

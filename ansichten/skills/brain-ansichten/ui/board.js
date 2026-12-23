@@ -893,6 +893,12 @@
     return td;
   }
 
+  // wideText: a text column with sentences in it – it keeps room to be read beside a longer one
+  // (»Frage« beside »Befund« shrank to four letters a line, mac-test Beta 282).
+  function wideText(rows, col, type) {
+    if (isNumType(type) || (type && type !== 'text')) return false;
+    return rows.some(function (r) { return String(r[col] == null ? '' : r[col]).length >= 30; });
+  }
   function isNumType(t) { return t === 'number' || t === 'money' || t === 'percent'; }
 
   BLOCKS.table = function (ctx, b, path) {
@@ -916,9 +922,10 @@
       var limit = ctx.state.limit[path] || 200;
       var table = h(ctx, 'table', 'bb-t');
       var tr = h(ctx, 'tr');
+      var seen = rows.slice(0, limit);
       cols.forEach(function (c) {
         if (OPENS[c.type]) { tr.appendChild(h(ctx, 'th', 'bb-x', '')); return; }
-        var th = h(ctx, 'th', isNumType(c.type) ? 'bb-n' : '', label(c.col) + (s && s.col === c.col ? (s.dir > 0 ? ' ▲' : ' ▼') : ''));
+        var th = h(ctx, 'th', isNumType(c.type) ? 'bb-n' : wideText(seen, c.col, c.type) ? 'bb-w' : '', label(c.col) + (s && s.col === c.col ? (s.dir > 0 ? ' ▲' : ' ▼') : ''));
         on(th, 'click', function () {
           var cur = ctx.state.sort[path];
           ctx.state.sort[path] = { col: c.col, dir: cur && cur.col === c.col ? -cur.dir : 1 };

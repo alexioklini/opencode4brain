@@ -2,6 +2,33 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 284,
+      "datum": "2026-12-23",
+      "titel": "Projekte für deine Teams, Python in jedem Chat",
+      "punkte": [
+        {
+          "titel": "Ein Projekt je Team",
+          "text": "Für jedes deiner Teams gibt es jetzt ein Projekt mit dem Namen des Teams. Neue Chats beginnen im Projekt deines ersten Teams. Das änderst du am Projekt links unter »⋯«."
+        },
+        {
+          "titel": "Gemeinsamer Ordner",
+          "text": "Ein neues Projekt bekommt einen eigenen Ordner unter »Brain Agent/Projekte«. Alle Chats des Projekts arbeiten darin. Du kannst auch einen anderen Ordner wählen oder jedem Chat seinen eigenen geben."
+        },
+        {
+          "titel": "Python in jedem Chat",
+          "text": "Schreibt der Agent für eine Auswertung ein kleines Programm, zum Beispiel um Mails zu zählen, findet er das mitgelieferte Python jetzt immer. Die Meldung »Python wurde nicht gefunden« entfällt."
+        },
+        {
+          "titel": "Tabellen in Ansichten",
+          "text": "Spalten mit kurzem Text bleiben neben langen Texten lesbar, zum Beispiel »Frage« in der Tiefenrecherche."
+        },
+        {
+          "titel": "Skills und Konnektoren",
+          "text": "Die Listen sind kompakter und zeigen mehr Einträge auf einen Blick. Lange Listen haben eine Suche."
+        }
+      ]
+    },
+    {
       "beta": 283,
       "datum": "2026-12-23",
       "titel": "Projekte",

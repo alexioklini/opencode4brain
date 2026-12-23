@@ -529,6 +529,19 @@ def pii_types(rep, case):
     return pii_arten.of(rep).skip_reason(case.get("pii_arten"))
 
 
+def no_default_project(app, rep, area):
+    """»Neuer Chat« starts in the project of the test user's team since Beta 284; every area but
+    »projekte« expects a chat with its own folder and general settings."""
+    if area == "projekte":
+        return
+    try:
+        if (app.call("GET", "chats") or {}).get("standard"):
+            app.call("POST", "projekte/standard", {"id": ""})
+            rep.step("Standardprojekt des Testnutzers ausgeschaltet")
+    except Exception as error:
+        rep.step("Standardprojekt nicht geprüft: %s" % error)
+
+
 def run_case(area, case, module, out, without=()):
     """Exactly one case: the area's set-up, the case, its clean-up, a screenshot, the result."""
     rep = Report(area, case, out)
@@ -567,6 +580,7 @@ def run_case(area, case, module, out, without=()):
     try:
         rep.phase("Vorbereitung")
         rep.shot("start")
+        no_default_project(app, rep, area)
         state = getattr(module, "vorher", lambda *a: None)(app, rep, case)
         rep.phase("Fall")
         found = fn(app, rep, case)
@@ -645,6 +659,7 @@ def prepare_gui(area, case, module, out):
     rep.app = app
     rep.phase("Vorbereitung")
     try:
+        no_default_project(app, rep, area)
         before = getattr(module, "vorher", lambda *a: None)(app, rep, case)
         folder = guest_folder()
         os.makedirs(folder, exist_ok=True)

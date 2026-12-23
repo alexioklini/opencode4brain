@@ -127,6 +127,10 @@ test("projects: a chat's settings become a project, changed on its page; only wh
     await page.click("#pro-save")
     await page.waitForSelector("#pro-err:not(.hidden)")
     await page.fill("#pro-name", "Berichte")
+    // the chat's chosen folder is the project's; else its own shared one, or one per chat
+    assert.equal(await page.inputValue("#pro-dir"), "wahl")
+    await page.selectOption("#pro-dir", "projekt")
+    assert.equal((await page.textContent("#pro-dir-path")).trim(), "Brain Agent/Projekte/Berichte")
     await page.click('[data-pro-open="skills"]')
     assert.equal(await page.inputValue("#pro-name"), "Berichte", "what is typed survives a click")
     await w.shot("seite")
@@ -140,6 +144,7 @@ test("projects: a chat's settings become a project, changed on its page; only wh
     await page.click("#pro-save")
     await page.waitForSelector('.pro-chats [data-chat="ses_a2"]')
     const saved = w.posts("projekte/speichern").at(-1).projekt
+    assert.deepEqual([saved.projektordner, saved.ordner], [true, ""])
     assert.deepEqual([saved.name, saved.skills, saved.modell, saved.belege, saved.dsgvo], ["Berichte", { tiefenrecherche: true }, { id: "rhapsody", providerID: "brain", name: "Rhapsody", variant: "low" }, false, "auto"])
     assert.equal(w.posts("projekte/standard").length, 1)
     assert.equal(w.posts("chat/projekt").at(-1).id, "ses_a2")

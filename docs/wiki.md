@@ -719,3 +719,5 @@ Die Pläne mit den Entscheidungen des Auftraggebers: [`plan-korpus.md`](plan-kor
 
 **Projekte (ab brain-setup 0.41.0):** Ein Projekt schaltet Sammlungen für seine neuen Chats an oder aus. brain-setup ruft dafür je
 Sammlung `wiki.py chat --session <id> --set <Name> --on|--off` auf; am Skript ändert sich nichts (docs/setup.md, 14.5b).
+
+Seit Plugin 0.36.28 zeigt auch blankes `python` in der Chat-Shell auf die gemeinsame Umgebung; der Skill nennt weiter den festen Pfad.

@@ -717,11 +717,12 @@ an der Liste »Unter-Agenten« der App (`chat/subagents`).
 ## Bereich `projekte`: Projekte
 
 Seit Beta 283 (`docs/setup.md`, 14.5b). Geprüft wird an den Sitzungen, die der Dienst speichert, nicht an dem, was die App
-von sich sagt. Jedes Projekt heißt »Abnahme …« und wird vor und nach jedem Fall samt Chats gelöscht; das
+von sich sagt. Jedes Projekt der Fälle heißt »ABN …« und wird vor und nach jedem Fall samt Chats gelöscht; das
 Standardprojekt des Testnutzers kommt zurück.
 
 | Fall | Kurz | Prüft |
 |---|---|---|
+| `projekt-team` | ja | je Team des Nutzers ein Projekt mit Ordner und Standardeinstellungen; ein neues Projekt bekommt seinen Ordner, leer geht er mit |
 | `projekt-einstellungen` | ja | ein neuer Chat hat Ordner, weiteren Ordner (nur lesen), Modell und Denken, Skills, DSGVO und Belege des Projekts; »aus Chat« ergibt dasselbe; Standardprojekt; ohne Projekt wie bisher |
 | `projekt-chat` | ja | ein echter Chat liest ab der ersten Nachricht im weiteren Ordner und schreibt dort nichts |
 | `projekt-verwalten` | ja | verschieben ohne Änderung, archivieren und wiederherstellen, löschen allein und mit allen Chats; Dateien im Projektordner bleiben |
@@ -729,6 +730,8 @@ Standardprojekt des Testnutzers kommt zurück.
 
 - Die Suite **`projekte-kurz` ist noch nicht in der Router-Gruppe »Abnahme«**.
 - Die Fälle ändert `projekte/make_faelle.py`.
+- In allen anderen Bereichen schaltet der Runner das Standardprojekt des Testnutzers aus (`no_default_project`): »Neuer Chat«
+  begänne sonst im Projekt seines Teams statt im eigenen Ordner.
 
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 

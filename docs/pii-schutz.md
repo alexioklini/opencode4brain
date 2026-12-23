@@ -2664,3 +2664,6 @@ Ein Projekt kann für seine neuen Chats »Ich entscheide« oder »Automatisch sc
 Vorgabe für neue Chats. brain-setup setzt den Modus des Chats beim Dienst (`PUT /v1/sessions/{id}/mode`), bevor das Fenster den Chat
 zeigt. Antwortet der Dienst nicht, gilt die Vorgabe und das Fenster sagt es. Hat der Administrator den
 Modus festgelegt, bietet das Projekt die Wahl nicht an.
+
+Seit Plugin 0.36.28 führt `python` in der Shell eines Chats zur gemeinsamen Umgebung. Am Schutz ändert das nichts:
+Programme lesen echte Werte, ihre Ausgabe geht gedeckt an das Modell, und die Befehlsprüfung sieht denselben Befehl wie bisher.

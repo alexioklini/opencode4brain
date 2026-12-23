@@ -149,6 +149,7 @@ func (a *appServer) refresh() *deviceStatus {
 	a.mu.Unlock()
 	quiet := a.newEnv(io.Discard)
 	s := collectStatus(quiet, true)
+	a.ensureTeamProjects(s.User) // a project for each team (projekte.go)
 	a.mu.Lock()
 	a.status, a.collecting = s, false
 	// What the window shows as a problem goes into log.txt once each time it changes: the router

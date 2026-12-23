@@ -547,3 +547,116 @@ func TestProjectDelete(t *testing.T) {
 		t.Fatal("the chat went with the project")
 	}
 }
+
+// A project's own folder: made when it is saved, never one that is there already, kept when the
+// project is renamed, made again when it is gone, gone with the project only while empty and unused.
+func TestProjectOwnFolder(t *testing.T) {
+	w := newProjectWorld(t)
+	home := w.app.base.projectsHome()
+	if name := projectFolderName(` A/B: "x" . `); name != "A B x" {
+		t.Fatalf("name: %q", name)
+	}
+	for in, want := range map[string]string{"..": "Projekt", "con": "con Projekt", "Müller & Söhne": "Müller & Söhne"} {
+		if got := projectFolderName(in); got != want {
+			t.Fatalf("%q: %q", in, got)
+		}
+	}
+	dirOf := func(id string) string {
+		p, err := w.app.base.project(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Dir
+	}
+	put(t, filepath.Join(home, "Kredit", "alt.txt"), "von früher")
+	id := w.save(map[string]any{"name": "Kredit", "projektordner": true})
+	dir := dirOf(id)
+	if dir != filepath.Join(home, "Kredit (2)") || !isDir(dir) {
+		t.Fatalf("folder: %s", dir)
+	}
+	if code, _ := w.post("projekte/speichern", map[string]any{"projekt": map[string]any{"name": "kredit", "projektordner": true}}); code != 400 || exists(filepath.Join(home, "kredit (3)")) {
+		t.Fatal("a refused project left a folder")
+	}
+	w.save(map[string]any{"id": id, "name": "Darlehen", "ordner": dir})
+	if dirOf(id) != dir {
+		t.Fatal("the folder changed with the name")
+	}
+	a := w.ok("chat/new", map[string]any{"project": id})
+	b := w.ok("chat/new", map[string]any{"project": id})
+	if a["directory"] != dir || b["directory"] != dir {
+		t.Fatalf("not shared: %v %v", a, b)
+	}
+	os.RemoveAll(dir)
+	w.ok("chat/new", map[string]any{"project": id})
+	if !isDir(dir) {
+		t.Fatal("not made again")
+	}
+	w.ok("projekte/loeschen", map[string]any{"id": id}) // alone: its chats go on working there
+	if !isDir(dir) {
+		t.Fatal("the folder of chats that stay is gone")
+	}
+	id = w.save(map[string]any{"name": "Leer", "projektordner": true})
+	dir = dirOf(id)
+	w.ok("projekte/loeschen", map[string]any{"id": id})
+	if exists(dir) {
+		t.Fatal("an empty folder stayed")
+	}
+	id = w.save(map[string]any{"name": "Voll", "projektordner": true})
+	put(t, filepath.Join(dirOf(id), "vertrag.pdf"), "x")
+	dir = dirOf(id)
+	w.ok("projekte/loeschen", map[string]any{"id": id})
+	if !exists(filepath.Join(dir, "vertrag.pdf")) {
+		t.Fatal("a file is gone")
+	}
+}
+
+func TestTeamProjects(t *testing.T) {
+	w := newProjectWorld(t)
+	names := func() string {
+		d, err := w.app.base.loadProjects()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, p := range d.Projects {
+			mark := ""
+			if p.ID == d.Default {
+				mark = "*"
+			}
+			out = append(out, p.Name+mark)
+		}
+		return strings.Join(out, ",")
+	}
+	w.app.ensureTeamProjects(nil)
+	w.app.ensureTeamProjects(&userInfo{Name: "anna"})
+	if names() != "" || exists(w.app.base.projectFile()) {
+		t.Fatalf("without a team: %s", names())
+	}
+	// the router names each team twice (user.teams and teams)
+	u := &userInfo{Name: "anna", Teams: []string{"Risiko", "Kredit", "Risiko", "Kredit"}}
+	w.app.ensureTeamProjects(u)
+	w.app.ensureTeamProjects(u)
+	if names() != "Kredit,Risiko*" {
+		t.Fatalf("made: %s", names())
+	}
+	res := w.ok("chat/new", map[string]any{"project": "standard"})
+	if res["directory"] != filepath.Join(w.app.base.projectsHome(), "Risiko") || w.text(res["id"].(string), "permissions") != "null" || w.text(res["id"].(string), "model") != "null" {
+		t.Fatalf("a chat with default settings: %v", w.sessions[res["id"].(string)])
+	}
+	// deleted, and no default: both stay the user's choice, also when a team is added
+	d, _ := w.app.base.loadProjects()
+	w.ok("projekte/loeschen", map[string]any{"id": d.Default})
+	w.app.ensureTeamProjects(&userInfo{Name: "anna", Teams: []string{"Risiko", "Kredit", "Recht"}})
+	if names() != "Kredit,Recht" {
+		t.Fatalf("later: %s", names())
+	}
+	// a project of that name and a default there are already
+	w = newProjectWorld(t)
+	id := w.save(map[string]any{"name": "Kredit", "dsgvo": "auto"})
+	own := w.save(map[string]any{"name": "Meins"})
+	w.ok("projekte/standard", map[string]any{"id": own})
+	w.app.ensureTeamProjects(u)
+	if p, _ := w.app.base.project(id); names() != "Kredit,Meins*,Risiko" || p.PII != "auto" {
+		t.Fatalf("beside own ones: %s %+v", names(), p)
+	}
+}

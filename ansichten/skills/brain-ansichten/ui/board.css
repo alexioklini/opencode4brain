@@ -84,7 +84,9 @@ html[data-color-scheme="dark"] .bb {
 .bb-t th { text-align: left; font-size: 12px; color: var(--bb-muted); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--bb-line);
   white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--bb-card); }
 .bb-sec .bb-t th { background: var(--bb-card); }
-.bb-t td { padding: 7px 8px; border-bottom: 1px solid var(--bb-line); vertical-align: top; }
+/* break-word, not the chat's inherited »anywhere«: that let a column shrink to single letters */
+.bb-t td { padding: 7px 8px; border-bottom: 1px solid var(--bb-line); vertical-align: top; overflow-wrap: break-word; }
+.bb-t th.bb-w { min-width: 150px; }
 .bb-t tbody tr:last-child td { border-bottom: 0; }
 .bb-t .bb-n { text-align: right; white-space: nowrap; }
 .bb-t tfoot td { font-weight: 650; border-top: 1px solid var(--bb-line); border-bottom: 0; }

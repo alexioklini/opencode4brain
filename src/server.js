@@ -254,6 +254,15 @@ const plugin = {
       keyFile: path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode", POST_PASS_KEY),
     })
     try { mailPass.ensureKey() } catch {}
+    // `python` in the chat's shell is the shared environment (office.js officeShellHook)
+    if (officePlatform() && options.office !== false && !/^(off|0|false)$/i.test(process.env.OPENCODE4BRAIN_OFFICE || "")) {
+      try {
+        const withPython = officeShellHook()
+        await ctx.shell.hook("create.before", (shell) => { try { withPython(shell) } catch {} })
+      } catch {
+        // An opencode without this hook: the skills' fixed path still works.
+      }
+    }
     async function mailPassHooks() {
       try {
         await ctx.shell.hook("create.before", (shell) => mailPass.apply(shell))

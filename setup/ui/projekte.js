@@ -110,7 +110,7 @@ function proDelete(p, after) {
         '<label class="mode"><input type="radio" name="pro-del" value="1"><span><b>Projekt und alle Chats</b><span class="muted">' + proCount(n) + more + ' – danach noch 30 Tage im Papierkorb</span></span></label></div>' +
         '<div class="hidden" id="pro-del-more"><label class="check-line"><input type="checkbox" id="pro-del-work" checked><span>Arbeitsdateien der Chats mitlöschen</span></label>' +
         '<label class="check-line"><input type="checkbox" id="pro-del-results"><span>Ergebnisse der Chats mitlöschen (z. B. erstellte Dokumente)</span></label></div>' : '') +
-      (p.ordner ? '<p class="muted">Der Arbeitsordner des Projekts bleibt.</p>' : '') + '</div>' +
+      (p.ordner ? '<p class="muted">Der Arbeitsordner des Projekts bleibt, solange etwas darin liegt.</p>' : '') + '</div>' +
       '<div class="sheet-foot"><div class="right"><button class="btn" id="pro-del-no">Abbrechen</button><button class="btn btn-danger" id="pro-del-ok">Löschen</button></div></div>');
     var all = function () { return !!(document.querySelector('[name=pro-del]:checked') || {}).value; };
     document.querySelectorAll('[name=pro-del]').forEach(function (r) {
@@ -225,8 +225,24 @@ function proFromChat(c) {
 // ---- the page --------------------------------------------------------------------------------------
 
 function proEdit(p, from, hints) {
-  state.pro = { def: JSON.parse(JSON.stringify(p || {})), from: from || {}, hints: hints || [], std: !!(p && p.id && p.id === state.defProject), options: null };
+  state.pro = { def: proDraft(p), from: from || {}, hints: hints || [], std: !!(p && p.id && p.id === state.defProject), options: null };
   go({ kind: 'projekt', id: (p && p.id) || '' });
+}
+
+// proDraft: a copy to change; a new project gets a folder of its own, shared by its chats.
+function proDraft(p) {
+  var d = JSON.parse(JSON.stringify(p || {}));
+  if (!d.id && !d.ordner) d.projektordner = true;
+  d.eigen = proOwnDir(d.ordner) ? d.ordner : ''; // its own folder as it is, to come back to
+  return d;
+}
+function proOwnDir(dir) {
+  var home = state.home || '';
+  return !!dir && !!home && dir.slice(0, home.length) === home && /^[\\/]Brain Agent[\\/]Projekte[\\/][^\\/]+$/.test(dir.slice(home.length));
+}
+// what is typed as the folder's name, as projekte.go projectFolderName makes it (shown only)
+function proOwnPath(d) {
+  return 'Brain Agent/Projekte/' + (String(d.name || '').replace(/[<>:"\/\\|?*]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || '…');
 }
 
 function proLoadOptions(ed) {
@@ -249,7 +265,7 @@ function proPage() {
   if (!ed || (ed.def.id || '') !== id) {
     if (id && !state.projects) return '<div class="loading"><div class="spinner"></div></div>';
     if (id && !proById(id)) return pageHead('Projekt', '', '') + '<div class="card"><div class="empty">Dieses Projekt gibt es nicht mehr.</div></div>';
-    ed = state.pro = { def: JSON.parse(JSON.stringify(proById(id) || {})), from: {}, hints: [], std: !!id && id === state.defProject, options: null };
+    ed = state.pro = { def: proDraft(proById(id)), from: {}, hints: [], std: !!id && id === state.defProject, options: null };
   }
   var d = ed.def, o = ed.options, opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === (cur || '') ? ' selected' : '') + '>' + esc(label) + '</option>'; };
   var wait = '<div class="empty">' + (ed.optionsError ? esc(ed.optionsError) : '<span class="spinner small"></span> Lade …') + '</div>';
@@ -261,9 +277,11 @@ function proPage() {
     '<div class="field"><label for="pro-name">Name</label><input type="text" id="pro-name" maxlength="80" value="' + esc(d.name || '') + '" placeholder="z. B. Kreditprüfung"></div>' +
     '<div class="field"><label for="pro-desc">Beschreibung (optional)</label><input type="text" id="pro-desc" maxlength="500" value="' + esc(d.beschreibung || '') + '"></div>' +
     '<label class="check-line"><input type="checkbox" id="pro-std"' + (ed.std ? ' checked' : '') + '><span>Standard: »Neuer Chat« beginnt in diesem Projekt</span></label></div>';
+  var place = d.projektordner || proOwnDir(d.ordner) ? 'projekt' : d.ordner ? 'wahl' : 'chat';
   html += '<div class="card"><h2>Ordner</h2>' +
-    '<div class="field"><label for="pro-dir">Arbeitsordner</label><div class="pro-row"><span class="pro-path" id="pro-dir">' + (d.ordner ? icon('folder') + esc(shortPath(d.ordner)) : 'Eigener Ordner je Chat') + '</span>' +
-      (d.ordner ? '<button class="btn btn-sm" id="pro-dir-own">Eigener Ordner je Chat</button>' : '') + '<button class="btn btn-sm" id="pro-dir-pick">Wählen …</button></div></div>' +
+    '<div class="field"><label for="pro-dir">Arbeitsordner</label><div class="pro-row"><select id="pro-dir">' + opt('projekt', 'Gemeinsamer Ordner des Projekts', place) + opt('chat', 'Eigener Ordner je Chat', place) +
+      (place === 'wahl' ? opt('wahl', 'Gewählter Ordner', place) : '') + opt('neu', 'Anderer Ordner …', place) + '</select>' +
+      (place === 'chat' ? '' : '<span class="pro-path" id="pro-dir-path">' + icon('folder') + '<span>' + esc(d.projektordner ? proOwnPath(d) : shortPath(d.ordner)) + '</span></span>') + '</div></div>' +
     '<div class="field"><label>Weitere Ordner</label>' + (d.weitere || []).map(function (f, i) {
       var how = f.off ? 'off' : f.write ? 'write' : 'read';
       return '<div class="pro-row"><span class="pro-path" title="' + esc(f.path) + '">' + icon('folder') + esc(shortPath(f.path)) + '</span>' +
@@ -303,11 +321,23 @@ function bindPro() {
   var d = ed.def, main = $('main');
   var each = function (sel, act) { main.querySelectorAll('[' + sel + ']').forEach(function (b) { act(b, b.getAttribute(sel)); }); };
   var pick = function (then) { choose('folder').then(function (x) { if (x) { then(x); proDraw(); } }).catch(function (e) { toast(e.message); }); };
-  $('pro-name').oninput = function () { d.name = $('pro-name').value; };
+  $('pro-name').oninput = function () {
+    d.name = $('pro-name').value;
+    if (d.projektordner && $('pro-dir-path')) $('pro-dir-path').lastChild.textContent = proOwnPath(d);
+  };
   $('pro-desc').oninput = function () { d.beschreibung = $('pro-desc').value; };
   $('pro-std').onchange = function () { ed.std = $('pro-std').checked; };
-  $('pro-dir-pick').onclick = function () { pick(function (x) { d.ordner = x === state.home ? '' : x; }); };
-  if ($('pro-dir-own')) $('pro-dir-own').onclick = function () { d.ordner = ''; proDraw(); };
+  $('pro-dir').onchange = function () {
+    var v = $('pro-dir').value;
+    if (v === 'neu') {
+      proDraw(); // cancelled, the choice stays as it was
+      pick(function (x) { d.projektordner = false; d.ordner = x === state.home ? '' : x; });
+      return;
+    }
+    d.projektordner = v === 'projekt' && !d.eigen;
+    d.ordner = v === 'projekt' ? d.eigen : '';
+    proDraw();
+  };
   $('pro-add').onclick = function () {
     pick(function (x) {
       d.weitere = d.weitere || [];
@@ -350,12 +380,12 @@ function proSave(ed, back) {
   b.disabled = true;
   api('POST', 'projekte/speichern', { projekt: ed.def }).then(function (res) {
     id = res.projekt.id;
-    ed.def.id = id; // a later step that fails must not make a second project on the next try
+    Object.assign(ed.def, { id: id, name: res.projekt.name, ordner: res.projekt.ordner || '' }, { projektordner: false }); // a later step that fails must not make a second project on the next try
     var std = ed.std === (id === state.defProject) ? null : api('POST', 'projekte/standard', { id: ed.std ? id : '' });
     return Promise.resolve(std).then(function () { if (ed.from.chat) return api('POST', 'chat/projekt', { id: ed.from.chat, project: id }); });
   }).then(function () {
     store('open.pro.' + id, '1');
-    toast('Projekt „' + ed.def.name.trim() + '“ gespeichert.');
+    toast('Projekt „' + ed.def.name + '“ gespeichert.');
     loadChats();
     if (ed.from.start) { state.pro = null; newChat(id); } else back();
   }).catch(function (e) {

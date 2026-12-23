@@ -1,6 +1,6 @@
 """Acceptance cases of projects (setup/projekte.go, setup/ui/projekte.js, Beta 283) against the running
 app: judged by the sessions opencode keeps, not by what the app says about itself. Every project is
-called »Abnahme …« and goes again with its chats; the user's default project is put back.
+called »ABN …« and goes again with its chats; the user's default project is put back.
 """
 import os
 import shutil
@@ -15,7 +15,7 @@ import chatfall  # noqa: E402
 import runner  # noqa: E402
 
 M = chatfall.load("projekte")
-PREFIX = "Abnahme "
+PREFIX = "ABN "
 WORD = "Birnbaum-4711"
 
 
@@ -81,6 +81,27 @@ def settings(app):
     skills = {k: v for k, v in ((on, True), (off, False)) if k}
     return dict(name=PREFIX + "Alles", ordner=folder("arbeit"), weitere=[{"path": folder("vorlagen"), "write": False}], skills=skills, dsgvo="auto", belege=False,
                 modell=dict({"id": model["id"], "providerID": model["providerID"], "name": model["name"]}, **({"variant": model["variants"][0]} if model["variants"] else {})))
+
+
+def c_team(app, rep, fall):
+    teams = ((app.call("GET", "status") or {}).get("user") or {}).get("teams") or []
+    teams = list(dict.fromkeys(teams))
+    rep.check("Teams des Nutzers", "mindestens eines", ", ".join(teams) or "keines", bool(teams), component="app")
+    home = os.path.join(os.path.expanduser("~"), "Brain Agent", "Projekte")
+    for team in teams:
+        p = next((x for x in (app.call("GET", "chats") or {}).get("projekte") or [] if x["name"].lower() == team.lower()), None)
+        rep.check("Projekt des Teams %s" % team, "da", "da" if p else "fehlt", bool(p), component="app")
+        if p:
+            rep.check("Ordner", "unter Brain Agent/Projekte, vorhanden", p.get("ordner") or "keiner",
+                      bool(p.get("ordner")) and same(os.path.dirname(p["ordner"]), home) and os.path.isdir(p["ordner"]), component="app")
+            rep.check("Sonstige Einstellungen", "keine", ", ".join(k for k in p if k not in ("id", "name", "ordner")) or "keine",
+                      not [k for k in p if k not in ("id", "name", "ordner")], component="app")
+    mine = app.call("POST", "projekte/speichern", {"projekt": {"name": PREFIX + "Ordner: neu", "projektordner": True}})["projekt"]
+    rep.check("Ordner eines neuen Projekts", "ABN Ordner neu", os.path.basename(mine.get("ordner") or ""), os.path.isdir(mine.get("ordner") or "")
+              and os.path.basename(mine["ordner"]).startswith("ABN Ordner neu"), component="app")
+    app.call("POST", "projekte/loeschen", {"id": mine["id"]})
+    rep.check("Leerer Ordner nach dem Löschen", "weg", "da" if os.path.isdir(mine["ordner"]) else "weg", not os.path.isdir(mine["ordner"]), component="app")
+    return {}
 
 
 def c_einstellungen(app, rep, fall):
@@ -188,7 +209,7 @@ def gui_vorher(app, rep, fall):
 
 def p_fenster(app, rep, fall, job):
     view = app.call("GET", "chats") or {}
-    mine = [p for p in view.get("projekte") or [] if p["name"] == "Abnahme Projekt"]
+    mine = [p for p in view.get("projekte") or [] if p["name"] == "ABN Projekt"]
     rep.check("Projekt aus dem Fenster", "genau eines", "%d" % len(mine), len(mine) == 1, component="app")
     inside = [c for c in view.get("chats") or [] if mine and c.get("project") == mine[0]["id"]]
     rep.check("Chat im Projekt", "einer", "%d" % len(inside), len(inside) == 1, component="app")

@@ -17,6 +17,7 @@ const ctx = {
   document: { addEventListener() {} },
   state: { view: { kind: 'skills' }, faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null } },
   esc, icon: (n) => '<i ' + n + '>', tile: (n) => '<t ' + n + '>', shortPath: (p) => p.replace('/Users/x', '~'),
+  listMatches: (q, texts) => texts.join(' ').toLowerCase().includes(q), listSearch: (id) => '<input type="search" id="' + id + '">', bindListSearch: () => {},
   pageHead: (title, sub, actions, lead) => '<head>' + (lead || '') + '<h1>' + title + '</h1>' + (actions || '') + '</head>',
 };
 ctx.isView = (kind) => ctx.state.view.kind === kind;

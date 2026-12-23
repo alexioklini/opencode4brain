@@ -1194,3 +1194,11 @@ tr.w-r:hover td { background: var(--hover); }
 .pro-n { font-weight: 400; margin: 0 auto 0 10px; }
 .pro-arch-head { max-width: 920px; margin: 18px auto 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .pro-list { max-height: 320px; overflow: auto; margin: 0 -18px; }
+
+/* Skills and Konnektoren: one line per entry, so the whole list is seen at once (13 skills on 900 pt) */
+.f-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 920px; margin: 0 auto 12px; }
+.f-top .seg, .f-top .list-search { margin: 0; }
+.f-top .list-search { flex: 0 1 280px; }
+.f-list .list-row { padding: 3px 18px; }
+.f-list .list-main { display: flex; flex-direction: row; align-items: baseline; gap: 10px; cursor: pointer; }
+.f-list .list-main b { white-space: nowrap; }

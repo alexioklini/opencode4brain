@@ -155,12 +155,13 @@
     "projekte": {
       "titel": "Projekte: neuer Chat mit allen Einstellungen, Wirkung ab der ersten Nachricht, verschieben, archivieren, löschen, Fenster",
       "kurz": [
+        "projekt-team",
         "projekt-einstellungen",
         "projekt-chat",
         "projekt-verwalten",
         "gui-projekt"
       ],
-      "hinweis_kurz": "Neu seit Beta 283 (23.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »projekte-kurz« dort angehakt ist. Geprüft an den Sitzungen, die der Dienst speichert; jedes Projekt heißt »Abnahme …« und wird mit seinen Chats wieder gelöscht."
+      "hinweis_kurz": "Neu seit Beta 283 (23.12.2026), noch nicht in der Router-Gruppe »Abnahme«: zählt für die Freigabe erst, wenn »projekte-kurz« dort angehakt ist. Geprüft an den Sitzungen, die der Dienst speichert; jedes Projekt der Fälle heißt »ABN …« und wird mit seinen Chats wieder gelöscht."
     }
   }
 }

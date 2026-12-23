@@ -116,6 +116,8 @@ export function start(ui, port = 0) {
     chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({ ...status, costs: st.costs }), cleanup: () => ({ period: "30d", source: "manifest" }),
+    // set({ skills: [...names] }): the page »Skills«
+    skills: () => ({ skills: (st.skills || []).map((n) => ({ id: n.toLowerCase(), name: n, description: "", mode: "always", given: true })) }),
     hello: () => ({ name: st.name }),
     belege: () => st.belege || { entries: [] },
     // »Belege automatisch prüfen« / »In diesem Chat prüfen« (belege_schalter.go); set({ belegeSchalter })
@@ -278,6 +280,7 @@ export function start(ui, port = 0) {
         if ("name" in o) st.name = o.name
         if (o.projekte) st.pro = { projekte: [], standard: "", chats: {}, ...structuredClone(o.projekte) }
         if ("ask" in o) st.ask = o.ask
+        if (o.skills) st.skills = o.skills
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if (Array.isArray(o.fragen)) st.fragen = o.fragen

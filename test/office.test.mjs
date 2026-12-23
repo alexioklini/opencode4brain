@@ -256,3 +256,39 @@ test("a download that breaks off is a failed setup, with nothing half left behin
   assert.deepEqual(fs.readdirSync(path.join(envDir, "downloads")), [], "a part file is left")
   assert.equal(JSON.parse(fs.readFileSync(path.join(envDir, "status.json"), "utf8")).state, "failed")
 })
+
+// Bank WPBNB220, 23.12.2026: the model wrote `python x.py` in a chat about mails and got the Store's stub.
+test("`python` and `python3` in the chat's shell are the shared environment", async () => {
+  const { execFileSync } = await import("node:child_process")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "office-py ")) // a blank in the path
+  try {
+    const real = path.join(dir, "venv", "bin", "python")
+    const hook = office.shellHook({ envDir: dir, platform: "linux", env: { PATH: "/usr/bin:/bin" } })
+    const early = {}
+    hook(early)
+    assert.equal(early.env, undefined, "the environment is not there yet: nothing changes")
+    fs.mkdirSync(path.dirname(real), { recursive: true })
+    fs.writeFileSync(real, '#!/bin/sh\necho "echt [$1] [$2] $PYTHONIOENCODING"\n', { mode: 0o755 })
+    const shell = { command: "python x.py", env: { EIGEN: "1" } }
+    hook(shell)
+    hook(shell) // twice: once in the PATH
+    assert.deepEqual(shell.env, { EIGEN: "1", PATH: path.join(dir, "bin") + ":/usr/bin:/bin" })
+    if (process.platform !== "win32") {
+      for (const name of ["python", "python3"]) assert.equal(execFileSync("/bin/sh", ["-c", name + ' "a b" c'], { env: shell.env }).toString(), "echt [a b] [c] utf-8\n")
+      assert.throws(() => execFileSync("/bin/sh", ["-c", "python -m pip install x"], { env: shell.env, stdio: "pipe" }), /shared by all chats/)
+    }
+    // Windows: the variable keeps the process's spelling, so there are never two
+    fs.mkdirSync(path.join(dir, "venv", "Scripts"), { recursive: true })
+    fs.writeFileSync(office.interpreter(dir, "win32"), "")
+    const win = {}
+    office.shellHook({ envDir: dir, platform: "win32", env: { Path: "C:\\Windows" } })(win)
+    assert.deepEqual(win.env, { Path: path.join(dir, "bin") + ";C:\\Windows" })
+    const files = office.starters("C:\\Users\\x\\AppData\\Roaming\\opencode\\python-env", "win32")
+    assert.deepEqual(Object.keys(files).sort(), ["py", "python", "python.cmd", "python3", "python3.cmd"])
+    assert.match(files.python, /exec ".*python-env\/venv\/Scripts\/python\.exe" "\$@"/)
+    assert.ok(!files.python.includes("\r"))
+    if (process.platform !== "win32") for (const text of [files.py, files.python]) execFileSync("/bin/sh", ["-n", "-c", text])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

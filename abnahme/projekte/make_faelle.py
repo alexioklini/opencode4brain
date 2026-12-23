@@ -10,8 +10,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import chatfall  # noqa: E402
 
-NAME = "Abnahme Projekt"
+NAME = "ABN Projekt"
 CASES = [
+    {"id": "projekt-team", "title": "Projekt: je Team des Nutzers ein Basisprojekt mit gemeinsamem Ordner", "platforms": "both", "requires": [],
+     "limit_s": 60, "schaetzung_s": 10, "code": "c_team",
+     "expected": "Für jedes Team des angemeldeten Nutzers gibt es ein Projekt mit dem Namen des Teams, dem Ordner Brain Agent/Projekte/<Team> und sonst "
+                 "Standardeinstellungen; ein neues Projekt bekommt seinen Ordner beim Speichern, leer geht er beim Löschen mit"},
     {"id": "projekt-einstellungen", "title": "Projekt: neuer Chat mit allen Einstellungen, Rückweg Chat → Projekt, Standardprojekt", "platforms": "both", "requires": [],
      "limit_s": 120, "schaetzung_s": 25, "code": "c_einstellungen",
      "expected": "Der neue Chat hat Ordner, weiteren Ordner (nur lesen), Modell und Denken, Skill an und aus, DSGVO automatisch und Belege aus wie das Projekt; "

@@ -15,6 +15,11 @@ package main
 //   - A new chat gets folder, rules and model with the very call that creates it, so it never
 //     exists without its restrictions. Knowledge, »DSGVO« and »Belege« live elsewhere and follow
 //     before the window gets the chat; what fails is said (hinweise), never swallowed.
+//   - The working folder of a new project is one of its own, ~/Brain Agent/Projekte/<name>, shared by its
+//     chats (operator, 2026-12-23); made when the project is saved, it keeps its name when the project
+//     gets another one, and goes with it only while nothing is in it and no chat works there.
+//   - For each of their teams the user gets a project named after it (ensureTeamProjects), the first
+//     one as the default. Without a team there is none; deleted or archived it does not come back.
 //   - Archiving a project hides it with all its chats; restoring it brings back exactly the chats that
 //     went with it. Deleting takes the project alone (its chats stay) or all its chats as well, the
 //     archived ones too – each into the wastebasket like any deleted chat. The folder always stays.
@@ -68,10 +73,12 @@ type project struct {
 	Belege      *bool           `json:"belege,omitempty"` // nil = general
 	Archived    bool            `json:"archiviert,omitempty"`
 	With        []string        `json:"mitarchiviert,omitempty"` // the chats archived with it
+	OwnDir      bool            `json:"projektordner,omitempty"` // asked for when saving: make the project's own folder; not kept
 }
 
 type projectData struct {
 	Default  string    `json:"standard,omitempty"`
+	Teams    []string  `json:"teamprojekte,omitempty"` // the teams a project was made for: once each
 	Projects []project `json:"projekte"`
 }
 
@@ -146,6 +153,133 @@ func (e *env) project(id string) (*project, error) {
 	return nil, errors.New(projectGone)
 }
 
+// projectsHome: where the projects' own folders lie.
+func (e *env) projectsHome() string { return filepath.Join(e.home, "Brain Agent", "Projekte") }
+
+// ownProjectDir: this folder was made for a project (not one the user chose elsewhere).
+func (e *env) ownProjectDir(dir string) bool {
+	return dir != "" && strings.EqualFold(filepath.Dir(filepath.Clean(dir)), e.projectsHome())
+}
+
+var (
+	folderBad      = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]+`)
+	folderReserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$`)
+)
+
+// projectFolderName: the project's name as a folder every system takes.
+func projectFolderName(name string) string {
+	name = strings.Join(strings.Fields(folderBad.ReplaceAllString(name, " ")), " ")
+	name = strings.Trim(name, ". ")
+	if name == "" {
+		return "Projekt"
+	}
+	if folderReserved.MatchString(name) {
+		return name + " Projekt"
+	}
+	return name
+}
+
+// makeProjectDir makes the project's folder; one of that name that is there already belongs to
+// somebody else (»Name (2)«) – an old project's files never turn up in a new one.
+func (e *env) makeProjectDir(name string) (string, error) {
+	base := filepath.Join(e.projectsHome(), projectFolderName(name))
+	err := os.MkdirAll(e.projectsHome(), 0o755)
+	for n, dir := 2, base; err == nil && n < 100; n++ {
+		if err = os.Mkdir(dir, 0o755); err == nil {
+			return dir, nil
+		} else if os.IsExist(err) {
+			dir, err = fmt.Sprintf("%s (%d)", base, n), nil
+		}
+	}
+	return "", errors.New("Der Ordner für das Projekt ließ sich nicht anlegen.")
+}
+
+// projectDirThere: the project's folder can be worked in; its own one is made again when it is gone.
+func (e *env) projectDirThere(dir string) bool {
+	return dir == "" || isDir(dir) || (e.ownProjectDir(dir) && os.MkdirAll(dir, 0o755) == nil)
+}
+
+// ensureTeamProjects: a project with default settings for each of the user's teams, named after it –
+// once per team, also for one that comes later. A project of that name stays as it is. The very
+// first one becomes the default, unless the user has one.
+func (a *appServer) ensureTeamProjects(u *userInfo) {
+	if u == nil {
+		return // not known (router away): asked again with the next status
+	}
+	e := a.base
+	d, err := e.loadProjects()
+	if err != nil {
+		return
+	}
+	known := func(d *projectData, team string) bool {
+		for _, t := range d.Teams {
+			if strings.EqualFold(t, team) {
+				return true
+			}
+		}
+		return false
+	}
+	missing := []string{}
+	for _, t := range u.Teams {
+		t = strings.Join(strings.Fields(t), " ")
+		if r := []rune(t); len(r) > projectNameMax {
+			t = strings.TrimSpace(string(r[:projectNameMax]))
+		}
+		if t != "" && !known(d, t) {
+			missing = append(missing, t)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	made := []string{}
+	_, err = e.changeProjects(func(d *projectData) error {
+		first := len(d.Teams) == 0
+		for _, team := range missing {
+			if known(d, team) { // the router names a team twice
+				continue
+			}
+			id := ""
+			for _, p := range d.Projects {
+				if strings.EqualFold(p.Name, team) {
+					id = p.ID
+				}
+			}
+			if id == "" {
+				dir, err := e.makeProjectDir(team)
+				if err != nil {
+					return err
+				}
+				made = append(made, dir)
+				if id, err = newProjectID(); err != nil {
+					return err
+				}
+				d.Projects = append(d.Projects, project{ID: id, Name: team, Dir: dir})
+			}
+			d.Teams = append(d.Teams, team)
+			if first && d.Default == "" && d.active().find(id) != nil {
+				d.Default = id
+			}
+			first = false
+		}
+		return nil
+	})
+	if err != nil {
+		for _, dir := range made {
+			_ = os.Remove(dir)
+		}
+		e.say("Projekte der Teams nicht angelegt: %v", err)
+	}
+}
+
+func newProjectID() (string, error) {
+	raw := make([]byte, 6)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return "prj_" + hex.EncodeToString(raw), nil
+}
+
 // checkProject: what the window sent, cleaned; folders must exist and be such as a chat may get.
 func (e *env) checkProject(p *project) error {
 	p.Name = strings.Join(strings.Fields(p.Name), " ")
@@ -159,11 +293,14 @@ func (e *env) checkProject(p *project) error {
 	if len([]rune(p.Description)) > projectTextMax {
 		return fmt.Errorf("Die Beschreibung darf höchstens %d Zeichen haben.", projectTextMax)
 	}
+	if p.OwnDir {
+		p.Dir = "" // made when everything else is right (saveProject)
+	}
 	if p.Dir = strings.TrimSpace(p.Dir); p.Dir != "" {
 		p.Dir = filepath.Clean(e.expandHome(p.Dir))
 		if p.Dir == filepath.Clean(e.home) {
 			p.Dir = "" // never the whole personal folder (workDir)
-		} else if !filepath.IsAbs(p.Dir) || !isDir(p.Dir) {
+		} else if !filepath.IsAbs(p.Dir) || !e.projectDirThere(p.Dir) {
 			return fmt.Errorf("Ordner nicht gefunden: %s", p.Dir)
 		}
 	}
@@ -196,6 +333,8 @@ func (a *appServer) saveProject(p project) (project, error) {
 	if err := e.checkProject(&p); err != nil {
 		return p, err
 	}
+	own, made := p.OwnDir, ""
+	p.OwnDir = false
 	_, err := e.changeProjects(func(d *projectData) error {
 		for _, other := range d.Projects {
 			if other.ID != p.ID && strings.EqualFold(other.Name, p.Name) {
@@ -206,25 +345,34 @@ func (a *appServer) saveProject(p project) (project, error) {
 			}
 		}
 		p.Archived, p.With = false, nil // only projekte/archivieren sets these
-		if p.ID != "" {
-			old := d.active().find(p.ID)
-			if old == nil {
-				return errors.New(projectGone)
+		if p.ID != "" && d.active().find(p.ID) == nil {
+			return errors.New(projectGone)
+		}
+		if p.ID == "" && len(d.Projects) >= projectMax {
+			return fmt.Errorf("Mehr als %d Projekte gehen nicht.", projectMax)
+		}
+		if own {
+			dir, err := e.makeProjectDir(p.Name)
+			if err != nil {
+				return err
 			}
+			p.Dir, made = dir, dir
+		}
+		if p.ID != "" {
 			*d.find(p.ID) = p
 			return nil
 		}
-		if len(d.Projects) >= projectMax {
-			return fmt.Errorf("Mehr als %d Projekte gehen nicht.", projectMax)
-		}
-		raw := make([]byte, 6)
-		if _, err := rand.Read(raw); err != nil {
+		id, err := newProjectID()
+		if err != nil {
 			return err
 		}
-		p.ID = "prj_" + hex.EncodeToString(raw)
+		p.ID = id
 		d.Projects = append(d.Projects, p)
 		return nil
 	})
+	if err != nil && made != "" {
+		_ = os.Remove(made)
+	}
 	return p, err
 }
 
@@ -459,7 +607,7 @@ func (a *appServer) newProjectChat(id string) (string, string, []string, error) 
 	if err != nil {
 		return "", "", nil, err
 	}
-	if p.Dir != "" && !isDir(p.Dir) {
+	if !e.projectDirThere(p.Dir) {
 		return "", "", nil, fmt.Errorf("Der Ordner des Projekts „%s“ ist nicht mehr da: %s", p.Name, p.Dir)
 	}
 	choices, names, hints := a.projectChoices(p, false)
@@ -636,7 +784,7 @@ func (a *appServer) chatToProject(id, to string, apply bool, files string) (map[
 	own := dir != "" && filepath.Dir(filepath.Clean(dir)) == e.chatsHome()
 	hints := []string{}
 	if move := (target != "" && !strings.EqualFold(filepath.Clean(target), filepath.Clean(dir))) || (target == "" && !own); move {
-		if target != "" && !isDir(target) {
+		if !e.projectDirThere(target) {
 			return nil, 400, fmt.Errorf("Der Ordner des Projekts „%s“ ist nicht mehr da: %s", p.Name, target)
 		}
 		if target == "" && files == "" {
@@ -976,11 +1124,20 @@ func (a *appServer) deleteProject(id string, how *chatDeleteHow) (map[string]any
 			return out, nil
 		}
 	}
+	dir := ""
 	_, err := e.changeProjects(func(d *projectData) error {
 		kept := []project{}
 		for _, p := range d.Projects {
 			if p.ID != id {
 				kept = append(kept, p)
+			}
+		}
+		if p := d.find(id); p != nil && e.ownProjectDir(p.Dir) {
+			dir = p.Dir
+			for _, other := range kept {
+				if strings.EqualFold(other.Dir, dir) {
+					dir = ""
+				}
 			}
 		}
 		d.Projects = kept
@@ -989,7 +1146,25 @@ func (a *appServer) deleteProject(id string, how *chatDeleteHow) (map[string]any
 		}
 		return nil
 	})
+	if err == nil && dir != "" && !e.chatsWorkIn(dir) {
+		removeIfEmpty(dir)
+	}
 	return out, err
+}
+
+// chatsWorkIn: a chat – in a project or not, archived or not – has this folder; also when that is
+// not known.
+func (e *env) chatsWorkIn(dir string) bool {
+	all, err := e.allChats()
+	if err != nil || len(all) >= 400 { // allChats sees one page
+		return true
+	}
+	for _, s := range all {
+		if strings.EqualFold(filepath.Clean(s.dir()), filepath.Clean(dir)) {
+			return true
+		}
+	}
+	return false
 }
 
 func projectChatTitle(s ocSession) string {

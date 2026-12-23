@@ -48,6 +48,11 @@ Stand: 18.12.2026 · macOS und Windows · opencode 2.6.4 ab brain-setup 0.36.0 (
   und »Ohne sie weiterarbeiten«. Das Plugin schreibt »wird eingerichtet« schon beim Laden, bevor opencode es
   als geladen meldet. Alle Skills (Office, PDF, Ansichten, Wissen, Übersetzungen) nennen den festen Pfad der
   Umgebung, auch bevor sie da ist: er stimmt ohne Neustart, sobald sie fertig ist.
+- **`python` in jedem Chat (seit Plugin 0.36.28):** In der Shell eines Chats führen `python`, `python3` und unter Windows
+  auch `py` zur gemeinsamen Umgebung, nicht zum Platzhalter des Microsoft Store. Das Plugin legt dafür kleine
+  Startprogramme in `python-env/bin` an und stellt den Ordner im `PATH` der Shell voran (`create.before`,
+  `officeShellHook` in `src/office.js`), sobald die Umgebung bereit ist. `pip install` in die gemeinsame Umgebung lehnen
+  sie ab. Anlass: WPBNB220, 23.12.2026, ein Mail-Chat fand kein Python und durchsuchte die Platte.
 - **Downloads** (seit 0.40.23): nach einem Update ohne Fehler bleiben in `~/.brain-setup/downloads` die
   Dateien des Manifests und je Datei die Version davor als Rückfall; ältere Versionen werden entfernt.
 - Jedes Gerät **meldet seinen Zustand an den LLM-Router**, der ihn auf der Seite „Geräte“
@@ -2095,7 +2100,7 @@ fehlgeschlagene Chats stehen wie bisher oben unter »Braucht dich«.
 - **Neuer Chat im Projekt** (»+« am Projekt, Ordner-Knopf neben »Neuer Chat«): Er beginnt mit den Einstellungen
   des Projekts und lässt sich danach einzeln ändern. Ordner, Regeln und Modell stehen schon im Aufruf, der den Chat
   anlegt; Wissen, DSGVO und Belege folgen, bevor das Fenster ihn zeigt. Was nicht geht, sagt ein Hinweis. Fehlt
-  der Ordner des Projekts, entsteht kein Chat.
+  ein selbst gewählter Ordner des Projekts, entsteht kein Chat; der eigene wird neu angelegt.
 - **Ein geändertes Projekt** ändert keinen vorhandenen Chat.
 - **Skills, Konnektoren, Wissen:** Gespeichert wird nur, was vom allgemeinen Stand abweicht. Alles andere folgt weiter
   den Einstellungen unter »Skills«, »Konnektoren« und »Wissen«. Ein »Aus« des Projekts gilt auch, wenn die Liste
@@ -2103,15 +2108,22 @@ fehlgeschlagene Chats stehen wie bisher oben unter »Braucht dich«.
 - **Modell:** Gibt es die Kennung nicht mehr, nimmt der Chat das Modell mit demselben Namen ohne Version, sonst
   das Standardmodell mit Hinweis.
 - **Standardprojekt:** »Neuer Chat« beginnt dort. Ohne Standardprojekt wie bisher: eigener Ordner je Chat.
+- **Projekte der Teams (seit 0.41.1):** Für jedes Team des Nutzers legt die App einmal ein Projekt mit dem Namen des Teams und
+  Standardeinstellungen an, auch für ein später dazukommendes Team. Beim ersten Mal wird das erste Team (Reihenfolge des
+  Routers) Standard, wenn der Nutzer noch keines hat. Ohne Team entsteht keines. Gelöschte kommen nicht wieder; ein Projekt
+  gleichen Namens bleibt, wie es ist (`ensureTeamProjects`, vermerkt unter `teamprojekte`).
+- **Arbeitsordner (seit 0.41.1):** Vorgabe ist ein gemeinsamer Ordner `~/Brain Agent/Projekte/<Name>`, angelegt beim Speichern (gibt
+  es ihn schon, »<Name> (2)«). Zur Wahl stehen auch »Eigener Ordner je Chat« und ein anderer Ordner. Beim Umbenennen behält er
+  seinen Namen. Beim Löschen des Projekts geht er nur mit, wenn er leer ist und kein Chat darin arbeitet.
 - **Knopf »Projekt« über dem Chat:** verschiebt den Chat; seine Einstellungen bleiben. »Einstellungen des Projekts
   übernehmen« setzt sie um, samt Ordnerwechsel mit der Frage »Mitnehmen / Liegen lassen« (14.5, `chat_umzug.go`). Ein noch
   leerer Chat übernimmt sie beim Verschieben sofort. »Als neues Projekt speichern …« füllt die Seite eines neuen
-  Projekts aus dem Chat; ein eigener Ordner unter `~/Brain Agent/Chats` wird zu »Eigener Ordner je Chat«.
+  Projekts aus dem Chat; ein eigener Ordner unter `~/Brain Agent/Chats` wird zum gemeinsamen Ordner des neuen Projekts.
 - **Archivieren** blendet das Projekt mit allen Chats aus (Seite »Archiv«). »Wiederherstellen« bringt genau die Chats
   zurück, die mit ihm gingen.
 - **Löschen:** nur das Projekt (seine Chats bleiben, ohne Projekt) oder mit allen Chats, auch den archivierten. Sie
   liegen dann 30 Tage im Papierkorb. Arbeitet einer gerade, wird nichts gelöscht; lässt sich einer nicht löschen, bleibt
-  das Projekt. Der Arbeitsordner bleibt immer.
+  das Projekt. Dateien im Arbeitsordner bleiben, außer den ausdrücklich mitgelöschten.
 
 Gespeichert in `~/.brain-setup/projekte.json` (für Chats gesperrt, `src/konfig.js`; eine unlesbare Datei wird gemeldet und
 nie überschrieben). Die Zugehörigkeit steht in den Metadaten der Sitzung (`brainProject`). Server: `projekte.go`

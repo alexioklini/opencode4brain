@@ -1,0 +1,68 @@
+// What only shows as drawn (findings of the acceptance, Beta 282): a table's text column keeps room
+// beside a long one, the page »Skills« shows its whole list. Browser as in projekte-browser.test.mjs.
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+
+const at = (p) => fileURLToPath(new URL(p, import.meta.url))
+const own = at("../tools/themes/node_modules/playwright-core/index.mjs")
+const where = process.env.PLAYWRIGHT_CORE || (fs.existsSync(own) ? own : "")
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+async function browsers() {
+  if (!where) return []
+  const pw = await import(where)
+  const out = []
+  if (fs.existsSync(CHROME)) out.push(await pw.chromium.launch({ executablePath: CHROME }).catch(() => null))
+  out.push(await pw.webkit.launch().catch(() => null)) // the Mac's window is WebKit
+  return out.filter(Boolean)
+}
+const shot = (page, name) => process.env.PROJEKTE_BILDER && page.screenshot({ path: `${process.env.PROJEKTE_BILDER}/${name}.png` })
+
+test("a view's table in the chat: »Frage« beside a long »Befund« is readable, no word is cut", async (t) => {
+  const list = await browsers()
+  if (!list.length) return t.skip("no browser")
+  const ui = "../ansichten/skills/brain-ansichten/ui/"
+  const long = "Umsatz: Im dritten Quartal stieg der Umsatz auf 4,35 Mio. Euro, nach 3,90 Mio. Euro im Vorjahresquartal (quartalsbericht.pdf, S. 2). ".repeat(4)
+  const board = { board: 1, title: "T", data: { teil: { columns: { nr: "number", frage: "text", befund: "text", stand: "tone" }, rows: [
+    { nr: 1, frage: "Welche Angaben macht quartalsbericht.pdf zu Umsatz, Zinsergebnis und Ausblick?", befund: long, stand: "ok" }] } },
+    layout: [{ type: "section", title: "Teilfragen", children: [{ type: "table", data: "teil", columns: ["nr", "frage", "befund", "stand"] }] }] }
+  for (const b of list) try {
+    const page = await b.newPage({ viewport: { width: 760, height: 700 } })
+    // the chat's text breaks anywhere (chatview.css); the view is drawn inside it
+    await page.setContent('<style>body{font:15px sans-serif}#h{overflow-wrap:anywhere;width:680px}</style><style>' + fs.readFileSync(at(ui + "board.css"), "utf8") + '</style><div id="h"></div>')
+    await page.addScriptTag({ content: fs.readFileSync(at(ui + "board.js"), "utf8") })
+    await page.evaluate((x) => window.drawBoard(document.getElementById("h"), x, {}), board)
+    const w = await page.evaluate(() => ({ cells: [...document.querySelectorAll("tbody tr:first-child td")].map((x) => x.getBoundingClientRect().width),
+      over: document.querySelector(".bb-scroll").scrollWidth - document.querySelector(".bb-scroll").clientWidth }))
+    await shot(page, "teilfragen")
+    assert.ok(w.cells[1] >= 130, "»Frage« " + w.cells[1])
+    assert.ok(w.cells[2] > w.cells[1], "»Befund« stays the wider one")
+    assert.ok(w.over <= 1, "no sideways scrolling: " + w.over)
+  } finally { await b.close() }
+})
+
+test("the page »Skills«: 13 entries fit on a 900 pt screen; the search finds by name", async (t) => {
+  const [b, ...rest] = await browsers()
+  for (const x of rest) await x.close()
+  if (!b) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  try {
+    const names = ["Agenten", "Ansichten", "Belege gründlich prüfen", "Dokumente gestalten", "Erklären", "Expertengremium", "Infografik", "Mail und Kalender", "Office-Dateien", "Recherche", "Tiefenrecherche", "Übersetzen", "Wissen"]
+    srv.set({ skills: names })
+    const page = await b.newPage({ viewport: { width: 1400, height: 730 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.waitForSelector('[data-go="skills"]')
+    await page.click('#side-nav [data-go="skills"]')
+    await page.waitForSelector("[data-fopen]")
+    await shot(page, "skills")
+    const last = await page.$$eval(".f-list .list-row", (x) => [x.length, x.at(-1).getBoundingClientRect().bottom, innerHeight])
+    assert.equal(last[0], 13)
+    assert.ok(last[1] <= last[2], "the last one ends at " + last[1])
+    await page.fill("#f-q", "tiefen")
+    assert.deepEqual(await page.$$eval(".f-list b", (x) => x.map((e) => e.textContent)), ["Tiefenrecherche"])
+    assert.equal(await page.evaluate(() => document.activeElement.id), "f-q")
+  } finally { srv.close(); await b.close() }
+})
