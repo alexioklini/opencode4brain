@@ -176,6 +176,11 @@ test("chat view: under an answer only a marker »Belege« – it pulses while th
     assert.match(await page.textContent(".cv-text"), /4,53 Mio\. Euro/)
     await turn(true)
     await until((n) => document.querySelectorAll(".cv-bel-u").length === n, shown)
+    // a check that runs and ends without a new result (Beta 287: »wird geprüft« stayed): as it was before
+    await send([{ kind: "laeuft", messageID: "msg_2" }])
+    await until(() => document.querySelector(".cv-bel-mark.cv-bel-running"))
+    await send([{ kind: "aus", messageID: "msg_2" }])
+    await until((n) => !document.querySelector(".cv-bel-running") && document.querySelectorAll(".cv-bel-u").length === n, shown)
     // a click: the window opens its popover for this answer
     await page.click(".cv-bel-mark")
     await until(() => window.saidToWindow.some((x) => x && x.brain === "belege-open"))

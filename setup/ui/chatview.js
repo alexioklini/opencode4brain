@@ -463,8 +463,10 @@
       if (!e || !e.messageID) return;
       var before = JSON.stringify(mine[e.messageID] || null);
       // while a check runs the marker keeps the colour it had and pulses
-      if (e.kind === 'laeuft') { var was = mine[e.messageID]; if (!was || !was.running) mine[e.messageID] = { running: true, was: was ? belCount(was).level : '' }; }
-      else if (e.kind === 'aus') { if (mine[e.messageID] && mine[e.messageID].running) delete mine[e.messageID]; }
+      if (e.kind === 'laeuft') { var was = mine[e.messageID]; if (!was || !was.running) mine[e.messageID] = { running: true, was: was ? belCount(was).level : '', alt: was || null }; }
+      else if (e.kind === 'aus') { var ran = mine[e.messageID];
+        // a check that ends without a result: what the answer had before is shown again
+        if (ran && ran.running) { if (ran.alt) mine[e.messageID] = ran.alt; else delete mine[e.messageID]; } }
       // a check running while the frame was away: still running when it comes back
       else if (e.kind === 'pruefung') { var had = mine[e.messageID]; if (!had || had.running || String(had.at || '') <= String(e.at || '')) mine[e.messageID] = e; }
       // only what changed is drawn anew: the same checks again redrew every answer (flicker)

@@ -78,12 +78,16 @@ function belFileLine(line) {
   const t = String(line).replace(/\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "`$1`")
     // a whole name between marks may hold blanks and brackets: »bericht (geprüft).docx«
     .replace(/`+([^`\n]+\.[a-z\d]{2,5})`+/gi, (_, name) => " " + name.replace(/[^\p{L}\d.]+/gu, "_") + " ").replace(/[*_`]/g, "")
-  if (!(t.match(BEL_FILE_NAMES) || []).length) return false
+  // names, or links to files whatever their words: »[SVG (bearbeitbar)](file:///…/antrag.svg)«
+  const linked = /\]\((?:file:)?[^()\n]*(?:\([^()\n]*\)[^()\n]*)*\.[a-z\d]{2,5}\)/i.test(String(line))
+  if (!linked && !(t.match(BEL_FILE_NAMES) || []).length) return false
   const rest = t.replace(BEL_FILE_NAMES, " ").replace(/\b(?:PDF|SVG|PNG|JPE?G|GIF|WEBP|DOCX|XLSX|PPTX|CSV|HTML|MD|Word|Excel|PowerPoint|und)\b/g, " ")
   // a short label before the names or a remark in brackets says nothing either: »SVG (bearbeitbar): …«,
   // »Bearbeitbare Quelle: …« (mac-test, Beta 287); with a figure in it the line may state something
-  if (/\d/.test(rest)) return false
-  const bare = rest.replace(/\([^()]*\)/g, " ").replace(/^([^:]{0,40}):/, (all, label) => ((label.match(/\p{L}+/gu) || []).length <= 3 ? " " : all))
+  // (the size of a picture is none: »(1312 × 1164 px)«)
+  const sized = rest.replace(/\d+\s*[×x]\s*\d+\s*(?:px|Pixel)?|\d+(?:[.,]\d+)?\s*(?:KB|MB)\b/gi, " ")
+  if (/\d/.test(sized)) return false
+  const bare = sized.replace(/\([^()]*\)/g, " ").replace(/^([^:]{0,40}):/, (all, label) => ((label.match(/\p{L}+/gu) || []).length <= 3 ? " " : all))
   return !/\p{L}/u.test(bare)
 }
 
@@ -1671,6 +1675,10 @@ function createBelege(deps) {
     // sources and every claim was »ohne Quelle«)
     let newestID = ""
     try { const a = belAnswer(await deps.messages(id)); newestID = a ? a.messageID : "" } catch {}
+    // »In diesem Chat prüfen« switched off and on again: the newest answer has its check already –
+    // nothing to run, the window shows it again (both VMs, Beta 287: checked anew, its entry was taken
+    // for a duplicate and »Belege werden geprüft …« stayed)
+    if (!mid && newestID && deps.checked && deps.checked(id, newestID)) return { ok: true, geprueft: true }
     // the round kept when its answer was not checked: as it was
     const keptTurn = offTurns.get(id + " " + (mid || newestID))
     if (keptTurn) {

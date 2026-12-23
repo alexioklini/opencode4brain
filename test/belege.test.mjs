@@ -1461,9 +1461,22 @@ test("quick check: chains, a unit from the header, percent against a share; an e
 test("sentences: lines that only name files are left out, one that says something stays", () => {
   assert.deepEqual(plain(lib.belSentences(["**Dateien** (je SVG-Quelle und PNG, beide im Ergebnisse-Ordner):", "",
     "- [zustandsdiagramm-wpb01-2.svg](Ergebnisse/zustandsdiagramm-wpb01-2.svg) · [PNG](Ergebnisse/zustandsdiagramm-wpb01-2.png)",
-    "- `bericht (geprüft).docx`", "- **SVG (bearbeitbar):** `/Users/x/Brain Agent/Chats/2026-12-23 17.45.00/Ergebnisse/antrag.svg`", "- Bearbeitbare Quelle: [antrag.json](antrag.json)", "- PDF: antrag.pdf (zum Drucken)", "- [foto.jpg](foto.jpg), [ton.mp3](ton.mp3)", "",
+    "- `bericht (geprüft).docx`", "- **SVG (bearbeitbar):** `/Users/x/Brain Agent/Chats/2026-12-23 17.45.00/Ergebnisse/antrag.svg`", "- Bearbeitbare Quelle: [antrag.json](antrag.json)", "- PDF: antrag.pdf (zum Drucken)", "- [SVG (bearbeitbar)](file:///Users/x/Brain%20Agent/Chats/2026-12-23%2017.50.12/Ergebnisse/a.svg)", "- [PNG (1312 × 1164 px)](file:///Users/x/a.png)", "- [PDF](file:///Users/x/a.pdf)",
+    "- [antrag.svg](file:///C:/Users/x/a.svg) (Quelle, bearbeitbar in z. B. Inkscape oder Illustrator)", "- [antrag.png](file:///C:/Users/x/a.png) (1312 × 1368 px)", "- [foto.jpg](foto.jpg), [ton.mp3](ton.mp3)", "",
     "- [umsatz.xlsx](umsatz.xlsx): 12 % mehr Umsatz im Jahr 2026"].join("\n"))),
     ["umsatz.xlsx: 12 % mehr Umsatz im Jahr 2026"])
   assert.equal(lib.belSentences("- Der Kredit wurde laut vertrag.pdf im März genehmigt.").length, 1)
   assert.equal(lib.belSentences("- Kündigungsfrist 3 Monate: vertrag.pdf").length, 1)
+})
+
+// both VMs, Beta 287: off and on again checked the answer anew, the entry was a duplicate, »wird geprüft« stayed
+test("switched on again: an answer that has its check is not checked anew", async () => {
+  const { belege, logged, router } = setup({ extra: { checked: (id, mid) => logged.some(([chat, e]) => chat === id && e.messageID === mid) } })
+  await belege.remember(request())
+  await belege.finished("ses_1")
+  const calls = router.calls.length
+  assert.equal(logged.length, 1)
+  assert.deepEqual(plain(await belege.catchUp("ses_1")), { ok: true, geprueft: true })
+  assert.equal(router.calls.length, calls)
+  assert.equal(logged.length, 1)
 })

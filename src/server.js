@@ -713,12 +713,17 @@ const plugin = {
         const key = sessionID + ":" + entry.messageID
         // »Alle prüfen« writes the answer's entry again (the newest counts)
         if (how && how.update) return void belLog.append(sessionID, entry)
-        if (belDone.has(key)) return
+        if (belDone.has(key)) {
+          // written already: the window must not wait for this one
+          void Promise.resolve(announceBelege({ sessionID, entry: { kind: "aus", messageID: entry.messageID } })).catch(() => {})
+          return
+        }
         belDone.set(key, Date.now())
         if (belDone.size > 500) for (const [k] of belDone) { belDone.delete(k); if (belDone.size <= 400) break }
         belLog.append(sessionID, entry)
       },
       emit: (sessionID, data) => { void Promise.resolve(announceBelege({ sessionID, entry: { kind: data.state, messageID: data.messageID } })).catch(() => {}) },
+      checked: (sessionID, messageID) => belLog.read(sessionID).some((e) => e.kind === "pruefung" && e.messageID === messageID && e.status === "fertig"),
       // each round's sources for the Prüfer, shared by every plugin instance
       rounds: globalThis.__brainBelegeRounds || (globalThis.__brainBelegeRounds = new Map()),
       // what »Alle prüfen« can still check: shared by every plugin instance (the screen's call may reach any)
