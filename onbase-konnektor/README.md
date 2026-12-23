@@ -83,7 +83,8 @@ Dokument jetzt wartet.
   ODBC-Parameter, Tabellennamen entstehen nur aus Nummern, die die Datenbank selbst liefert.
   `onbase_query`: eine Anweisung `SELECT`/`WITH`, höchstens 8000 Zeichen, kein `;`, keine Kommentare,
   kein `INTO`, `EXEC`, `OPENROWSET` … und nichts mit »password« (OnBase speichert Kennwort-Hashes in
-  `useraccount`). Maßgeblich bleiben die Rechte des Logins: nur `db_datareader` vergeben.
+  `useraccount`; diese Tabelle und `itemtypegroup` deshalb nur mit benannten Spalten, ohne `*`) und keine
+  vierteiligen Namen (andere Server). Maßgeblich bleiben die Rechte des Logins: nur `db_datareader` vergeben.
 - **Zeilen und Zeit:** höchstens `grenzen.zeilen_max` Zeilen je Antwort, Abfragen nach
   `sql.abfrage_timeout` Sekunden abgebrochen.
 - **OnBase-Rechte gelten nicht:** der Konnektor liest die Datenbank, nicht über den OnBase-Client – die

@@ -26,6 +26,17 @@ var (
 	forbidden = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|DENY|EXEC|EXECUTE|INTO|OPENQUERY|OPENROWSET|OPENDATASOURCE|OPENXML|BULK|SHUTDOWN|DBCC|BACKUP|RESTORE|WAITFOR|xp_\w+|sp_\w+)\b|password`)
 )
 
+// The tables that hold passwords (as hashes) hand them out with a star, where the word »password«
+// never appears in the text: there the columns must be named. COUNT(*) is no star of columns.
+var (
+	secretTables = regexp.MustCompile(`(?i)\b(useraccount|itemtypegroup)\b`)
+	countStar    = regexp.MustCompile(`(?i)\bCOUNT(_BIG)?\s*\(\s*\*\s*\)`)
+	starColumns  = regexp.MustCompile(`(?i)(\b(SELECT|ALL|DISTINCT|PERCENT|TIES)\s*|,\s*|\.\s*|\bTOP\s*\(?\s*\d+\s*\)?\s*)\*`)
+	// server.database.schema.table: another SQL Server through a linked server
+	otherServer   = regexp.MustCompile(`(?:\[[^\]]+\]|"[^"]+"|[\w$#@]+)\s*\.\s*(?:\[[^\]]*\]|"[^"]*"|[\w$#@]*)\s*\.\s*(?:\[[^\]]*\]|"[^"]*"|[\w$#@]*)\s*\.\s*(?:\[[^\]]+\]|"[^"]+"|[\w$#@]+)`)
+	stringLiteral = regexp.MustCompile(`'(?:[^']|'')*'`)
+)
+
 // refused: a request the service does not run; the text is for the model.
 type refused struct{ text string }
 
@@ -178,7 +189,24 @@ func readOnly(v any) (string, error) {
 	if m := forbidden.FindString(s); m != "" {
 		return "", refused{fmt.Sprintf("%q is not allowed here: only plain SELECTs, no SELECT … INTO, no procedures, nothing about passwords.", m)}
 	}
+	bare := stringLiteral.ReplaceAllString(s, "''")
+	if secretTables.MatchString(bare) && starColumns.MatchString(countStar.ReplaceAllString(bare, "")) {
+		return "", refused{"useraccount and itemtypegroup only with named columns, without *: they also hold passwords, which are never read. Name the columns you need (onbase_columns lists them)."}
+	}
+	if otherServer.MatchString(bare) {
+		return "", refused{"Only OnBase's own database: no names with four parts (another server)."}
+	}
 	return s, nil
+}
+
+// secretColumn: a result column that is a password all the same is not handed out.
+func secretColumn(cols []string) bool {
+	for _, c := range cols {
+		if strings.Contains(strings.ToLower(c), "password") {
+			return true
+		}
+	}
+	return false
 }
 
 func nz(v any) any {

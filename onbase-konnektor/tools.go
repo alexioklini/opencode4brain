@@ -77,7 +77,7 @@ func toolList(c *config) []obj {
 			obj{"customer": customer, "doctype": doctype, "from": from, "to": to, "limit": lim}, "customer"),
 		tool("onbase_search", "OnBase: Suche nach Stichwort", "Documents whose keyword has a value, e.g. a name, a LEI, an account number. Text keywords: match exact (default), prefix or contains; number and date keywords: exact (date YYYY-MM-DD).",
 			obj{"keyword": str("keyword name as in onbase_keywords, or its number"), "value": str("the value to look for"),
-				"match": obj{"type": "string", "enum": []string{"exact", "prefix", "contains"}, "description": "for text keywords (default exact)"},
+				"match":   obj{"type": "string", "enum": []string{"exact", "prefix", "contains"}, "description": "for text keywords (default exact)"},
 				"doctype": doctype, "from": from, "to": to, "limit": lim}, "keyword", "value"),
 		tool("onbase_document", "OnBase: Dokument", "One document: title, type, dates, who stored it, all its keywords with values, and its files (pages, type, size).",
 			obj{"itemnum": item}, "itemnum"),
@@ -324,7 +324,14 @@ WHERE k.keytype LIKE ? ORDER BY k.keytype`, s)
 WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`, []any{s, str("table")}, c.Grenzen.ZeilenMax)
 	case "onbase_query":
 		q, _ := readOnly(args["sql"])
-		return run(q, nil, max)
+		cols, rows, more, err := conn.query(ctx, q, nil, max)
+		if err != nil {
+			return "", err
+		}
+		if secretColumn(cols) {
+			return "", refused{"The result holds a password column, which is never read. Name the columns you need."}
+		}
+		return table(cols, rows, more, w), nil
 	}
 	return "", refused{"unknown tool"}
 }

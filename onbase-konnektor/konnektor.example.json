@@ -22,7 +22,7 @@
     "tls_zertifikat": "",
     "tls_schluessel": "",
     "router": "",
-    "oeffentliche_url": "http://wpbsvr09:8791/mcp",
+    "oeffentliche_url": "http://server.bank.local:8791/mcp",
     "protokoll": ""
   },
   "grenzen": {

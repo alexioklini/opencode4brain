@@ -35,12 +35,12 @@ func TestConfig(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	bad := map[string]string{
-		`{"sql": {"server": "s"}}`:                                                      "datenbank",
-		`{"sql": {"server": "s", "datenbank": "OnBase", "schema": "hsi;--"}}`:           "schema",
-		`{"sql": {"server": "s", "datenbank": "OnBase", "anmeldung": "windows"}}`:       "router",
-		`{"sql": {"server": "s", "datenbank": "OnBase", "anmeldung": "kerberos"}}`:      "anmeldung",
+		`{"sql": {"server": "s"}}`: "datenbank",
+		`{"sql": {"server": "s", "datenbank": "OnBase", "schema": "hsi;--"}}`:                "schema",
+		`{"sql": {"server": "s", "datenbank": "OnBase", "anmeldung": "windows"}}`:            "router",
+		`{"sql": {"server": "s", "datenbank": "OnBase", "anmeldung": "kerberos"}}`:           "anmeldung",
 		`{"sql": {"server": "s", "datenbank": "OnBase"}, "dienst": {"tls_schluessel": "a"}}`: "gemeinsam",
-		`{"sql": {"server": "s", "datenbank": "OnBase", "passwort": "x"}}`:              "unknown field",
+		`{"sql": {"server": "s", "datenbank": "OnBase", "passwort": "x"}}`:                   "unknown field",
 	}
 	for in, want := range bad {
 		if _, err := parseConfig([]byte(in)); err == nil || !strings.Contains(err.Error(), want) {
@@ -163,6 +163,7 @@ type fakeDB struct {
 	args           [][]any
 	answer         func(q string, args []any) ([]string, [][]any)
 	fail           error
+	hang           bool // a query that never ends by itself
 }
 
 type fakeConn struct{ db *fakeDB }
@@ -170,6 +171,10 @@ type fakeConn struct{ db *fakeDB }
 func (f fakeConn) close() {}
 func (f fakeConn) query(ctx context.Context, q string, args []any, max int) ([]string, [][]any, bool, error) {
 	f.db.asked, f.db.args = append(f.db.asked, q), append(f.db.args, args)
+	if f.db.hang {
+		<-ctx.Done()
+		return nil, nil, false, sqlError{ctx.Err().Error()}
+	}
 	if f.db.fail != nil {
 		return nil, nil, false, f.db.fail
 	}
@@ -345,12 +350,63 @@ func TestManifest(t *testing.T) {
 	}
 	data, _ := json.Marshal(frag)
 	for _, want := range []string{`"/mcp/servers/onbase/url"`, `"X-OnBase-Password":"{file:konnektor-zugang/onbase/ONBASE_PASSWORD}"`,
-		`"codemode"`, `"connectors":{"onbase"`, `"kind":"secret"`} {
+		`"/mcp/servers/onbase/codemode"`, `"connectors":{"onbase"`, `"kind":"secret"`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("%s not in %s", want, data)
 		}
 	}
 	if strings.Contains(strings.ToLower(string(data)), "tambas") {
 		t.Error("TAMBAS in the OnBase manifest")
+	}
+}
+
+// onbase_query reaches neither OnBase's password hashes (also not with a star, where the word never
+// appears) nor another server.
+func TestQueryKeepsPasswordsAndOtherServers(t *testing.T) {
+	for _, q := range []string{
+		"SELECT * FROM hsi.useraccount", "SELECT TOP 5 * FROM hsi.useraccount", "SELECT TOP (5) * FROM [hsi].[useraccount]", "SELECT u.* FROM hsi.UserAccount u",
+		"SELECT DISTINCT * FROM hsi.useraccount", "SELECT username, * FROM hsi.useraccount", "WITH x(a,b) AS (SELECT * FROM hsi.useraccount) SELECT a FROM x",
+		"SELECT i.itemnum, g.* FROM hsi.itemdata i JOIN hsi.itemtypegroup g ON g.itemtypegroupnum = i.itemtypegroupnum",
+		"SELECT userpassword FROM hsi.useraccount", "SELECT name FROM anderer.db.dbo.tabelle", "SELECT 1 FROM [srv].[db]..[t]",
+	} {
+		if _, err := readOnly(q); err == nil {
+			t.Errorf("taken: %s", q)
+		}
+	}
+	for _, q := range []string{
+		"SELECT COUNT(*) FROM hsi.useraccount", "SELECT username FROM hsi.useraccount WHERE usernum = 1", "SELECT * FROM hsi.itemdata", "SELECT TOP 5 i.* FROM hsi.itemdata i",
+		"SELECT u.username, COUNT( * ) AS n FROM hsi.itemdata i JOIN hsi.useraccount u ON u.usernum = i.usernum GROUP BY u.username",
+		"SELECT itemnum FROM OnBase.hsi.itemdata WHERE itemname = 'a.b.c.d'", "SELECT usernum * 2 AS x FROM hsi.useraccount", "SELECT 1.5 AS a",
+	} {
+		if _, err := readOnly(q); err != nil {
+			t.Errorf("refused: %s: %v", q, err)
+		}
+	}
+	if !secretColumn([]string{"a", "UserPassword"}) || secretColumn([]string{"username"}) {
+		t.Error("secretColumn")
+	}
+}
+
+// One call never holds the SQL Server longer than the settings say (sql.abfrage_timeout was read but
+// applied to nothing until 23.12.2026).
+func TestCallHasATimeLimit(t *testing.T) {
+	if got := callLimit(testConfig(t, nil)); got != 135*time.Second {
+		t.Errorf("limit %s", got)
+	}
+	was := callLimit
+	callLimit = func(*config) time.Duration { return 50 * time.Millisecond }
+	defer func() { callLimit = was }()
+	db := &fakeDB{user: "anna", password: "Geheim-ä1", hang: true}
+	_, url := startService(t, testConfig(t, nil), db)
+	anna := client{t, url, map[string]string{"X-OnBase-User": "anna", "X-OnBase-Password": "Geheim-ä1"}}
+	start := time.Now()
+	if text, isErr := anna.tool("onbase_query", map[string]any{"sql": "SELECT 1 AS a FROM x.y"}); !isErr || text != tooLong {
+		t.Error(text)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if text, isErr := anna.tool("onbase_guide", nil); isErr {
+		t.Error("without the database: ", text)
 	}
 }

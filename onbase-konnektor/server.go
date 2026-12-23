@@ -32,6 +32,7 @@ const (
 	badLogin  = "OnBase refused the login. The user checks user and password in Brain Agent: Konnektoren → OnBase → Zugangsdaten. Tell the user; do not retry."
 	lockedOut = "Too many failed OnBase logins from this user; the connector waits a few minutes before it tries again. The user checks user and password in Brain Agent: Konnektoren → OnBase → Zugangsdaten."
 	failed    = "OnBase could not answer just now. Try again later."
+	tooLong   = "OnBase took too long and the query was stopped. Narrow it (a customer, a period, fewer tables) – do not send the same query again."
 )
 
 var legacy = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
@@ -90,6 +91,11 @@ func newService(c *config, open opener, logger *log.Logger) *service {
 	return s
 }
 
+// callLimit: how long one tool call may take, signing in included.
+var callLimit = func(c *config) time.Duration {
+	return time.Duration(c.SQL.AnmeldeTimeout+c.SQL.AbfrageTimeout) * time.Second
+}
+
 func (s *service) call(ctx context.Context, n string, args obj, user, password string) (string, bool) {
 	if !knownTool(s.cfg, n) {
 		return "", false
@@ -102,6 +108,10 @@ func (s *service) call(ctx context.Context, n string, args obj, user, password s
 			return lockedOut, true
 		}
 	}
+	// sql.abfrage_timeout holds for the whole call (several queries): then the driver cancels the query
+	// at the SQL Server
+	ctx, cancel := context.WithTimeout(ctx, callLimit(s.cfg))
+	defer cancel()
 	open := func() (querier, error) {
 		q, err := s.open(ctx, s.cfg, user, password)
 		if errors.Is(err, errLogin) {
@@ -114,6 +124,9 @@ func (s *service) call(ctx context.Context, n string, args obj, user, password s
 	text, isErr, err := callTool(ctx, s.cfg, n, args, open)
 	var u unreachable
 	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		s.log.Printf("tools/call %s: Zeitlimit", n)
+		return tooLong, true
 	case errors.Is(err, errLogin):
 		return badLogin, true
 	case errors.As(err, &u):
