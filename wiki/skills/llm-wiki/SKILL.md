@@ -14,7 +14,7 @@ Rules:
 - **Read the text version, never the original.** `read` gives nothing for PDF or Office. Hits, file lists and source pages name the text as `Text:`; for a text file it is the file itself.
 - **Answer from the collections, not from the web.** A question about the user's knowledge (Handbuch, Produkte, Richtlinien …) is never looked up with web search; when `search` finds nothing, say so and name what was searched.
 - **Originals are never edited, moved or renamed.**
-- **Rights first.** Before writing `guard --right write --wiki NAME`, before answering `guard --right read`. Exit 3 = denied: say which right is missing.
+- **Rights first.** Before writing `guard --right write --wiki NAME`; reading needs no check of its own, `search` and `files` refuse by themselves. Exit 3 = denied: say which right is missing.
 
 ## Which collections
 
@@ -37,8 +37,8 @@ Run `sync --wiki NAME` when you start working with a collection: cheap; it takes
 
 A question about a collection as a whole ("worum geht es in …", "was steht im Wissen"): do not search for the words of the question and do not ask which document. Run `files` (and read `index.md` if there is one), skim the titles and the start of a few texts, and answer with a short overview of the topics, naming some files.
 
-1. `wiki.py search "<words>"`. It finds pages by content and files by name, folder, title and headings (not content); a file with a summary shows up as its page. Search with words a title would hold ("angebot 2025"). No hit: `grep "<pattern>"` searches the texts.
-2. Read the candidate pages, their `[[links]]`, and the `Text:` path of a file (long texts in parts).
+1. `wiki.py search "<words>"`. One call with the words of the question finds pages, files by name and headings, and the files whose text holds the words, with the lines to read. Mostly that is all you need: no `chat`, `guard`, `list`, `sync` or `files` before it. Nothing fitting: once more with other words, then `grep "<pattern>"`; still nothing: say so.
+2. Read the `Text:` path of the best files (long texts at the lines named) and the candidate pages with their `[[links]]`. As soon as the question is answered, answer.
 3. Answer with `[[wikilink]]` citations or the file name and its `Original:` link; name the collection. Where nothing covers it, say so; mention collections the last line of `search` lists as not in this chat.
 4. Offer to keep a substantive answer as `synthesis/<slug>.md` (needs `write`).
 

@@ -680,7 +680,9 @@ Seiten schreibt weiterhin das Modell, die App öffnet dafür einen Chat. Siehe
   bei UNC-Pfaden.
 - **Umwandlung** ist so gut wie markitdown: Tabellen und Spaltensatz in PDFs kommen nicht immer
   sauber an. Ein Scan ohne OCR ergibt keinen Text.
-- **Dateisuche** findet nur über Namen und Überschriften; den Inhalt durchsucht `grep`.
+- **Dateisuche** findet über Namen und Überschriften und nennt (seit 2.0.18, nur in der Ausgabe für das Modell) die Dateien, deren Text die
+  Wörter enthält, mit Zeilennummern. Den Text selbst zeigt sie nie: Programmausgaben prüft der PII-Dienst nur schnell, mit `read`
+  gelesene Dateien ganz. Zeilen zeigt nur `grep`.
 - **Änderungszeit** einer Datei gilt, wie sie der letzte Abgleich sah.
 - **Vorab-Prüfung** hilft nur, wenn der Agent die Textfassung mit `read` liest. Ein Ausschnitt
   einer Datei kostet an seinen beiden Enden weiterhin Erkennung.

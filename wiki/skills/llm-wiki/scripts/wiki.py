@@ -1330,6 +1330,52 @@ def scope_note(registry: dict, roots: list[tuple[str, Path]]) -> str:
     return line
 
 
+CONTENT_FILES, CONTENT_BYTES, CONTENT_SECONDS = 5, 40_000_000, 4.0
+
+
+def search_content(roots, query: str) -> list[dict]:
+    """The files whose text holds the words of the query, best first: `search` finds files by name and
+    headings only, and models then needed several more calls (measured 23.12.2026). A word counts by its
+    first letters (»Fristen« finds »Frist«); bounded in bytes and time, so a large collection stays quick.
+    Only the numbers of the lines come back, never their text: the output of a program is searched for
+    personal data only quickly, a file that is read in full (docs/pii-schutz.md)."""
+    words = [w for w in re.findall(r"[^\W_]{3,}", query.lower()) if w not in {"der", "die", "das", "und", "für", "mit", "von", "ein", "eine", "the", "and", "for"}]
+    stems = list(dict.fromkeys(w[:6] if len(w) > 7 else w[:5] if len(w) > 5 else w for w in words))[:8]
+    if not stems:
+        return []
+    end, left, found = time.monotonic() + CONTENT_SECONDS, CONTENT_BYTES, []
+    for name, root in roots:
+        try:
+            index = json.loads((root / ".wiki-cache" / "imports" / "index.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for entry in index.values():
+            if left <= 0 or time.monotonic() > end:
+                break
+            markdown = entry.get("markdown")
+            path = corpus_module().local_text(root, str(markdown)) if markdown else None
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace") if path and path.is_file() else ""
+            except OSError:
+                continue
+            left -= len(text)
+            low = text.lower()
+            has = [s for s in stems if s in low]
+            if not has or len(has) * 2 < len(stems):
+                continue
+            lines = []
+            for number, line in enumerate(text.splitlines(), 1):
+                here = sum(1 for s in has if s in line.lower())
+                if here and line.strip():
+                    lines.append((-here, line.lstrip().startswith("#"), number))
+            lines.sort()
+            source = entry.get("source", "")
+            found.append({"wiki_name": name, "title": Path(source).name, "path": str(path), "original": file_url(source),
+                          "score": len(has), "lines": sorted(n for _, _, n in lines[:5]), "hits": len(lines)})
+    found.sort(key=lambda r: (-r["score"], -r["hits"], r["title"].lower()))
+    return found[:CONTENT_FILES]
+
+
 def cmd_search(args) -> int:
     """Files and pages together; a file that has a page shows up through its page."""
     registry = load_registry()
@@ -1389,7 +1435,16 @@ def cmd_search(args) -> int:
             print(f"      Text:     {row['path']}")
             print(f"      Original: {row['original']}")
             print(f"      {row['folder']}, {format_size(row['bytes'])}, {str(row['updated'])[:10]}")
-        if not results and not files:
+        content = [] if args.type and args.type != "file" else search_content(roots, args.query)
+        if content:
+            print(("\n" if results or files else "") + "with the words in the text (read `Text:` at these lines):")
+        for rank, row in enumerate(content, 1):
+            prefix = f"[{row['wiki_name']}] " if several else ""
+            print(f"{rank:2}. {prefix}{row['title']}")
+            print(f"      Text:     {row['path']}")
+            print(f"      Original: {row['original']}")
+            print(f"      Lines:    {', '.join(map(str, row['lines']))}" + (f" ({row['hits']} in all)" if row["hits"] > len(row["lines"]) else ""))
+        if not results and not files and not content:
             print("no matches")
         if not args.wiki:
             print(scope_note(registry, roots))

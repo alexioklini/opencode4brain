@@ -139,6 +139,13 @@ class CorpusTest(unittest.TestCase):
         text = self.box.run("search", "mietvertrag").stdout
         self.assertIn("Text:     " + str(self.folder / "vertrag" / "mietvertrag-2025.md"), text)
         self.assertNotIn("kündigt", text)
+        # the lines in the texts too, in the output for the model (measured 23.12.2026: several calls less)
+        # – but never a line itself: a program's output is searched for personal data only quickly
+        out = self.box.run("search", "Reisekosten").stdout
+        self.assertIn("with the words in the text", out)
+        self.assertRegex(out, r"notiz\.txt\n +Text: .*\n.*\n +Lines: +1\n")
+        self.assertNotIn("gelten", out)
+        self.assertNotIn("Herr", self.box.run("search", "Beispiel kündigt").stdout)
         hits = self.run_json("grep", "Reisekosten")  # the explicit second step still reads the texts
         self.assertEqual([Path(hit["source"]).name for hit in hits], ["notiz.txt"])
 
