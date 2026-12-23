@@ -236,3 +236,19 @@ test("settings: the base folder of projects and chats is chosen and given back",
     assert.deepEqual(w.errors, [])
   } finally { await w.end() }
 })
+
+test("projects: with an empty team project the newest chat is whole in sight at the Mac's usual window size", async (t) => {
+  const w = await open(t, { projekte: { projekte: [{ id: "prj_a", name: "Archivteam" }, { id: "prj_t", name: "Abnahme Wissen" }], standard: "prj_t" } })
+  if (!w) return
+  try {
+    const { page } = w
+    await page.setViewportSize({ width: 1400, height: 692 }) // mac-test, Beta 284
+    const see = await page.evaluate(() => {
+      const box = document.querySelector("#side-chats").getBoundingClientRect(), row = document.querySelector("[data-chat]").getBoundingClientRect()
+      return { row: row.bottom, end: box.bottom, order: [...document.querySelectorAll("[data-pro]")].map((x) => x.dataset.pro) }
+    })
+    await w.shot("klein")
+    assert.ok(see.row <= see.end, `the chat ends at ${see.row}, the list at ${see.end}`)
+    assert.deepEqual(see.order, ["prj_t", "prj_a"], "the default first")
+  } finally { await w.end() }
+})

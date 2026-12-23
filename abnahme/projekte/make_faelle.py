@@ -36,7 +36,7 @@ CASES = [
      "schritte": [{"fenster": True}, {"klicke": "Neu", "linkes": True, "wort": True}, {"warte_auf_text": "Neues Projekt", "max_s": 15},
                   {"warte_auf_text": "Belege prüfen", "max_s": 40}, {"screenshot": "seite"},
                   {"klicke": "Name", "rechtes": True, "wort": True}, {"tippe": NAME}, {"klicke": "Speichern", "rechtes": True},
-                  {"warte_auf_text": "Noch keine Chats", "max_s": 20}, {"screenshot": "liste"},
+                  {"warte_bis_weg": "Neues Projekt", "max_s": 20}, {"warte_auf_text": NAME, "max_s": 10}, {"screenshot": "liste"},
                   {"klicke": "Neuer Chat", "linkes": True}, {"warte": 5}, {"klicke": "Kein Projekt", "rechtes": True},
                   {"warte_auf_text": "Projekt dieses Chats", "max_s": 10}, {"screenshot": "menue"}, {"klicke": NAME, "rechtes": True},
                   {"warte_bis_weg": "Kein Projekt", "max_s": 20}, {"screenshot": "verschoben"}]},

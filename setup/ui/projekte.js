@@ -20,7 +20,9 @@ function proOpen(id) { return store('open.pro.' + id) !== '0'; }
 function proSide(chats, searching) {
   var html = '<div class="group chats-head">Projekte<span class="group-links"><button class="group-link" data-pro-new title="Neues Projekt">' + icon('plus') + 'Neu</button></span></div>';
   if (state.projectsError) return html + '<div class="side-callout">' + icon('alert') + '<div>' + esc(state.projectsError) + '</div></div>';
-  (state.projects || []).forEach(function (p) {
+  // the default project first: new chats begin there
+  var order = (state.projects || []).slice().sort(function (a, b) { return (b.id === state.defProject) - (a.id === state.defProject); });
+  order.forEach(function (p) {
     var whole = (state.chats || []).filter(function (c) { return c.project === p.id; });
     var named = searching && matches(p.name + ' ' + (p.beschreibung || ''));
     var mine = (named ? whole : chats).filter(function (c) { return c.project === p.id; });
@@ -29,15 +31,17 @@ function proSide(chats, searching) {
     var unread = !open && mine.some(function (c) { return c.unread; }), busy = !open && mine.some(function (c) { return c.state === 'busy'; });
     html += '<div class="item pro-item' + (isView('projekt', p.id) ? ' on' : '') + (unread ? ' unread' : '') + '" data-pro="' + esc(p.id) + '" role="button" tabindex="0" aria-expanded="' + open + '"' +
       (p.beschreibung ? ' title="' + esc(p.beschreibung) + '"' : '') + '>' +
-      '<span class="chev' + (open ? ' open' : '') + '">' + icon('chevron') + '</span>' +
+      '<span class="chev' + (open && whole.length ? ' open' : '') + '">' + (whole.length ? icon('chevron') : '') + '</span>' +
       '<span class="item-main"><span class="item-title">' + esc(p.name) + '</span></span>' +
       (std ? '<span class="pill pill-muted">Standard</span>' : '') + (busy || unread ? '<span class="pro-mark"><span class="mark ' + (busy ? 'm-busy' : 'm-unread') + '"></span></span>' : '') +
       '<span class="count">' + whole.length + '</span>' +
       '<button class="more-btn" data-pro-chat="' + esc(p.id) + '" title="Neuer Chat in diesem Projekt" aria-label="Neuer Chat in ' + esc(p.name) + '">' + icon('plus') + '</button>' +
       '<button class="more-btn" data-pro-menu="' + esc(p.id) + '" title="Mehr" aria-label="Mehr zu ' + esc(p.name) + '">' + icon('more') + '</button></div>';
-    if (!open) return;
+    // an empty project is one line: with a »Noch keine Chats.« below it the first chat slid out of
+    // sight in a window of usual size (mac-test, Beta 284)
+    if (!open || !whole.length) return;
     var all = searching || (state.proMore || {})[p.id], list = all ? mine : mine.slice(0, PRO_CHATS);
-    html += '<div class="sub-list pro-chats">' + (list.length ? list.map(chatItem).join('') : '<div class="empty">' + (whole.length ? 'Keine weiteren Chats.' : 'Noch keine Chats.') + '</div>') +
+    html += '<div class="sub-list pro-chats">' + (list.length ? list.map(chatItem).join('') : '<div class="empty">Keine weiteren Chats.</div>') +
       (mine.length > list.length ? '<button class="more-link" data-pro-more="' + esc(p.id) + '">Weitere ' + (mine.length - list.length) + ' Chats anzeigen</button>' : '') + '</div>';
   });
   return html;
