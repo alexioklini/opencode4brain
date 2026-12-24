@@ -414,6 +414,45 @@ func TestGUIListThatDidNotOpen(t *testing.T) {
 	}
 }
 
+// Only controls of Brain Agent's own windows count: a button of the same name in a window behind it is
+// never clicked (mac-test, Beta 294: »Abbrechen« of Apple's installer).
+func TestGUIOnlyButtonsOfBrainAgent(t *testing.T) {
+	at := func(x, y int) *struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	} {
+		return &struct {
+			X      int `json:"x"`
+			Y      int `json:"y"`
+			Width  int `json:"width"`
+			Height int `json:"height"`
+		}{x, y, 100, 20}
+	}
+	installer := []element{{App: "Install Command Line Developer Tools", Role: "dialog"}, {Depth: 2, Role: "button", Name: "Abbrechen", Box: at(1600, 670)}}
+	brain := []element{{App: "Brain Setup", Role: "window", Name: "Brain-Agent"}, {Depth: 3, Role: "button", Name: "Abbrechen", Box: at(1500, 1040)}}
+	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Sind alle informiert?", X: 1200, Y: 900, Width: 300, Height: 20}}}}
+	st.Elements = append(append([]element{}, installer...), brain...)
+	dir, state := setup(t, st, oneCase(`[{"klicke": "Abbrechen", "rolle": "Knopf"}]`))
+	out, _ := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	got := strings.Join(calls(t, state), "\n")
+	if !strings.Contains(got, "click 1550 1050") || strings.Contains(got, "click 1650 680") {
+		t.Fatalf("clicked the button of another program:\n%s\n%s", got, out)
+	}
+	if n := len(ownWindows(installer)); n != 0 {
+		t.Errorf("%d controls of another program kept", n)
+	}
+	if n := len(ownWindows([]element{{Role: "button", Name: "Mehr"}})); n != 1 {
+		t.Error("a list without programs must stay as it is")
+	}
+	for app, want := range map[string]bool{"brain-setup-app.exe": true, "Hex": true, "Mail": false, "TextEdit": false, "OUTLOOK.EXE": false} {
+		if ownApp(app) != want {
+			t.Errorf("%s: %v", app, !want)
+		}
+	}
+}
+
 // The bar above the chat moves after a new chat: the button is looked up again before the click. The
 // fake goes on one screen with every call; for some length the bar moves right after the first look.
 func TestGUIButtonOfTheBarThatMoves(t *testing.T) {

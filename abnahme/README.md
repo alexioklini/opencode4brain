@@ -798,6 +798,8 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   »Wissen«/»Skills«, die ein Popup öffnen) und sucht den Knopf direkt vor dem Klick noch einmal, bis er
   stehen bleibt (die Leiste rückt nach einem neuen Chat); `neu` sucht danach nur in Text, der mit dem Popup kam –
   sonst traf eine Zeile wie »Abnahme Produkte« den Chattext dahinter (Beta 105, mac-test).
+- Knöpfe und Felder sucht der Treiber nur in den Fenstern von Brain Agent (dazu Hex und der Dateidialog
+  des Systems), nie in einem fremden Fenster dahinter (Beta 294, mac-test).
 - Ausgangslage vor dem ersten Schritt: zweimal Escape; ist noch ein Dateidialog oder eine
   PII-Prüfung eines früheren Falls offen, weitere Escape. Ist eine Abfrage des Systems offen
   („Darf „Brain Setup“ auf dein Mikrofon zugreifen?“), endet der Fall sofort mit dieser Meldung –

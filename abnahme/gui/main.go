@@ -144,6 +144,8 @@ func (o osm) text() ([]textBox, error) {
 }
 
 type element struct {
+	App   string `json:"app"`   // only on a window (depth 0): the program it belongs to
+	Depth int    `json:"depth"` // 0 = a window; its controls follow it
 	Ref   string `json:"ref"`
 	Role  string `json:"role"`
 	Name  string `json:"name"`
@@ -169,7 +171,37 @@ func (o osm) elements() ([]element, error) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		return nil, err
 	}
-	return res.Tree.Elements, nil
+	return ownWindows(res.Tree.Elements), nil
+}
+
+// ownWindows keeps the controls of Brain Agent's own windows (and of Hex, which records for it, and
+// of the system's file dialog it opens). The list covers every window on the screen: mac-test took
+// »Antworten« of Apple Mail (Beta 291) and »Abbrechen« of Apple's installer (Beta 294) for a button of
+// the app behind which they stood. A list that names no program is left as it is.
+func ownWindows(els []element) []element {
+	named := false
+	for _, e := range els {
+		named = named || (e.Depth == 0 && e.App != "")
+	}
+	if !named {
+		return els
+	}
+	out, own := []element{}, false
+	for _, e := range els {
+		if e.Depth == 0 {
+			own = ownApp(e.App)
+		}
+		if own {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func ownApp(app string) bool {
+	a := strings.ToLower(app)
+	return strings.HasPrefix(a, "brain setup") || strings.HasPrefix(a, "brain-setup") || a == "hex" || a == "hex.exe" ||
+		strings.Contains(a, "openandsavepanel") || a == "pickerhost.exe"
 }
 
 // ---- finding what a person reads ---------------------------------------------------------------
