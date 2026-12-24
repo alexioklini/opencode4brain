@@ -566,7 +566,7 @@
     var k = partKey(m, i);
     if (p.type === 'text') {
       if (!p.text && !p._live) return '';
-      return '<div class="cv-text" data-k="' + k + '">' + (p._live ? '<div class="cv-stable"></div><div class="cv-tail"></div>' : md.render(p.text || '')) + '</div>';
+      return '<div class="cv-text" data-k="' + k + '"' + (p._live ? ' data-live="1"></div>' : '>' + md.render(p.text || '') + '</div>');
     }
     if (p.type === 'reasoning') {
       if (!p.text && !p._live) return '';
@@ -802,7 +802,7 @@
   // afterDraw: what a drawn message needs next – live text, views, cards beside steps.
   function afterDraw(el, m) {
     (m.content || []).forEach(function (p, i) {
-      if (p.type === 'text' && p._live) { p._stable = 0; drawLive(m, i); }
+      if (p.type === 'text' && p._live) { p._stable = p._nodes = 0; drawLive(m, i); }
     });
     views(el);
     placeAsks();
@@ -839,15 +839,33 @@
       }
       return;
     }
-    var stable = box.querySelector('.cv-stable'), tail = box.querySelector('.cv-tail');
-    if (!stable || !tail) return;
-    var text = p.text || '', b = md.safeBoundary(text);
-    if (b > (p._stable || 0)) {
-      stable.insertAdjacentHTML('beforeend', md.render(text.slice(p._stable || 0, b)));
-      p._stable = b;
-      views(stable);
-    }
-    tail.innerHTML = md.render(text.slice(p._stable || 0));
+    if (!box.hasAttribute('data-live')) return;
+    // finished blocks (the first _nodes of the box, up to _stable in the text) are not looked at again
+    var text = p.text || '', from = p._stable || 0, first = p._nodes || 0, b = Math.max(from, md.safeBoundary(text));
+    var fresh = document.createElement('template'), done = 0;
+    if (b > from) { fresh.innerHTML = md.render(text.slice(from, b)); done = fresh.content.childNodes.length; }
+    var rest = document.createElement('template');
+    rest.innerHTML = md.render(text.slice(b));
+    fresh.content.appendChild(rest.content);
+    grown(box, fresh.content, first);
+    if (b > from) { p._stable = b; p._nodes = first + done; views(box); }
+  }
+  // grown: `el` gets the content of `now`, from its child `at` on; what is there already stays the same
+  // element. Drawn anew with each piece of text, the line under the mouse was gone before its wheel event
+  // came (Safari), and a list that ended moved to another place and took the reader along (Beta 299).
+  function grown(el, now, at) {
+    var i = at || 0;
+    Array.prototype.slice.call(now.childNodes).forEach(function (n) {
+      var old = el.childNodes[i++];
+      if (!old) { el.appendChild(n); return; }
+      if (old.isEqualNode(n)) return;
+      if (old.nodeType === 3 && n.nodeType === 3) { old.data = n.data; return; }
+      if (old.nodeType !== 1 || old.nodeName !== n.nodeName) { el.replaceChild(n, old); return; }
+      Array.prototype.slice.call(old.attributes).forEach(function (a) { if (!n.hasAttribute(a.name)) old.removeAttribute(a.name); });
+      Array.prototype.forEach.call(n.attributes, function (a) { if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value); });
+      grown(old, n);
+    });
+    while (el.childNodes.length > i) el.removeChild(el.lastChild);
   }
 
   // ---- events ------------------------------------------------------------------------------------

@@ -847,6 +847,75 @@ test("a running answer: one notch up or Page Up lets go of the end for good, dow
   }
 })
 
+test("a running answer grows in place: what is written stays the same element, a list that ends takes nobody along (mac- and win-test, Beta 299)", async (t) => {
+  const pw = await import(process.env.PLAYWRIGHT_CORE || "playwright-core").catch(() => null)
+  const engines = pw ? [["webkit", await pw.webkit.launch().catch(() => null)], ["chrome", await pw.chromium.launch({ headless: true, executablePath: CHROME }).catch(() => null)]].filter((e) => e[1]) : []
+  t.after(() => Promise.all(engines.map((e) => e[1].close())))
+  if (!engines.length) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const sessionID = "ses_custom", assistantMessageID = "m9"
+  const rich = "# Titel\n\nEin **fetter** Satz mit `code` und [Link](https://example.org/a).\nZweite Zeile.\n\n1. Eins\n2. Zwei\n   - innen a\n   - innen *b*\n\n3. Drei\n\n- [ ] offen\n- [x] fertig\n\n> Ein Zitat\n> geht weiter\n\n| A | B |\n|---|---:|\n| x | 1 |\n| y | 2 |\n\n```js\nconst a = 1\n\nconst b = '<b>'\n```\n\nDanach ein Absatz.\n\n---\n\n12. Zwölf\n\n13. Dreizehn & Schluss"
+  for (const [name, b] of engines) {
+    const srv = await start(ui)
+    let iv = null
+    try {
+      srv.set({ messages: [{ id: "m0a", type: "user", text: "Frage", time: { created: 1 } }] })
+      const open = async () => {
+        const page = await b.newPage({ viewport: { width: 900, height: 700 } })
+        await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=${sessionID}`)
+        await page.waitForFunction(() => document.querySelectorAll(".cv-msg").length === 1)
+        await page.waitForTimeout(300)
+        for (const e of ["execution.started", "step.started", "text.started"]) srv.event("session." + e, { sessionID, assistantMessageID, ordinal: 0 })
+        await page.waitForSelector(".cv-text[data-live]", { state: "attached" })
+        return page
+      }
+      const delta = (d) => srv.event("session.text.delta", { sessionID, assistantMessageID, ordinal: 0, delta: d })
+      // 1. piece by piece it is exactly what drawing it anew gives
+      let page = await open()
+      for (const size of [3, 11]) {
+        if (size === 11) { await page.close(); page = await open() }
+        for (let at = 0; at < rich.length; at += size) {
+          delta(rich.slice(at, at + size))
+          const n = Math.min(at + size, rich.length)
+          const r = await page.evaluate(async ({ text, first }) => {
+            const md = window.brainMarkdown, box = document.querySelector(".cv-text[data-live]")
+            if (first) window.want = { from: 0, done: "" }
+            const w = window.want, b = Math.max(w.from, md.safeBoundary(text))
+            if (b > w.from) { w.done += md.render(text.slice(w.from, b)); w.from = b }
+            const d = document.createElement("div"); d.innerHTML = w.done + md.render(text.slice(b))
+            for (let k = 0; k < 60 && box.innerHTML !== d.innerHTML; k++) await new Promise((ok) => setTimeout(ok, 10))
+            return { got: box.innerHTML, want: d.innerHTML }
+          }, { text: rich.slice(0, n), first: at === 0 })
+          assert.equal(r.got, r.want, `${name}, pieces of ${size}, after ${n} characters`)
+        }
+      }
+      await page.close()
+      // 2. a long list, open for seconds, then ended by a piece that stops at a blank line
+      page = await open()
+      const begin = (n) => `${n}. Ein kurzer erfun`, rest = "dener Satz über Musik.\n\n"
+      let k = 1, ends = 0
+      delta(begin(1))
+      const item = () => { k++; delta(rest + begin(k)) }
+      while (k < 80) { item(); await new Promise((ok) => setTimeout(ok, 8)) }
+      await page.waitForFunction(() => document.querySelectorAll(".cv-text[data-live] li").length >= 80)
+      await page.evaluate(() => { window.kept = document.querySelectorAll(".cv-text[data-live] li")[40] })
+      await page.mouse.move(450, 300)
+      iv = setInterval(() => { if (k % 30 === 0) { ends++; delta(rest); k++; delta(begin(k)) } else item() }, 40)
+      await page.waitForTimeout(200)
+      await page.mouse.wheel(0, -600)
+      await page.waitForTimeout(900)
+      const pos = () => page.evaluate(() => document.querySelector("#cv-scroll").scrollTop)
+      const a = await pos()
+      const until = ends + 2
+      while (ends < until) await page.waitForTimeout(100)
+      await page.waitForTimeout(300)
+      assert.ok(Math.abs(await pos() - a) < 2, `${name}: from ${a} to ${await pos()} without the reader`)
+      assert.ok(await page.evaluate(() => window.kept.isConnected), name + ": a finished line stays the same element")
+      await page.close()
+    } finally { clearInterval(iv); srv.close() }
+  }
+})
+
 test("window: a check that ends while its list is being fetched stays (mac-test, Beta 294: »Noch nichts geprüft« beside a red marker)", async (t) => {
   const b = await browser()
   if (!b) return t.skip("no playwright-core or browser")

@@ -39,7 +39,7 @@ button { font: inherit; color: inherit; }
 
 /* the answer */
 .cv-text { overflow-wrap: anywhere; font-family: var(--font-answer); font-size: var(--answer-size); }
-.cv-text > :first-child, .cv-stable > :first-child { margin-top: 0; }
+.cv-text > :first-child { margin-top: 0; }
 .cv-text p, .cv-text ul, .cv-text ol, .cv-text blockquote, .cv-text .cv-table, .cv-text .cv-code { margin: 0 0 12px; }
 .cv-text h1, .cv-text h2, .cv-text h3, .cv-text h4, .cv-text h5, .cv-text h6 { margin: 18px 0 8px; line-height: 1.3; font-weight: 600; }
 .cv-text h1 { font-size: 1.35em; } .cv-text h2 { font-size: 1.2em; } .cv-text h3 { font-size: 1.07em; } .cv-text h4, .cv-text h5, .cv-text h6 { font-size: 1em; }

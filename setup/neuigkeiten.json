@@ -168,14 +168,21 @@
   ],
   "eintraege": [
     {
-      "beta": 299,
+      "beta": 300,
       "datum": "2026-12-24",
       "titel": "Mitlesen, während geschrieben wird",
       "punkte": [
         {
           "titel": "Mitlesen, während geschrieben wird",
           "text": "Scrollst du in einer laufenden Antwort nach oben, bleibt der Chat an deiner Stelle. Gehst du wieder ans Ende, läuft er mit."
-        },
+        }
+      ]
+    },
+    {
+      "beta": 299,
+      "datum": "2026-12-24",
+      "titel": "Bilder nicht senden",
+      "punkte": [
         {
           "titel": "Bilder nicht senden",
           "text": "Nach »Nicht senden« fragt Brain Agent nicht mehr fälschlich nach Anweisungen im Bild."

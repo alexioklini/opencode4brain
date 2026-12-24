@@ -2912,6 +2912,13 @@ Adressen hinter dem Cookie des Chats: `POST /__brain/dateien`, `GET /__brain/dat
 die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PDF und Office liest die gemeinsame Python-Umgebung
 (höchstens 40 MB, 25 s, zwei zugleich). Alles bleibt auf dem Gerät.
 
+**Die laufende Antwort wächst an Ort und Stelle (ab 0.42.11, `drawLive` und `grown` in `chatview.js`).** Bis Beta 299 wurde der
+offene Teil (`.cv-tail`, bei einer langen Liste die ganze Liste) mit jedem Stück neu gezeichnet und ein fertiger Block nach
+`.cv-stable` umgezogen. Auf dem Mac traf das Mausrad dadurch oft eine Zeile, die es nicht mehr gab, und die Bewegung ging
+verloren; in Chrome und Edge hielt die eingebaute Verankerung sich an etwas unterhalb des umgezogenen Blocks fest und nahm den Leser Sekunden später
+mit ans Ende. Jetzt gleicht `grown` nur ab: Was schon dasteht, bleibt dasselbe Element, fertige Blöcke (`_nodes`, bis
+`_stable` im Text) werden nicht mehr angesehen. Test: »a running answer grows in place«.
+
 **Hochscrollen in einer laufenden Antwort (ab 0.42.10).** Bis Beta 298 warf eine Raste nach oben den Leser auf dem Mac oft
 wieder ans Ende: Safari scrollt neben der Seite her, und das `scroll`-Ereignis des letzten eigenen Schreibens kam erst nach dem
 Mausrad. Wer nach oben geht (`letGo`: Rad, Bild auf, Pfeil auf, Pos1), hat das Ende jetzt so lange losgelassen (`up`), bis er
