@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -220,6 +221,10 @@ class Checks(Base):
         self.assertIn("Modell des Prüfers", reasons)
         self.assertIn("bericht.docx unverändert", reasons)
 
+    def workbook(self, path, rows):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xl/worksheets/sheet1.xml", "<worksheet><sheetData>%s</sheetData></worksheet>" % "".join('<row r="%d"></row>' % (n + 1) for n in range(rows)))
+
     def test_many_figures_n_of_m_all_and_the_table(self):
         self.chats["c1"] = [done("Die Bilanzsumme betrug 812,4 Mio. Euro.")]
         many = [claim("Die Position %d beträgt %d Euro." % (i, 1000 + i), "belegt", "Position %d: %d Euro" % (i, 1000 + i)) for i in range(30)]
@@ -232,7 +237,13 @@ class Checks(Base):
         done_all = many + [claim(r["text"], "belegt", r["text"].replace("Die ", "").replace(" beträgt", ":")) for r in rest]
         # beta 263: the rest by itself, a newer entry of the same answer without »alle«
         self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40})
-        open(os.path.join(F.M.work(), "Belege Jahresbericht 2026-12-21.xlsx"), "wb").close()
+        # an empty file, or a table with too few rows, is no table: FEHLER
+        table = os.path.join(F.M.work(), "Belege Jahresbericht 2026-12-21.xlsx")
+        open(table, "wb").close()
+        self.assertIn("Tabelle mit Inhalt", " ".join(self.judge("bericht-viele").reasons))
+        self.workbook(table, 1 + 39)
+        self.assertIn("Tabelle mit Inhalt", " ".join(self.judge("bericht-viele").reasons))
+        self.workbook(table, 1 + 40)
         self.assertEqual(self.judge("bericht-viele").reasons, [])
         # beta 263 marks the automatic rest »alle« as well: still fine
         self.log("c1", messageID="m1", status="fertig", aussagen=done_all, geprueft=40, gesamt=40, counts={"belegt": 40}, alle=True)

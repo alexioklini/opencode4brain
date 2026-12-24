@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -450,6 +452,93 @@ func TestGUIOnlyButtonsOfBrainAgent(t *testing.T) {
 		if ownApp(app) != want {
 			t.Errorf("%s: %v", app, !want)
 		}
+	}
+}
+
+// Beta 296, mac-test: »Quellen« (letztes) hit the marker below the answer, an element whose name ends in
+// »ohne Quellenangabe«, and its popover hid the answer. As a word it is the heading – and without a
+// heading nothing is hit, so the case fails. Names and places from ev-296/r/gremium.
+func TestSourcesHeadingNotTheMarker(t *testing.T) {
+	marker := element{Role: "combobox", Name: "Belege: 25 mit Quelle, 2 ohne Quellenangabe", Box: &struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	}{X: 1175, Y: 1212, Width: 60, Height: 30}}
+	count := textBox{Text: "Geprüft: 25 mit Quelle • 2 ohne Quellenangabe", X: 1153, Y: 344, Width: 595, Height: 28}
+	for _, head := range []string{"Quellen", "Quellen:"} {
+		h, ok := find([]element{marker}, []textBox{count, {Text: head, X: 1172, Y: 690, Width: 121, Height: 29}}, "Quellen", "", "letztes-wort", 0)
+		if !ok || h.y != 690+29/2 {
+			t.Errorf("%s: got %+v %v", head, h, ok)
+		}
+	}
+	// the old way hits the marker, the new one nothing: only »ohne Quellenangabe« is on the screen
+	if h, ok := find([]element{marker}, []textBox{count}, "Quellen", "", "letztes", 0); !ok || h.y != 1212+15 {
+		t.Errorf("the old way no longer shows the fault: %+v %v", h, ok)
+	}
+	if h, ok := find([]element{marker}, []textBox{count}, "Quellen", "", "letztes-wort", 0); ok {
+		t.Errorf("»ohne Quellenangabe« counts as the heading: %+v", h)
+	}
+	// the same through the whole driver: the case fails and nothing is clicked
+	st := fakeState{Screens: map[string][]textBox{"start": {count}}, Elements: []element{marker}}
+	dir, state := setup(t, st, oneCase(`[{"klicke": "Quellen", "letztes": true, "wort": true, "max_s": 1}]`))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code == 0 || !strings.Contains(out, "„Quellen“ nicht gefunden") || strings.Contains(strings.Join(calls(t, state), "\n"), "click ") {
+		t.Errorf("%d\n%s\n%v", code, out, calls(t, state))
+	}
+}
+
+// The shipped steps of »bericht-viele« after »Als Tabelle speichern«: the link counts by its first line
+// (mac- and win-test, Beta 296: its second line »24.xlsx« was not read), and nothing else on that screen
+// does. Lines from ev-296/belege_bericht-viele and ev-296/r/bericht-viele.
+func TestTableLinkOfManyFigures(t *testing.T) {
+	raw, err := fs.ReadFile(abnahme.Files, "belege/faelle.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	var list []any
+	if json.Unmarshal(raw, &file) == nil {
+		for _, v := range file {
+			if l, ok := v.([]any); ok {
+				list = l
+			}
+		}
+	} else if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	var steps []map[string]any
+	for _, c := range list {
+		if m, _ := c.(map[string]any); m != nil && m["id"] == "bericht-viele" {
+			for _, s := range m["schritte"].([]any) {
+				steps = append(steps, s.(map[string]any))
+			}
+		}
+	}
+	at := slices.IndexFunc(steps, func(s map[string]any) bool { return str(s, "klicke") == "Als Tabelle speichern" })
+	if at < 1 || str(steps[at-1], "warte_bis_weg") != "Belege Jahresbericht" || str(steps[at+1], "warte_auf_text") != "xlsx" {
+		t.Fatalf("the steps around the click: %v", steps)
+	}
+	line := func(text string, x, y int) textBox { return textBox{Text: text, X: x, Y: y, Width: 600, Height: 29} }
+	around := []textBox{line("Jahresbericht Kennzahlen ...", 307, 1188), line("• Belege", 1921, 186), line("Belege in diesem Chat", 1344, 270),
+		line("In diesem Chat prüfen", 1344, 340), line("Geprüft: 40 mit Quelle", 1344, 400), line("Als Tabelle speichern", 1370, 820),
+		line("Die Bank spendete 145.000 Euro an Vereine (jahresbericht.md, Abschnitt Betrieb).", 1220, 990), line("jahresbericht.md, Abschnitte Bilanz, Ertrag, Kunden", 1220, 1130)}
+	link := append(slices.Clone(around), line("Belege Jahresbericht Kennzahlen abrufen 2026-12-", 1344, 883))
+	short := func(m map[string]any) map[string]any { c := maps.Clone(m); c["max_s"] = 1; return c }
+	run := func(start, after []textBox) (string, int) {
+		part, _ := json.Marshal([]map[string]any{short(steps[at-1]), short(steps[at]), short(steps[at+1])})
+		st := fakeState{Screens: map[string][]textBox{"start": start, "danach": after}, On: map[string]string{"click:Als Tabelle speichern": "danach"}}
+		dir, _ := setup(t, st, oneCase(string(part)))
+		return drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	}
+	if out, code := run(around, link); code != 0 {
+		t.Errorf("the link is there: %d\n%s", code, out)
+	}
+	if out, code := run(around, around); code == 0 || !strings.Contains(out, "„xlsx“ erschien nicht") {
+		t.Errorf("no link, but the case passes: %d\n%s", code, out)
+	}
+	if out, code := run(link, link); code == 0 || !strings.Contains(out, "„Belege Jahresbericht“ blieb länger") {
+		t.Errorf("the text was there before the click, but the case passes: %d\n%s", code, out)
 	}
 }
 

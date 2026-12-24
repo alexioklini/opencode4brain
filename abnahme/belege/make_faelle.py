@@ -89,8 +89,10 @@ case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tab
      after=CHECKED + [{"screenshot": "teil"}, {"warte_bis_weg": "wird geprüft", "max_s": 90},
                       {"warte_bis_weg": "Aussagen geprüft", "max_s": 60, "optional": True},
                       {"klicke": "Alle prüfen", "max_s": 3, "optional": True}, {"warte_bis_weg": "wird geprüft", "max_s": 75},
-                      {"screenshot": "alle"}, {"rad_bis": "Als Tabelle speichern", "an": "In diesem Chat prüfen"}, {"klicke": "Als Tabelle speichern", "max_s": 10},
-                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Kennzahlen auslesen", "Belege Alle", "Belege alle"], "max_s": 45}], limit=140,
+                      {"screenshot": "alle"}, {"rad_bis": "Als Tabelle speichern", "an": "In diesem Chat prüfen"}, # the link's text: »Belege <title of the chat> <date>.xlsx«; its broken second line »24.xlsx« is often not read
+                      # (mac- and win-test, Beta 296). It must not stand there before the click.
+                      {"warte_bis_weg": "Belege Jahresbericht", "max_s": 3}, {"klicke": "Als Tabelle speichern", "max_s": 10},
+                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Kennzahlen auslesen", "Belege Alle", "Belege alle", "Belege Jahresbericht"], "max_s": 45}], limit=140,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
 case("recherche-quellen", "Recherche: Herkunft mit Datei und Seite, Rechnung, Quellen – und »belegt«",
      "Rhapsody recherchiert Umsatz, Veränderung zum Vorjahresquartal und Verantwortlichen: jede Zahl mit »(quartalsbericht.pdf, S. 2)«, "

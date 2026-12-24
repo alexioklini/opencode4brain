@@ -19,6 +19,7 @@ import shutil
 import sys
 import time
 import urllib.parse
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -419,6 +420,15 @@ def p_gruendlich(app, rep, fall, job):
     return {"chat": chat, "kopien": copies()}
 
 
+def table_rows(path):
+    """The rows below the head of a workbook's first sheet; 0 when it cannot be read."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return max(len(re.findall(rb"<row[ >]", z.read("xl/worksheets/sheet1.xml"))) - 1, 0)
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return 0
+
+
 def p_viele(app, rep, fall, job):
     """bericht-viele: 40 figures – the check after the answer takes 30 (»N von M«), the rest follows by
     itself (beta 263, up to 90 sentences; »Alle prüfen« only if the window still offered it), then the
@@ -470,6 +480,10 @@ def p_viele(app, rep, fall, job):
     honest(rep, last)
     tables = [n for n in os.listdir(M.work()) if n.startswith("Belege ") and n.endswith(".xlsx")] if os.path.isdir(M.work()) else []
     rep.check("Tabelle im Ordner des Chats", "»Belege … .xlsx«", ", ".join(tables) or "keine", bool(tables), component="app")
+    # a file alone is no table: a row per claim below the head, in the newest one
+    rows = max([table_rows(os.path.join(M.work(), n)) for n in tables] or [0])
+    want = (last or {}).get("gesamt") or 31
+    rep.check("Tabelle mit Inhalt", "eine Zeile je Aussage (mindestens %d)" % want, "%d Zeilen" % rows, rows >= want, component="app")
     return {"chat": chat, "erst": "%d von %d" % (checked, total), "tabelle": tables}
 
 

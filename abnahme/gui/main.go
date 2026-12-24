@@ -239,10 +239,12 @@ type hit struct {
 func find(els []element, boxes []textBox, target, role string, pick string, nr int, below ...int) (hit, bool) {
 	// »rechtes-wort«: like »rechtes«, but a line counts only with the target as a word in its own
 	// case (beta 105, mac-test: »Wissen« hit the chat's line »Verschoben nach …/skills-wissen/arbeit«)
-	word := pick == "rechtes-wort"
-	if word {
-		pick = "rechtes"
-	}
+	word := pick == "rechtes-wort" || pick == "letztes-wort"
+	// »letztes« with »wort«: elements too count only with the target as a word of its own. The marker
+	// below an answer is an element named »… 2 ohne Quellenangabe«: it was clicked instead of the
+	// heading »Quellen«, and its popover hid the answer (gremium, mac-test, Beta 296)
+	wordEls := pick == "letztes-wort"
+	pick = strings.TrimSuffix(pick, "-wort")
 	want := norm(target)
 	// a menu entry that opens a dialog (»Löschen …«): a partial hit only at the start of a name or line
 	// (win-test, Beta 211: »löschen« hit »Behalten (nicht automatisch löschen)«)
@@ -278,7 +280,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		h := hit{e.Box.X + e.Box.Width/2, e.Box.Y + e.Box.Height/2, "Element " + e.Role, e.Box.X}
 		if norm(e.Name) == want || (e.Value != "" && norm(e.Value) == want) {
 			exact = append(exact, h)
-		} else if partOK(norm(e.Name)) {
+		} else if partOK(norm(e.Name)) && (!wordEls || wordIn(e.Name, target)) {
 			part = append(part, h)
 		}
 	}
@@ -965,6 +967,9 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 	pick := ""
 	if flag1(s, "letztes") {
 		pick = "letztes"
+		if flag1(s, "wort") {
+			pick = "letztes-wort"
+		}
 	}
 	if flag1(s, "linkes") {
 		pick = "linkes"
