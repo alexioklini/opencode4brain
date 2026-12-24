@@ -509,7 +509,8 @@ func revision(rev int64) string {
 type storedFile struct {
 	path, ext, mime string
 	compress        int64
-	shared          bool // other documents lie in the same file
+	shared          bool       // other documents lie in the same file
+	dummy           *dummyFrom // set: never read, a made-up file comes instead
 }
 
 // storedFiles: the files of one revision, in the order of the pages. kind: a file type's number, "default"
@@ -550,6 +551,7 @@ WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision
 			pages[n] = true
 		}
 	}
+	dummy := s.c.OnBase.FileAccess == accessDummy
 	var out []storedFile
 	for _, row := range r.rows {
 		if kind != "" && idText(r.get(row, "file_type_number")) != kind {
@@ -561,6 +563,18 @@ WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision
 		}
 		out = append(out, storedFile{path: filepath.Clean(strings.TrimRight(drive, `\/`) + `\` + strings.TrimLeft(rel, `\/`)),
 			ext: str(r.get(row, "extension")), mime: str(r.get(row, "mimetype")), compress: toInt(r.get(row, "compress")), shared: toInt(r.get(row, "shared")) != 0})
+		if dummy {
+			out[len(out)-1].dummy = &dummyFrom{itemnum: itemnum, rev: rev, n: len(out), rel: oneLine(rel)}
+		}
+	}
+	if dummy {
+		for _, f := range out {
+			f.dummy.of = len(out)
+			if s.log != nil { // the whole path only here, on the server: for checking it by hand
+				s.log.Printf("dummy: Dokument %d, Datei %d von %d: %s (%s), Typ %q, gepackt %d, mit anderen Dokumenten geteilt %v",
+					itemnum, f.dummy.n, len(out), oneLine(f.path), pathKind(f.path), f.ext, f.compress, f.shared)
+			}
+		}
 	}
 	if len(out) == 0 {
 		return nil, missing{fmt.Sprintf("Document %d has no such file.", itemnum)}
@@ -568,7 +582,7 @@ WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision
 	return out, nil
 }
 
-var errNoContent = refused{"This connector does not read document files (onbase.inhalte_lesen is off): only metadata and keywords. Tell the user to open the document in OnBase."}
+var errNoContent = refused{"This connector does not read document files (onbase.file-access is off): only metadata and keywords. Tell the user to open the document in OnBase."}
 
 // final: without it models went on searching for the text in titles and keywords (up to 16 calls, 24.12.2026).
 const final = " That is the answer: do not look for its text elsewhere."
@@ -577,6 +591,12 @@ const final = " That is the answer: do not look for its text elsewhere."
 func (f storedFile) whole(max int) (data []byte, ext string, err error) {
 	if f.shared { // a print run: OnBase cuts the document out of it, the file itself holds other customers' too
 		return nil, "", refused{"The file on OnBase's storage holds several documents together, so the connector does not hand it out. Tell the user to open the document in OnBase." + final}
+	}
+	if f.dummy != nil {
+		if data, ext = f.dummyFile(); len(data) > max {
+			return nil, "", f.errLarge(max)
+		}
+		return data, ext, nil
 	}
 	data, err = readFile(f.path, max)
 	if err != nil {

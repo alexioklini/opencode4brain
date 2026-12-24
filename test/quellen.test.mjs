@@ -24,7 +24,7 @@ async function world(t, { files = {}, join } = {}) {
   const q = lib.createQuellen({ fs, path, fetch, folder: async () => chat, join, address: async (name) => (name === "onbase" ? `http://127.0.0.1:${server.address().port}/mcp` : "") })
   const run = async (dateien, extra = {}) => {
     const input = { tool: "onbase_onbase_document_file", sessionID: "ses_1", status: "completed", ...extra,
-      result: { content: [{ type: "text", text: "Document 123: Vertrag, 1 file\nOnly Brain Agent can fetch the file.\nBRAIN-DATEI " + JSON.stringify({ v: 1, dokument: 123, dateien }) }] } }
+      result: { content: [{ type: "text", text: "Document 123: Vertrag, 1 file\nThese are test files made up by the connector, not the real document: tell the user so.\nOnly Brain Agent can fetch the file.\nBRAIN-DATEI " + JSON.stringify({ v: 1, dokument: 123, dateien }) }] } }
     await q.after(input)
     return input.result.content[0].text
   }

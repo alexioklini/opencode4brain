@@ -166,7 +166,7 @@ func TestDocumentFile(t *testing.T) {
 }
 
 func TestDocumentFileOff(t *testing.T) {
-	_, _, _, anna := fetchable(t, func(m map[string]any) { m["onbase"].(map[string]any)["inhalte_lesen"] = false })
+	_, _, _, anna := fetchable(t, func(m map[string]any) { m["onbase"].(map[string]any)["file-access"] = "nein" })
 	if out := anna.call("tools/call", map[string]any{"name": "onbase_document_file", "arguments": map[string]any{"document": 1}}); out["error"] == nil {
 		t.Error("tool without inhalte_lesen")
 	}

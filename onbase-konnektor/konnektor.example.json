@@ -13,7 +13,7 @@
   },
   "onbase": {
     "kunden_keywords": ["Kundennummer"],
-    "inhalte_lesen": false,
+    "file-access": "nein",
     "datei_max_bytes": 20971520,
     "freie_abfragen": false
   },

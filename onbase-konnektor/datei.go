@@ -348,6 +348,10 @@ func documentFile(s *source, itemnum, rev int64) (string, error) {
 		got = append(got, read{ext, data})
 	}
 	title := oneLine(str(doc.get(row, "title")))
+	dummy, named := list[0].dummy != nil, title
+	if dummy {
+		named = dummyName + title
+	}
 	ans := brainAnswer{V: 1, Document: itemnum, Title: title}
 	for i, g := range got {
 		page := 0
@@ -358,7 +362,7 @@ func documentFile(s *source, itemnum, rev int64) (string, error) {
 		if typ == "" {
 			typ = "application/octet-stream"
 		}
-		ans.Files = append(ans.Files, brainFile{s.deposit.put(s.who, typ, g.data), fileName(title, itemnum, g.ext, page), typ, len(g.data), i + 1})
+		ans.Files = append(ans.Files, brainFile{s.deposit.put(s.who, typ, g.data), fileName(named, itemnum, g.ext, page), typ, len(g.data), i + 1})
 	}
 	files := fmt.Sprintf("%d files, one per page", len(got))
 	if len(got) == 1 {
@@ -370,6 +374,9 @@ func documentFile(s *source, itemnum, rev int64) (string, error) {
 	head := fmt.Sprintf("Document %d %q (%s): %s.", itemnum, title, oneLine(str(doc.get(row, "doctype"))), files)
 	if len(got) < all {
 		head += fmt.Sprintf(" These are the first %d of %d; tell the user that the rest is only in OnBase.", len(got), all)
+	}
+	if dummy {
+		head += "\n" + dummyHint
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

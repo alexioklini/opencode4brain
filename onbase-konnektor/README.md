@@ -11,7 +11,7 @@ Aufbau wie der [TAMBAS-Konnektor](../tambas-konnektor/README.md): Go, eine Datei
 installiert sich als Windows-Dienst, jede Person trägt in Brain Agent ihr eigenes SQL-Login ein
 (**Konnektoren → OnBase → Zugangsdaten**), das Manifest bringt den Konnektor auf die Geräte.
 
-Version: `VERSION` (1.2.1).
+Version: `VERSION` (1.3.0).
 
 ## Einrichten auf dem Windows-Server
 
@@ -50,7 +50,8 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `sql.anmelde_timeout`, `sql.abfrage_timeout` | Sekunden | 15, 120 |
 | `onbase.kunden_keywords` | Stichwörter (Name wie in OnBase oder Nummer), die die Kundennummer tragen; eines genügt | – |
 | `onbase.freie_abfragen` | `onbase_query`, `onbase_tables`, `onbase_columns` anbieten; diese drei Werkzeuge sind in der Vorgabe aus | `false` |
-| `onbase.inhalte_lesen` | Dateien von Dokumenten holen (`onbase_document_file`, REST `…/content`); das Dienstkonto braucht dann Leserechte auf die Freigaben der Disk Groups | `false` |
+| `onbase.file-access` | `ja`: Dateien von Dokumenten holen (`onbase_document_file`, REST `…/content`); das Dienstkonto braucht dann Leserechte auf die Freigaben der Disk Groups. `nein`: nicht anbieten. `dummy`: Testbetrieb, siehe [Testbetrieb](#testbetrieb-ohne-zugriff-auf-die-dateien) | `nein` |
+| `onbase.inhalte_lesen` | der frühere Schalter, gilt nur ohne `file-access`: `true` ist `ja` | `false` |
 | `onbase.datei_max_bytes` | größte Datei, die herausgegeben wird; höchstens 100 MB je Dokument | 20 MB |
 | `rest.aktiv` | die REST-Schnittstelle anbieten | `false` |
 | `rest.aufrufe_pro_minute`, `rest.gleichzeitig` | REST-Aufrufe je Person und Minute; gleichzeitig über alle | 120, 8 |
@@ -75,7 +76,7 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `onbase_workflow_queue` | Dokumente, die jetzt in einem Workflow (einer Warteschlange, eines Kunden) warten, älteste zuerst, mit Zuständigem; `min_days`: seit mindestens so vielen Tagen |
 | `onbase_doctypes`, `onbase_keywords` | Dokumenttypen, Stichwörter (je Dokumenttyp) |
 | `onbase_tables`, `onbase_columns`, `onbase_query` | nur mit `onbase.freie_abfragen`: Erkunden und eine T-SQL-Abfrage (`SELECT`) |
-| `onbase_document_file` | nur mit `onbase.inhalte_lesen`: holt die Datei eines Dokuments in den Chat, ältere Fassung mit `revision`. Gelesen wird sie in Brain Agent wie jedes andere Dokument, siehe [Dateien](#dateien) |
+| `onbase_document_file` | nur mit `onbase.file-access` `ja` oder `dummy`: holt die Datei eines Dokuments in den Chat, ältere Fassung mit `revision`. Gelesen wird sie in Brain Agent wie jedes andere Dokument, siehe [Dateien](#dateien) |
 
 **Bis 1.0.2 waren die freien Abfragen immer an.** Wer sie weiter braucht, setzt `onbase.freie_abfragen` auf `true`. Gemessen (24.12.2026, drei Modelle, erfundene
 Datenbank): ohne sie waren die Antworten gleich gut, und kein Modell erfand Tabellennamen.
@@ -94,7 +95,7 @@ Dokument jetzt wartet.
 ## Dateien
 
 Ab 1.2.0 liest der Konnektor Dokumente nicht mehr selbst (`onbase_document_text` ist entfallen), er **holt** sie nur. Text, Prüfung auf
-personenbezogene Daten, Vorschau und Belege macht Brain Agent wie bei jedem anderen Dokument. Nur mit `onbase.inhalte_lesen: true`.
+personenbezogene Daten, Vorschau und Belege macht Brain Agent wie bei jedem anderen Dokument. Nur mit `onbase.file-access: ja`.
 
 1. `onbase_document_file` (`document`, optional `revision`) liest die Dateien von der Disk Group in den Speicher. Die Antwort hat drei Zeilen: was es ist,
    der Satz `Only Brain Agent can fetch the file.` und
@@ -111,6 +112,22 @@ personenbezogene Daten, Vorschau und Belege macht Brain Agent wie bei jedem ande
   nicht heraus, auch nicht über REST.
 
 `onbase.inhalt_max_bytes` und `grenzen.text_max` haben keine Wirkung mehr; in vorhandenen Einstellungen dürfen sie stehen bleiben.
+
+### Testbetrieb ohne Zugriff auf die Dateien
+
+Mit `onbase.file-access: "dummy"` (ab 1.3.0) lässt sich der ganze Weg bis zur Antwort im Chat prüfen, ohne dass der Server die Ablage erreicht:
+
+- Der Konnektor sucht das Dokument und den Pfad jeder Datei wirklich in der Datenbank und wendet alle Regeln an: Druckdateien mit mehreren Dokumenten und
+  Dokumente ohne Pfad lehnt er ab wie im Echtbetrieb. **Die Ablage öffnet er nie.**
+- Statt der Datei kommt eine mit frei erfundenem Inhalt in derselben Art: PDF, Word, Excel, Text, HTML, XML, Bild oder je Seite ein Scan-Bild.
+  Was er nicht nachmachen kann, kommt als PDF. Der Name beginnt mit `DUMMY`, und die Antwort sagt, dass es nicht das echte Dokument ist.
+- PDF, Word, Excel und Text nennen Dokumentnummer, Dateityp, Art des Pfads (Netzwerkpfad oder Laufwerksbuchstabe) und den Pfad ab der Ablage, **ohne Server
+  und Freigabe**, denn das geht ans Modell. Der ganze Pfad steht nur im Protokoll auf dem Server (Zeilen mit `dummy:`).
+- Der erfundene Vertrag: Erika Mustermann, 250.000,00 EUR, 4,25 %, 20 Jahre, 1.548,09 EUR im Monat, Kündigung mit drei Monaten Frist. Bei Scans steht das auf drei Seiten.
+- Bei REST trägt die Antwort zusätzlich `X-Dummy: true`.
+
+Nicht geprüft sind damit Netz, Rechte auf der Freigabe und ob die Dateien gepackt sind. `pruefe` zeigt bei jeder Einstellung die Ablagen aus der
+Datenbank und die Art ihres Pfads, mit `ja` auch, ob sie erreichbar sind.
 
 ## REST-Schnittstelle
 

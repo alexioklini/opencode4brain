@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Dokumenten-Schnittstelle des OnBase-Konnektors",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Nur lesend, bedient aus der OnBase-Datenbank der Bank. Eigene Schnittstelle, in Pfaden und Feldnamen angelehnt an die REST-Dienste von OnBase, nicht kompatibel und nicht vom Hersteller; Abweichungen stehen im README des Konnektors. Mit x-zusatz markierte Pfade gibt es im Vorbild nicht."
  },
  "servers": [
@@ -2484,7 +2484,7 @@
   },
   "/onbase/core/documents/{id}/revisions/{revision}/renditions/{type}/content": {
    "get": {
-    "summary": "Eine Datei, wie OnBase sie ablegt. Nur mit onbase.inhalte_lesen.",
+    "summary": "Eine Datei, wie OnBase sie ablegt. Nur mit onbase.file-access »ja«; mit »dummy« kommen Testdateien und der Kopf X-Dummy: true.",
     "responses": {
      "200": {
       "description": "die Datei",

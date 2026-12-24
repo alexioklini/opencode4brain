@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +80,7 @@ type source struct {
 	// who asks, and where files wait for Brain Agent
 	who     caller
 	deposit *deposit
+	log     *log.Logger
 }
 
 func (s *source) schema() string { return s.c.SQL.Schema }

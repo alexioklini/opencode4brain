@@ -134,7 +134,7 @@ func (s *service) source(ctx context.Context, who caller) (*source, error) {
 		return nil, err
 	}
 	s.lock.ok(who.user)
-	return &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known, who: caller{person: who.person, user: who.user}, deposit: s.files}, nil
+	return &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known, who: caller{person: who.person, user: who.user}, deposit: s.files, log: s.log}, nil
 }
 
 func (s *service) call(ctx context.Context, n string, args obj, who caller) (string, bool) {

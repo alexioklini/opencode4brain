@@ -1070,7 +1070,7 @@ func restRevisions(_ *rest, c *restCall) (reply, error) {
 	})
 }
 
-var errContentOff = problem{403, "This connector does not read document files (onbase.inhalte_lesen is off)."}
+var errContentOff = problem{403, "This connector does not read document files (onbase.file-access is off)."}
 
 func restRenditions(_ *rest, c *restCall) (reply, error) {
 	id, _, _, err := c.one()
@@ -1154,7 +1154,11 @@ func restContent(_ *rest, c *restCall) (reply, error) {
 			kind = "application/octet-stream"
 		}
 	}
-	return reply{data: data, header: map[string]string{"Content-Type": kind, "Content-Disposition": "attachment", "X-Item-Count": strconv.Itoa(len(pages))}}, nil
+	head := map[string]string{"Content-Type": kind, "Content-Disposition": "attachment", "X-Item-Count": strconv.Itoa(len(pages))}
+	if pages[n-1].dummy != nil {
+		head["X-Dummy"] = "true"
+	}
+	return reply{data: data, header: head}, nil
 }
 
 // ---- workflow -----------------------------------------------------------------------------------

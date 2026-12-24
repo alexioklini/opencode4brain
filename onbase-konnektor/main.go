@@ -192,8 +192,11 @@ func serve(ctx context.Context, cfgPath string, out io.Writer) error {
 		ln = tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 		scheme = "https"
 	}
-	logger.Printf("OnBase-Konnektor %s auf %s://%s, SQL Server %s, Datenbank %s, Anmeldung %s, Dateien lesen %v, REST %v", version, scheme, addr,
-		c.SQL.Server, c.SQL.Datenbank, c.SQL.Anmeldung, c.OnBase.InhalteLesen, c.Rest.Aktiv)
+	logger.Printf("OnBase-Konnektor %s auf %s://%s, SQL Server %s, Datenbank %s, Anmeldung %s, file-access %s, REST %v", version, scheme, addr,
+		c.SQL.Server, c.SQL.Datenbank, c.SQL.Anmeldung, c.OnBase.FileAccess, c.Rest.Aktiv)
+	if c.OnBase.FileAccess == accessDummy {
+		logger.Printf("Testbetrieb: Statt der Dokumente kommen Testdateien mit erfundenem Inhalt; die Ablage von OnBase wird nicht gelesen")
+	}
 	if scheme == "http" {
 		logger.Printf("Hinweis: ohne TLS – nur hinter einem TLS-Proxy betreiben, die Passwörter gehen sonst im Klartext über das Netz")
 	}
@@ -302,7 +305,43 @@ func cmdCheck(args []string) error {
 		}
 		fmt.Printf("  Kunden-Stichwort %q (Nr. %d): %d Werte\n", k.name, k.num, n)
 	}
+	if err := checkStorage(src); err != nil {
+		return err
+	}
 	fmt.Println("OnBase lesen: in Ordnung")
+	return nil
+}
+
+// checkStorage prints where OnBase keeps its files. Only with file-access »ja« it looks whether they can be reached.
+func checkStorage(s *source) error {
+	fmt.Printf("Zugriff auf Dateien (onbase.file-access): %s\n", s.c.OnBase.FileAccess)
+	r, err := s.run(fmt.Sprintf(`SELECT RTRIM(dg.diskgroupname) AS disk_group, RTRIM(pp.lastuseddrive) AS drive, COUNT(*) AS platters
+FROM %[1]s.physicalplatter pp LEFT JOIN %[1]s.diskgroup dg ON dg.diskgroupnum = pp.diskgroupnum
+GROUP BY dg.diskgroupname, pp.lastuseddrive ORDER BY dg.diskgroupname, pp.lastuseddrive`, s.schema()), nil, 100)
+	if err != nil { // the rest works without
+		fmt.Printf("  Ablage nicht lesbar: %v\n", err)
+		return nil
+	}
+	for _, row := range r.rows {
+		drive := oneLine(str(r.get(row, "drive")))
+		state := pathKind(drive)
+		if drive == "" {
+			drive, state = "(leer)", "kein Pfad"
+		} else if s.c.OnBase.FileAccess == accessYes {
+			if _, err := os.Stat(drive); err != nil {
+				state += "; nicht erreichbar: " + fileDiag(err)
+			} else {
+				state += "; erreichbar"
+			}
+		}
+		fmt.Printf("  %-24s %s  [%s]\n", oneLine(str(r.get(row, "disk_group"))), drive, state)
+	}
+	if r.more {
+		fmt.Println("  … weitere nicht gezeigt")
+	}
+	if s.c.OnBase.FileAccess == accessYes {
+		fmt.Println("  Geprüft mit dem Konto, das »pruefe« ausführt; der Dienst kann ein anderes haben.")
+	}
 	return nil
 }
 

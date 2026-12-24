@@ -38,9 +38,11 @@ type onbaseConfig struct {
 	FreieAbfragen *bool `json:"freie_abfragen"`
 	// Hand out document files (onbase_document_file): the service's account needs read rights on the
 	// disk groups' shares. Off: only metadata and keywords.
-	InhalteLesen bool `json:"inhalte_lesen"`
-	InhaltMax    int  `json:"inhalt_max_bytes"` // without effect since 1.2.0; still taken, as settings files have it
-	DateiMax     int  `json:"datei_max_bytes"`  // a file handed out at most
+	// file-access: ja; nein; dummy – the way to the file is looked up, invented files come (dummy.go).
+	FileAccess   string `json:"file-access"`
+	InhalteLesen bool   `json:"inhalte_lesen"`    // the older switch: true is ja; file-access wins. After loading: whether files are handed out
+	InhaltMax    int    `json:"inhalt_max_bytes"` // without effect since 1.2.0; still taken, as settings files have it
+	DateiMax     int    `json:"datei_max_bytes"`  // a file handed out at most
 }
 
 // restConfig: the connector's own REST interface (rest.go), off unless switched on.
@@ -120,6 +122,13 @@ func parseConfig(data []byte) (*config, error) {
 	if o.FreieAbfragen == nil {
 		o.FreieAbfragen = new(bool)
 	}
+	if o.FileAccess = strings.ToLower(strings.TrimSpace(o.FileAccess)); o.FileAccess == "" {
+		o.FileAccess = accessNo
+		if o.InhalteLesen {
+			o.FileAccess = accessYes
+		}
+	}
+	o.InhalteLesen = o.FileAccess != accessNo
 	def(&o.InhaltMax, 2<<20)
 	def(&o.DateiMax, 20<<20)
 	def(&c.Rest.ProMinute, 120)
@@ -146,6 +155,8 @@ func parseConfig(data []byte) (*config, error) {
 		return nil, errors.New("Einstellungen: sql.server und sql.datenbank fehlen")
 	case !ident.MatchString(s.Schema):
 		return nil, errors.New("Einstellungen: sql.schema darf nur Buchstaben, Ziffern und _ $ # @ enthalten")
+	case o.FileAccess != accessYes && o.FileAccess != accessNo && o.FileAccess != accessDummy:
+		return nil, errors.New("Einstellungen: onbase.file-access ist »ja« (echte Dateien), »nein« oder »dummy« (Testdateien mit erfundenem Inhalt)")
 	case s.Anmeldung != "sql" && s.Anmeldung != "windows":
 		return nil, errors.New("Einstellungen: sql.anmeldung ist »sql« (jede Person mit eigenem Login) oder »windows« (Konto des Dienstes)")
 	case s.Anmeldung == "windows" && d.Router == "":

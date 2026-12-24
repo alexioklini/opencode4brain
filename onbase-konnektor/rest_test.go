@@ -161,7 +161,7 @@ func contains(t *testing.T, text string, want ...string) {
 func withRest(change func(m map[string]any)) func(m map[string]any) {
 	return func(m map[string]any) {
 		m["rest"].(map[string]any)["aktiv"] = true
-		m["onbase"].(map[string]any)["inhalte_lesen"] = true
+		m["onbase"].(map[string]any)["file-access"] = "ja"
 		if change != nil {
 			change(m)
 		}
@@ -541,7 +541,7 @@ func TestRestContent(t *testing.T) {
 	if _, code, _ := anna.ask("GET", "/onbase/core/documents/900001/revisions/latest/renditions/default/content", ""); code != 413 {
 		t.Error(code)
 	}
-	_, _, anna = startRest(t, func(m map[string]any) { m["onbase"].(map[string]any)["inhalte_lesen"] = false })
+	_, _, anna = startRest(t, func(m map[string]any) { m["onbase"].(map[string]any)["file-access"] = "nein" })
 	for _, p := range []string{"renditions/default/content"} {
 		if _, code, _ := anna.ask("GET", "/onbase/core/documents/900001/revisions/latest/"+p, ""); code != 403 {
 			t.Error(p, code)
