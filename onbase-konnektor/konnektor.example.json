@@ -14,7 +14,14 @@
   "onbase": {
     "kunden_keywords": ["Kundennummer"],
     "inhalte_lesen": false,
-    "inhalt_max_bytes": 2097152
+    "inhalt_max_bytes": 2097152,
+    "datei_max_bytes": 20971520,
+    "freie_abfragen": false
+  },
+  "rest": {
+    "aktiv": false,
+    "aufrufe_pro_minute": 120,
+    "gleichzeitig": 8
   },
   "dienst": {
     "host": "0.0.0.0",

@@ -33,10 +33,21 @@ type onbaseConfig struct {
 	// Keywords that hold the customer number, by name (as in hsi.keytypetable) or number; the first
 	// one a document has counts. Without them onbase_customer_documents says so.
 	KundenKeywords []string `json:"kunden_keywords"`
+	// The tools for free SQL (onbase_query, onbase_tables, onbase_columns). Off by default: measured 24.12.2026,
+	// three models answered as well without them, with fewer tools to choose from.
+	FreieAbfragen *bool `json:"freie_abfragen"`
 	// Read document files (onbase_document_text): the service's account needs read rights on the
 	// disk groups' shares. Off: only metadata and keywords.
 	InhalteLesen bool `json:"inhalte_lesen"`
-	InhaltMax    int  `json:"inhalt_max_bytes"` // file bytes read at most
+	InhaltMax    int  `json:"inhalt_max_bytes"` // of a text file read at most; the rest is cut
+	DateiMax     int  `json:"datei_max_bytes"`  // files that must be read whole (PDF, REST) at most
+}
+
+// restConfig: the connector's own REST interface (rest.go), off unless switched on.
+type restConfig struct {
+	Aktiv        bool `json:"aktiv"`
+	ProMinute    int  `json:"aufrufe_pro_minute"` // per caller
+	Gleichzeitig int  `json:"gleichzeitig"`       // calls at once, all callers together
 }
 
 type dienstConfig struct {
@@ -61,6 +72,7 @@ type grenzenConfig struct {
 type config struct {
 	SQL     sqlConfig     `json:"sql"`
 	OnBase  onbaseConfig  `json:"onbase"`
+	Rest    restConfig    `json:"rest"`
 	Dienst  dienstConfig  `json:"dienst"`
 	Grenzen grenzenConfig `json:"grenzen"`
 }
@@ -105,7 +117,13 @@ func parseConfig(data []byte) (*config, error) {
 		t := true
 		s.Verschluesseln = &t
 	}
+	if o.FreieAbfragen == nil {
+		o.FreieAbfragen = new(bool)
+	}
 	def(&o.InhaltMax, 2<<20)
+	def(&o.DateiMax, 20<<20)
+	def(&c.Rest.ProMinute, 120)
+	def(&c.Rest.Gleichzeitig, 8)
 	defs(&d.Host, "0.0.0.0")
 	def(&d.Port, 8791)
 	def(&g.Zeilen, 200)
@@ -139,8 +157,12 @@ func parseConfig(data []byte) (*config, error) {
 		return nil, errors.New("Einstellungen: ein Port liegt nicht zwischen 1 und 65535")
 	case g.Zeilen < 1 || g.ZeilenMax < g.Zeilen || g.ZeilenMax > 100000 || g.ZellenBreite < 10 || g.TextMax < 100:
 		return nil, errors.New("Einstellungen: grenzen.zeilen ≥ 1, ≤ grenzen.zeilen_max ≤ 100000; grenzen.zellen_breite ≥ 10; grenzen.text_max ≥ 100")
-	case s.AnmeldeTimeout < 1 || s.AbfrageTimeout < 1 || g.SperreVersuche < 1 || g.SperreSekunden < 1 || o.InhaltMax < 1:
+	case s.AnmeldeTimeout < 1 || s.AbfrageTimeout < 1 || g.SperreVersuche < 1 || g.SperreSekunden < 1 || o.InhaltMax < 1 || o.DateiMax < 1:
 		return nil, errors.New("Einstellungen: Zeiten, Versuche und Größen müssen größer als 0 sein")
+	case o.InhaltMax > 1<<30 || o.DateiMax > 1<<30:
+		return nil, errors.New("Einstellungen: onbase.inhalt_max_bytes und onbase.datei_max_bytes höchstens 1 GB")
+	case c.Rest.ProMinute < 1 || c.Rest.Gleichzeitig < 1:
+		return nil, errors.New("Einstellungen: rest.aufrufe_pro_minute und rest.gleichzeitig müssen größer als 0 sein")
 	}
 	return &c, nil
 }

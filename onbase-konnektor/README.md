@@ -5,12 +5,13 @@ OnBase (Hyland, Dokumentenarchiv und Workflow) als zentraler Konnektor für Brai
 Es liest die OnBase-Datenbank (SQL Server, Schema `hsi`) direkt, nur lesend: Dokumente und ihre
 Stichwörter je Kunde, und **wie die Dokumente durch die Workflows gelaufen sind** (Verlauf je
 Warteschlange, wer, wie lange, wo sie jetzt warten, Status eines Workflows).
+Ab 1.1.0 bietet er dasselbe auf Wunsch auch als [REST-Schnittstelle](#rest-schnittstelle) an (Vorgabe aus).
 
 Aufbau wie der [TAMBAS-Konnektor](../tambas-konnektor/README.md): Go, eine Datei ohne weitere Laufzeit,
 installiert sich als Windows-Dienst, jede Person trägt in Brain Agent ihr eigenes SQL-Login ein
 (**Konnektoren → OnBase → Zugangsdaten**), das Manifest bringt den Konnektor auf die Geräte.
 
-Version: `VERSION` (1.0.0).
+Version: `VERSION` (1.1.0).
 
 ## Einrichten auf dem Windows-Server
 
@@ -48,8 +49,12 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `sql.anmeldung` | `sql`: jede Person mit ihrem SQL-Login. `windows`: Konto des Dienstes für alle – dann ist `dienst.router` Pflicht | `sql` |
 | `sql.anmelde_timeout`, `sql.abfrage_timeout` | Sekunden | 15, 120 |
 | `onbase.kunden_keywords` | Stichwörter (Name wie in OnBase oder Nummer), die die Kundennummer tragen; eines genügt | – |
-| `onbase.inhalte_lesen` | Dateien lesen (`onbase_document_text`, nur Textformate); das Dienstkonto braucht dann Leserechte auf die Freigaben der Disk Groups | `false` |
-| `onbase.inhalt_max_bytes` | so viele Bytes einer Datei höchstens | 2 MB |
+| `onbase.freie_abfragen` | `onbase_query`, `onbase_tables`, `onbase_columns` anbieten; diese drei Werkzeuge sind in der Vorgabe aus | `false` |
+| `onbase.inhalte_lesen` | Dateien lesen (`onbase_document_text`: PDFs mit Text und Textformate; REST auch die Datei selbst); das Dienstkonto braucht dann Leserechte auf die Freigaben der Disk Groups | `false` |
+| `onbase.inhalt_max_bytes` | so viele Bytes einer Textdatei höchstens, der Rest wird abgeschnitten | 2 MB |
+| `onbase.datei_max_bytes` | größte Datei, die ganz gelesen wird (PDF, Datei über REST) | 20 MB |
+| `rest.aktiv` | die REST-Schnittstelle anbieten | `false` |
+| `rest.aufrufe_pro_minute`, `rest.gleichzeitig` | REST-Aufrufe je Person und Minute; gleichzeitig über alle | 120, 8 |
 | `dienst.*` | wie beim TAMBAS-Konnektor (Host, Port, TLS, Router, öffentliche Adresse, Protokoll) | Port 8791 |
 | `grenzen.zeilen`, `grenzen.zeilen_max` | Zeilen je Antwort | 200, 2000 |
 | `grenzen.zellen_breite`, `grenzen.text_max` | Zeichen je Feld, je Dokumenttext | 200, 20000 |
@@ -61,32 +66,103 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 |---|---|
 | `onbase_guide` | Leitfaden: Schema (Dokumente, Stichwörter, Dateien, Workflow), Musterabfragen; mit dem Wissen der Bank, wenn der Build es hat |
 | `onbase_customer_overview` | Dokumente eines Kunden je Dokumenttyp (Anzahl, ältestes/neuestes) |
-| `onbase_customer_documents` | Dokumente eines Kunden, neueste zuerst (Typ, Zeitraum filterbar) |
+| `onbase_customer_documents` | Dokumente eines Kunden (Typ, Zeitraum, Reihenfolge, Blättern mit `skip`; `show`: Stichwortwerte als Spalten) |
 | `onbase_customer_workflows` | Workflows der Dokumente eines Kunden: Status (offen/verlassen), aktuelle und letzte Warteschlange, Start, letzte Bewegung, Schritte |
-| `onbase_search` | Dokumente nach beliebigem Stichwort (exakt, Anfang, enthält; Zahl, Datum) |
-| `onbase_document` | ein Dokument: Daten, alle Stichwörter mit Werten, Dateien |
+| `onbase_search` | Dokumente nach einem oder mehreren Stichwörtern (`also`), auch Bereiche (`value_to`) und Platzhalter, je Kunde, oder nach Typ und Zeitraum allein; `count`: nur zählen, mit `show` auch Summen, mit `per` je Wert eines Stichworts; `show`, `sort`, `skip` wie oben. Namen dürfen unvollständig sein, was nicht passt, wird mit den vorhandenen beantwortet |
+| `onbase_document` | ein Dokument: Daten, alle Stichwörter mit Werten, zusammengehörige Sätze einer Stichwortgruppe, Dateien mit Zahl der Notizen, ältere Fassungen |
 | `onbase_document_workflow` | Weg eines Dokuments durch Workflow: jede Warteschlange mit Ein-/Austritt, Benutzer, Stunden; optional das Workflow-Protokoll (Aktionen, Regeln, Tasks) |
 | `onbase_workflows` | alle Workflows mit Warteschlangen, Dokumenten darin und letztem Eintrag |
 | `onbase_workflow_status` | je Warteschlange: Dokumente jetzt, längste Wartezeit, Eingänge und mittlere Verweildauer seit einem Tag |
-| `onbase_workflow_queue` | Dokumente, die jetzt in einem Workflow (einer Warteschlange, eines Kunden) warten, älteste zuerst |
+| `onbase_workflow_queue` | Dokumente, die jetzt in einem Workflow (einer Warteschlange, eines Kunden) warten, älteste zuerst, mit Zuständigem; `min_days`: seit mindestens so vielen Tagen |
 | `onbase_doctypes`, `onbase_keywords` | Dokumenttypen, Stichwörter (je Dokumenttyp) |
-| `onbase_tables`, `onbase_columns`, `onbase_query` | Erkunden und eine T-SQL-Abfrage (`SELECT`) |
-| `onbase_document_text` | nur mit `onbase.inhalte_lesen`: Text einer Datei (txt, XML, HTML, Unity Forms) |
+| `onbase_tables`, `onbase_columns`, `onbase_query` | nur mit `onbase.freie_abfragen`: Erkunden und eine T-SQL-Abfrage (`SELECT`) |
+| `onbase_document_text` | nur mit `onbase.inhalte_lesen`: Text einer Datei (PDF mit Text, txt, XML, HTML, Unity Forms), lange PDFs weiter mit `pdf_page`, ältere Fassung mit `revision`; keine Scans, Bilder, Office-Dateien |
+
+**Bis 1.0.2 waren die freien Abfragen immer an.** Wer sie weiter braucht, setzt `onbase.freie_abfragen` auf `true`. Gemessen (24.12.2026, drei Modelle, erfundene
+Datenbank): ohne sie waren die Antworten gleich gut, und kein Modell erfand Tabellennamen.
 
 Findet eine Kundenabfrage nichts, steht unter der leeren Tabelle, was das heißt (ab 1.0.1): keine Dokumente zu dieser
 Kundennummer, nur nicht mehr aktive, oder aktive, die nicht zur Abfrage passen. So sucht das Modell nicht auf anderen Wegen weiter.
+
+**Stichwortgruppen (ab 1.1.0):** Stichwörter einer Gruppe liegen in OnBase in eigenen Tabellen (`keygroupdata<n>`, `keyrecorddata<n>`).
+Der Konnektor liest einmal je Stunde nach, welche es gibt, und sucht und zeigt ihre Werte mit; bis 1.0.2 fehlten sie. Ebenso gefunden
+werden jetzt Stichwörter vom Datentyp 12 (Groß-/Kleinschreibung, zwei Tabellen).
 
 Antworten sind tabulatorgetrennt mit Zeilenzahl. Ein offener Aufenthalt in einer Warteschlange hat in
 `hsi.wflog` das Austrittsdatum 1964-01-01 (leeres Datum in OnBase): so erkennt der Konnektor, wo ein
 Dokument jetzt wartet.
 
+## REST-Schnittstelle
+
+Für Programme, die OnBase lesen sollen: dieselben Daten wie über MCP, aus derselben Schicht (`source.go`), als JSON. Einschalten
+mit `rest.aktiv: true`. Sie ist in Pfaden, Feldnamen und Fehlern **angelehnt an** die REST-Dienste, die OnBase selbst als Zusatz anbietet,
+aber **nicht kompatibel** und nicht vom Hersteller. Ein Programm, das nur die gemeinsamen Teile nutzt, sollte sich mit wenig Aufwand
+umstellen lassen; geprüft ist das nicht.
+
+- **Beschreibung:** [`openapi.json`](openapi.json), auch unter `/onbase/core/openapi.json` und mit `onbase-konnektor.exe openapi`.
+- **Anmeldung** wie bei MCP: `X-OnBase-User` und `X-OnBase-Password`, mit `dienst.router` (auch) `Authorization: Bearer <Nutzerschlüssel>`.
+  Ohne Anmeldung antwortet kein Pfad. In der Adresse steht nie ein Geheimnis; unbekannte Parameter werden abgelehnt.
+- **Grenzen:** 64 KB je Anfrage, `rest.aufrufe_pro_minute`, `rest.gleichzeitig`, `grenzen.zeilen_max`, `onbase.datei_max_bytes`, Zeitlimit wie bei MCP.
+- **Kein SQL:** `onbase_query`, `onbase_tables` und `onbase_columns` haben hier keine Entsprechung.
+
+| Pfad (`GET`, wo nichts steht) | Zweck |
+|---|---|
+| `/onbase/core/document-types`, `/{id}`, `/{id}/keyword-type-groups` | Dokumenttypen, ihre Stichwörter |
+| `/onbase/core/document-type-groups`, `/{id}`, `/{id}/document-types` | Dokumenttypgruppen |
+| `/onbase/core/keyword-types`, `/{id}`; `/onbase/core/keyword-type-groups`, `/{id}`, `/{id}/keyword-types` | Stichworttypen und -gruppen |
+| `/onbase/core/file-types`, `/{id}` | Dateitypen |
+| `POST /onbase/core/documents/queries`, dann `…/queries/{query}/results`, `/columns` | Suche |
+| `…/queries/{query}/count`, `/workflows` | *Zusatz:* Treffer je Dokumenttyp oder (`keywordTypeId`) je Wert eines Stichworts zählen, mit Summen; ihre Workflows |
+| `/onbase/core/documents?id=…`, `/{id}`, `/{id}/keywords`, `/{id}/revisions` | Dokumente |
+| `/onbase/core/documents/{id}/revisions/{revision}/renditions`, `/{type}/content` | Dateien (`latest`, `default` wie im Vorbild) |
+| `/onbase/core/documents/{id}/revisions/{revision}/text` | *Zusatz:* Text einer Datei |
+| `/onbase/workflow/life-cycles`, `/{id}`; `/onbase/workflow/queues`, `/{id}` | Workflows, Warteschlangen |
+| `/onbase/workflow/life-cycles/{id}/status` | *Zusatz:* Rückstand und Verweildauer je Warteschlange |
+| `POST /onbase/workflow/queues/{id}/work-items` | was jetzt in der Warteschlange ist |
+| `/onbase/workflow/work-items/locations`, `/history` | wo ein Dokument ist, welchen Weg es nahm |
+| `/onbase/workflow/work-items/actions` | *Zusatz:* Workflow-Protokoll |
+
+Beispiel:
+
+```sh
+curl -s -X POST "$ADRESSE/onbase/core/documents/queries" -H "X-OnBase-User: $BENUTZER" -H "X-OnBase-Password: $PASSWORT" \
+  -d '{"queryType":[{"type":"DocumentType","ids":["185"]}],"queryKeywordCollection":[{"typeId":"777","value":"100001"}]}'
+# {"id":"5f0c…"}  →  GET …/onbase/core/documents/queries/5f0c…/results
+```
+
+Die Suche braucht wie im Vorbild zwei Aufrufe: So stehen Kundennummern und Namen im Inhalt der Anfrage und nie in einer Adresse, die
+Proxys mitschreiben. Gemerkt wird nur die Anfrage (zehn Minuten, nur für den, der sie anlegte), gesucht wird beim Abholen.
+
+**Abweichungen vom Vorbild:**
+
+- Anmeldung ohne Identitätsdienst und Token, siehe oben. **Rechte aus OnBase gelten nicht**, siehe [Sicherheit](#sicherheit).
+- Nur lesen; es fehlen Notizen (nur ihre Zahl), Sperren, gespeicherte Abfragen (`CustomQuery`), Autofill-Sätze, Währungsformate,
+  Dokumentverlauf, Hochladen, Workflow-Aufgaben, Filter und Genehmigungsrollen.
+- Suche: kein `NotEqual`, kein `To`, `And` und `Or` nicht gemischt, höchstens fünf Stichwortspalten. Eigene Felder `customerNumber`, `sort`, `skip`.
+  Gibt es mehr Treffer, steht `moreItems: true` in der Antwort. Unbekannte Felder sind ein Fehler statt still zu entfallen.
+- Datei: Mehrseitige Scans liegen als einzelne Dateien, `pages` zählt deshalb Dateien; keine Umwandlung, Verkleinerung, Teilbereiche (`Range`) oder ETags.
+  Die Zahl steht in `X-Item-Count`. Gepackt oder verschlüsselt abgelegte Dateien ergeben 422.
+- Warteschlange: immer alle Dokumente, nicht nur die des angemeldeten Benutzers; ohne Filter; andere Dinge als Dokumente fehlen.
+- Stichwörter: `value` ohne formatierte Fassung und ohne `keywordGuid`; **maskierte Stichwörter kommen unmaskiert**.
+  Bei Dokumenttypen stehen alle Stichwörter in einer Gruppe. `name` und `systemName` sind gleich, `Accept-Language` ändert nichts.
+
+## Vorbilder und Grundlage
+
+Welche Fähigkeiten sinnvoll sind, haben wir an Hylands eigenem [OnBase MCP Server 1.1](https://docs.hyland.com/r/Other/OnBase-MCP-Server/1.1/OnBase-MCP-Server/Overview/Tools-Exposed-to-MCP-Clients), den
+REST-Diensten von OnBase und MCP-Servern für Alfresco abgelesen und nur übernommen, was mit der Datenbank belegbar geht. Tabellen und Spalten stammen aus Hylands öffentlichem
+[Database Reporting Guide](https://docs.hyland.com/r/OnBase/Database-Reporting-Guide/Foundation-25.1/Database-Reporting-Guide/Database-Tables/ITEMDATA). Der Inhalt von Notizen, Mappen und
+gespeicherten Abfragen steht dort nicht und fehlt deshalb.
+
 ## Sicherheit
+
+- **Eine Stelle für Rechte:** `service.source` meldet an und fragt `service.rights`, was die Person sehen darf; jede Abfrage der gemeinsamen Schicht trägt
+  das mit, für MCP und REST (`rights.go`). Vorgabe wie bisher: wer sich anmelden kann, sieht alles. Rechte je Team gibt es noch nicht.
 
 - **Nur lesen:** Verbindung mit `ApplicationIntent=ReadOnly`; die festen Werkzeuge übergeben Werte als
   ODBC-Parameter, Tabellennamen entstehen nur aus Nummern, die die Datenbank selbst liefert.
   `onbase_query`: eine Anweisung `SELECT`/`WITH`, höchstens 8000 Zeichen, kein `;`, keine Kommentare,
   kein `INTO`, `EXEC`, `OPENROWSET` … und nichts mit »password« (OnBase speichert Kennwort-Hashes in
-  `useraccount`; diese Tabelle und `itemtypegroup` deshalb nur mit benannten Spalten, ohne `*`) und keine
+  `useraccount`, Verbindungen mit Kennwort in `keywordset`; diese Tabellen, `itemtypegroup` und `lifecycle` deshalb nur mit benannten Spalten, ohne `*`) und keine
   vierteiligen Namen (andere Server). Maßgeblich bleiben die Rechte des Logins: nur `db_datareader` vergeben.
 - **Zeilen und Zeit:** höchstens `grenzen.zeilen_max` Zeilen je Antwort, Abfragen nach
   `sql.abfrage_timeout` Sekunden abgebrochen.
@@ -94,6 +170,8 @@ Dokument jetzt wartet.
   Dokumenttyp-Rechte der OnBase-Benutzer greifen nicht. Wer das Login hat, sieht alle Dokumente.
 - **Passwörter** kommen im Kopf `X-OnBase-Password`, werden nur für die Anmeldung benutzt und nie
   gespeichert oder protokolliert. Ohne TLS gehen sie im Klartext durch das Netz.
+- **Protokoll:** Person, Werkzeug oder Pfadmuster, Status, Dauer; bei REST keine Nummern, Suchwerte oder Fehlertexte der Datenbank.
+- **PDFs** liest [ledongthuc/pdf](https://github.com/ledongthuc/pdf) (BSD-3-Clause) in einem eigenen Prozess mit Zeitlimit.
 
 ## Das Wissen der Bank
 

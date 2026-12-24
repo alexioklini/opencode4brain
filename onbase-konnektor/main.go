@@ -59,6 +59,10 @@ func main() {
 		err = cmdRun(args)
 	case "pruefe", "check":
 		err = cmdCheck(args)
+	case "pdf-text": // internal, see pdf.go
+		err = cmdPDF(args, os.Stdin, os.Stdout)
+	case "openapi":
+		_, err = os.Stdout.Write(openAPI)
 	case "manifest":
 		err = cmdManifest(args)
 	case "install":
@@ -76,6 +80,7 @@ func main() {
   pruefe [--benutzer NAME]                           Einstellungen prüfen und einmal anmelden
   start | stop | status | uninstall                  den Dienst steuern
   manifest                                           Eintrag für das Brain-Agent-Manifest ausgeben
+  openapi                                            Beschreibung der REST-Schnittstelle ausgeben (OpenAPI)
   run                                                im Fenster laufen lassen
   --config DATEI                                     andere Einstellungen (Vorgabe: %s)
 `, version, defaultConfigPath())
@@ -189,8 +194,8 @@ func serve(ctx context.Context, cfgPath string, out io.Writer) error {
 		ln = tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 		scheme = "https"
 	}
-	logger.Printf("OnBase-Konnektor %s auf %s://%s, SQL Server %s, Datenbank %s, Anmeldung %s, Dateien lesen %v", version, scheme, addr,
-		c.SQL.Server, c.SQL.Datenbank, c.SQL.Anmeldung, c.OnBase.InhalteLesen)
+	logger.Printf("OnBase-Konnektor %s auf %s://%s, SQL Server %s, Datenbank %s, Anmeldung %s, Dateien lesen %v, REST %v", version, scheme, addr,
+		c.SQL.Server, c.SQL.Datenbank, c.SQL.Anmeldung, c.OnBase.InhalteLesen, c.Rest.Aktiv)
 	if scheme == "http" {
 		logger.Printf("Hinweis: ohne TLS – nur hinter einem TLS-Proxy betreiben, die Passwörter gehen sonst im Klartext über das Netz")
 	}
@@ -279,20 +284,25 @@ func cmdCheck(args []string) error {
 	if len(c.OnBase.KundenKeywords) == 0 {
 		fmt.Println("Hinweis: onbase.kunden_keywords ist leer – die Werkzeuge je Kunde melden das dem Modell.")
 	}
+	src := &source{ctx: ctx, c: c, q: q}
 	for _, ref := range c.OnBase.KundenKeywords {
-		k, err := resolveKeyword(ctx, q, c, ref)
+		k, err := src.keyword(ref)
 		if err != nil {
 			return fmt.Errorf("onbase.kunden_keywords %q: %v", ref, err)
 		}
-		from, _, _, err := k.source(c.SQL.Schema)
+		places, err := k.places(c.SQL.Schema)
 		if err != nil {
 			return err
 		}
-		_, rows, _, err := q.query(ctx, "SELECT COUNT(*) FROM "+from, nil, 1)
-		if err != nil {
-			return fmt.Errorf("Stichwort %q nicht lesbar: %v", k.name, err)
+		n := int64(0)
+		for _, p := range places {
+			r, err := src.run("SELECT COUNT_BIG("+p.value+") FROM "+p.from, nil, 1)
+			if err != nil {
+				return fmt.Errorf("Stichwort %q nicht lesbar: %v", k.name, err)
+			}
+			n += toInt(r.rows[0][0])
 		}
-		fmt.Printf("  Kunden-Stichwort %q (Nr. %d): %s Werte\n", k.name, k.num, cell(rows[0][0], 30))
+		fmt.Printf("  Kunden-Stichwort %q (Nr. %d): %d Werte\n", k.name, k.num, n)
 	}
 	fmt.Println("OnBase lesen: in Ordnung")
 	return nil

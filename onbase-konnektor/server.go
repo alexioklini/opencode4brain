@@ -80,10 +80,13 @@ type service struct {
 	id   *identity
 	lock *lockout
 	log  *log.Logger
+	// rights: what a caller may see, for MCP and REST alike (rights.go)
+	rights func(caller) (rights, error)
+	known  layoutCache
 }
 
 func newService(c *config, open opener, logger *log.Logger) *service {
-	s := &service{cfg: c, open: open, log: logger,
+	s := &service{cfg: c, open: open, log: logger, rights: everything,
 		lock: &lockout{tries: c.Grenzen.SperreVersuche, window: time.Duration(c.Grenzen.SperreSekunden) * time.Second, now: time.Now, fails: map[string][]time.Time{}}}
 	if c.Dienst.Router != "" {
 		s.id = newIdentity(c.Dienst.Router)
@@ -96,39 +99,65 @@ var callLimit = func(c *config) time.Duration {
 	return time.Duration(c.SQL.AnmeldeTimeout+c.SQL.AbfrageTimeout) * time.Second
 }
 
-func (s *service) call(ctx context.Context, n string, args obj, user, password string) (string, bool) {
+// loginError: the caller did not get in; the text is for the model or the program.
+type loginError struct{ text string }
+
+func (l loginError) Error() string { return l.text }
+
+// admit: may this caller try to sign in at all? Costs no login.
+func (s *service) admit(who caller) error {
+	if s.cfg.SQL.Anmeldung != "sql" {
+		return nil
+	}
+	if who.user == "" || who.password == "" {
+		return loginError{noLogin}
+	}
+	if s.lock.locked(who.user) {
+		return loginError{lockedOut}
+	}
+	return nil
+}
+
+// source signs the caller in and fetches the rights: the one way to the database, for MCP and REST.
+func (s *service) source(ctx context.Context, who caller) (*source, error) {
+	may, err := s.rights(who)
+	if err != nil {
+		return nil, err
+	}
+	q, err := s.open(ctx, s.cfg, who.user, who.password)
+	if errors.Is(err, errLogin) {
+		s.lock.fail(who.user)
+		return nil, loginError{badLogin}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.lock.ok(who.user)
+	return &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known}, nil
+}
+
+func (s *service) call(ctx context.Context, n string, args obj, who caller) (string, bool) {
 	if !knownTool(s.cfg, n) {
 		return "", false
 	}
-	if n != "onbase_guide" && s.cfg.SQL.Anmeldung == "sql" {
-		if user == "" || password == "" {
-			return noLogin, true
-		}
-		if s.lock.locked(user) {
-			return lockedOut, true
+	if n != "onbase_guide" {
+		if err := s.admit(who); err != nil {
+			return err.Error(), true
 		}
 	}
 	// sql.abfrage_timeout holds for the whole call (several queries): then the driver cancels the query
 	// at the SQL Server
 	ctx, cancel := context.WithTimeout(ctx, callLimit(s.cfg))
 	defer cancel()
-	open := func() (querier, error) {
-		q, err := s.open(ctx, s.cfg, user, password)
-		if errors.Is(err, errLogin) {
-			s.lock.fail(user)
-		} else if err == nil {
-			s.lock.ok(user)
-		}
-		return q, err
-	}
-	text, isErr, err := callTool(ctx, s.cfg, n, args, open)
+	text, isErr, err := callTool(s.cfg, n, args, func() (*source, error) { return s.source(ctx, who) })
 	var u unreachable
+	var l loginError
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		s.log.Printf("tools/call %s: Zeitlimit", n)
 		return tooLong, true
-	case errors.Is(err, errLogin):
-		return badLogin, true
+	case errors.As(err, &l):
+		return l.text, true
 	case errors.As(err, &u):
 		return u.text, true
 	case err != nil:
@@ -144,7 +173,7 @@ type rpc struct {
 	Params obj    `json:"params"`
 }
 
-func (s *service) answer(ctx context.Context, m rpc, isModern bool, user, password string) obj {
+func (s *service) answer(ctx context.Context, m rpc, isModern bool, who caller) obj {
 	ok := func(r obj) obj {
 		if isModern {
 			r["resultType"] = "complete"
@@ -189,7 +218,7 @@ func (s *service) answer(ctx context.Context, m rpc, isModern bool, user, passwo
 			}
 			return fail(-32602, fmt.Sprintf("Unknown tool %q. Tools: %s", n, strings.Join(names, ", ")))
 		}
-		text, isErr := s.call(ctx, n, args, user, password)
+		text, isErr := s.call(ctx, n, args, who)
 		return ok(obj{"content": []obj{{"type": "text", "text": text}}, "isError": isErr})
 	}
 	return fail(-32601, "Method not found: "+m.Method)
@@ -226,8 +255,45 @@ func (s *service) handler() http.Handler {
 		send(w, 200, obj{"status": "ok", "version": version})
 	})
 	mux.HandleFunc("/mcp", s.mcp)
+	if s.cfg.Rest.Aktiv {
+		newRest(s).routes(mux)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { send(w, 404, obj{"error": "not found"}) })
 	return mux
+}
+
+// identify: who calls – the LLM router's user (with dienst.router, then required) and the OnBase login
+// the device sends. status is 0, 401 (unknown key) or 503 (the router does not answer).
+func (s *service) identify(r *http.Request) (who caller, status int) {
+	if s.id != nil {
+		auth := r.Header.Get("Authorization")
+		key := ""
+		if len(auth) > 7 && strings.EqualFold(auth[:7], "bearer ") {
+			key = strings.TrimSpace(auth[7:])
+		}
+		person, err := s.id.who(key)
+		if err != nil {
+			return who, 503
+		}
+		if person == 0 {
+			return who, 401
+		}
+		who.person = person
+	}
+	who.user, who.password = header(r, "X-OnBase-User"), header(r, "X-OnBase-Password")
+	return who, 0
+}
+
+// label: the caller in the log, never with the password.
+func (c caller) label() string {
+	out := ""
+	if c.person != 0 {
+		out = fmt.Sprintf("router=%d", c.person)
+	}
+	if c.user != "" {
+		out = strings.TrimSpace(out + " user=" + strings.NewReplacer("\n", " ", "\r", " ").Replace(c.user))
+	}
+	return out
 }
 
 func (s *service) mcp(w http.ResponseWriter, r *http.Request) {
@@ -251,31 +317,20 @@ func (s *service) mcp(w http.ResponseWriter, r *http.Request) {
 		send(w, 413, obj{"error": "request too large"})
 		return
 	}
-	if s.id != nil {
-		auth := r.Header.Get("Authorization")
-		key := ""
-		if len(auth) > 7 && strings.EqualFold(auth[:7], "bearer ") {
-			key = strings.TrimSpace(auth[7:])
-		}
-		person, err := s.id.who(key)
-		if err != nil {
-			note(503, "")
-			w.Header().Set("Retry-After", "10")
-			send(w, 503, obj{"error": "the user management does not answer; the key could not be checked"})
-			return
-		}
-		if person == 0 {
-			note(401, "")
-			w.Header().Set("WWW-Authenticate", `Bearer realm="onbase"`)
-			send(w, 401, obj{"error": "unauthorized"})
-			return
-		}
-		who = fmt.Sprintf("router=%d", person)
+	from, status := s.identify(r)
+	switch status {
+	case 503:
+		note(503, "")
+		w.Header().Set("Retry-After", "10")
+		send(w, 503, obj{"error": "the user management does not answer; the key could not be checked"})
+		return
+	case 401:
+		note(401, "")
+		w.Header().Set("WWW-Authenticate", `Bearer realm="onbase"`)
+		send(w, 401, obj{"error": "unauthorized"})
+		return
 	}
-	user, password := header(r, "X-OnBase-User"), header(r, "X-OnBase-Password")
-	if user != "" {
-		who = strings.TrimSpace(who + " user=" + user)
-	}
+	who = from.label()
 	isModern := r.Header.Get("MCP-Protocol-Version") == modern
 	trimmed := strings.TrimSpace(string(raw))
 	if strings.HasPrefix(trimmed, "[") { // a batch, as older clients may send it
@@ -287,7 +342,7 @@ func (s *service) mcp(w http.ResponseWriter, r *http.Request) {
 		out := []obj{}
 		for _, m := range batch {
 			if m.ID != nil {
-				out = append(out, s.answer(r.Context(), m, false, user, password))
+				out = append(out, s.answer(r.Context(), m, false, from))
 			}
 		}
 		if len(out) == 0 {
@@ -319,7 +374,7 @@ func (s *service) mcp(w http.ResponseWriter, r *http.Request) {
 	if m.Method == "tools/call" {
 		what += fmt.Sprint(" ", m.Params["name"])
 	}
-	ans := s.answer(r.Context(), m, isModern, user, password)
+	ans := s.answer(r.Context(), m, isModern, from)
 	if res, ok := ans["result"].(obj); ok && res["isError"] == true {
 		what += " (Fehler)"
 	}

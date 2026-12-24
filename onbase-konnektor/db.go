@@ -23,13 +23,13 @@ var (
 	leading = regexp.MustCompile(`(?i)^\s*(SELECT|WITH)\b`)
 	// what a read-only SELECT never needs: writing, running code, reaching other servers, and
 	// OnBase's stored passwords (useraccount.userpassword, itemtypegroup.dmauserpassword …)
-	forbidden = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|DENY|EXEC|EXECUTE|INTO|OPENQUERY|OPENROWSET|OPENDATASOURCE|OPENXML|BULK|SHUTDOWN|DBCC|BACKUP|RESTORE|WAITFOR|xp_\w+|sp_\w+)\b|password`)
+	forbidden = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|DENY|EXEC|EXECUTE|INTO|OPENQUERY|OPENROWSET|OPENDATASOURCE|OPENXML|BULK|SHUTDOWN|DBCC|BACKUP|RESTORE|WAITFOR|xp_\w+|sp_\w+)\b|password|connectstring`)
 )
 
 // The tables that hold passwords (as hashes) hand them out with a star, where the word »password«
 // never appears in the text: there the columns must be named. COUNT(*) is no star of columns.
 var (
-	secretTables = regexp.MustCompile(`(?i)\b(useraccount|itemtypegroup)\b`)
+	secretTables = regexp.MustCompile(`(?i)\b(useraccount|itemtypegroup|keywordset|lifecycle)\b`)
 	countStar    = regexp.MustCompile(`(?i)\bCOUNT(_BIG)?\s*\(\s*\*\s*\)`)
 	starColumns  = regexp.MustCompile(`(?i)(\b(SELECT|ALL|DISTINCT|PERCENT|TIES)\s*|,\s*|\.\s*|\bTOP\s*\(?\s*\d+\s*\)?\s*)\*`)
 	// server.database.schema.table: another SQL Server through a linked server
@@ -191,7 +191,7 @@ func readOnly(v any) (string, error) {
 	}
 	bare := stringLiteral.ReplaceAllString(s, "''")
 	if secretTables.MatchString(bare) && starColumns.MatchString(countStar.ReplaceAllString(bare, "")) {
-		return "", refused{"useraccount and itemtypegroup only with named columns, without *: they also hold passwords, which are never read. Name the columns you need (onbase_columns lists them)."}
+		return "", refused{"useraccount, itemtypegroup, keywordset and lifecycle only with named columns, without *: they also hold passwords, which are never read. Name the columns you need (onbase_columns lists them)."}
 	}
 	if otherServer.MatchString(bare) {
 		return "", refused{"Only OnBase's own database: no names with four parts (another server)."}
@@ -202,7 +202,7 @@ func readOnly(v any) (string, error) {
 // secretColumn: a result column that is a password all the same is not handed out.
 func secretColumn(cols []string) bool {
 	for _, c := range cols {
-		if strings.Contains(strings.ToLower(c), "password") {
+		if c = strings.ToLower(c); strings.Contains(c, "password") || c == "connectstring" {
 			return true
 		}
 	}

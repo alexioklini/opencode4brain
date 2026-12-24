@@ -1234,11 +1234,11 @@ TAMBAS stays in the manifest (`config.settings`): a plugin can add an MCP server
 `{file:…}` is not filled in there and brain-setup's Konnektoren page shows only the servers of
 opencode.json ([`tambas/README.md`](tambas/README.md)).
 
-[`onbase-konnektor/`](onbase-konnektor) holds the **OnBase-Konnektor** (own version, 1.0.0; in the repository
+[`onbase-konnektor/`](onbase-konnektor) holds the **OnBase-Konnektor** (own version, 1.1.0; in the repository
 since 23.12.2026, in the manifest since beta 286, on request): Hyland OnBase – documents, keywords and their way through Workflow –
 read from its SQL Server database, built and installed like the TAMBAS-Konnektor (port 8791). The bank's own document types
 and workflows come from a private folder at build time. OnBase's document rights do not apply: whoever has the SQL login
-sees every document.
+sees every document. Since 1.1.0 it can also offer the same data as a read-only REST interface of its own (off by default).
 
 [`tambas-konnektor/`](tambas-konnektor) holds the **TAMBAS-Konnektor** (own version, 1.1.2): TAMBAS, the
 core banking system, as a central connector – an alternative to the skill `tambas`, not a replacement.

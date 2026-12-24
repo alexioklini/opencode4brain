@@ -1,0 +1,4461 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "Dokumenten-Schnittstelle des OnBase-Konnektors",
+  "version": "1.1.0",
+  "description": "Nur lesend, bedient aus der OnBase-Datenbank der Bank. Eigene Schnittstelle, in Pfaden und Feldnamen angelehnt an die REST-Dienste von OnBase, nicht kompatibel und nicht vom Hersteller; Abweichungen stehen im README des Konnektors. Mit x-zusatz markierte Pfade gibt es im Vorbild nicht."
+ },
+ "servers": [
+  {
+   "url": "{adresse}",
+   "variables": {
+    "adresse": {
+     "default": "https://server.bank.local:8791",
+     "description": "Adresse des Konnektors"
+    }
+   }
+  }
+ ],
+ "security": [
+  {
+   "OnBaseUser": [],
+   "OnBasePassword": []
+  },
+  {
+   "RouterKey": [],
+   "OnBaseUser": [],
+   "OnBasePassword": []
+  },
+  {
+   "RouterKey": []
+  }
+ ],
+ "paths": {
+  "/onbase/core/openapi.json": {
+   "get": {
+    "summary": "Diese Beschreibung (Zusatz)",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "x-zusatz": true
+   }
+  },
+  "/onbase/core/document-types": {
+   "get": {
+    "summary": "Dokumenttypen",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/DocumentType"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich; nicht zusammen mit systemName"
+     },
+     {
+      "name": "systemName",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich"
+     }
+    ]
+   }
+  },
+  "/onbase/core/document-types/{id}": {
+   "get": {
+    "summary": "Ein Dokumenttyp",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentType"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/document-type-groups": {
+   "get": {
+    "summary": "Dokumenttypgruppen",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Named"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich; nicht zusammen mit systemName"
+     },
+     {
+      "name": "systemName",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich"
+     }
+    ]
+   }
+  },
+  "/onbase/core/document-type-groups/{id}": {
+   "get": {
+    "summary": "Eine Dokumenttypgruppe",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Named"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/keyword-types": {
+   "get": {
+    "summary": "Stichworttypen",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/KeywordType"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich; nicht zusammen mit systemName"
+     },
+     {
+      "name": "systemName",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich"
+     }
+    ]
+   }
+  },
+  "/onbase/core/keyword-types/{id}": {
+   "get": {
+    "summary": "Ein Stichworttyp",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeywordType"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/file-types": {
+   "get": {
+    "summary": "Dateitypen",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Named"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich; nicht zusammen mit systemName"
+     },
+     {
+      "name": "systemName",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich"
+     }
+    ]
+   }
+  },
+  "/onbase/core/file-types/{id}": {
+   "get": {
+    "summary": "Ein Dateityp",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Named"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/document-types/{id}/keyword-type-groups": {
+   "get": {
+    "summary": "Stichwörter eines Dokumenttyps, alle in einer Gruppe",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/KeywordTypesOfGroup"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/document-type-groups/{id}/document-types": {
+   "get": {
+    "summary": "Dokumenttypen einer Gruppe",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/DocumentType"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/keyword-type-groups": {
+   "get": {
+    "summary": "Stichwortgruppen",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/KeywordTypeGroup"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/onbase/core/keyword-type-groups/{id}": {
+   "get": {
+    "summary": "Eine Stichwortgruppe",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeywordTypeGroup"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/keyword-type-groups/{id}/keyword-types": {
+   "get": {
+    "summary": "Stichworttypen einer Gruppe",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Id"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/queries": {
+   "post": {
+    "summary": "Suche anlegen. Sie gilt zehn Minuten und nur für den, der sie angelegt hat; gesucht wird erst beim Abholen.",
+    "responses": {
+     "201": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Anfrage zu groß",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocumentQuery"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/onbase/core/documents/queries/{query}/results": {
+   "get": {
+    "summary": "Treffer einer Suche",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/DocumentResult"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          },
+          "note": {
+           "type": "string",
+           "description": "Zusatz: warum es zu einer Kundennummer keine Treffer gibt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "query",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "aus der Antwort auf das Anlegen"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/queries/{query}/columns": {
+   "get": {
+    "summary": "Spalten einer Suche",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/DisplayColumn"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "query",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Suche"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/queries/{query}/count": {
+   "get": {
+    "summary": "Zahl der Treffer je Dokumenttyp, mit Summe der Beträge (Zusatz)",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/TypeCount"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          },
+          "itemCount": {
+           "type": "integer"
+          },
+          "sums": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "keywordTypeName": {
+              "type": "string"
+             },
+             "sum": {
+              "type": "string",
+              "description": "Zahl mit Punkt"
+             },
+             "valueCount": {
+              "type": "integer"
+             }
+            }
+           },
+           "description": "Summe je Betragsstichwort aus userDisplayColumns"
+          },
+          "note": {
+           "type": "string",
+           "description": "Zusatz: warum es zu einer Kundennummer keine Treffer gibt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "query",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Suche"
+     },
+     {
+      "name": "keywordTypeId",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "je Wert dieses Stichworts zählen statt je Dokumenttyp"
+     }
+    ],
+    "x-zusatz": true
+   }
+  },
+  "/onbase/core/documents/queries/{query}/workflows": {
+   "get": {
+    "summary": "Workflows der gefundenen Dokumente (Zusatz)",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/DocumentWorkflow"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "query",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Suche"
+     }
+    ],
+    "x-zusatz": true
+   }
+  },
+  "/onbase/core/documents": {
+   "get": {
+    "summary": "Daten mehrerer Dokumente; was es nicht gibt, fehlt",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Document"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach, höchstens 200",
+      "required": true
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/{id}": {
+   "get": {
+    "summary": "Daten eines Dokuments",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Document"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/{id}/keywords": {
+   "get": {
+    "summary": "Stichwörter eines Dokuments",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/KeywordGroup"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/{id}/revisions": {
+   "get": {
+    "summary": "Fassungen eines Dokuments",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Revision"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/{id}/revisions/{revision}/renditions": {
+   "get": {
+    "summary": "Dateien einer Fassung je Dateityp",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Rendition"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer"
+     },
+     {
+      "name": "revision",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "latest oder die Nummer der Fassung ab 0"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/{id}/revisions/{revision}/renditions/{type}/content": {
+   "get": {
+    "summary": "Eine Datei, wie OnBase sie ablegt. Nur mit onbase.inhalte_lesen.",
+    "responses": {
+     "200": {
+      "description": "die Datei",
+      "headers": {
+       "X-Item-Count": {
+        "schema": {
+         "type": "integer"
+        },
+        "description": "Zahl der Dateien"
+       }
+      },
+      "content": {
+       "*/*": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Lesen von Dateien ist ausgeschaltet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "größer als onbase.datei_max_bytes",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "in OnBase gepackt oder verschlüsselt abgelegt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer"
+     },
+     {
+      "name": "revision",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "latest oder die Nummer der Fassung ab 0"
+     },
+     {
+      "name": "type",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "default oder die Nummer des Dateityps"
+     },
+     {
+      "name": "pages",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      },
+      "description": "welche Datei, ab 1; nötig, wenn das Dokument aus mehreren besteht"
+     }
+    ]
+   }
+  },
+  "/onbase/core/documents/{id}/revisions/{revision}/text": {
+   "get": {
+    "summary": "Text einer Datei (PDF mit Text, Textformate). Nur mit onbase.inhalte_lesen. (Zusatz)",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Lesen von Dateien ist ausgeschaltet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "die Datei hat keinen lesbaren Text",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer"
+     },
+     {
+      "name": "revision",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "latest oder die Nummer der Fassung ab 0"
+     },
+     {
+      "name": "pages",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      },
+      "description": "welche Datei, ab 1"
+     },
+     {
+      "name": "pdfPage",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      },
+      "description": "PDF: ab dieser Seite"
+     }
+    ],
+    "x-zusatz": true
+   }
+  },
+  "/onbase/workflow/life-cycles": {
+   "get": {
+    "summary": "Workflows",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Named"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich; nicht zusammen mit systemName"
+     },
+     {
+      "name": "systemName",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich"
+     }
+    ]
+   }
+  },
+  "/onbase/workflow/life-cycles/{id}": {
+   "get": {
+    "summary": "Ein Workflow",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Named"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/workflow/life-cycles/{id}/status": {
+   "get": {
+    "summary": "Stand je Warteschlange (Zusatz)",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/QueueStatus"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          },
+          "since": {
+           "type": "string",
+           "format": "date"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      },
+      "description": "Beginn des Zeitraums (Vorgabe: 90 Tage zurück)"
+     }
+    ],
+    "x-zusatz": true
+   }
+  },
+  "/onbase/workflow/queues": {
+   "get": {
+    "summary": "Warteschlangen",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Queue"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich; nicht zusammen mit systemName"
+     },
+     {
+      "name": "systemName",
+      "in": "query",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "mehrfach möglich"
+     },
+     {
+      "name": "lifeCycleId",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "nur dieser Workflow"
+     },
+     {
+      "name": "lifeCycleName",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "nur dieser Workflow"
+     }
+    ]
+   }
+  },
+  "/onbase/workflow/queues/{id}": {
+   "get": {
+    "summary": "Eine Warteschlange",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Queue"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ]
+   }
+  },
+  "/onbase/workflow/queues/{id}/work-items": {
+   "post": {
+    "summary": "Dokumente, die jetzt in der Warteschlange sind, am längsten wartende zuerst",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/WorkItem"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Nummer"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QueueRequest"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/onbase/workflow/work-items/locations": {
+   "get": {
+    "summary": "Wo ein Dokument jetzt ist",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Location"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "workItemType",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Document"
+       ]
+      },
+      "description": "immer Document",
+      "required": true
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer",
+      "required": true
+     }
+    ]
+   }
+  },
+  "/onbase/workflow/work-items/history": {
+   "get": {
+    "summary": "Weg eines Dokuments, älteste Station zuerst",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Stay"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "workItemType",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Document"
+       ]
+      },
+      "description": "immer Document",
+      "required": true
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer",
+      "required": true
+     },
+     {
+      "name": "lifeCycleId",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "nur dieser Workflow"
+     },
+     {
+      "name": "queueId",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "nur diese Warteschlange"
+     },
+     {
+      "name": "startDate",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      },
+      "description": "eingetreten ab"
+     },
+     {
+      "name": "endDate",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      },
+      "description": "eingetreten bis einschließlich"
+     }
+    ]
+   }
+  },
+  "/onbase/workflow/work-items/actions": {
+   "get": {
+    "summary": "Workflow-Protokoll eines Dokuments, neueste zuerst (Zusatz)",
+    "responses": {
+     "200": {
+      "description": "in Ordnung",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Action"
+           }
+          },
+          "moreItems": {
+           "type": "boolean",
+           "description": "true: es gibt mehr Einträge, als die Zeilengrenze zulässt"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Anfrage nicht verstanden oder nicht unterstützt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Anmeldung fehlt oder abgelehnt",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "nicht vorhanden (oder nicht erlaubt)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "zu viele Anfragen",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "Zeitlimit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "workItemType",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "Document"
+       ]
+      },
+      "description": "immer Document",
+      "required": true
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Dokumentnummer",
+      "required": true
+     },
+     {
+      "name": "maxResults",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Zahl der Einträge"
+     }
+    ],
+    "x-zusatz": true
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "OnBaseUser": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-OnBase-User"
+   },
+   "OnBasePassword": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-OnBase-Password"
+   },
+   "RouterKey": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "Nutzerschlüssel des LLM-Routers, Pflicht mit dienst.router"
+   }
+  },
+  "schemas": {
+   "Problem": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "status": {
+      "type": "integer"
+     },
+     "detail": {
+      "type": "string"
+     }
+    }
+   },
+   "DocumentType": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "systemName": {
+      "type": "string",
+      "description": "gleich name: Übersetzungen kennt diese Schnittstelle nicht"
+     },
+     "documentTypeGroupId": {
+      "type": "string"
+     }
+    }
+   },
+   "Named": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "systemName": {
+      "type": "string",
+      "description": "gleich name: Übersetzungen kennt diese Schnittstelle nicht"
+     }
+    }
+   },
+   "KeywordType": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "systemName": {
+      "type": "string",
+      "description": "gleich name: Übersetzungen kennt diese Schnittstelle nicht"
+     },
+     "dataType": {
+      "type": "string",
+      "enum": [
+       "Numeric9",
+       "Numeric20",
+       "Alphanumeric",
+       "Currency",
+       "SpecificCurrency",
+       "Date",
+       "DateTime",
+       "FloatingPoint"
+      ]
+     },
+     "alphanumericSettings": {
+      "type": "object",
+      "properties": {
+       "storageOptions": {
+        "type": "string",
+        "enum": [
+         "SingleTable",
+         "DualTable"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "KeywordTypeGroup": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "systemName": {
+      "type": "string",
+      "description": "gleich name: Übersetzungen kennt diese Schnittstelle nicht"
+     },
+     "storageType": {
+      "type": "string",
+      "enum": [
+       "SingleInstance",
+       "MultiInstance"
+      ]
+     }
+    }
+   },
+   "Id": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    }
+   },
+   "KeywordTypesOfGroup": {
+    "type": "object",
+    "properties": {
+     "keywordTypes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Id"
+      }
+     }
+    }
+   },
+   "DocumentQuery": {
+    "type": "object",
+    "properties": {
+     "queryType": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "enum": [
+          "DocumentType",
+          "DocumentTypeGroup"
+         ]
+        },
+        "ids": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "type",
+        "ids"
+       ],
+       "description": "Mehrere Einträge: einer genügt."
+      }
+     },
+     "queryKeywordCollection": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "typeId": {
+         "type": "string"
+        },
+        "value": {
+         "type": "string",
+         "description": "Zahl mit Punkt, Datum 2026-02-21, Datum mit Uhrzeit 2026-02-21T21:17:28"
+        },
+        "operator": {
+         "type": "string",
+         "enum": [
+          "Equal",
+          "Literal",
+          "LessThan",
+          "LessThanEqual",
+          "GreaterThan",
+          "GreaterThanEqual"
+         ],
+         "description": "Equal (Vorgabe): bei Text stehen * und ? für beliebige Zeichen; Literal: der Wert, wie er dasteht"
+        },
+        "relation": {
+         "type": "string",
+         "enum": [
+          "And",
+          "Or"
+         ],
+         "description": "Verknüpfung mit den Einträgen davor; in einer Abfrage nur And oder nur Or"
+        }
+       },
+       "required": [
+        "typeId",
+        "value"
+       ]
+      }
+     },
+     "documentDateRangeCollection": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "format": "date"
+        },
+        "end": {
+         "type": "string",
+         "format": "date"
+        }
+       },
+       "description": "Dokumentdatum, beide Tage eingeschlossen. Mehrere Einträge: einer genügt."
+      }
+     },
+     "userDisplayColumns": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "displayColumnType": {
+         "type": "string",
+         "enum": [
+          "Keyword",
+          "DocumentId",
+          "DocumentName",
+          "DocumentDate",
+          "ArchivalDate",
+          "AuthorId",
+          "DocumentTypeGroup",
+          "DocumentTypeName"
+         ]
+        },
+        "keywordTypeId": {
+         "type": "string",
+         "description": "nur bei Keyword"
+        }
+       },
+       "required": [
+        "displayColumnType"
+       ]
+      }
+     },
+     "maxResults": {
+      "type": "integer",
+      "description": "Vorgabe und Obergrenze: grenzen.zeilen, grenzen.zeilen_max"
+     },
+     "customerNumber": {
+      "type": "string",
+      "description": "Zusatz: nur Dokumente dieser Kundennummer (onbase.kunden_keywords); dann darf queryType fehlen"
+     },
+     "sort": {
+      "type": "string",
+      "enum": [
+       "newest",
+       "oldest",
+       "stored"
+      ],
+      "description": "Zusatz: neuestes oder ältestes Dokumentdatum zuerst, zuletzt abgelegte zuerst (Vorgabe newest)"
+     },
+     "skip": {
+      "type": "integer",
+      "description": "Zusatz: so viele Treffer auslassen (blättern)"
+     }
+    }
+   },
+   "DocumentResult": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "displayColumns": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "index": {
+         "type": "string"
+        },
+        "values": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "DisplayColumn": {
+    "type": "object",
+    "properties": {
+     "index": {
+      "type": "integer"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "Keyword",
+       "Attribute"
+      ]
+     },
+     "heading": {
+      "type": "string"
+     },
+     "keywordTypeId": {
+      "type": "string"
+     },
+     "dataType": {
+      "type": "string"
+     }
+    }
+   },
+   "TypeCount": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "string",
+      "description": "mit keywordTypeId: der Wert des Stichworts, statt documentTypeName"
+     },
+     "sum": {
+      "type": "string",
+      "description": "mit keywordTypeId: Summe des ersten Betragsstichworts aus userDisplayColumns"
+     },
+     "documentTypeName": {
+      "type": "string"
+     },
+     "itemCount": {
+      "type": "integer"
+     },
+     "newestDocumentDate": {
+      "type": "string",
+      "format": "date"
+     },
+     "oldestDocumentDate": {
+      "type": "string",
+      "format": "date"
+     }
+    }
+   },
+   "DocumentWorkflow": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "documentTypeName": {
+      "type": "string"
+     },
+     "lifeCycleName": {
+      "type": "string"
+     },
+     "open": {
+      "type": "boolean"
+     },
+     "currentQueueName": {
+      "type": "string"
+     },
+     "lastQueueName": {
+      "type": "string"
+     },
+     "startDate": {
+      "type": "string",
+      "description": "Datum und Uhrzeit ohne Zeitzone, 2026-02-21T21:17:28"
+     },
+     "lastMovementDate": {
+      "type": "string",
+      "description": "Datum und Uhrzeit ohne Zeitzone, 2026-02-21T21:17:28"
+     },
+     "stepCount": {
+      "type": "integer"
+     }
+    }
+   },
+   "Document": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "typeId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "createdByUserId": {
+      "type": "string"
+     },
+     "storedDate": {
+      "type": "string",
+      "description": "Datum und Uhrzeit ohne Zeitzone, 2026-02-21T21:17:28"
+     },
+     "documentDate": {
+      "type": "string",
+      "format": "date"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "Active",
+       "Deleted",
+       "Inactive"
+      ]
+     }
+    }
+   },
+   "KeywordGroup": {
+    "type": "object",
+    "properties": {
+     "typeGroupId": {
+      "type": "string",
+      "description": "fehlt bei Stichwörtern ohne Gruppe"
+     },
+     "groupId": {
+      "type": "string",
+      "description": "nur bei Gruppen, die mehrfach vorkommen: der Satz"
+     },
+     "keywords": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "typeId": {
+         "type": "string"
+        },
+        "values": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "value": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "Revision": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "revisionNumber": {
+      "type": "integer"
+     }
+    }
+   },
+   "Rendition": {
+    "type": "object",
+    "properties": {
+     "fileTypeId": {
+      "type": "string"
+     },
+     "pageCount": {
+      "type": "integer",
+      "description": "Zahl der abgelegten Dateien"
+     },
+     "noteCount": {
+      "type": "integer",
+      "description": "Zusatz: Zahl der Notizen"
+     }
+    }
+   },
+   "Queue": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "systemName": {
+      "type": "string",
+      "description": "gleich name: Übersetzungen kennt diese Schnittstelle nicht"
+     },
+     "lifeCycleId": {
+      "type": "string"
+     },
+     "sequence": {
+      "type": "integer"
+     }
+    }
+   },
+   "QueueStatus": {
+    "type": "object",
+    "properties": {
+     "queueName": {
+      "type": "string"
+     },
+     "workItemCount": {
+      "type": "integer"
+     },
+     "oldestEntryDate": {
+      "type": "string",
+      "description": "Datum und Uhrzeit ohne Zeitzone, 2026-02-21T21:17:28"
+     },
+     "entriesSince": {
+      "type": "integer"
+     },
+     "averageHours": {
+      "type": "number"
+     }
+    }
+   },
+   "QueueRequest": {
+    "type": "object",
+    "properties": {
+     "queryType": {
+      "type": "string",
+      "enum": [
+       "CurrentUserWorkItems"
+      ],
+      "description": "wird angenommen, ändert aber nichts: es kommen alle Dokumente der Warteschlange"
+     },
+     "applyDefaultFilter": {
+      "type": "boolean",
+      "description": "nur false"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "minimumDays": {
+      "type": "integer",
+      "description": "Zusatz: nur Dokumente, die mindestens so viele Tage warten"
+     }
+    }
+   },
+   "WorkItem": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "workItemType": {
+      "type": "string",
+      "enum": [
+       "Document"
+      ]
+     },
+     "entryDate": {
+      "type": "string",
+      "description": "Zusatz: seit wann es wartet"
+     }
+    }
+   },
+   "Location": {
+    "type": "object",
+    "properties": {
+     "lifeCycleId": {
+      "type": "string"
+     },
+     "queueId": {
+      "type": "string"
+     }
+    }
+   },
+   "Stay": {
+    "type": "object",
+    "properties": {
+     "entryDate": {
+      "type": "string",
+      "description": "Datum und Uhrzeit ohne Zeitzone, 2026-02-21T21:17:28"
+     },
+     "entryUserId": {
+      "type": "string"
+     },
+     "exitDate": {
+      "type": "string",
+      "description": "fehlt, solange das Dokument dort wartet"
+     },
+     "exitUserId": {
+      "type": "string"
+     },
+     "lifeCycleId": {
+      "type": "string"
+     },
+     "queueId": {
+      "type": "string"
+     }
+    }
+   },
+   "Action": {
+    "type": "object",
+    "properties": {
+     "logDate": {
+      "type": "string",
+      "description": "Datum und Uhrzeit ohne Zeitzone, 2026-02-21T21:17:28"
+     },
+     "lifeCycleName": {
+      "type": "string"
+     },
+     "queueName": {
+      "type": "string"
+     },
+     "objectName": {
+      "type": "string"
+     },
+     "objectType": {
+      "type": "integer"
+     },
+     "userName": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

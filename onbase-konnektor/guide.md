@@ -1,19 +1,22 @@
 # OnBase – guide for the connector
 
 OnBase (Hyland) keeps documents, their index values (keywords) and their way through Workflow in one
-SQL Server database, schema `hsi`. Everything here is read-only. Prefer the tools; write
-`onbase_query` (T-SQL) only for what they do not answer, and name every table with its schema.
+SQL Server database. Everything here is read-only.
 
 ## Which tool for which question
 
 | Question | Tool |
 |---|---|
-| What documents does customer X have? | `onbase_customer_overview` (per type), then `onbase_customer_documents` |
-| Which workflows did customer X's documents go through, where are they now? | `onbase_customer_workflows`, then `onbase_document_workflow` for one document |
+| What documents does customer X have? | `onbase_customer_documents` (list, and how many per type); only how many: `onbase_customer_overview` |
+| Which workflows did customer X's documents go through, where are they now? | `onbase_customer_workflows`; every step of one document: `onbase_document_workflow` |
 | Everything about one document (keywords, files) | `onbase_document` |
-| Find documents by a name, LEI, account number … | `onbase_keywords` (find the keyword), then `onbase_search` |
+| Find documents by a name, LEI, account number, an amount from … to …, several of these at once | `onbase_search` |
+| How many documents are there with …? | `onbase_search` with `count: true` |
+| Sums; who or what has the most (per customer, supplier …) | `onbase_search` with `count: true`, `show` and `per` |
+| A table of documents with amounts, dates, numbers | `onbase_search` or `onbase_customer_documents` with `show` – not `onbase_document` for each one |
+| What does the document say? | `onbase_document_text`, when the list of tools has it |
 | How is a workflow doing: queues, backlog, time per queue | `onbase_workflow_status` |
-| Which documents wait in a workflow (or one queue), oldest first | `onbase_workflow_queue` |
+| Which documents wait in a workflow (or one queue), oldest first; which for more than n days | `onbase_workflow_queue`, with `min_days` |
 | Document types, keywords, workflows | `onbase_doctypes`, `onbase_keywords`, `onbase_workflows` |
 
 Answer the user with titles, types, dates, queues and people – not with internal numbers alone. When
@@ -22,9 +25,34 @@ a list says more rows exist, narrow it (document type, period) instead of raisin
 One to three calls answer most questions: as soon as a result holds the answer, stop and answer. Do not check
 the same fact again through other tables, columns or keywords.
 
+Names of document types, keywords, workflows and queues may be partial, in the bank's language; what fits nothing is
+answered with the names there are. So no lookup comes first. Complete examples (the names are made up):
+
+- "Verträge von Kunde 100001 aus 2026 mit Betrag": `onbase_customer_documents`
+  `{"customer": "100001", "doctype": "Vertrag", "from": "2026-01-01", "to": "2026-12-31", "show": ["Betrag"]}`
+- "Garantien für Muster über 10.000 bis 50.000 Euro, älteste zuerst": `onbase_search`
+  `{"doctype": "Garantie", "keyword": "Begünstigter", "value": "Muster", "match": "prefix", "also": [{"keyword": "Summe", "value": "10000", "value_to": "50000"}], "sort": "oldest"}`
+- "Wie viele Vollmachten kamen im November?": `onbase_search`
+  `{"doctype": "Vollmacht", "from": "2026-11-01", "to": "2026-11-30", "count": true}` – the numbers are the answer, stop.
+- "Welcher Begünstigte hat die höchste Summe an Garantien?": `onbase_search`
+  `{"doctype": "Garantie", "count": true, "per": "Begünstigter", "show": ["Summe"]}` – largest first, stop.
+- The next page of a long list: the same call once more with `"skip": 200` (as many as you have) – only when the user wants more.
+- "Welche Reklamationen warten schon zwei Wochen auf eine Antwort?": `onbase_workflow_queue`
+  `{"workflow": "Reklamation", "queue": "Antwort", "min_days": 14}` – this already is the full list, stop.
+- "Was steht in der Vollmacht zur Dauer?": `onbase_document_text` `{"itemnum": 900001}`; go on with `pdf_page` only
+  while the answer has not come up. "Was stand vorher darin?": add `"revision": 0`.
+
+`match`: text exact, prefix, contains, pattern (`*` any characters, `?` one); numbers and dates also at_least, at_most. Every
+keyword of a search is checked by itself: in groups with several sets they can come from different sets.
+Documents that belong together share a keyword (a case or account number): take it from `onbase_document`, search for it once.
+
 An empty customer list ends with a note on what it means. "OnBase holds no documents for this customer
 number" and "only inactive ones" are final answers: tell the user so. Do not go on searching by name,
 ISIN, title or other customers' numbers; offer that search and do it only when the user wants it.
+
+## The tables, for onbase_query
+
+Prefer the tools above; write `onbase_query` (T-SQL) only for what they do not answer, and name every table with its schema.
 
 ## Documents
 
@@ -43,9 +71,11 @@ ISIN, title or other customers' numbers; offer that search and do it only when t
 - The values: one table per keyword type, named after its number n:
   - single table `hsi.keyitem<n>` (`itemnum`, value column by data type): 1 `keyvaluebig`,
     3/11 `keyvaluecurr`, 4 `keyvaluedate`, 5 `keyvaluefloat`, 6 `keyvaluesmall`, 9 `keyvaluetod`,
-    10/12/13 `keyvaluechar` (13 also `keyvaluecharcs`, case kept).
-  - dual table (data type 2): `hsi.keyxitem<n>` (`itemnum`, `keywordnum`) joined to
-    `hsi.keytable<n>` (`keywordnum`, `keyvaluechar`).
+    10/13 `keyvaluechar` (13 in capitals, as written in `keyvaluecharcs`).
+  - dual table (data types 2 and 12): `hsi.keyxitem<n>` (`itemnum`, `keywordnum`) joined to
+    `hsi.keytable<n>` (`keywordnum`, `keyvaluechar`; 12 in capitals, as written in `keyvaluecharcs`).
+  - in a keyword type group g (`onbase_keywords` names it): column `kg<n>` of `hsi.keygroupdata<g>` (one row per
+    document) or `hsi.keyrecorddata<g>` (several, `recordnum`). The tools look there by themselves.
   - A document can carry a keyword several times (multi-value, keyword sets: `keysetnum`).
 - So: find the keyword's number first (`onbase_keywords`), never guess a table name.
 
@@ -65,8 +95,8 @@ ORDER BY i.itemdate DESC
   `mimetype`), `filesize`, `numberpages`, `diskgroupnum` → `hsi.diskgroup`, `logicalplatternum`,
   `filepath` (relative to the platter).
 - `hsi.physicalplatter`: where a disk group's platter lies (`lastuseddrive`, a share).
-- The connector reads a file's text only when the bank allows it (`onbase_document_text`); PDFs and
-  images it does not read.
+- The connector reads a file's text only when the bank allows it (`onbase_document_text`): text files and PDFs with
+  text, not scans, images or Office files. `numbernotes` > 0: there are notes, to be read in OnBase only.
 
 ## Workflow
 
@@ -79,7 +109,9 @@ ORDER BY i.itemdate DESC
   `exitusernum` (moved it on). **A stay that has not ended has `exittime` = 1964-01-01** (OnBase's empty
   date): `exittime < '19700101'` means »the document is still in this queue«.
 - `hsi.itemlc`: where Workflow holds a document now (`lcnum`, `statenum`, `transdate`,
-  `assignedtouser`, `assignedtogroup`) – may be incomplete; open stays in `wflog` are the safer source.
+  `assignedtouser`, `assignedtogroup`), for Unity life cycles `hsi.workitemlc` (`contentnum` the document when
+  `wfcontenttype` = 1); open stays in `wflog` are the safer source. `wflog.wfcontenttype` 2 and 3 are folders and
+  WorkView objects, not documents.
 - `hsi.wftransactionlog`: what Workflow did (actions, rules, tasks) per document: `logdate`,
   `objectname`, `objecttype`, `usernum`, `lcnum`, `statenum`; messages in `hsi.wftransactionmsg`. Large:
   always filter by `itemnum` or a short period.
@@ -99,5 +131,6 @@ GROUP BY s.statename ORDER BY stays DESC
 
 - One T-SQL `SELECT` or `WITH … SELECT`; no `;`, no comments, no `SELECT … INTO`, no procedures.
 - Use `TOP n` and filters; `hsi.wflog` and `hsi.wftransactionlog` are large.
-- Passwords stored by OnBase (columns with »password«) are never read.
+- Passwords stored by OnBase (columns with »password«, `connectstring`) are never read; `useraccount`, `itemtypegroup`,
+  `keywordset` and `lifecycle` only with named columns.
 - Dates: `'YYYYMMDD'` literals; `CONVERT(nvarchar(10), x, 23)` for YYYY-MM-DD.

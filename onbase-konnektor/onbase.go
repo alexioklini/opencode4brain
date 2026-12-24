@@ -9,6 +9,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -25,7 +26,15 @@ type keyword struct {
 	num      int64
 	name     string
 	datatype int64
+	// set by layout.placed: the keyword type groups that hold its values, and whether only they do
+	groups     []groupTable
+	onlyGroups bool
 }
+
+func (k keyword) isText() bool { return k.datatype == 2 || k.datatype == 10 || k.datatype > 11 }
+
+// dual: values in keytable<n>, documents in keyxitem<n> (2; 12 the same with upper and lower case kept).
+func (k keyword) dual() bool { return k.datatype == 2 || k.datatype == 12 }
 
 // valueColumn: the column of keyitem<n> for a data type ("" for dual table or unknown).
 func valueColumn(datatype int64) string {
@@ -42,18 +51,18 @@ func valueColumn(datatype int64) string {
 		return "keyvaluesmall"
 	case 9:
 		return "keyvaluetod"
-	case 10, 12, 13:
+	case 10, 13:
 		return "keyvaluechar"
 	}
 	return ""
 }
 
-var datatypeNames = map[int64]string{1: "number (9)", 2: "text (dual table)", 3: "currency", 4: "date", 5: "float",
-	6: "number (20)", 9: "date and time", 10: "text", 11: "currency (specific)", 12: "text", 13: "text"}
+var datatypeNames = map[int64]string{1: "number (20)", 2: "text (dual table)", 3: "currency", 4: "date", 5: "float",
+	6: "number (9)", 9: "date and time", 10: "text", 11: "currency (specific)", 12: "text (dual table)", 13: "text"}
 
 // source: FROM part and value expression of a keyword's values; item is the column with itemnum.
 func (k keyword) source(schema string) (from, item, value string, err error) {
-	if k.datatype == 2 {
+	if k.dual() {
 		return fmt.Sprintf("%[1]s.keyxitem%[2]d kx JOIN %[1]s.keytable%[2]d kt ON kt.keywordnum = kx.keywordnum", schema, k.num),
 			"kx.itemnum", "kt.keyvaluechar", nil
 	}
@@ -146,66 +155,156 @@ func parseDay(v string) (time.Time, error) {
 	return time.Time{}, refused{fmt.Sprintf("%q is no date: write YYYY-MM-DD or DD.MM.YYYY.", v)}
 }
 
-// match: the condition on a keyword's value expression, by its data type.
+// compare: the operators besides equality, for numbers, dates and text.
+var compare = map[string]string{"lt": "<", "at_most": "<=", "gt": ">", "at_least": ">="}
+
+// parseMoment: a day or a date with time; the first moment and the one after the last.
+func parseMoment(v string) (time.Time, time.Time, error) {
+	if t, err := time.Parse("2006-01-02T15:04:05", strings.TrimSpace(v)); err == nil {
+		return t, t.Add(time.Second), nil
+	}
+	t, err := parseDay(v)
+	return t, t.AddDate(0, 0, 1), err
+}
+
+var thousands = regexp.MustCompile(`^-?\d{1,3}(\.\d{3})+$`)
+
+// parseAmount reads 1234.56 and the German ways to write it: 1.234,56, 4.000 (money: four thousand), 5000 €.
+func parseAmount(v string, money bool) (float64, error) {
+	v = strings.NewReplacer(" ", "", "\u00a0", "", "€", "", "EUR", "", "Euro", "", "'", "").Replace(v)
+	dot, comma := strings.LastIndex(v, "."), strings.LastIndex(v, ",")
+	switch {
+	case comma > dot: // 1.234,56
+		v = strings.Replace(strings.ReplaceAll(v, ".", ""), ",", ".", 1)
+	case comma >= 0: // 1,234.56
+		v = strings.ReplaceAll(v, ",", "")
+	case money && thousands.MatchString(v):
+		v = strings.ReplaceAll(v, ".", "")
+	}
+	return strconv.ParseFloat(v, 64)
+}
+
+var wildcards = strings.NewReplacer("*", "%", "?", "_")
+
+// match: the condition on a keyword's value expression, by its data type. mode: exact (default) or a
+// comparison (lt, at_most, gt, at_least); for text also prefix, contains and pattern (* any characters, ? one).
 func (k keyword) match(value, mode, expr string) (string, []any, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", nil, refused{"Give the value to look for."}
 	}
+	op := compare[mode]
+	if op == "" {
+		op = "="
+		if !k.isText() && mode != "" && mode != "exact" && mode != "pattern" {
+			return "", nil, refused{fmt.Sprintf("Keyword %q holds no text: match is exact, at_least or at_most.", k.name)}
+		}
+	}
 	switch k.datatype {
 	case 2, 10, 12, 13:
+		if k.datatype > 10 { // the searched column holds capitals, another one the text as written
+			value = strings.ToUpper(value)
+		}
 		switch mode {
-		case "", "exact":
-			return expr + " = ?", []any{value}, nil
+		case "", "exact", "lt", "at_most", "gt", "at_least":
+			return expr + " " + op + " ?", []any{value}, nil
 		case "contains":
 			return expr + " LIKE ?", []any{likeAny(value)}, nil
 		case "prefix":
 			return expr + " LIKE ?", []any{likeEscape.Replace(value) + "%"}, nil
+		case "pattern":
+			if !strings.ContainsAny(value, "*?") {
+				return expr + " = ?", []any{value}, nil
+			}
+			return expr + " LIKE ?", []any{wildcards.Replace(likeEscape.Replace(value))}, nil
 		}
-		return "", nil, refused{"match is exact, prefix or contains."}
+		return "", nil, refused{"match is exact, prefix, contains, pattern, at_least or at_most."}
 	case 1, 6:
 		n, err := strconv.ParseInt(strings.ReplaceAll(value, ".", ""), 10, 64)
 		if err != nil {
 			return "", nil, refused{fmt.Sprintf("Keyword %q holds whole numbers; %q is none.", k.name, value)}
 		}
-		return expr + " = ?", []any{n}, nil
+		return expr + " " + op + " ?", []any{n}, nil
 	case 3, 5, 11:
-		f, err := strconv.ParseFloat(strings.ReplaceAll(value, ",", "."), 64)
+		f, err := parseAmount(value, k.datatype != 5)
 		if err != nil {
 			return "", nil, refused{fmt.Sprintf("Keyword %q holds numbers; %q is none.", k.name, value)}
 		}
-		return expr + " = ?", []any{f}, nil
+		return expr + " " + op + " ?", []any{f}, nil
 	case 4, 9:
-		d, err := parseDay(value)
+		first, next, err := parseMoment(value)
 		if err != nil {
 			return "", nil, err
 		}
-		return expr + " >= ? AND " + expr + " < ?", []any{d, d.AddDate(0, 0, 1)}, nil
+		switch mode {
+		case "lt":
+			return expr + " < ?", []any{first}, nil
+		case "at_least":
+			return expr + " >= ?", []any{first}, nil
+		case "at_most":
+			return expr + " < ?", []any{next}, nil
+		case "gt":
+			return expr + " >= ?", []any{next}, nil
+		}
+		return expr + " >= ? AND " + expr + " < ?", []any{first, next}, nil
 	}
 	return "", nil, refused{fmt.Sprintf("Keyword %q has data type %d, which this connector cannot search.", k.name, k.datatype)}
 }
 
-// exists: EXISTS (…) for documents i whose keyword k matches.
+// exists: EXISTS (…) for documents i whose keyword k matches, in any table that holds its values.
 func (k keyword) exists(schema, value, mode string) (string, []any, error) {
-	from, item, expr, err := k.source(schema)
+	return k.between(schema, value, "", mode)
+}
+
+// between: with to, one and the same value from value up to and including to.
+func (k keyword) between(schema, value, to, mode string) (string, []any, error) {
+	places, err := k.places(schema)
 	if err != nil {
 		return "", nil, err
 	}
-	cond, args, err := k.match(value, mode, expr)
-	if err != nil {
-		return "", nil, err
+	var parts []string
+	var args []any
+	for _, p := range places {
+		if to != "" {
+			if mode != "" && mode != "exact" && mode != "at_least" {
+				return "", nil, refused{"value_to gives a range: leave match out."}
+			}
+			mode = "at_least"
+		}
+		cond, a, err := k.match(value, mode, p.value)
+		if err != nil {
+			return "", nil, err
+		}
+		if to != "" {
+			end, b, err := k.match(to, "at_most", p.value)
+			if err != nil {
+				return "", nil, err
+			}
+			cond, a = cond+" AND "+end, append(a, b...)
+		}
+		parts, args = append(parts, fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE %s = i.itemnum AND %s)", p.from, p.item, cond)), append(args, a...)
 	}
-	return fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE %s = i.itemnum AND %s)", from, item, cond), args, nil
+	if len(parts) == 1 {
+		return parts[0], args, nil
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", args, nil
 }
 
 // docFilter: the common filters of a document list (document type, document date from/to).
 type docFilter struct {
 	doctype, from, to string
+	types, groups     []int64 // REST: document types or groups by number
 }
 
 func (f docFilter) where() ([]string, []any, error) {
 	var conds []string
 	var args []any
+	if len(f.types) > 0 {
+		conds = append(conds, inList("i.itemtypenum", f.types))
+	}
+	if len(f.groups) > 0 {
+		conds = append(conds, inList("d.itemtypegroupnum", f.groups))
+	}
 	if d := strings.TrimSpace(f.doctype); d != "" {
 		if digits.MatchString(d) {
 			n, _ := strconv.ParseInt(d, 10, 64)
@@ -233,13 +332,26 @@ func (f docFilter) where() ([]string, []any, error) {
 
 // qDocuments: active documents (status 0) matching conds, newest document date first.
 func qDocuments(schema string, conds []string, n int) string {
-	return fmt.Sprintf(`SELECT TOP (%[3]d) i.itemnum AS itemnum, RTRIM(d.itemtypename) AS doctype, RTRIM(i.itemname) AS title,
- i.itemdate AS document_date, i.datestored AS stored, RTRIM(f.filetypestr) AS file_type
+	return qDocumentPage(schema, conds, n, "", 0)
+}
+
+var docSorts = map[string]string{"": "i.itemdate DESC, i.itemnum DESC", "newest": "i.itemdate DESC, i.itemnum DESC",
+	"oldest": "i.itemdate, i.itemnum", "stored": "i.datestored DESC, i.itemnum DESC"}
+
+// qDocumentPage: the same in another order, without the first skip documents.
+func qDocumentPage(schema string, conds []string, n int, sort string, skip int) string {
+	top, page := fmt.Sprintf("TOP (%d) ", n+1), ""
+	if skip > 0 {
+		top, page = "", fmt.Sprintf(" OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", skip, n+1)
+	}
+	return fmt.Sprintf(`SELECT %[3]si.itemnum AS itemnum, RTRIM(d.itemtypename) AS doctype, RTRIM(i.itemname) AS title,
+ i.itemdate AS document_date, i.datestored AS stored, RTRIM(f.filetypestr) AS file_type,
+ i.itemtypenum AS doctype_number, i.usernum AS stored_by_number, i.itemtypegroupnum AS group_number
 FROM %[1]s.itemdata i JOIN %[1]s.doctype d ON d.itemtypenum = i.itemtypenum
 OUTER APPLY (SELECT TOP 1 ft.filetypestr FROM %[1]s.itemdatapage p JOIN %[1]s.filetype ft ON ft.filetypenum = p.filetypenum
   WHERE p.itemnum = i.itemnum AND p.docrevnum = i.maxdocrev ORDER BY p.itempagenum) f
 WHERE i.status = 0 AND %[2]s
-ORDER BY i.itemdate DESC, i.itemnum DESC`, schema, strings.Join(conds, " AND "), n+1)
+ORDER BY %[4]s%[5]s`, schema, strings.Join(conds, " AND "), top, docSorts[sort], page)
 }
 
 // qOverview: per document type the number of documents and the newest document date.
@@ -250,19 +362,19 @@ WHERE i.status = 0 AND %[2]s
 GROUP BY d.itemtypename ORDER BY documents DESC`, schema, strings.Join(conds, " AND "))
 }
 
-// customerCondition: the documents of a customer – any of the configured keywords holds the number.
-func customerCondition(ctx context.Context, q querier, c *config, number string) (string, []any, error) {
-	if len(c.OnBase.KundenKeywords) == 0 {
+// customer: the documents of a customer – any of the configured keywords holds the number.
+func (s *source) customer(number string) (string, []any, error) {
+	if len(s.c.OnBase.KundenKeywords) == 0 {
 		return "", nil, refused{"The connector has no customer-number keyword configured (onbase.kunden_keywords). Use onbase_search with the keyword that holds the customer number, and tell the user to ask IT to configure it."}
 	}
 	var parts []string
 	var args []any
-	for _, ref := range c.OnBase.KundenKeywords {
-		k, err := resolveKeyword(ctx, q, c, ref)
+	for _, ref := range s.c.OnBase.KundenKeywords {
+		k, err := s.keyword(ref)
 		if err != nil {
 			return "", nil, fmt.Errorf("Einstellungen: onbase.kunden_keywords %q: %w", ref, err)
 		}
-		cond, a, err := k.exists(c.SQL.Schema, number, "exact")
+		cond, a, err := k.exists(s.schema(), number, "exact")
 		if err != nil {
 			return "", nil, err
 		}
@@ -271,140 +383,101 @@ func customerCondition(ctx context.Context, q querier, c *config, number string)
 	return "(" + strings.Join(parts, " OR ") + ")", args, nil
 }
 
-// emptyNote: what an empty list of a customer means – no document at all, only inactive ones, or
-// active ones the request left out (document type, period, no workflow). "" when the count fails:
-// the list itself was answered. The plugin knows these sentences (INH_OUR_NOTE in src/inhalte.js).
-func emptyNote(ctx context.Context, q querier, schema, cond string, args []any) string {
-	_, rows, _, err := q.query(ctx, fmt.Sprintf(`SELECT CASE WHEN i.status = 0 THEN 1 ELSE 0 END AS active, COUNT(*) AS documents
-FROM %[1]s.itemdata i WHERE %[2]s GROUP BY CASE WHEN i.status = 0 THEN 1 ELSE 0 END`, schema, cond), args, 2)
-	if err != nil {
-		return ""
-	}
-	var active, inactive int64
-	for _, r := range rows {
-		if len(r) < 2 {
-			return ""
-		}
-		if toInt(r[0]) == 1 {
-			active = toInt(r[1])
-		} else {
-			inactive = toInt(r[1])
-		}
-	}
-	switch {
-	case active > 0:
-		return fmt.Sprintf("Note: this customer number has %d active documents, none of them matches this request.", active)
-	case inactive > 0:
-		return fmt.Sprintf("Note: this customer number has no active documents, only %d inactive ones (deleted or in a purge queue).", inactive)
-	}
-	return "Note: OnBase holds no documents for this customer number."
-}
-
 // ---- one document -------------------------------------------------------------------------------
 
-func documentDetails(ctx context.Context, q querier, c *config, itemnum int64) (string, error) {
-	s, w := c.SQL.Schema, c.Grenzen.ZellenBreite
-	cols, rows, _, err := q.query(ctx, fmt.Sprintf(`SELECT i.itemnum, RTRIM(i.itemname) AS title, RTRIM(d.itemtypename) AS doctype, i.itemtypenum AS doctype_number,
- RTRIM(g.itemtypegroupname) AS doctype_group, i.itemdate AS document_date, i.datestored AS stored, RTRIM(u.username) AS stored_by,
- i.status, i.maxdocrev AS revision
-FROM %[1]s.itemdata i JOIN %[1]s.doctype d ON d.itemtypenum = i.itemtypenum
-LEFT JOIN %[1]s.itemtypegroup g ON g.itemtypegroupnum = i.itemtypegroupnum
-LEFT JOIN %[1]s.useraccount u ON u.usernum = i.usernum
-WHERE i.itemnum = ?`, s), []any{itemnum}, 1)
-	if err != nil {
-		return "", err
-	}
-	if len(rows) == 0 {
-		return "", refused{fmt.Sprintf("No document %d.", itemnum)}
-	}
+// keywordLines: a document's keywords with their values, one per line; its groups for what else to say.
+func keywordLines(s *source, itemnum, doctype int64) (string, []keywordGroup, error) {
+	w := s.c.Grenzen.ZellenBreite
 	var b strings.Builder
-	b.WriteString("Document\n")
-	for i, col := range cols {
-		fmt.Fprintf(&b, "%s\t%s\n", col, cell(rows[0][i], w))
-	}
-	if st := toInt(rows[0][8]); st != 0 {
-		fmt.Fprintf(&b, "Note\tstatus %d: the document is not active (deleted or in a purge queue)\n", st)
-	}
-	doctype := toInt(rows[0][3])
-
-	// the keywords of its document type, in their order
-	_, kws, _, err := q.query(ctx, fmt.Sprintf(`SELECT x.keytypenum, RTRIM(k.keytype), k.datatype FROM %[1]s.itemtypexkeyword x
-JOIN %[1]s.keytypetable k ON k.keytypenum = x.keytypenum WHERE x.itemtypenum = ? ORDER BY x.seqnum, x.keytypenum`, s), []any{doctype}, 500)
+	values, err := s.documentKeywords(itemnum, doctype)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	_, tabs, _, err := q.query(ctx, `SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID(?) AND (name LIKE 'keyitem%' OR name LIKE 'keyxitem%' OR name LIKE 'keytable%')`, []any{s}, 100000)
+	groups, err := s.documentGroups(itemnum)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	have := map[string]bool{}
-	for _, t := range tabs {
-		have[strings.ToLower(cell(t[0], 200))] = true
+	b.WriteString("Keywords (keyword\tvalue)\n")
+	written := map[string]bool{} // a table of its own and a group may both have a value
+	for _, v := range values {
+		written[v.name+"\t"+v.value] = true
+		fmt.Fprintf(&b, "%s\t%s\n", v.name, cell(v.value, w))
 	}
-	names := map[int64]string{}
-	var order []int64
-	var parts []string
-	var args []any
-	for _, r := range kws {
-		k := keyword{num: toInt(r[0]), name: cell(r[1], 200), datatype: toInt(r[2])}
-		need := []string{fmt.Sprintf("keyitem%d", k.num)}
-		if k.datatype == 2 {
-			need = []string{fmt.Sprintf("keyxitem%d", k.num), fmt.Sprintf("keytable%d", k.num)}
-		}
-		ok := true
-		for _, t := range need {
-			ok = ok && have[t]
-		}
-		from, item, value, err := k.source(s)
-		if !ok || err != nil {
-			continue
-		}
-		if _, seen := names[k.num]; !seen {
-			order = append(order, k.num)
-		}
-		names[k.num] = k.name
-		parts = append(parts, fmt.Sprintf("SELECT %d AS kt, %s AS v FROM %s WHERE %s = ?", k.num, k.asText(value), from, item))
-		args = append(args, itemnum)
-	}
-	values := map[int64][]string{}
-	for start := 0; start < len(parts); start += 40 { // a few dozen keywords per query
-		end := min(start+40, len(parts))
-		_, vr, _, err := q.query(ctx, strings.Join(parts[start:end], "\nUNION ALL\n"), args[start:end], 10000)
-		if err != nil {
-			return "", err
-		}
-		for _, r := range vr {
-			if v := cell(r[1], w); v != "" && v != "NULL" {
-				values[toInt(r[0])] = append(values[toInt(r[0])], v)
+	n := len(values)
+	for _, g := range groups {
+		for _, row := range g.rows {
+			for i, v := range row {
+				if !g.multi && v != "" && !written[g.keywords[i].name+"\t"+v] {
+					fmt.Fprintf(&b, "%s\t%s\n", g.keywords[i].name, cell(v, w))
+					n++
+				}
 			}
-		}
-	}
-	b.WriteString("\nKeywords (keyword\tvalue)\n")
-	n := 0
-	for _, kt := range order {
-		for _, v := range values[kt] {
-			fmt.Fprintf(&b, "%s\t%s\n", names[kt], v)
-			n++
 		}
 	}
 	if n == 0 {
 		b.WriteString("(none)\n")
 	}
+	return b.String(), groups, nil
+}
 
-	// the files of the newest revision
-	cols, rows, more, err := q.query(ctx, fmt.Sprintf(`SELECT p.itempagenum AS page, RTRIM(ft.filetypestr) AS file_type, RTRIM(ft.extension) AS extension,
- p.filesize AS bytes, p.numberpages AS pages, RTRIM(dg.diskgroupname) AS disk_group
-FROM %[1]s.itemdatapage p JOIN %[1]s.itemdata i ON i.itemnum = p.itemnum AND p.docrevnum = i.maxdocrev
-LEFT JOIN %[1]s.filetype ft ON ft.filetypenum = p.filetypenum
-LEFT JOIN %[1]s.diskgroup dg ON dg.diskgroupnum = p.diskgroupnum
-WHERE p.itemnum = ? ORDER BY p.itempagenum`, s), []any{itemnum}, 50)
+func statusText(status int64) string {
+	switch status {
+	case 1:
+		return "waits for indexing"
+	case 16:
+		return "deleted"
+	}
+	return "deleted or in a purge queue"
+}
+
+func documentDetails(s *source, itemnum int64) (string, error) {
+	w := s.c.Grenzen.ZellenBreite
+	doc, row, err := s.document(itemnum)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("Document\n")
+	for i, col := range doc.cols {
+		if col != "stored_by_number" {
+			fmt.Fprintf(&b, "%s\t%s\n", col, cell(row[i], w))
+		}
+	}
+	if st := toInt(doc.get(row, "status")); st != 0 {
+		fmt.Fprintf(&b, "Note\tstatus %d: the document is not active (%s)\n", st, statusText(st))
+	}
+	lines, groups, err := keywordLines(s, itemnum, toInt(doc.get(row, "doctype_number")))
+	if err != nil {
+		return "", err
+	}
+	b.WriteString("\n" + lines)
+	for _, g := range groups {
+		if g.multi {
+			r := result{}
+			for _, k := range g.keywords {
+				r.cols = append(r.cols, k.name)
+			}
+			for _, row := range g.rows {
+				vals := make([]any, len(row))
+				for i, v := range row {
+					vals[i] = v
+				}
+				r.rows = append(r.rows, vals)
+			}
+			fmt.Fprintf(&b, "\nKeyword group %s (each line belongs together)\n%s\n", g.name, r.text(w))
+		}
+	}
+	files, err := s.files(itemnum, latest, 50)
 	if err != nil {
 		return "", err
 	}
 	b.WriteString("\nFiles\n")
-	b.WriteString(table(cols, rows, more, w))
-	if c.OnBase.InhalteLesen {
+	b.WriteString(files.without("file_type_number").text(w))
+	if s.c.OnBase.InhalteLesen {
 		b.WriteString("\nText of a file: onbase_document_text with itemnum and page.")
+	}
+	if rev := toInt(doc.get(row, "revision")); rev > 0 {
+		fmt.Fprintf(&b, "\nThis is revision %d; older ones: 0 to %d.", rev, rev-1)
 	}
 	return b.String(), nil
 }
@@ -435,61 +508,169 @@ var (
 	blank  = regexp.MustCompile(`\n\s*\n+`)
 )
 
-func documentText(ctx context.Context, q querier, c *config, itemnum, page int64, raw bool) (string, error) {
-	if !c.OnBase.InhalteLesen {
-		return "", refused{"This connector does not read document files (onbase.inhalte_lesen is off): only metadata and keywords. Tell the user to open the document in OnBase."}
+// latest: a document's newest revision; the others have numbers from 0.
+const latest = int64(-1)
+
+func revision(rev int64) string {
+	if rev == latest {
+		return "p.docrevnum = i.maxdocrev"
 	}
-	s := c.SQL.Schema
-	_, rows, _, err := q.query(ctx, fmt.Sprintf(`SELECT RTRIM(pp.lastuseddrive), RTRIM(p.filepath), LOWER(RTRIM(ft.extension)), LOWER(RTRIM(ft.mimetype)),
+	return fmt.Sprintf("p.docrevnum = %d", rev)
+}
+
+// storedFile: where a file lies and what it is.
+type storedFile struct {
+	path, ext, mime, kind, bytes string
+	compress                     int64
+}
+
+func (s *source) storedFile(itemnum, rev, page int64) (storedFile, error) {
+	if !s.c.OnBase.InhalteLesen {
+		return storedFile{}, errNoContent
+	}
+	if err := s.allowed(itemnum); err != nil {
+		return storedFile{}, err
+	}
+	r, err := s.run(fmt.Sprintf(`SELECT RTRIM(pp.lastuseddrive), RTRIM(p.filepath), LOWER(RTRIM(ft.extension)), LOWER(RTRIM(ft.mimetype)),
  RTRIM(ft.filetypestr), p.compressfile, p.filesize
-FROM %[1]s.itemdatapage p JOIN %[1]s.itemdata i ON i.itemnum = p.itemnum AND p.docrevnum = i.maxdocrev
+FROM %[1]s.itemdatapage p JOIN %[1]s.itemdata i ON i.itemnum = p.itemnum AND %[2]s
 LEFT JOIN %[1]s.filetype ft ON ft.filetypenum = p.filetypenum
 OUTER APPLY (SELECT TOP 1 x.lastuseddrive FROM %[1]s.physicalplatter x WHERE x.diskgroupnum = p.diskgroupnum
   AND x.logicalplatternum = p.logicalplatternum ORDER BY x.disksearchorder, x.physicalplatternum) pp
-WHERE p.itemnum = ? AND p.itempagenum = ?`, s), []any{itemnum, page}, 1)
+WHERE p.itemnum = ? AND p.itempagenum = ?`, s.schema(), revision(rev)), []any{itemnum, page}, 1)
+	if err != nil {
+		return storedFile{}, err
+	}
+	if len(r.rows) == 0 {
+		return storedFile{}, missing{fmt.Sprintf("Document %d has no file with page %d (onbase_document lists its files).", itemnum, page)}
+	}
+	row := r.rows[0]
+	drive, rel := cell(row[0], 1000), cell(row[1], 1000)
+	if drive == "NULL" || rel == "NULL" {
+		return storedFile{}, refused{"OnBase does not say where this file is stored."}
+	}
+	return storedFile{path: filepath.Clean(strings.TrimRight(drive, `\/`) + `\` + strings.TrimLeft(rel, `\/`)),
+		ext: cell(row[2], 50), mime: cell(row[3], 100), kind: cell(row[4], 100), compress: toInt(row[5]), bytes: cell(row[6], 30)}, nil
+}
+
+var errNoContent = refused{"This connector does not read document files (onbase.inhalte_lesen is off): only metadata and keywords. Tell the user to open the document in OnBase."}
+
+// read: the file's bytes, at most max; cut: there are more.
+func (f storedFile) read(max int) (data []byte, cut bool, err error) {
+	data, err = readFile(f.path, max)
+	if err != nil {
+		return nil, false, unreachable{"The connector cannot read the file from OnBase's storage (" + fileDiag(err) + "). Tell the user to inform IT (the service needs read rights on the disk group share)."}
+	}
+	if len(data) > max {
+		return data[:max], true, nil
+	}
+	return data, false, nil
+}
+
+// fileDiag: what went wrong, without the path (a share of the bank).
+func fileDiag(err error) string {
+	var p *os.PathError
+	if errors.As(err, &p) {
+		err = p.Err
+	}
+	return shortDiag(err.Error())
+}
+
+func (f storedFile) isPDF() bool {
+	return f.ext == "pdf" || strings.Contains(f.mime, "pdf") || strings.Contains(strings.ToLower(f.kind), "pdf")
+}
+
+func (f storedFile) isText() bool {
+	kind := strings.ToLower(f.kind)
+	return textTypes[f.ext] || strings.HasPrefix(f.mime, "text/") || strings.Contains(f.mime, "xml") || strings.Contains(kind, "form") || strings.Contains(kind, "html")
+}
+
+// errPacked: OnBase may keep a file compressed or encrypted on its disk group (compressfile ≠ 0).
+func (f storedFile) errPacked(what string) error {
+	return refused{fmt.Sprintf("The file is not %s on OnBase's storage (compressed or encrypted, compressfile %d). Tell the user to open the document in OnBase.", what, f.compress)}
+}
+
+func documentText(s *source, itemnum, rev, page int64, pdfPage int, raw bool) (string, error) {
+	f, err := s.storedFile(itemnum, rev, page)
 	if err != nil {
 		return "", err
 	}
-	if len(rows) == 0 {
-		return "", refused{fmt.Sprintf("Document %d has no file with page %d (onbase_document lists its files).", itemnum, page)}
+	head := fmt.Sprintf("Document %d, page %d (%s", itemnum, page, f.kind)
+	if rev != latest {
+		head = fmt.Sprintf("Document %d, revision %d, page %d (%s", itemnum, rev, page, f.kind)
 	}
-	r := rows[0]
-	drive, rel, ext, mime, kind := cell(r[0], 1000), cell(r[1], 1000), cell(r[2], 50), cell(r[3], 100), cell(r[4], 100)
-	if drive == "NULL" || rel == "NULL" {
-		return "", refused{"OnBase does not say where this file is stored."}
+	if f.isPDF() {
+		return pdfPages(s, f, head, pdfPage)
 	}
-	isText := textTypes[ext] || strings.HasPrefix(mime, "text/") || strings.Contains(mime, "xml") || strings.Contains(strings.ToLower(kind), "form") || strings.Contains(strings.ToLower(kind), "html")
-	if !isText {
-		return "", refused{fmt.Sprintf("The file is %s (%s, %s bytes): this connector reads only text files (txt, xml, html, Unity Forms …). Tell the user to open the document in OnBase.", kind, ext, cell(r[6], 30))}
+	if !f.isText() {
+		return "", refused{fmt.Sprintf("The file is %s (%s, %s bytes): this connector reads only PDFs with text and text files (txt, xml, html, Unity Forms …). Tell the user to open the document in OnBase.", f.kind, f.ext, f.bytes)}
 	}
-	path := strings.TrimRight(drive, `\/`) + `\` + strings.TrimLeft(rel, `\/`)
-	data, err := readFile(filepath.Clean(path), c.OnBase.InhaltMax)
+	data, cut, err := f.read(s.c.OnBase.InhaltMax)
 	if err != nil {
-		return "", unreachable{"The connector cannot read the file from OnBase's storage (" + shortDiag(err.Error()) + "). Tell the user to inform IT (the service needs read rights on the disk group share)."}
-	}
-	cut := len(data) > c.OnBase.InhaltMax
-	if cut {
-		data = data[:c.OnBase.InhaltMax]
+		return "", err
 	}
 	text := decode(data)
 	if !looksLikeText(text) {
-		// compressfile ≠ 0: OnBase may keep the file compressed or encrypted on its disk group
-		return "", refused{fmt.Sprintf("The file is not plain text on OnBase's storage (compressed or encrypted, compressfile %d). Tell the user to open the document in OnBase.", toInt(r[5]))}
+		return "", f.errPacked("plain text")
 	}
-	if !raw && (ext != "txt" && ext != "csv" && ext != "json" && ext != "log") {
+	if !raw && (f.ext != "txt" && f.ext != "csv" && f.ext != "json" && f.ext != "log") {
 		text = tags.ReplaceAllString(text, " ")
 		text = html.UnescapeString(text)
 		text = spaces.ReplaceAllString(text, " ")
 		text = blank.ReplaceAllString(text, "\n\n")
 	}
 	text = strings.TrimSpace(text)
-	if rs := []rune(text); len(rs) > c.Grenzen.TextMax {
-		text, cut = string(rs[:c.Grenzen.TextMax]), true
+	if rs := []rune(text); len(rs) > s.c.Grenzen.TextMax {
+		text, cut = string(rs[:s.c.Grenzen.TextMax]), true
 	}
 	if cut {
 		text += "\n(… the text goes on; only the beginning is shown)"
 	}
-	return fmt.Sprintf("Document %d, page %d (%s)\n\n%s", itemnum, page, kind, text), nil
+	return head + ")\n\n" + text, nil
+}
+
+// pdfPages: a PDF's text from one of its pages on, as many whole pages as fit.
+func pdfPages(s *source, f storedFile, head string, from int) (string, error) {
+	data, cut, err := f.read(s.c.OnBase.DateiMax)
+	if err != nil {
+		return "", err
+	}
+	if cut {
+		return "", refused{fmt.Sprintf("The PDF is larger than the connector reads (%d MB). Tell the user to open the document in OnBase.", s.c.OnBase.DateiMax>>20)}
+	}
+	if !bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-")) {
+		return "", f.errPacked("a readable PDF")
+	}
+	max := s.c.Grenzen.TextMax
+	ans, err := readPDF(s.ctx, data, from, max)
+	switch {
+	case s.ctx.Err() != nil:
+		return "", s.ctx.Err()
+	case err != nil:
+		return "", refused{"The connector cannot read this PDF (protected or damaged). Tell the user to open the document in OnBase."}
+	case from > ans.Pages:
+		return "", refused{fmt.Sprintf("The PDF has only %d pages.", ans.Pages)}
+	}
+	text, last := "", from
+	for i, t := range ans.Texts {
+		if i > 0 && utf8.RuneCountInString(text)+utf8.RuneCountInString(t) > max {
+			break
+		}
+		if t != "" {
+			text = strings.TrimSpace(text + "\n\n" + t)
+		}
+		last = from + i
+	}
+	if text == "" {
+		return "", refused{fmt.Sprintf("The PDF (%d pages) holds no text from page %d on: probably a scan. Tell the user to open the document in OnBase.", ans.Pages, from)}
+	}
+	if rs := []rune(text); len(rs) > max { // one page alone is too long
+		text = string(rs[:max]) + "\n(… the text goes on; only the beginning is shown)"
+	}
+	if last < ans.Pages {
+		text += fmt.Sprintf("\n(… the PDF goes on: call again with pdf_page %d)", last+1)
+	}
+	return fmt.Sprintf("%s, PDF pages %d–%d of %d)\n\n%s", head, from, last, ans.Pages, text), nil
 }
 
 // looksLikeText: at most one in fifty characters a control character.

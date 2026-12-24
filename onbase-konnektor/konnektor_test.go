@@ -17,6 +17,9 @@ func testConfig(t *testing.T, change func(m map[string]any)) *config {
 	t.Helper()
 	var m map[string]any
 	json.Unmarshal(exampleConfig, &m)
+	if o, ok := m["onbase"].(map[string]any); ok && o["freie_abfragen"] == false {
+		o["freie_abfragen"] = true // most tests need all tools; TestFreeQueriesAreOff has the default
+	}
 	if change != nil {
 		change(m)
 	}
@@ -129,8 +132,8 @@ func TestQueryBuilders(t *testing.T) {
 			t.Errorf("%q not in qDocuments", want)
 		}
 	}
-	for name, q := range map[string]string{"history": qHistory("hsi"), "queue": qQueue("hsi", "?", nil, 5), "status": qWorkflowStatus("hsi", "?, ?"),
-		"customer": qCustomerWorkflows("hsi", []string{"x = ?"}, 5), "workflows": qWorkflows("hsi", false)} {
+	for name, q := range map[string]string{"history": qHistory("hsi", ""), "queue": qQueue("hsi", "?", nil, 5), "status": qWorkflowStatus("hsi", "?, ?", ""),
+		"customer": qCustomerWorkflows("hsi", []string{"x = ?"}, "", 5), "workflows": qWorkflows("hsi", "", "", true)} {
 		if !strings.Contains(q, stillOpen) || strings.Contains(q, "%!") {
 			t.Errorf("%s: %s", name, q)
 		}
@@ -338,7 +341,7 @@ func TestDocumentText(t *testing.T) {
 		t.Error(text, path)
 	}
 	readFile = func(string, int) ([]byte, error) { return []byte{0x1f, 0x8b, 0x08, 0, 0, 0, 1, 2, 3, 4}, nil }
-	if text, isErr := anna.tool("onbase_document_text", map[string]any{"itemnum": 900001}); !isErr || !strings.Contains(text, "not plain text") {
+	if text, isErr := anna.tool("onbase_document_text", map[string]any{"itemnum": 900001}); !isErr || !strings.Contains(text, "not plain text on") {
 		t.Error(text)
 	}
 }
@@ -445,3 +448,5 @@ func TestEmptyCustomerListSaysWhy(t *testing.T) {
 		}
 	}
 }
+
+func discard() *log.Logger { return log.New(io.Discard, "", 0) }
