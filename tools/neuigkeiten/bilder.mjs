@@ -257,6 +257,19 @@ Q4 | 3,8
     await save("auswerten", page, { x: 0, y: 0, width: 780, height: t + 22 })
     await page.close(); await w.end()
   },
+  async scans() {
+    const now = Date.now(), w = await window_({ messages: [
+      { id: "msg_1", type: "user", text: "Lies den eingescannten Vertrag_Muster.pdf: Zinssatz, Betrag und Kündigungsfrist?", time: { created: now - 9000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: "Aus dem Scan (6 Seiten, mit Texterkennung gelesen):\n\n| Punkt | Wert | Seite |\n|---|---|---|\n| Betrag | 920.000 € | 2 |\n| Zinssatz | 5,10 % | 2 |\n| Kündigungsfrist | 6 Monate | 5 |\n\nPrüfe diese Werte bitte noch am Original." }],
+        time: { created: now - 8000, completed: now - 1000 } }] })
+    const page = await b.newPage({ viewport: { width: 780, height: 1000 }, deviceScaleFactor: 2 })
+    await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector("table")
+    await settle(page)
+    const t = await page.evaluate(() => [...document.querySelectorAll("p")].at(-1).getBoundingClientRect().bottom)
+    await save("scans", page, { x: 0, y: 0, width: 780, height: t + 22 })
+    await page.close(); await w.end()
+  },
   async erklaerseite() {
     const dir = fs.mkdtempSync(path.join(tmp, "e-")), script = at("../../make-it-click/skills/make-it-click/scripts/seite.py")
     fs.writeFileSync(path.join(dir, "e.json"), execFileSync("python3", [script, "--beispiel"]))

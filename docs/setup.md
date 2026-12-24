@@ -2920,3 +2920,7 @@ Scrollfläche mehr. Ein fehlerhafter Versuch einer Ansicht verschwindet, sobald 
 **HTML-Seiten in der Vorschau (ab 0.42.5).** Vom Chat erzeugte `.html`-Dateien bekommen eine Karte (klein ohne Skripte) und laufen groß im
 Chat. Schutz: eigener Ursprung (`sandbox allow-scripts`), `default-src 'none'` in der Antwort von `/__brain/datei`, dazu verhindert die Regel der
 Chatseite (`default-src 'self'` gilt auch für Rahmen), dass die Seite sich selbst woandershin lenkt. Test mit Gegenprobe: `vorschau-browser.test.mjs`.
+
+**Scans und Konnektor-Dateien (ab 0.42.6).** `doc2md.py` liest Bilder und PDF-Seiten ohne Text über die Texterkennung des Plugins uebersetzungen
+(`uebersetzen.py erkennen`, höchstens 150 Seiten); fehlt sie auf dem Gerät, endet es wie bisher mit »kein Text«. Dateien, die ein Konnektor
+übergibt, liegen unter `<Chat-Ordner>/.opencode/quellen/<Chat>/` und gehen mit dem Chat (`chat_loeschen.go`).
