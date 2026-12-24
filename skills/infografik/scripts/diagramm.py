@@ -1,6 +1,6 @@
 """Draw a flow, state diagram or org chart from a short JSON file: the layout is computed here.
 
-Usage: diagramm.py <file.json> [--out <file.svg>] [--pdf]     writes <file>.svg and <file>.png
+Usage: diagramm.py <file.json> [--out <folder or file.svg>] [--pdf]     writes <file>.svg and <file>.png
        diagramm.py --beispiel [ablauf|organigramm]            prints an example to copy
 
 Prints "ok: <path>" per written file; a "note:" is no error. On an error one line "error: ..." and
@@ -459,6 +459,15 @@ def draw(d):
     return svg, notes, len(nodes), len(edges)
 
 
+def visible(folder):
+    """The chat's folder for results instead of its hidden helper folder (.opencode/work/…)."""
+    parts = folder.parts
+    if ".opencode" not in parts:
+        return folder
+    base = Path(*parts[:parts.index(".opencode")])
+    return base / "Ergebnisse" if (base / "Ergebnisse").is_dir() else base
+
+
 def main():
     p = argparse.ArgumentParser(description="Draw a flow, state diagram or org chart from a short JSON file.")
     p.add_argument("file", nargs="?")
@@ -479,7 +488,13 @@ def main():
     except ValueError as e:
         fail(f"{source.name} is no valid JSON: {e}")
     svg, notes, n, m = draw(d)
-    out = Path(a.out).resolve() if a.out else source.with_suffix(".svg")
+    # --out: a file or a folder. Without it never into the hidden helper folder, where nobody finds the
+    # picture (win-test, Beta 292): beside the chat's other results.
+    if a.out:
+        out = Path(a.out).resolve()
+        out = out if out.suffix.lower() == ".svg" else out / (source.stem + ".svg")
+    else:
+        out = visible(source.parent) / (source.stem + ".svg")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(svg, encoding="utf-8")
     for x in notes:

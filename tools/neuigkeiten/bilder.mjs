@@ -229,6 +229,44 @@ Q4 | 3,8
     execFileSync("cwebp", ["-quiet", "-q", "82", path.join(dir, "d.png"), "-o", path.join(out, "office.webp")])
     console.log("office")
   },
+  async excel() {
+    const dir = fs.mkdtempSync(path.join(tmp, "x-")), py = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")
+    const B = ["Bau", "Handel", "Gastronomie", "Industrie", "Immobilien"], rows = Array.from({ length: 60 }, (_, i) => [B[[0, 0, 0, 1, 1, 2, 3, 4, 1, 0, 3][i % 11]], 40000 + ((i * 7919) % 90) * 5000, [2, 3, 3, 1, 4, 3, 5][i % 7]])
+    fs.writeFileSync(path.join(dir, "k.json"), JSON.stringify({ datei: "k.xlsx", blaetter: [
+      { name: "Übersicht", titel: "Kredite nach Branche und Rating", ergebnisse: [["Kredite", "=COUNT(Daten[Betrag])", "zahl"], ["Volumen", "=SUM(Daten[Betrag])", "eur0"]],
+        tabellen: [{ name: "Branchen", titel: "Je Branche", je: "Daten[Branche]", sortiert: "-Volumen", summe: ["Anzahl", "Volumen", "Anteil"], spalten: [["Anzahl", "=COUNTIF(Daten[Branche],[Branche])", "zahl"], ["Volumen", "=SUMIF(Daten[Branche],[Branche],Daten[Betrag])", "eur0"], ["Anteil", "=[Volumen]/SUM(Daten[Betrag])", "prozent"]] },
+          { name: "Ratings", titel: "Je Rating", je: "Daten[Rating]", summe: ["Volumen"], spalten: [["Anzahl", "=COUNTIF(Daten[Rating],[Rating])", "zahl"], ["Volumen", "=SUMIF(Daten[Rating],[Rating],Daten[Betrag])", "eur0"]], hervorheben: [{ wenn: "[Rating]=5", farbe: "rot" }] }],
+        diagramm: { art: "balken", titel: "Volumen je Branche", aus: "Branchen", x: "Branche", y: ["Volumen"] } },
+      { name: "Daten", tabelle: { daten: rows, spalten: [["Branche"], ["Betrag", "eur0"], ["Rating"]] } }] }))
+    execFileSync(py, [at("../../skills/excel/scripts/excel.py"), "k.json"], { cwd: dir, stdio: "ignore" })
+    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", dir, path.join(dir, "k.xlsx")], { stdio: "ignore" })
+    execFileSync(py, ["-c", "import sys,pypdfium2 as p\nim=p.PdfDocument(sys.argv[1])[0].render(scale=2.2).to_pil()\nfrom PIL import ImageChops,Image\nb=ImageChops.difference(im.convert('RGB'),Image.new('RGB',im.size,'white')).getbbox()\nim.crop((b[0]-30,b[1]-30,b[2]+30,b[3]+30)).save(sys.argv[2])", path.join(dir, "k.pdf"), path.join(dir, "k.png")])
+    execFileSync("cwebp", ["-quiet", "-q", "84", path.join(dir, "k.png"), "-o", path.join(out, "excel.webp")])
+    console.log("excel")
+  },
+  async auswerten() {
+    const now = Date.now(), w = await window_({ messages: [
+      { id: "msg_1", type: "user", text: "Was hat sich in kredite.xlsx seit dem Vormonat geändert, und welche Branche ist jetzt die größte?", time: { created: now - 9000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: "Das Volumen stieg um **102.000 €** auf 112,5 Mio. €:\n\n| Veränderung | Kredite | Betrag |\n|---|---|---|\n| Neu | 3 | + 327.000 € |\n| Entfallen | 2 | − 125.000 € |\n| Betrag gesenkt | 4 | − 100.000 € |\n\nDie größte Branche ist jetzt **Dienstleistung** mit 21,0 Mio. € (18,7 %), knapp vor Bau mit 20,6 Mio. €." }],
+        time: { created: now - 8000, completed: now - 1000 } }] })
+    const page = await b.newPage({ viewport: { width: 780, height: 1000 }, deviceScaleFactor: 2 })
+    await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector("table")
+    await settle(page)
+    const t = await page.evaluate(() => [...document.querySelectorAll("p")].at(-1).getBoundingClientRect().bottom)
+    await save("auswerten", page, { x: 0, y: 0, width: 780, height: t + 22 })
+    await page.close(); await w.end()
+  },
+  async erklaerseite() {
+    const dir = fs.mkdtempSync(path.join(tmp, "e-")), script = at("../../make-it-click/skills/make-it-click/scripts/seite.py")
+    fs.writeFileSync(path.join(dir, "e.json"), execFileSync("python3", [script, "--beispiel"]))
+    execFileSync("python3", [script, path.join(dir, "e.json")])
+    const page = await b.newPage({ viewport: { width: 1000, height: 960 }, deviceScaleFactor: 1.6 })
+    await page.goto("file://" + path.join(dir, "e.html"))
+    await settle(page)
+    await save("erklaerseite", page, { x: 0, y: 0, width: 1000, height: 945 })
+    await page.close()
+  },
   async "unter-agenten"() {
     const w = await window_()
     const agents = [{ id: "s1", name: "Rechercheur", state: "running", running: true, seconds: 74, task: "Marktberichte zu Wohnbaukrediten suchen und zusammenfassen" },

@@ -291,8 +291,10 @@ function inhSource(tool, args, mailCall) {
 const INH_OUR_LISTS = /^(tambas_tambas_(guide|wissen|libraries|tables|columns|count)|onbase_onbase_(guide|tables|columns|doctypes|keywords|workflows|workflow_status))$/
 const INH_OUR_TOOLS = /^(tambas_tambas|onbase_onbase)_/
 const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
+// one line, the whole answer: why a file or the database cannot be read, and what the user can do
+const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
-const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
+const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
 
 /**
@@ -308,7 +310,7 @@ function inhLook(item) {
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""
   const ours = INH_OUR_TOOLS.test(tool)
-  if (ours && INH_OUR_ERROR.test(text)) return ""
+  if (ours && (INH_OUR_ERROR.test(text) || INH_OUR_REFUSAL.test(text.trim()))) return ""
   const lines = text.split("\n")
   if (!lines.some((line) => line.includes("\t")) && !(ours && INH_ROWS.test(lines[lines.length - 1].trim()))) return text
   const out = new Set()

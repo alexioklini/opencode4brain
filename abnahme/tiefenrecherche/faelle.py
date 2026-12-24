@@ -398,7 +398,7 @@ def p_kompakt(app, rep, fall, job):
     calls = task_calls(chat)
     show_calls(rep, calls)
     mine = [c for c in calls if c["agent"] == AGENT]
-    rep.check("Unter-Agent rechercheur", "genau einer", "%d" % len(mine), len(mine) == 1, component="model")
+    rep.check("Unter-Agenten rechercheur", "1 bis 4, gleichzeitig", "%d" % len(mine), 1 <= len(mine) <= 4, component="model")
     budget_ok(rep, mine, "rechercheur")
     data, why = read_json(result_file())
     rep.check(".opencode/work/tiefe/ergebnis.json", "da, JSON mit Teilfragen und Quellen",

@@ -54,6 +54,21 @@ class Diagramm(unittest.TestCase):
                 self.assertIn(want, r.stderr)
                 self.assertEqual(len(r.stderr.strip().splitlines()), 1)
 
+    def test_never_into_the_hidden_helper_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            chat = Path(t).resolve()
+            work = chat / ".opencode" / "work" / "ses"
+            work.mkdir(parents=True)
+            (work / "p.json").write_text('{"knoten": ["A", "B"], "pfeile": [["A", "B"]]}', encoding="utf-8")
+            run = lambda *a: subprocess.run([sys.executable, str(SCRIPTS / "diagramm.py"), str(work / "p.json"), *a], capture_output=True, text=True, encoding="utf-8", cwd=t)
+            run()
+            self.assertTrue((chat / "p.svg").exists())
+            (chat / "Ergebnisse").mkdir()
+            run()
+            self.assertTrue((chat / "Ergebnisse" / "p.svg").exists())
+            run("--out", str(chat / "Neu"))
+            self.assertTrue((chat / "Neu" / "p.svg").exists())
+
     def test_the_same_list_gives_the_same_picture(self):
         self.assertEqual(D.draw(HARD)[0], D.draw(json.loads(json.dumps(HARD)))[0])
 

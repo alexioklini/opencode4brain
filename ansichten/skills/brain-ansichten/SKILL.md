@@ -37,6 +37,7 @@ A view helps to see or decide: comparisons, many numbers or records, missing det
 
 - Expressions: `count(set)`, `count(set, status = 'offen')`, `sum(set.betrag, status = 'offen')`, `avg`, `min`, `max`, `share(set, bedingung)` in percent, `round(x, 2)`, `if(a, b, c)`, `rate(zins_prozent, monate, betrag)` = monthly instalment, `+ - * /`, `= != < > <= >=`, `and`, `or`. An input is `$id`.
 - An empty input has no value, and an expression with it shows –. For a sum that runs along write each part as `if($hotel, $hotel, 0)`.
+- Figures from an Excel or CSV file: skill excel, `--analyse` – its groups are your `rows`, no script.
 - What you can work out yourself, work out and put into `rows` (instalment, difference, total); expressions are for counting, summing and inputs.
 - At most 40 blocks. Usually 3–4 kpi, one chart, one table are enough.
 

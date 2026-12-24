@@ -127,6 +127,30 @@ func TestReadFlagsAfterID(t *testing.T) {
 	}
 }
 
+func TestSeveralMailsInOneStep(t *testing.T) {
+	f := &fakeSource{}
+	withFake(t, f)
+	line, code := runCLI(t, "mail", "lesen", "x1", "x2", "x3", "--max-zeichen", "300", "--ausgabe", "-")
+	if mails, _ := line["mails"].([]any); code != 0 || len(mails) != 3 || mails[1].(map[string]any)["id"] != "x2" {
+		t.Fatalf("three mails: %d %v", code, line)
+	}
+	line, code = runCLI(t, "mail", "suchen", "--ungelesen", "--mit-text", "--ausgabe", "-")
+	if mails, _ := line["mails"].([]any); code != 0 || len(mails) != 1 || mails[0].(map[string]any)["text"] == "" || line["treffer"] != nil {
+		t.Fatalf("search with texts: %d %v", code, line)
+	}
+	many := []string{"mail", "lesen"}
+	for i := 0; i <= maxAtOnce; i++ {
+		many = append(many, "x")
+	}
+	if _, code := runCLI(t, many...); code == 0 {
+		t.Fatal("more than the limit")
+	}
+	f.err = fail("nicht-gefunden", "Diese Mail gibt es nicht.")
+	if res, code := runCLI(t, "mail", "lesen", "x1", "x2"); code == 0 || res["fehler"] != "Diese Mail gibt es nicht." {
+		t.Fatalf("none readable is an error: %v", res)
+	}
+}
+
 func TestFreeCombinesPeople(t *testing.T) {
 	f := &fakeSource{}
 	withFake(t, f)

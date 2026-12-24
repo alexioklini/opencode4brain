@@ -53,7 +53,7 @@
   // A command that runs a program or script of an installed skill (opencode's configuration folder,
   // Brain Setup's folder): the skill's name for the person, not the path (Brain Agent 20.12.:
   // »Befehl ausgeführt /Users/…/mail-kalender/bin/brain-mail …«). '' = none.
-  var SKILL_NAMES = { 'mail-kalender': 'Mail & Kalender', 'office-files': 'Office', 'office-create': 'Office',
+  var SKILL_NAMES = { 'mail-kalender': 'Mail & Kalender', 'office-files': 'Office', 'office-create': 'Office', 'excel': 'Excel',
     'uebersetzen': 'Übersetzen', 'uebersetzungen': 'Übersetzen', 'llm-wiki': 'Wissen', 'wiki': 'Wissen',
     'brain-ansichten': 'Ansichten', 'ansichten': 'Ansichten', 'infografik': 'Infografik', 'make-it-click': 'Erklären',
     'brain-agenten': 'Agenten', 'tambas': 'TAMBAS', 'python-env': 'Office', 'tiefenrecherche': 'Tiefenrecherche', 'gremium': 'Gremium' };

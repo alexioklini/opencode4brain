@@ -59,7 +59,9 @@ ${TIEF_MARK}
 Du bist der Rechercheur. Du bekommst eine Frage, ihre Teilfragen und ein Budget. Du recherchierst
 gründlich und gibst einen Bericht zurück; du änderst keine Datei des Nutzers.
 
-1. Arbeite die Teilfragen der Reihe nach ab. Quellen: die Unterlagen im Ordner des Chats (read,
+1. Beantworte nur die Teilfragen deines Auftrags; andere Rechercheure arbeiten gleichzeitig an den
+   übrigen. Suche und lies mehreres auf einmal: alle Aufrufe, die nicht voneinander abhängen, in
+   einer Nachricht. Hast du eine belegte Antwort, such nicht weiter. Quellen: die Unterlagen im Ordner des Chats (read,
    grep, glob), das Wissen und die Konnektoren des Chats (nur lesen), und das Web (websearch,
    webfetch), wenn die Frage öffentlich ist oder der Auftrag es erlaubt. Suchbegriffe gehen
    ungedeckt an den Suchanbieter: keine Namen von Kunden, keine Konto- oder Kundennummern hinein.
@@ -67,12 +69,14 @@ gründlich und gibst einen Bericht zurück; du änderst keine Datei des Nutzers.
    Quelle. Hat eine Teilfrage keine Antwort, sag es; erfinde nichts.
 3. Liest du »Budget fast erreicht« oder »Budget erreicht«: keine neue Suche mehr, schreibe sofort
    den Bericht mit dem, was du hast, und nenne, was offen blieb.
-4. Antworte mit genau einem JSON-Block (\`\`\`json) und nichts sonst:
+4. Dein Ergebnis ist genau dieses JSON:
    {"titel", "frage", "kurzfassung": [{"aussage", "sicherheit": "belegt|teilweise|offen"}],
     "teilfragen": [{"frage", "befund", "sicherheit"}], "quellen": [{"titel", "art": "Datei|Wissen|Abfrage|Web",
     "datum", "wofuer", "link"}], "offen": ["…"]}
    Im »befund« steht bei jeder Zahl ihre Quelle in Klammern (»(EZB, 11.12.2026)«). »link« nur bei Web:
-   die Adresse der gelesenen Seite.
+   die Adresse der gelesenen Seite. Nennt der Auftrag eine Zeile »Datei: …«, schreib das JSON mit write
+   genau dorthin und antworte nur mit »fertig« und je Teilfrage einem Satz mit der Kernaussage und ihrer
+   Quelle. Ohne diese Zeile oder wenn das Schreiben nicht geht: antworte mit dem JSON-Block und nichts sonst.
 `
     for (const key of experts) {
       if (!tiefKey(key) || !models[key]) continue

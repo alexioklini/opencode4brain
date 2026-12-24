@@ -2,6 +2,16 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 293,
+      "highlights": [
+        "Excel-Dateien erstellst, vergleichst und änderst du jetzt meist in unter einer Minute.",
+        "Listen wertet Brain Agent in einem Schritt aus, auch im Vergleich zum Vormonat.",
+        "Interaktive Erklärseiten mit Reglern und Diagrammen sind in ein bis zwei Minuten fertig.",
+        "Mehrere Rechercheure arbeiten bei der Tiefenrecherche gleichzeitig.",
+        "Der Chat springt beim Scrollen nicht mehr."
+      ]
+    },
+    {
       "von": 292,
       "highlights": [
         "Die Neuigkeiten sind nach Version geordnet, mit den Highlights zuerst.",
@@ -136,6 +146,58 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 293,
+      "datum": "2026-12-24",
+      "titel": "Excel, Auswertungen und Erklärseiten",
+      "punkte": [
+        {
+          "titel": "Excel: beschreiben statt bauen",
+          "text": "Sag, was du brauchst: einen Tilgungsplan, eine Planrechnung mit Szenarien, eine Kreuztabelle oder den Abgleich zweier Listen. Brain Agent erstellt die Datei mit Formeln, Summen, Diagrammen und gelben Feldern zum Ändern. Jede Formel wird vorher nachgerechnet. Was früher Minuten brauchte, ist meist in unter einer Minute fertig.",
+          "art": "neu",
+          "bild": "excel.webp",
+          "bildtext": "Eine Auswertung nach Branche und Rating mit Balkendiagramm in Excel"
+        },
+        {
+          "titel": "Listen auswerten in einem Schritt",
+          "text": "Frag nach deiner Excel- oder CSV-Liste: Wie verteilt sich das Volumen? Was sind die größten Posten? Was läuft nächstes Jahr aus? Was hat sich seit dem Vormonat geändert? Die Zahlen rechnet ein Programm auf deinem Gerät aus, das Modell muss nichts schätzen. Du bekommst sie als Antwort, als Ansicht oder in deinem Bericht.",
+          "art": "neu",
+          "bild": "auswerten.webp",
+          "bildtext": "Eine Frage zur Kreditliste und die Antwort mit Tabelle"
+        },
+        {
+          "titel": "Erklärseiten zum Ausprobieren",
+          "text": "Bitte um eine interaktive Erklärung, zum Beispiel wie Zinssatz und Laufzeit die Rate verändern. Du bekommst eine Seite mit Reglern, Diagrammen, Beispielen zum Anklicken und einem kurzen Quiz. Sie öffnet sich im Browser, auch am Handy, und lässt sich einfach weitergeben.",
+          "art": "neu",
+          "bild": "erklaerseite.webp",
+          "bildtext": "Eine Erklärseite mit Reglern für Betrag, Zinssatz und Laufzeit"
+        },
+        {
+          "titel": "Tiefenrecherche",
+          "text": "Mehrere Rechercheure arbeiten gleichzeitig an deinen Teilfragen. Du siehst sie unter »Unter-Agenten«."
+        },
+        {
+          "titel": "Scrollen",
+          "text": "Der Chat bleibt beim Scrollen mit Mausrad oder Trackpad, wo er ist, auch bei langen Tabellen."
+        },
+        {
+          "titel": "Ansichten",
+          "text": "Korrigiert Brain Agent eine Ansicht, verschwindet der fehlerhafte Versuch."
+        },
+        {
+          "titel": "Mails zusammenfassen",
+          "text": "Brain Agent liest mehrere Mails in einem Schritt statt einzeln."
+        },
+        {
+          "titel": "Übersetzen",
+          "text": "Gleiche Textstellen in einem Dokument werden nur einmal übersetzt, das geht schneller und bleibt einheitlich."
+        },
+        {
+          "titel": "Diagramme",
+          "text": "Fertige Bilder liegen immer bei deinen Ergebnissen."
+        }
+      ]
+    },
     {
       "beta": 292,
       "datum": "2026-12-24",

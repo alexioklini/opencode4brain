@@ -21,8 +21,9 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { .cv-empty { animation: none; } }
 
 /* one message: kept out of layout work while far away (virtualised by chatview.js as well) */
-.cv-msg { margin: 0 0 var(--msg-gap); content-visibility: auto; contain-intrinsic-size: auto 120px; }
-.cv-msg.cv-live { content-visibility: visible; }
+/* no content-visibility: its placeholder of 120px for a view of 900px made the chat jump while
+   scrolling on the Mac (24.12.2026); chatview.js empties what is far away and keeps its true height */
+.cv-msg { margin: 0 0 var(--msg-gap); }
 /* the steps of one answer stay together */
 .cv-msg:not(.cv-user) + .cv-msg:not(.cv-user) { margin-top: -10px; }
 .cv-user { display: flex; justify-content: var(--user-justify); }
@@ -127,6 +128,8 @@ button { font: inherit; color: inherit; }
 
 /* views in place of their block */
 .cv-bv { margin: 0 0 12px; }
+/* a table or list in the chat scrolls with the chat, not in a window of its own that catches the wheel */
+.cv-bv .bb-scroll, .cv-bv .bb-ul { max-height: none; }
 .cv-bv-wait, .cv-bv-bad { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
 .cv-bv-sent { opacity: .75; }
 /* the views take the page's tokens as they are (no own copy: »--bg: var(--bg)« is a cycle and fell

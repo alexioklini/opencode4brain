@@ -2687,3 +2687,7 @@ gezeichnet und verglichen). Bei jedem Zweifel, Fehler oder ohne PII-Dienst fragt
 **Erfundene Platzhalter (ab Plugin 0.36.34).** Schreibt das Modell mit einem Schreibwerkzeug einen Platzhalter in eine Datei, den der Tresor
 des Chats nicht kennt, wird das Schreiben einmal je Platzhalter abgelehnt, mit dem Hinweis, einen erfundenen Namen als Namen zu
 schreiben. Beim zweiten Mal gilt es als Absicht (etwa eine Anleitung über Platzhalter). Befehle in der Shell prüft das nicht.
+
+**Skill excel (ab Plugin 0.36.36).** `excel.py` gibt an die Shell nur Zahlen, Spaltennamen und Pfade aus. Tabellen mit Text (Namen, Kunden) und
+die Auswertung `--analyse` schreibt es neben das Dokument nach `.opencode/files/<Name>.werte.<Prüfsumme>.md`; das Modell liest sie mit `read`,
+das immer voll geprüft wird. Mehrere Mails je Aufruf (`mail lesen <id> <id> …`, `mail suchen --mit-text`) landen wie bisher in der Ergebnisdatei.

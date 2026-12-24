@@ -25,7 +25,7 @@ import (
 
 // boardInline: what is shown in place of a block.
 type boardInline struct {
-	State   string          `json:"state"` // ok · invalid · wait · off
+	State   string          `json:"state"` // ok · invalid · fixing (goes back to the model) · wait · off
 	Message string          `json:"message,omitempty"`
 	Index   int             `json:"index"`
 	Board   json.RawMessage `json:"board,omitempty"`
@@ -43,6 +43,9 @@ func (a *appServer) inlineView(session, text string) boardInline {
 		boardHash(strings.TrimSpace(text)): true}
 	views := a.boardChat.views(session)
 	pick := func(v boardChatView, own bool) boardInline {
+		if !v.OK && v.Fixing {
+			return boardInline{State: "fixing", Message: v.Message, Index: v.Index}
+		}
 		if !v.OK {
 			return boardInline{State: "invalid", Message: v.Message, Index: v.Index}
 		}

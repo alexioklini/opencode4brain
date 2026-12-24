@@ -2911,3 +2911,8 @@ und PNG ist eine Karte, sichtbar sind vier, der Rest auf Klick. Ein Klick zeigt 
 Adressen hinter dem Cookie des Chats: `POST /__brain/dateien`, `GET /__brain/datei`, `GET /__brain/dateiinhalt`; jede prüft gegen
 die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PDF und Office liest die gemeinsame Python-Umgebung
 (höchstens 40 MB, 25 s, zwei zugleich). Alles bleibt auf dem Gerät.
+
+**Scrollen im Chat (ab 0.42.4).** Der Chat hält die Stelle, an der gelesen wird: `chatview.js` lässt das Ende bei jeder Bewegung nach oben los
+(auch 1–2 Pixel vom Trackpad oder vom sanften Mausrad unter Windows), gleicht auf dem Mac Höhenänderungen selbst aus (WebKit kann kein
+`overflow-anchor`) und setzt nach dem Neuzeichnen einer Nachricht die Stelle zurück. Tabellen in Ansichten haben im Chat keine eigene
+Scrollfläche mehr. Ein fehlerhafter Versuch einer Ansicht verschwindet, sobald die korrigierte steht (`bvTidy`).

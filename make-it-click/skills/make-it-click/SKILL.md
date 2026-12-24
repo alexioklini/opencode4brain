@@ -18,7 +18,7 @@ Pick the step the user names. If they only say "verständlich", pick the lowest 
 | 3 | Interactive HTML page | Layers, data to explore, values to change | `references/html-explainers.md` |
 | 4 | Narrated explainer video | Ideas that change over time, step-by-step build-up | `references/explainer-videos.md` |
 
-Read only the file of the step you use, plus `ste-writing.md`: the words in diagrams, pages and narration follow its rules. Write in the user's language (usually German). The facts come from the user's files or knowledge collections when they name them; read those first.
+Read only the file of the step you use, plus `ste-writing.md`: the words in diagrams, pages and narration follow its rules. Write in the user's language (usually German). The facts come from the user's files or knowledge collections when they name them; read those first, and only those: a topic you can explain needs no search through the folder.
 
 Python, only where a reference file says so: `__PYTHON__` (never the system's `python`, never `pip install`). `__SCRIPTS__/ste_check.py <file>` checks English text only; skip it for German.
 

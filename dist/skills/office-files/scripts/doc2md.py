@@ -45,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 STORE = (".opencode", "files")
@@ -206,6 +207,10 @@ def cleanup(store: Path, folder: Path | None = None, index: dict | None = None) 
             match = VERSION_RE.match(base)
             if not match:
                 continue  # not one of ours
+            # what excel.py worked out (»kredite.werte.<digest>.md«): kept for a day – tidied at once it
+            # was gone before the model could read it when both programs ran together
+            if match["stem"].endswith(".werte") and time.time() - item.stat().st_mtime < 86400:
+                continue
             alive = False
             for original in originals.get(match["stem"], []):
                 try:

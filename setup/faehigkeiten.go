@@ -57,8 +57,9 @@ var (
 	centralConnectors = map[string]bool{}
 	// What the skills that come with the plugins are called in the window, and their one line.
 	givenSkillNames = map[string][2]string{
-		"office-files":    {"Office-Dateien", "Word, Excel, PowerPoint, PDF bearbeiten"},
+		"office-files":    {"Office-Dateien", "Word, Excel, PowerPoint, PDF lesen und ändern"},
 		"office-create":   {"Dokumente gestalten", "Neue Dokumente im Layout der Bank"},
+		"excel":           {"Excel", "Tabellen erstellen, auswerten, vergleichen"},
 		"llm-wiki":        {"Wissen", "Sammlungen durchsuchen und ergänzen"},
 		"brain-ansichten": {"Ansichten", "KI-Applikationen und Rückfragen"},
 		"make-it-click":   {"Erklären", "Klare Texte, Diagramme, Erklärvideos"},

@@ -41,6 +41,7 @@ import re
 import sys
 import zipfile
 
+SAME_PIECES = "gleiche.json"   # pieces with the words of an earlier one: {id: id of the first}
 PART_PIECES = 40      # pieces per part file
 PART_CHARS = 6000     # characters per part file (a long paragraph still goes alone)
 MAX_BYTES = 30 << 20  # the file to translate
@@ -941,6 +942,19 @@ def extract(path, work):
     pieces = extract_pieces(path, work)
     if not pieces:
         raise Problem("Die Datei enthält keinen Text zum Übersetzen.")
+    # the same words in the same surroundings (table cells, headers, clauses) are translated once; the
+    # others take that translation (load_translations)
+    first, same, once = {}, {}, []
+    for piece in pieces:
+        key = json.dumps([piece["text"], piece.get("context")], ensure_ascii=False)
+        if key in first:
+            same[piece["id"]] = first[key]
+        else:
+            first[key] = piece["id"]
+            once.append(piece)
+    with open(os.path.join(work, SAME_PIECES), "w", encoding="utf-8") as handle:
+        json.dump(same, handle)
+    pieces = once
     parts, current, size = [], [], 0
     for piece in pieces:
         if current and (len(current) >= PART_PIECES or size + len(piece["text"]) > PART_CHARS):
@@ -974,6 +988,13 @@ def load_translations(work):
         for key, value in data.items():
             if isinstance(value, str):
                 translated[str(key)] = value
+    try:
+        with open(os.path.join(work, SAME_PIECES), encoding="utf-8") as handle:
+            for piece, first in json.load(handle).items():
+                if first in translated:
+                    translated.setdefault(piece, translated[first])
+    except FileNotFoundError:
+        pass
     return translated
 
 

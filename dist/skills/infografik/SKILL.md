@@ -25,7 +25,7 @@ Never work out coordinates and read no reference for these. Write a short JSON f
  "hinweis": "Rückfragen gehen an die Sachbearbeitung zurück."}
 ```
 
-Then run: `__PYTHON__ __DIAGRAMM__ kreditantrag.json` (`--pdf` for a PDF too). It places the boxes, routes the arrows, draws ways back dashed, adds a legend and writes `kreditantrag.svg` and `kreditantrag.png`.
+Then run: `__PYTHON__ __DIAGRAMM__ kreditantrag.json --out "<folder for results>"` (`--pdf` for a PDF too). It places the boxes, routes the arrows, draws ways back dashed, adds a legend and writes `kreditantrag.svg` and `kreditantrag.png`.
 
 - `art`: `start`, `ende`, `aktiv` (highlighted: where something is now), `frage` (decision); leave it out for a normal step. `unter`, `untertitel`, `hinweis` and arrow texts are optional; arrow texts at most 3 words.
 - Org chart: `"art": "organigramm"` at the top, no `pfeile`; each box names its superior: `{"id": "firmen", "text": "Firmenkunden", "chef": "leitung"}`.

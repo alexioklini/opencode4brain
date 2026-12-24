@@ -34,6 +34,7 @@ function commands({ cfg, env, bs }, q = (p) => p) {
     ],
     "office-files": [py + " " + s("office-files", "doc2md.py") + " /Users/max/Documents/Vertrag.docx"],
     "office-create": [py + " " + s("office-create", "mkdoc.py") + " bericht.md --to pdf --out /Users/max/Ergebnisse"],
+    "excel": [py + " " + s("excel", "excel.py") + " .opencode/work/plan.json --out /Users/max/Ergebnisse", py + " " + s("excel", "excel.py") + " --info /Users/max/Kredite.xlsx /Users/max/Alt.xlsx"],
     "infografik": [py + " " + s("infografik", "render.py") + " grafik.svg --pdf", py + " " + s("infografik", "diagramm.py") + " kreditantrag.json --pdf"],
     "recherche": [],
     "tiefenrecherche": [py + " " + s("tiefenrecherche", "tiefe.py") + " kosten recherche --zeichen 4000 --modell llmrouter/rhapsody-4.1",

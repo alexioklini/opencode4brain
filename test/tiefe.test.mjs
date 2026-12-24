@@ -119,6 +119,12 @@ test("tiefe.py: cost card by the chat's model, the experts without it; views pas
   const g = run("kosten", "gremium", "--modell", "Rhapsody", "--config", config)
   assert.match(g, /^Experten: Epos \(Agent gremium-epos-5\.3\), Saga \(Agent gremium-saga-3\.5\)$/m)
   assert.match(g, /Auftragszeile je Experte »Budget: \d+,\d\d €«/)
+  // three helpers at once share the budget and are quicker
+  const three = run("kosten", "recherche", "--teile", "3", "--modell", "Saga", "--config", config)
+  const money = (t, re) => Number(t.match(re)[1].replace(",", "."))
+  assert.match(three, /^Kompakt: ~10 Quellen · ~2 Min\./m)
+  assert.ok(Math.abs(money(three, /höchstens (\d+,\d\d)/) - 3 * money(three, /je Rechercheur »Budget: (\d+,\d\d)/)) < 0.001)
+  assert.ok(money(three, /höchstens (\d+,\d\d)/) - money(r, /höchstens (\d+,\d\d)/) <= 0.03)
   // only one expert besides the chat's model: no panel
   assert.match(run("kosten", "gremium", "--modell", "Epos", "--experten", "epos-5.3,saga-3.5", "--config", config), /mindestens zwei/)
 
@@ -131,6 +137,14 @@ test("tiefe.py: cost card by the chat's model, the experts without it; views pas
       positionen: [{ punkt: "Verlängern", haltungen: { Epos: "ja", Saga: "ja" } }, { punkt: "5 Jahre", haltungen: { Epos: "ja", Saga: "nein" } }],
       meinungen: [{ modell: "Epos", text: "Ja …" }, { modell: "Saga", text: "Bedenken …" }], kosten: "0,08 €" },
   }
+  // the helpers' files: findings in order, a source named twice once, a missing part said openly
+  const at = (n) => path.join(dir, n), part = (n, q) => ({ teilfragen: [{ frage: "T" + n, befund: "b", sicherheit: "belegt" }], quellen: q.map((titel) => ({ titel, art: "Datei" })), offen: [] })
+  fs.writeFileSync(at("e.json"), JSON.stringify({ titel: "Zusammen", kurzfassung: ["Kern"] }))
+  fs.writeFileSync(at("t1.json"), JSON.stringify(part(1, ["A.pdf", "B.pdf"])))
+  fs.writeFileSync(at("t2.json"), "Hier:\n```json\n" + JSON.stringify(part(2, ["a.pdf", "C.pdf"])) + "\n```")
+  assert.match(run("ansicht", "recherche", at("e.json"), at("t1.json"), at("t2.json"), at("weg.json")), /T1.*T2/)
+  const all = JSON.parse(fs.readFileSync(at("e.json"), "utf8"))
+  assert.deepEqual([all.teilfragen.map((x) => x.frage), all.quellen.map((x) => x.titel), all.offen.length], [["T1", "T2"], ["A.pdf", "B.pdf", "C.pdf"], 1])
   for (const [kind, data] of Object.entries(cases)) {
     const src = path.join(dir, kind + ".json")
     fs.writeFileSync(src, JSON.stringify(data))
@@ -154,7 +168,7 @@ test("both skills are on request, name the program and the helpers", () => {
     assert.ok(text.includes("__PYTHON__ __TIEFE__ kosten"), name)
     assert.ok(text.includes("`question` tool"), name)
     assert.ok(text.includes(agent), name)
-    assert.ok(text.length < 3200, name + " stays short: " + text.length)
+    assert.ok(text.length < 3800, name + " stays short: " + text.length)
   }
   const beta = JSON.parse(fs.readFileSync(path.join(root, "setup", "channels", "beta.json"), "utf8"))
   const s = JSON.stringify(beta)

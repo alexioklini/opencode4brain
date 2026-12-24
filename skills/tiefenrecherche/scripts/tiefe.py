@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tiefenrecherche and Expertengremium: what a run costs about, and its result as a view.
 
-    … tiefe.py kosten recherche [--modell <id>] [--zeichen <n>]
+    … tiefe.py kosten recherche [--teile <Rechercheure>] [--modell <id>] [--zeichen <n>]
     … tiefe.py kosten gremium [--modell <id>] [--zeichen <n>] [--experten a,b,c]
-    … tiefe.py ansicht recherche|gremium <ergebnis.json | ->
+    … tiefe.py ansicht recherche|gremium <ergebnis.json | -> [teil-1.json teil-2.json …]
 
 kosten: the options for the cost card – rough figures from the model prices in opencode.json (the
 manifest writes them, US dollars per million tokens). »höchstens« is the budget: the plugin stops a
@@ -113,7 +113,7 @@ def chat_model(models, name):
     return key, models.get(key), p
 
 
-def kosten(kind, modell, zeichen, experten, config=None):
+def kosten(kind, modell, zeichen, experten, config=None, teile=1):
     models = config_models(config)
     key, entry, p = chat_model(models, modell)
     shown = (entry or {}).get("name") or "das Chatmodell"
@@ -124,8 +124,12 @@ def kosten(kind, modell, zeichen, experten, config=None):
         for name, label in (("kompakt", "Kompakt"), ("ausfuehrlich", "Ausführlich")):
             r = RUNS[name]
             e = eur(run_usd(p, r["steps"], r["context"] + context, r["output"], r["fresh"]))
-            lines.append(f"{label}: ~{r['sources']} Quellen · ~{r['minutes']} Min. · etwa {money(e)} · höchstens {money(cap(e))} "
-                         f"→ Auftragszeile »Budget: {money(cap(e))}«")
+            # several helpers at once share the budget; together they are quicker, not cheaper
+            n = max(1, min(6, int(teile or 1)))
+            each = max(0.02, math.ceil(cap(e) / n * 100) / 100)
+            minutes = max(1, round(r["minutes"] * (1 if n == 1 else 1.3 / n + 0.15)))
+            lines.append(f"{label}: ~{r['sources']} Quellen · ~{minutes} Min. · etwa {money(e)} · höchstens {money(each * n)} "
+                         f"→ Auftragszeile{' je Rechercheur' if n > 1 else ''} »Budget: {money(each)}«")
         return "\n".join(lines)
     chosen = [x.strip() for x in (experten or ",".join(EXPERTS)).split(",") if x.strip()]
     panel, total = [], 0.0
@@ -235,11 +239,49 @@ def view_gremium(r):
     return {"board": 1, "title": txt(r.get("titel") or "Expertengremium", 120), "data": data, "layout": layout}
 
 
-def ansicht(kind, source):
-    raw = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
-    r = json.loads(raw)
+def read_result(file):
+    """A result as a helper wrote it: JSON, perhaps inside a code block or with words around it."""
+    raw = sys.stdin.read() if file == "-" else Path(file).read_text(encoding="utf-8-sig")
+    for text in (raw, raw[raw.find("{"):raw.rfind("}") + 1]):
+        try:
+            r = json.loads(text)
+            break
+        except ValueError:
+            r = None
     if not isinstance(r, dict):
-        raise ValueError("Das Ergebnis muss ein JSON-Objekt sein.")
+        raise ValueError(f"{file}: kein JSON-Objekt")
+    return r
+
+
+def merged(r, parts):
+    """The helpers' findings, sources and open points into the result, in the order given; every source once."""
+    r.setdefault("teilfragen", [])
+    r.setdefault("quellen", [])
+    r.setdefault("offen", [])
+    seen = {(str(q.get("titel")).lower(), str(q.get("link") or "")) for q in r["quellen"] if isinstance(q, dict)}
+    for name in parts:
+        try:
+            p = read_result(name)
+        except (OSError, ValueError) as e:
+            r["offen"].append(f"Ein Teil der Recherche fehlt ({Path(name).name}).")
+            print(f"note: {e}", file=sys.stderr)
+            continue
+        r["teilfragen"] += [t for t in p.get("teilfragen") or [] if isinstance(t, dict)]
+        r["offen"] += [o for o in p.get("offen") or [] if o]
+        for q in p.get("quellen") or []:
+            key = (str(q.get("titel")).lower(), str(q.get("link") or "")) if isinstance(q, dict) else None
+            if key and key not in seen:
+                seen.add(key)
+                r["quellen"].append(q)
+    return r
+
+
+def ansicht(kind, source, parts=()):
+    r = read_result(source)
+    if parts:
+        r = merged(r, parts)
+        if source != "-":
+            Path(source).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
     board = view_recherche(r) if kind == "recherche" else view_gremium(r)
     return "```brain-ansicht\n" + json.dumps(board, ensure_ascii=False) + "\n```"
 
@@ -258,16 +300,18 @@ def main(argv=None):
     pk.add_argument("--modell", default="")
     pk.add_argument("--zeichen", type=int, default=0, help="Länge des Chats bisher (Zeichen)")
     pk.add_argument("--experten", default="")
+    pk.add_argument("--teile", type=int, default=1, help="wie viele Rechercheure gleichzeitig")
     pk.add_argument("--config", default=None)
     pa = sub.add_parser("ansicht")
     pa.add_argument("art", choices=["recherche", "gremium"])
     pa.add_argument("quelle")
+    pa.add_argument("teile", nargs="*", help="die Dateien der Rechercheure")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "kosten":
-            print(kosten(a.art, a.modell, a.zeichen, a.experten, a.config))
+            print(kosten(a.art, a.modell, a.zeichen, a.experten, a.config, a.teile))
         else:
-            print(ansicht(a.art, a.quelle))
+            print(ansicht(a.art, a.quelle, a.teile))
     except (OSError, ValueError) as e:
         print(f"Fehler: {e}", file=sys.stderr)
         return 2

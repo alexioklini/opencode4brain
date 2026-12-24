@@ -11,8 +11,8 @@
 //	brain-mail pruefen
 //	brain-mail zugriff [--fragen]                          (Mac: what macOS allows; --fragen asks the user)
 //	brain-mail mail ordner
-//	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
-//	brain-mail mail lesen <id> [--max-zeichen N]
+//	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--mit-text] [--max N]
+//	brain-mail mail lesen <id> [<id> …] [--max-zeichen N]
 //	brain-mail mail anhang <id> --nr N
 //	brain-mail mail zeigen <id> | kalender zeigen <id>      (opens it in Outlook, Mail, Calendar or the browser; zeigen.go)
 //	brain-mail kalender anhaenge <id> | kalender anhang <id> --nr N   (Outlook only)
@@ -69,7 +69,7 @@ type args struct {
 	flags map[string]string
 }
 
-var boolFlags = map[string]bool{"fragen": true, "ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true,
+var boolFlags = map[string]bool{"mit-text": true, "fragen": true, "ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true,
 	"markiert": true, "mit-anhang": true, "entwurf": true, "allen": true, "ohne-nachricht": true, "alle": true}
 
 func parseArgs(list []string) (args, error) {
@@ -121,8 +121,8 @@ const usage = `Aufruf: brain-mail <Befehl> …
   pruefen
   zugriff [--fragen]   (Mac: Zugriff auf Mail und Kalender; --fragen fragt macOS jetzt)
   mail ordner
-  mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
-  mail lesen <id> [--max-zeichen N]
+  mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--mit-text] [--max N]
+  mail lesen <id> [<id> …] [--max-zeichen N]
   mail anhang <id> --nr N
   mail zeigen <id> | kalender zeigen <id>   (öffnet die Mail oder den Termin im Programm)
   kalender anhaenge <id>
@@ -263,8 +263,36 @@ func runCommand(a args, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if a.on("mit-text") {
+			// »what do my unread mails say«: search and texts in one step instead of one call per mail
+			max, err := a.num("max-zeichen", 2000, 200, 50000)
+			if err != nil {
+				return err
+			}
+			ids := make([]string, 0, len(list))
+			for _, m := range list {
+				ids = append(ids, m.ID)
+			}
+			texts, err := readMails(src, ids, max)
+			if err != nil {
+				return err
+			}
+			return w.result("suchen", len(texts), withHint(src, map[string]any{"quelle": src.Name(), "seit": isoTime(q.Seit), "mails": texts,
+				"mehr": len(list) >= q.Max}))
+		}
 		return w.result("suchen", len(list), withHint(src, map[string]any{"quelle": src.Name(), "seit": isoTime(q.Seit), "treffer": list,
 			"mehr": len(list) >= q.Max}))
+
+	case len(a.pos) > 3 && a.pos[0] == "mail" && a.pos[1] == "lesen":
+		max, err := a.num("max-zeichen", 4000, 200, 50000)
+		if err != nil {
+			return err
+		}
+		texts, err := readMails(src, a.pos[2:], max)
+		if err != nil {
+			return err
+		}
+		return w.result("lesen", len(texts), map[string]any{"mails": texts})
 
 	case len(a.pos) == 3 && a.pos[0] == "mail" && a.pos[1] == "lesen":
 		max, err := a.num("max-zeichen", 4000, 200, 50000)
@@ -519,4 +547,31 @@ func peopleArg(a args) []string {
 		}
 	}
 	return people
+}
+
+// maxAtOnce: mails read in one command.
+const maxAtOnce = 40
+
+// readMails: several mails in one go. One that cannot be read (deleted meanwhile, protected) stands
+// there with its reason and does not keep the others back; when none can be read, that is the error.
+func readMails(src Source, ids []string, max int) ([]any, error) {
+	if len(ids) > maxAtOnce {
+		return nil, fail("eingabe", "Höchstens %d Mails auf einmal.", maxAtOnce)
+	}
+	out, bad := make([]any, 0, len(ids)), error(nil)
+	read := 0
+	for _, id := range ids {
+		m, err := src.ReadMail(id, max)
+		if err != nil {
+			bad = err
+			out = append(out, map[string]any{"id": id, "fehler": asFailure(err).Text})
+			continue
+		}
+		read++
+		out = append(out, m)
+	}
+	if read == 0 && bad != nil {
+		return nil, bad
+	}
+	return out, nil
 }

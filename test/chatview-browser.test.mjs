@@ -662,3 +662,77 @@ test("window: »Korrigieren lassen« shows only with a Widerspruch or ohne Beleg
     await b.close()
   }
 })
+
+// Bank feedback 24.12.2026: »Kann nicht angezeigt werden« stayed above the corrected view
+test("a failed attempt at a view goes once the corrected one stands; a view of its own that fails says so", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui), now = Date.now()
+  const block = (title, state) => "```brain-ansicht\n" + JSON.stringify({ title, state }) + "\n```"
+  const say = (id, type, text) => type === "user" ? { id, type, text, time: { created: now } } : { id, type, content: [{ type: "text", text }], time: { created: now, completed: now } }
+  try {
+    srv.set({ messages: [say("m1", "user", "Mails?"), say("m2", "assistant", block("Mails", "invalid") + "\n\n" + block("Neueste Mails", "ok")),
+      say("m3", "user", "Zwei?"), say("m4", "assistant", block("A", "invalid") + "\n\n" + block("B", "ok") + "\n\n" + block("C", "ok")), say("m5", "user", "Noch?"), say("m6", "assistant", block("D", "fixing"))] })
+    const page = await b.newPage({ viewport: { width: 780, height: 1000 } })
+    let fixing = 0
+    await page.route("**/__brain/board", (r) => {
+      const d = JSON.parse(JSON.parse(r.request().postData()).text)
+      if (d.state === "fixing" && ++fixing > 1) return r.fulfill({ json: { state: "wait" } })
+      return r.fulfill({ json: d.state === "ok" ? { state: "ok", message: d.title, index: 0, board: { title: d.title } } : { state: d.state, message: d.title, index: 0 } })
+    })
+    await page.route("**/__brain/board.js", (r) => r.fulfill({ contentType: "text/javascript", body: "window.drawBoard = (h, b) => { h.textContent = 'Ansicht ' + b.title }" }))
+    await page.route("**/__brain/board.css", (r) => r.fulfill({ contentType: "text/css", body: "" }))
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForFunction(() => document.querySelectorAll(".cv-bv[data-sig]").length === 3 && document.querySelectorAll(".cv-bv[data-bad]").length === 3)
+    const shown = () => page.$$eval(".cv-bv", (x) => x.filter((e) => e.offsetParent).map((e) => e.textContent))
+    assert.deepEqual(await shown(), ["Ansicht Neueste Mails", "Kann nicht angezeigt werden", "Ansicht B", "Ansicht C", "Wird korrigiert …"])
+    await page.waitForFunction(() => document.querySelectorAll(".cv-bv")[5].hidden, null, { timeout: 5000 })
+  } finally { srv.close(); await b.close() }
+})
+
+// 24.12.2026, Mac and Windows: with the wheel or a trackpad the chat jumped back as soon as something was drawn again
+test("slow scrolling keeps its place while answers are drawn again; a long table has no scroll window of its own", async (t) => {
+  const pw = await import(process.env.PLAYWRIGHT_CORE || "playwright-core").catch(() => null)
+  const engines = pw ? [await pw.webkit.launch().catch(() => null), await browser()].filter(Boolean) : []
+  if (!engines.length) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const file = (n) => fs.readFileSync(new URL("../ansichten/skills/brain-ansichten/ui/" + n, import.meta.url), "utf8")
+  const rows = Array.from({ length: 45 }, (_, i) => ({ k: "Kunde " + i, b: 1000 * i })), messages = []
+  for (let i = 0; i < 8; i++) {
+    messages.push({ id: "m" + i + "a", type: "user", text: "Frage " + i, time: { created: 1 } })
+    messages.push({ id: "m" + i + "b", type: "assistant", time: { created: 1, completed: 2 }, content: [{ type: "text",
+      text: "Davor\n\n```brain-ansicht\n" + JSON.stringify({ board: 1, title: "T" + i, data: { d: { columns: { k: "text", b: "money" }, rows } }, layout: [{ type: "table", data: "d" }] }) + "\n```\n\nDanach" }] })
+  }
+  for (const b of engines) {
+    const srv = await start(ui)
+    try {
+      srv.set({ messages })
+      const page = await b.newPage({ viewport: { width: 900, height: 700 } })
+      await page.route("**/__brain/board", (r) => { const board = JSON.parse(JSON.parse(r.request().postData()).text); return r.fulfill({ json: { state: "ok", message: board.title, index: 0, board } }) })
+      await page.route("**/__brain/board.js", (r) => r.fulfill({ contentType: "text/javascript", body: file("board.js") }))
+      await page.route("**/__brain/board.css", (r) => r.fulfill({ contentType: "text/css", body: file("board.css") }))
+      await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+      await page.waitForFunction(() => document.querySelectorAll(".cv-bv[data-sig]").length >= 3)
+      await page.waitForTimeout(800)
+      assert.ok(await page.$$eval(".cv-bv .bb-scroll", (x) => x.every((e) => e.scrollHeight <= e.clientHeight + 1)), "the table scrolls with the chat")
+      // what the reader sees at the upper edge, and how far it moved
+      const mark = () => page.evaluate(() => { const top = document.querySelector("#cv-scroll").getBoundingClientRect().top
+        window.seen = [...document.querySelectorAll(".bb-scroll tr, .cv-text p")].find((e) => e.getBoundingClientRect().top >= top + 5); window.at = window.seen.getBoundingClientRect().top })
+      await page.mouse.move(450, 350)
+      for (let k = 0; k < 40; k++) {
+        const step = k < 20 ? 2 : 30
+        await mark()
+        await page.mouse.wheel(0, -step)
+        await page.waitForTimeout(20)
+        if (k % 5 === 4) {
+          await page.evaluate(() => { const l = [...document.querySelectorAll(".cv-msg:not(.cv-user)")].slice(-2).map((e) => e.getAttribute("data-id"))
+            window.postMessage({ brain: "belege", session: "ses_custom", entries: l.map((messageID) => ({ kind: "pruefung", at: new Date().toISOString(), messageID, status: "fertig", art: "zitate", counts: { zitiert: 1 }, summary: "1 mit Quelle", aussagen: [], dateien: [] })) }, "*") })
+          await page.waitForTimeout(40)
+        }
+        const moved = await page.evaluate(() => window.seen.isConnected ? window.seen.getBoundingClientRect().top - window.at : null)
+        if (moved !== null) assert.ok(Math.abs(moved - step) < 6, `step ${k}: ${moved} instead of ${step}`)
+      }
+    } finally { srv.close(); await b.close() }
+  }
+})

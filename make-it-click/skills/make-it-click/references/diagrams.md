@@ -19,7 +19,8 @@ is bigger. Use one when the reader must hold several parts in mind at the same t
 
 ## Tools, in order of preference
 
-1. A native diagram or visual tool in the current environment, if one exists.
+1. The skill **infografik**, if it is in your list: flows, states and org charts from a short list, no
+   coordinates. Load it and leave the rest of this page aside.
 2. Mermaid, for flowcharts, sequences, states, and timelines. It is text, easy to edit,
    and many tools render it.
 3. Hand-written SVG, for reference sheets, annotated examples, and anything Mermaid

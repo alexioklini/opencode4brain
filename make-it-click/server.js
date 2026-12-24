@@ -162,7 +162,7 @@ export function installSkill({ root = packageRoot, config = configDirectory(), e
     .replaceAll("__VOICE__", quote(path.join(dir, "voice", packages.voice.model + ".onnx")))
     .replaceAll("__STATUS__", slashes(path.join(dir, "status.json"), platform))
     .replaceAll("__SHELL__", SHELL_LINES[shell] || SHELL_LINES.posix)
-  for (const file of ["SKILL.md", path.join("references", "explainer-videos.md")]) {
+  for (const file of ["SKILL.md", path.join("references", "explainer-videos.md"), path.join("references", "html-explainers.md"), path.join("references", "diagrams.md")]) {
     const full = path.join(target, file)
     if (fs.existsSync(full)) fs.writeFileSync(full, fill(fs.readFileSync(full, "utf8")))
   }

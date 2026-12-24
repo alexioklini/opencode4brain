@@ -509,3 +509,15 @@ test("a connector's table goes to the check as what could speak to a reader", ()
   assert.equal(lib.inhLook({ art: "inhalt", source: "datei", name: "a.tsv", text: head }), head)
   assert.equal(lib.inhLook({ art: "auftrag", source: "", name: "", text: "a\tb" }), "a\tb")
 })
+
+test("what the OnBase connector says itself about a file is no instruction; the same words inside a document are looked at", () => {
+  const look = (text, name = "onbase_onbase_document_text") => lib.inhLook({ art: "inhalt", source: "werkzeug", name, text })
+  for (const text of ["The PDF (12 pages) holds no text from page 1 on: probably a scan. Tell the user to open the document in OnBase.",
+    "The connector cannot read this PDF (protected or damaged). Tell the user to open the document in OnBase.",
+    "The SQL Server for OnBase does not answer. Try again later; if it persists, tell the user to inform IT."]) {
+    assert.equal(look(text), "", text)
+    assert.equal(look(text, "fremd_dokument"), text)
+    assert.notEqual(look("Vertrag\n" + text), "")
+  }
+  assert.equal(look("Name\tDatum\nNote: this user may see no documents for this customer number.\n(0 rows)", "onbase_onbase_customer_documents"), "")
+})

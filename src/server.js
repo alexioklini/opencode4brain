@@ -702,7 +702,7 @@ const plugin = {
       },
       // a text version of an office file (.opencode/files/<name>.<8 hex>.md) links to its original
       original: (file) => {
-        const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+)\.[0-9a-f]{8}\.md$/)
+        const m = String(file).replace(/\\/g, "/").match(/^(.*)\/\.opencode\/files\/(.+?)(?:\.werte)?\.[0-9a-f]{8}\.md$/)
         if (!m) return file
         try {
           const hit = fs.readdirSync(m[1]).find((name) => name !== m[2] && path.parse(name).name === m[2])

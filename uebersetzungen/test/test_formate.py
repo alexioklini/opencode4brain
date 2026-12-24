@@ -95,7 +95,7 @@ class Formats(unittest.TestCase):
         self.assertEqual(b.sections[0].header.paragraphs[0].text, "EN Vertraulich")
         self.assertEqual(b.sections[0].footer.paragraphs[0].text, "EN Seite")
         runs = b.paragraphs[1].runs
-        self.assertEqual([(r.text, r.bold) for r in runs], [("EN Der Mieter ", None), ("EN zahlt pünktlich", True), ("EN  am Monatsersten.", None)])
+        self.assertEqual([(r.text, r.bold) for r in runs], [("EN Der Mieter ", None), ("EN zahlt pünktlich", True), ("EN am Monatsersten.", None)])
         self.assertEqual(b.paragraphs[-1].runs[0].font.size, Pt(18))
         self.assertEqual(b.paragraphs[0].text, "EN Mietvertrag")
 

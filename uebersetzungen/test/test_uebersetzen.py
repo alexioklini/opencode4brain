@@ -83,6 +83,18 @@ class Office(unittest.TestCase):
         # Never over a file.
         self.assertFalse(run("apply", src, self.work, out)["ok"])
 
+    def test_the_same_words_are_translated_once(self):
+        src = os.path.join(self.dir, "a.md")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write("Gleicher Satz.\n\nAnderer Satz.\n\nGleicher Satz.\n")
+        self.assertEqual(run("extract", src, self.work)["pieces"], 2)
+        translate_all(self.work, lambda p: "EN " + p["plain"])
+        self.assertTrue(run("check", self.work)["ok"])
+        out = os.path.join(self.dir, "b.md")
+        self.assertTrue(run("apply", src, self.work, out)["ok"])
+        with open(out, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "EN Gleicher Satz.\n\nEN Anderer Satz.\n\nEN Gleicher Satz.\n")
+
     def test_translation_without_marks_goes_into_the_first_part(self):
         src = os.path.join(self.dir, "brief.docx")
         make_zip(src, {"word/document.xml": DOCX})

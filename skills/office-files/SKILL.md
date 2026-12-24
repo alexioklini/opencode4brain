@@ -1,6 +1,6 @@
 ---
 name: office-files
-description: Read and change EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". A NEW Word, PowerPoint or PDF document (Merkblatt, Bericht, Präsentation) is skill office-create when it is in your list of skills; when it is not, this one.
+description: Read EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg) and change Word, PowerPoint and PDF files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument". To create, evaluate, compare or change Excel files use skill excel, for a NEW Word, PowerPoint or PDF document skill office-create – when they are in your list of skills; when not, this one.
 ---
 
 # Office and PDF files
@@ -43,7 +43,9 @@ Not installed: PyMuPDF, OCR, LibreOffice.
 
 ## Creating and changing
 
-A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python – but only if it is in your list of skills. If it is not, it is switched off for this chat: do not call it and do not look for its files; write the document with `python-docx` / `python-pptx` as below, plain but complete: one short script, headings and paragraphs, no own styles or helpers. The rest of this section is for Excel and for changing files.
+A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python – but only if it is in your list of skills. If it is not, it is switched off for this chat: do not call it and do not look for its files; write the document with `python-docx` / `python-pptx` as below, plain but complete: one short script, headings and paragraphs, no own styles or helpers.
+
+**Excel** – figures out of a table, create, compare, change: load the skill **excel** (one command, no Python, no Markdown version), if it is in your list. The rest of this section is for changing other files and for what those two cannot do.
 
 Write a short script to a file (`write`, in the helper folder; never named like a library – `inspect.py`, `copy.py`, `docx.py` break the imports – but e.g. `aendere_liste.py`) and run it with the `shell` tool: `__PYTHON__ script.py`. Not `-c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
@@ -56,45 +58,9 @@ Write a short script to a file (`write`, in the helper folder; never named like 
 - Do not overwrite a file the user did not ask you to replace; write beside it under a new name.
 - The Markdown version of a changed file renews itself on the next helper call.
 
-## New Excel file – take this and change it
+## Excel without the skill excel
 
-Inputs on top, formulas below, a second sheet with sums and a chart. Give every formula its computed value as the last argument (`value`): previews and mail programs show it, Excel calculates anew.
-
-```python
-import xlsxwriter
-wb = xlsxwriter.Workbook("tilgungsplan.xlsx")
-bold, eur, pct = wb.add_format({"bold": True}), wb.add_format({"num_format": '#,##0.00 "€"'}), wb.add_format({"num_format": "0.00%"})
-inp = wb.add_format({"num_format": '#,##0.00 "€"', "bg_color": "#FFF7D6"}); inp_pct = wb.add_format({"num_format": "0.00%", "bg_color": "#FFF7D6"}); inp_n = wb.add_format({"bg_color": "#FFF7D6"})
-head = wb.add_format({"bold": True, "bg_color": "#123A54", "font_color": "white"})
-K, z, years = 120000, 0.036, 15
-s = wb.add_worksheet("Plan"); s.set_column("A:F", 15)
-s.write("A1", "Betrag", bold); s.write("B1", K, inp); s.write("A2", "Zins p.a.", bold); s.write("B2", z, inp_pct); s.write("A3", "Jahre", bold); s.write("B3", years, inp_n)
-q = z / 12; rate = K * q / (1 - (1 + q) ** (-years * 12))
-s.write("A4", "Monatsrate", bold); s.write_formula("B4", "=-PMT(B2/12,B3*12,B1)", eur, rate)
-for c, t in enumerate(["Monat", "Jahr", "Rate", "Zinsen", "Tilgung", "Restschuld"]): s.write(5, c, t, head)
-rest, sums = K, {}
-for m in range(1, years * 12 + 1):
-    r, before = m + 6, "$B$1" if m == 1 else f"F{m + 5}"          # r: row in Excel, counted from 1
-    interest = rest * q; paid = rate - interest; rest -= paid
-    y = (m - 1) // 12 + 1; a, b = sums.get(y, (0, 0)); sums[y] = (a + interest, b + paid)
-    s.write(r - 1, 0, m); s.write(r - 1, 1, y)
-    s.write_formula(r - 1, 2, "=$B$4", eur, rate); s.write_formula(r - 1, 3, f"={before}*$B$2/12", eur, interest)
-    s.write_formula(r - 1, 4, f"=C{r}-D{r}", eur, paid); s.write_formula(r - 1, 5, f"={before}-E{r}", eur, rest)
-last = years * 12 + 6; s.freeze_panes(6, 0); s.autofilter(5, 0, last - 1, 5)
-j = wb.add_worksheet("Jahre"); j.set_column("A:C", 15)
-for c, t in enumerate(["Jahr", "Zinsen", "Tilgung"]): j.write(0, c, t, head)
-for y, (a, b) in sums.items():
-    j.write(y, 0, y)
-    for c, col, v in ((1, "D", a), (2, "E", b)): j.write_formula(y, c, f"=SUMIF(Plan!$B$7:$B${last},A{y + 1},Plan!${col}$7:${col}${last})", eur, v)
-ch = wb.add_chart({"type": "column", "subtype": "stacked"})
-for c in (1, 2): ch.add_series({"name": ["Jahre", 0, c], "categories": ["Jahre", 1, 0, years, 0], "values": ["Jahre", 1, c, years, c]})
-ch.set_title({"name": "Zinsen und Tilgung je Jahr"}); ch.set_size({"width": 620, "height": 320}); j.insert_chart("E2", ch)
-wb.close(); print("ok", last - 6, "Monate, Rate", round(rate, 2))
-```
-
-Formulas in English with commas (`=SUM(A1:A9)`, `=IF(A1>0,1,0)`), also for a German Excel. A formula must work when an input changes: refer to the input cells. Rows and chart ranges are made for the values given (here 15 years); do not build dynamic ranges or named formulas for other sizes, say in one sentence that another term needs a new file. What the library writes is right: no unpacking of the .xlsx, no look into its XML.
-
-## Change an Excel file – one script
+New files with `xlsxwriter`: inputs on top, formulas that refer to them, `write_formula(row, col, "=…", format, value)` with the computed value as last argument (previews show it). Formulas in English with commas, also for a German Excel. A change:
 
 ```python
 import openpyxl

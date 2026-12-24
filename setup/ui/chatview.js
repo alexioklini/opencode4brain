@@ -220,6 +220,9 @@
   }
 
   function fill(el, m) {
+    // drawn anew the message is empty for a moment, and the reader's place in it was lost
+    var y = scroller && !stuck && el.isConnected ? scroller.scrollTop : null, was = y === null ? null : el.getBoundingClientRect();
+    var over = was && was.bottom <= scroller.getBoundingClientRect().top;
     el.style.height = '';
     el.removeAttribute('data-away');
     el.className = 'cv-msg' + (m.type === 'user' ? ' cv-user' : '') + (m._streaming ? ' cv-live' : '');
@@ -230,9 +233,20 @@
     el.innerHTML = msgHtml(m);
     Array.prototype.forEach.call(el.querySelectorAll('.cv-bv[data-closed="1"]:not([data-done])'), function (b) {
       var old = kept[b.getAttribute('data-text')];
-      if (old) { delete kept[b.getAttribute('data-text')]; b.replaceWith(old); }
+      if (old) {
+        delete kept[b.getAttribute('data-text')];
+        // moved in the page, a wide table would jump back to its first column
+        var at = Array.prototype.map.call(old.querySelectorAll('.bb-scroll'), function (x) { return [x, x.scrollLeft, x.scrollTop]; });
+        b.replaceWith(old);
+        at.forEach(function (x) { x[0].scrollLeft = x[1]; x[0].scrollTop = x[2]; });
+      }
     });
     afterDraw(el, m);
+    if (y !== null) {
+      scroller.scrollTop = y + (over ? el.getBoundingClientRect().height - was.height : 0);
+      lastTop = scroller.scrollTop;
+      keep();
+    }
     groupsSoon();
   }
 
@@ -1338,13 +1352,38 @@
     call('POST', '/__brain/board', { session: session, text: text }).catch(function () { return { state: 'wait' }; }).then(function (res) {
       if (!box.isConnected) return;
       if (res.state === 'ok' && res.board) { bvDraw(box, res, session); return; }
+      if (res.state === 'fixing') {
+        box.innerHTML = '<div class="cv-bv-wait">Wird korrigiert …</div>';
+        box.setAttribute('data-bad', '1');
+        bvTidy();
+        setTimeout(function () { bvAsk(box, text, Date.now(), session); }, 1500);
+        return;
+      }
+      // its corrected version has taken its place
+      if (res.state === 'wait' && box.getAttribute('data-bad')) { box.hidden = true; return; }
       if (res.state === 'invalid') {
         box.innerHTML = '<div class="cv-bv-bad">Kann nicht angezeigt werden</div>';
+        box.setAttribute('data-bad', '1');
+        bvTidy();
         post({ brain: 'board-inline', session: session, message: res.message, index: res.index });
         return;
       }
       if (res.state === 'off' || Date.now() - since > BV_WAIT) { bvAsBlock(box, text); return; }
       setTimeout(function () { bvAsk(box, text, since, session); }, 700);
+    });
+  }
+  // A failed attempt goes once a later view of the same round stands (Bank feedback 24.12.2026: »Kann
+  // nicht angezeigt werden« stayed above the corrected view): one with its title, or the only other view there is.
+  function bvTitle(box) { var m = /"title"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(box.getAttribute('data-text') || ''); return m ? m[1] : ''; }
+  function bvTidy() {
+    var good = [];   // the titles of the views that stand, from the end of the round up
+    Array.prototype.slice.call(document.querySelectorAll('.cv-user, .cv-bv')).reverse().forEach(function (e) {
+      if (!e.classList.contains('cv-bv')) good = [];
+      else if (e.getAttribute('data-sig')) good.push(bvTitle(e));
+      else if (e.getAttribute('data-bad')) {
+        var t = bvTitle(e);
+        e.hidden = good.length === 1 || good.some(function (g) { return !t || g === t; });
+      }
     });
   }
   function bvAsBlock(box, text) {
@@ -1366,6 +1405,7 @@
         bvLock(box, true);
       };
       window.drawBoard(host, res.board, {}, st);
+      bvTidy();
       if (form.state === 'sent' || form.state === 'sending') bvLock(box, true);
       post({ brain: 'board-inline', session: session, message: res.message, index: res.index });
     }).catch(function () { bvAsBlock(box, ''); });
@@ -1466,16 +1506,50 @@
   // stuck: the view follows the end (the newest) until the user scrolls away from it; heights that
   // settle later (messages drawn for the first time) keep it there
   var stuck = true, lastTop = 0;
-  function nearBottom() { return stuck || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; }
+  function nearBottom() { return stuck; }
   function toBottom() { stuck = true; scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
   scroller.addEventListener('scroll', function () {
-    var atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-    if (scroller.scrollTop < lastTop - 2 && !atEnd) stuck = false;   // the user went up
-    else if (atEnd) stuck = true;
+    var left = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight, atEnd = left < 80;
+    // Up lets go of the end, by however little: a trackpad and Windows' smooth wheel move a pixel or
+    // two at a time, and the next redraw threw the reader back (24.12.2026). Down, close to the end:
+    // follow it again. (A chat that got shorter is at its very end, not moved by the user.)
+    if (scroller.scrollTop < lastTop && left > 1) stuck = false;
+    else if (left <= 1 || (atEnd && scroller.scrollTop > lastTop)) stuck = true;
     lastTop = scroller.scrollTop;
     $('cv-down').classList.toggle('on', !atEnd);
+    keep();
   }, { passive: true });
-  if ('ResizeObserver' in window) new ResizeObserver(function () { if (stuck) { scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; } }).observe($('cv-col'));
+  // up with the wheel or the trackpad lets go of the end at once, also within the last 80 pixels:
+  // a height that settled meanwhile pulled the view back down
+  scroller.addEventListener('wheel', function (ev) { if (ev.deltaY < 0 && scroller.scrollHeight > scroller.clientHeight) stuck = false; }, { passive: true });
+  // What is read stays where it is while something above it changes its height (a view that loads, a
+  // message drawn again). Chrome and Edge do that themselves; the Mac's window does not.
+  var ownAnchor = !(window.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto')), held = null;
+  function keep() {
+    if (!ownAnchor || stuck) { held = null; return; }
+    var top = scroller.getBoundingClientRect().top, list = $('cv-list').children, lo = 0, hi = list.length - 1;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (list[mid].getBoundingClientRect().bottom > top) hi = mid; else lo = mid + 1; }
+    var el = list[lo];
+    if (!el) { held = null; return; }
+    // inside a tall message: the part of it at the upper edge
+    for (var depth = 0; depth < 3; depth++) {
+      var r = el.getBoundingClientRect(), inner = null;
+      if (r.top >= top) break;
+      for (var i = 0; i < el.children.length; i++) { var c = el.children[i].getBoundingClientRect(); if (c.height && c.bottom > top) { inner = el.children[i]; break; } }
+      if (!inner) break;
+      el = inner;
+    }
+    held = { el: el, top: el.getBoundingClientRect().top };
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(function () {
+    if (stuck) { scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; return; }
+    if (!held) return;
+    if (held.el.isConnected) {
+      var moved = held.el.getBoundingClientRect().top - held.top;
+      if (Math.abs(moved) > 0.5) { scroller.scrollTop += moved; lastTop = scroller.scrollTop; }
+    }
+    keep();
+  }).observe($('cv-col'));
   $('cv-down').onclick = function () { scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); };
 
   var away = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {

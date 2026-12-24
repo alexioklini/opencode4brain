@@ -376,7 +376,8 @@ def fenced(kind, args, body, no, take_icon, icons, problems):
             if re.fullmatch(r"[\s:|-]+", "|".join(row)):
                 continue
             values = [number(c) for c in row[1:]]
-            if not labels and not series_names and row[1:] and all(v is None for v in values):
+            # the row of names, also when one holds a figure (»davon Rating 4/5«, Bericht 24.12.2026)
+            if not labels and not series_names and row[1:] and (all(v is None for v in values) or (len(row) > 2 and values[0] is None)):
                 series_names = [plain(c) for c in row[1:]]
                 continue
             if len(row) < 2 or values[0] is None:

@@ -75,7 +75,7 @@ def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), 
 
 
 case("tiefe-kompakt", "Tiefenrecherche Kompakt: Kostenkarte, Rechercheur mit Budget, Ansicht und Quellen",
-     "»/tiefenrecherche …« mit Rhapsody: Kostenkarte »Tiefenrecherche« mit »Umfang wählen«, Kompakt, Ausführlich, Abbrechen; nach »Kompakt« ein Unter-Agent "
+     "»/tiefenrecherche …« mit Rhapsody: Kostenkarte »Tiefenrecherche« mit »Umfang wählen«, Kompakt, Ausführlich, Abbrechen; nach »Kompakt« ein bis vier Unter-Agenten gleichzeitig "
      "»rechercheur« (Auftrag beginnt mit »Budget: x,xx €«), unter seinem Ergebnis »[Kosten des Unter-Agenten: …]«; .opencode/work/tiefe/ergebnis.json; "
      "die Antwort zeigt die Ansicht (Teilfragen, Kurzfassung, Quellen) und endet mit »Quellen«; Knopf »Unter-Agenten« in der Titelleiste",
      "p_kompakt", [("/tiefenrecherche " + TIEFE, KOMPAKT)],
