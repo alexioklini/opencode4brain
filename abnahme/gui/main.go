@@ -1458,6 +1458,12 @@ func (d *driver) scrollTo(targets []string) error {
 	if err := d.key("home"); err != nil {
 		return err
 	}
+	// each page looked at stays as evidence, picture and text: without them it could not be told why
+	// »Kurzfassung« was missed (mac-test, Beta 294 to 297: »Home« stopped on its way, a fault of the app)
+	page := func(n int, boxes []textBox) {
+		d.shot(fmt.Sprintf("blaettern%02d", n))
+		os.WriteFile(filepath.Join(d.dir, fmt.Sprintf("%02d-blaettern%02d.txt", d.shots, n)), []byte(boxLines(boxes)), 0o644)
+	}
 	k, last := 0, ""
 	for try := 0; try < 20 && d.left() > 0; try++ {
 		time.Sleep(d.pause + d.poll)
@@ -1465,6 +1471,7 @@ func (d *driver) scrollTo(targets []string) error {
 		if err != nil {
 			return err
 		}
+		page(try, boxes)
 		if has(boxes) {
 			return nil
 		}
@@ -1725,17 +1732,22 @@ func (d *driver) guestRun(args ...string) error {
 	return nil
 }
 
+// boxLines: a screen's text as evidence, a line with its place each.
+func boxLines(boxes []textBox) string {
+	var b strings.Builder
+	for _, x := range boxes {
+		fmt.Fprintf(&b, "%5d %5d %5d %5d  %s\n", x.X, x.Y, x.Width, x.Height, x.Text)
+	}
+	return b.String()
+}
+
 func (d *driver) fail(step string, err error) {
 	if d.failure == "" {
 		d.failure = step + ": " + err.Error()
 	}
 	d.say("FEHLER in %s: %v", step, err)
 	if boxes, e := d.o.text(); e == nil {
-		var b strings.Builder
-		for _, x := range boxes {
-			fmt.Fprintf(&b, "%5d %5d %5d %5d  %s\n", x.X, x.Y, x.Width, x.Height, x.Text)
-		}
-		os.WriteFile(filepath.Join(d.dir, "fehler-bildschirmtext.txt"), []byte(b.String()), 0o644)
+		os.WriteFile(filepath.Join(d.dir, "fehler-bildschirmtext.txt"), []byte(boxLines(boxes)), 0o644)
 		d.say("  Bildschirmtext: %s", filepath.Join(d.dir, "fehler-bildschirmtext.txt"))
 	}
 	d.shot("fehler")

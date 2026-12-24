@@ -5,6 +5,9 @@ package main
 // settings page (»Ende« scrolled the cards the cases need out of view).
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -120,6 +123,40 @@ func TestGUIScrollToACard(t *testing.T) {
 	}
 	if !strings.Contains(out, "blättere zu „Automatisch schützen“") {
 		t.Errorf("step not described:\n%s", out)
+	}
+}
+
+// A text that is nowhere on the page: the page's end ends the paging, the case fails, and every page
+// looked at is kept as picture and text. Also when »Home« stops on its way and the text lies above
+// (mac-test, Beta 297, a fault of the app): the driver must not hide that.
+func TestGUIScrollToWhatIsNotThere(t *testing.T) {
+	line := func(text string) []textBox { return []textBox{{Text: text, X: 400, Y: 300, Width: 220, Height: 20}} }
+	st := screens()
+	st.Screens = map[string][]textBox{"start": line("Quellen"), "oben": line("Kurzfassung"), "mitte": line("Teilfragen"), "ende": line("Kosten")}
+	st.On = map[string]string{"key:home": "mitte", "key:pagedown": "ende"}
+	dir, state := setup(t, st, oneCase(`[{"fenster": true}, {"scrolle_zu": "Kurzfassung"}]`))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code == 0 || !strings.Contains(out, "„Kurzfassung“ nicht auf der Seite") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	if n := strings.Count(got, "key pagedown"); n < 2 || n > 3 || strings.Count(got, "key space") > 2 {
+		t.Errorf("the page's end did not end the paging:\n%s", got)
+	}
+	var texts []string
+	filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+		if err == nil && strings.Contains(filepath.Base(p), "-blaettern") {
+			raw, _ := os.ReadFile(p)
+			if strings.HasSuffix(p, ".txt") {
+				texts = append(texts, string(raw))
+			} else if len(raw) == 0 {
+				t.Errorf("%s is empty", p)
+			}
+		}
+		return nil
+	})
+	if all := strings.Join(texts, ""); len(texts) < 3 || !strings.Contains(texts[0], "Teilfragen") || !strings.Contains(all, "Kosten") || strings.Contains(all, "Kurzfassung") {
+		t.Errorf("the pages are not kept: %q", texts)
 	}
 }
 

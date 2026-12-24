@@ -779,7 +779,8 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   schon; steht die Zeile nicht auf dem Bildschirm, tippt der Treiber den Wert in die Suche der
   Prüfung, sonst blättert er die Liste weiter), `screenshot` (Name des Fotos), `warte`,
   `scrolle_zu` (ein Text einer langen Seite, auch mit `oder`: steht er nicht da, von oben
-  seitenweise – Bild ab, sonst Leertaste – bis er erscheint; statt `taste: end`, seit die
+  seitenweise – Bild ab, sonst Leertaste – bis er erscheint, je Seite Bild und Text
+  `NN-blaetternMM.png`/`.txt` als Beleg; statt `taste: end`, seit die
   Einstellungen mit den Themes länger sind, Beta 219).
   Texte werden auch so gefunden, wie die Texterkennung sie liest (ä/a, h/n, i/l/1, rn/m, ohne
   Leerzeichen; ab 6 Zeichen; `pruefe_nicht` nur wörtlich) – win-test las »wählen« als »wanlen«.
