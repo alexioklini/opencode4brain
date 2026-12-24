@@ -152,7 +152,7 @@ func (p *chatProxy) previewRaw(w http.ResponseWriter, r *http.Request) {
 		// A page the chat made (sliders, charts) may calculate, in an origin of its own and without any
 		// address: it reaches neither Brain Agent nor the network. The chat view's own policy keeps its
 		// frame from going elsewhere.
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors http://127.0.0.1:*; sandbox allow-scripts")
 	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }

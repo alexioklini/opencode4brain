@@ -1039,6 +1039,7 @@ const plugin = {
         await tiefe.before(input)
         const why = await lockCheck(input)
         if (why) throw new Error(why)
+        try { officePlainPython(input) } catch {}
         mailPass.expect(input)
         shellCheck.remember(input)
       })
@@ -1703,6 +1704,7 @@ const plugin = {
       // Stored login data first: the model reads why it may not, before anything else happens.
       const locked = await lockCheck(input)
       if (locked) throw new Error(locked)
+      try { officePlainPython(input) } catch {}
       // A tool that may add, move or delete files: the names are read again for the next request.
       if (!READ_ONLY_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) listed.clear()
       // A write tool outside the allowed folders is refused; the model reads why and where to.

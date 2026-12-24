@@ -292,3 +292,13 @@ test("`python` and `python3` in the chat's shell are the shared environment", as
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("/usr/bin/python3 in the model's command on a Mac becomes the shared python3 (mac-test, Beta 294)", () => {
+  const envDir = temp(), run = (command, platform = "darwin", tool = "bash") => { const input = { tool, input: { command } }; office.plainPython(input, { platform, envDir }); return input.input.command }
+  assert.equal(run("/usr/bin/python3 a.py"), "/usr/bin/python3 a.py", "no environment yet: as it is")
+  fs.mkdirSync(path.join(envDir, "venv", "bin"), { recursive: true }); fs.writeFileSync(path.join(envDir, "venv", "bin", "python"), "")
+  assert.equal(run("cd x && /usr/bin/python3 a.py; echo $(/usr/bin/python3 -V)"), "cd x && python3 a.py; echo $(python3 -V)")
+  assert.equal(run("ls /usr/bin/python3.9 /x/usr/bin/python3"), "ls /usr/bin/python3.9 /x/usr/bin/python3")
+  assert.equal(run("/usr/bin/python3 a.py", "win32"), "/usr/bin/python3 a.py")
+  assert.equal(run("/usr/bin/python3 a.py", "darwin", "read"), "/usr/bin/python3 a.py")
+})

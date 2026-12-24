@@ -89,12 +89,12 @@ func TestPreviewOnlyOwnResults(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	csp := h.get("datei", page, "").Header().Get("Content-Security-Policy")
-	for _, want := range []string{"default-src 'none'", "form-action 'none'", "sandbox allow-scripts"} {
+	for _, want := range []string{"default-src 'none'", "form-action 'none'", "sandbox allow-scripts", "frame-ancestors http://127.0.0.1:*"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("page without %q: %s", want, csp)
 		}
 	}
-	if strings.Contains(csp, "allow-same-origin") || strings.Contains(csp, "http") {
+	if strings.Contains(csp, "allow-same-origin") || strings.Contains(strings.Replace(csp, "http://127.0.0.1:*", "", 1), "http") {
 		t.Errorf("a page reaches too far: %s", csp)
 	}
 	// noted, but a link by now

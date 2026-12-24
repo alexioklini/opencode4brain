@@ -602,7 +602,20 @@ function officeShellHook({ envDir = officeEnvDir(), platform = process.platform,
   }
 }
 
+/**
+ * `/usr/bin/python3` in a command of the model on a Mac: Apple's stand-in, which opens the installer of
+ * the developer tools where they are missing (mac-test, Beta 294 – with the full path the device's own
+ * replacement in PATH is passed by). It becomes `python3`, the shared environment.
+ */
+function officePlainPython(input, { platform = process.platform, envDir = officeEnvDir() } = {}) {
+  const args = input && (input.input || input.args)
+  if (platform !== "darwin" || !args || typeof args.command !== "string" || !/^(bash|shell)$/i.test(String(input.tool || input.name || ""))) return
+  if (!fs.existsSync(officeInterpreter(envDir, platform))) return
+  args.command = args.command.replace(/(^|[\s;&|(`])\/usr\/bin\/(python3?)(?=[\s;&|)]|$)/g, "$1$2")
+}
+
 export const office = {
+  plainPython: officePlainPython,
   starters: officeStarters, writeStarters: officeWriteStarters, shellHook: officeShellHook,
   platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
   installSkill: officeInstallSkill, retireMovedSkills: officeRetireMovedSkills, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,

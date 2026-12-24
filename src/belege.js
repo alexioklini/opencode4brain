@@ -447,11 +447,18 @@ function belSameDate(a, b) {
 
 /** The figures and dates of texts (what the chat read, the calls it made), and the years written
  *  in them in any form (»20260101«, »'2026-01-01'«), for belFromPool. */
+/** Numbers of contracts, customers, cases (»KR-1008«, »AT4711«): one the sources do not hold is made up or
+ *  mixed up – Lyric wrote V-12 for KR-1008 beside the right amount (win-test, Beta 294). */
+function belCodes(text) {
+  return [...String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").matchAll(/(?<![\p{L}\d])(\p{Lu}{1,6}-\d{2,}(?:[-/]\d+)*|\p{Lu}{2,6}\d{4,})(?![\p{L}\d])/gu)].map((m) => m[1].toUpperCase())
+}
+
 function belFactPool(sources) {
-  const facts = [], years = new Set(), scales = new Set()
+  const facts = [], years = new Set(), scales = new Set(), codes = new Set()
   for (const s of sources || []) {
     const text = String((s && s.text) || "")
     if (!text) continue
+    for (const code of belCodes(text)) codes.add(code)
     for (const f of belFacts(text)) if (f.kind === "zahl" || f.kind === "datum" || f.kind === "zeit") facts.push(f)
     // a year on its own or at the head of a date in any form (»2026«, »2026-12-21«, »20261221«)
     for (const m of text.matchAll(/(?<!\d)((?:19|20)\d{2})(?=(?:\d{4})?(?!\d))/g)) years.add(+m[1])
@@ -465,7 +472,7 @@ function belFactPool(sources) {
     if (/(?<![\p{L}])(?:mio\.?|millionen)(?![\p{L}])/iu.test(text)) scales.add("mio")
     if (/(?<![\p{L}])(?:mrd\.?|milliarden)(?![\p{L}])/iu.test(text)) scales.add("mrd")
   }
-  return { facts, years, scales }
+  return { facts, years, scales, codes }
 }
 
 /** Every figure and date of the claim stands in the pool, at least one of them not a small number
@@ -488,6 +495,7 @@ const BEL_ESTIMATE = /(?:^|[^\p{L}])(?:geschätzt\p{L}*|schätz(?:e|ung|ungsweis
 
 function belFromPool(claim, pool) {
   if (BEL_ESTIMATE.test(String(claim || ""))) return false
+  if (pool && pool.codes && belCodes(claim).some((code) => !pool.codes.has(code))) return false
   // a calculation shown with its values (»(2.600 − 2.500) / 2.500 = 4 %«, as SOURCES_NOTE asks): the
   // values going in must come from the sources, the result after »=« is the model's own (»Gründlich
   // prüfen« recalculates it) – win/mac-test Beta 279: 101 %, 16 %, 46,2 % stayed »ohne Quellenangabe«

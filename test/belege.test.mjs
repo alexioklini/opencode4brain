@@ -1517,3 +1517,11 @@ test("what a helper of the chat read counts as read (deep research, mac-test Bet
   assert.deepEqual(await run([]), ["ungelesen", "ungelesen"])
   assert.deepEqual(await run([{ type: "assistant", content: [{ type: "tool", name: "subagent", state: { status: "completed", metadata: { sessionId: "ses_helfer1" }, output: "fertig" } }] }]), ["zitiert", "ungelesen"])
 })
+
+test("a contract number the sources do not hold takes the credit away (win-test, Beta 294)", () => {
+  const pool = lib.belFactPool([{ text: "Nr | Kunde | Betrag\nKR-1008 | Muster | 250.000 €\nAT4711 | Probe | 12.500 €" }])
+  assert.equal(lib.belFromPool("KR-1008 – Muster – 250.000 €.", pool), true)
+  assert.equal(lib.belFromPool("V-12 – Muster – 250.000 €.", pool), false)
+  assert.equal(lib.belFromPool("AT4711 – Probe – 12.500 €.", pool), true)
+  assert.equal(lib.belFromPool("Im Q3 lag der Betrag bei 250.000 €.", pool), true)
+})

@@ -3498,7 +3498,20 @@ function officeShellHook({ envDir = officeEnvDir(), platform = process.platform,
   }
 }
 
+/**
+ * `/usr/bin/python3` in a command of the model on a Mac: Apple's stand-in, which opens the installer of
+ * the developer tools where they are missing (mac-test, Beta 294 – with the full path the device's own
+ * replacement in PATH is passed by). It becomes `python3`, the shared environment.
+ */
+function officePlainPython(input, { platform = process.platform, envDir = officeEnvDir() } = {}) {
+  const args = input && (input.input || input.args)
+  if (platform !== "darwin" || !args || typeof args.command !== "string" || !/^(bash|shell)$/i.test(String(input.tool || input.name || ""))) return
+  if (!fs.existsSync(officeInterpreter(envDir, platform))) return
+  args.command = args.command.replace(/(^|[\s;&|(`])\/usr\/bin\/(python3?)(?=[\s;&|)]|$)/g, "$1$2")
+}
+
 export const office = {
+  plainPython: officePlainPython,
   starters: officeStarters, writeStarters: officeWriteStarters, shellHook: officeShellHook,
   platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
   installSkill: officeInstallSkill, retireMovedSkills: officeRetireMovedSkills, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
@@ -7024,11 +7037,18 @@ function belSameDate(a, b) {
 
 /** The figures and dates of texts (what the chat read, the calls it made), and the years written
  *  in them in any form (»20260101«, »'2026-01-01'«), for belFromPool. */
+/** Numbers of contracts, customers, cases (»KR-1008«, »AT4711«): one the sources do not hold is made up or
+ *  mixed up – Lyric wrote V-12 for KR-1008 beside the right amount (win-test, Beta 294). */
+function belCodes(text) {
+  return [...String(text || "").replace(/\[\[[A-Z_]+_\d+\]\]/g, " ").matchAll(/(?<![\p{L}\d])(\p{Lu}{1,6}-\d{2,}(?:[-/]\d+)*|\p{Lu}{2,6}\d{4,})(?![\p{L}\d])/gu)].map((m) => m[1].toUpperCase())
+}
+
 function belFactPool(sources) {
-  const facts = [], years = new Set(), scales = new Set()
+  const facts = [], years = new Set(), scales = new Set(), codes = new Set()
   for (const s of sources || []) {
     const text = String((s && s.text) || "")
     if (!text) continue
+    for (const code of belCodes(text)) codes.add(code)
     for (const f of belFacts(text)) if (f.kind === "zahl" || f.kind === "datum" || f.kind === "zeit") facts.push(f)
     // a year on its own or at the head of a date in any form (»2026«, »2026-12-21«, »20261221«)
     for (const m of text.matchAll(/(?<!\d)((?:19|20)\d{2})(?=(?:\d{4})?(?!\d))/g)) years.add(+m[1])
@@ -7042,7 +7062,7 @@ function belFactPool(sources) {
     if (/(?<![\p{L}])(?:mio\.?|millionen)(?![\p{L}])/iu.test(text)) scales.add("mio")
     if (/(?<![\p{L}])(?:mrd\.?|milliarden)(?![\p{L}])/iu.test(text)) scales.add("mrd")
   }
-  return { facts, years, scales }
+  return { facts, years, scales, codes }
 }
 
 /** Every figure and date of the claim stands in the pool, at least one of them not a small number
@@ -7065,6 +7085,7 @@ const BEL_ESTIMATE = /(?:^|[^\p{L}])(?:geschätzt\p{L}*|schätz(?:e|ung|ungsweis
 
 function belFromPool(claim, pool) {
   if (BEL_ESTIMATE.test(String(claim || ""))) return false
+  if (pool && pool.codes && belCodes(claim).some((code) => !pool.codes.has(code))) return false
   // a calculation shown with its values (»(2.600 − 2.500) / 2.500 = 4 %«, as SOURCES_NOTE asks): the
   // values going in must come from the sources, the result after »=« is the model's own (»Gründlich
   // prüfen« recalculates it) – win/mac-test Beta 279: 101 %, 16 %, 46,2 % stayed »ohne Quellenangabe«
@@ -10965,6 +10986,7 @@ const plugin = {
         await tiefe.before(input)
         const why = await lockCheck(input)
         if (why) throw new Error(why)
+        try { officePlainPython(input) } catch {}
         mailPass.expect(input)
         shellCheck.remember(input)
       })
@@ -11629,6 +11651,7 @@ const plugin = {
       // Stored login data first: the model reads why it may not, before anything else happens.
       const locked = await lockCheck(input)
       if (locked) throw new Error(locked)
+      try { officePlainPython(input) } catch {}
       // A tool that may add, move or delete files: the names are read again for the next request.
       if (!READ_ONLY_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) listed.clear()
       // A write tool outside the allowed folders is refused; the model reads why and where to.
