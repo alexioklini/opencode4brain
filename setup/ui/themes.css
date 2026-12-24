@@ -27,6 +27,9 @@
    A new theme: copy the two blocks of »warm« below, change the values, and add an entry to
    themes.json (id and name). Nothing else – test/themes.test.mjs checks that both blocks are
    complete. */
+/* a page of its own shown in the chat (a made .html): white like paper, in every theme */
+:root { --paper: white; }
+
 
 /* ── tokens the same for all themes (a theme may set them as well) ── */
 :root {

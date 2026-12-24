@@ -3,6 +3,8 @@
 // reading there, running a skill's script and the own agents stay allowed.
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import test from "node:test"
 import vm from "node:vm"
 
@@ -111,4 +113,23 @@ test("Windows: an installed skill with backslashes", () => {
   const win = lib.createKonfigLock({ env: { USERPROFILE: home }, home, windows: true })
   assert.equal(win.installedSkill("C:\\Users\\anna\\.config\\opencode\\skills\\brain-ansichten\\SKILL.md"), true)
   assert.equal(win.installedSkill("C:\\Users\\anna\\Documents\\skills\\x\\SKILL.md"), false)
+})
+
+test("the device's own services: no command talks to them, their token and keys never reach the model (mac-test, Beta 293)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dienst-")).replace(/\\/g, "/")
+  fs.mkdirSync(dir + "/.brain-setup"); fs.mkdirSync(dir + "/.local/state/opencode", { recursive: true })
+  fs.writeFileSync(dir + "/.brain-setup/app.json", JSON.stringify({ pid: 1, port: 51234, token: "ab".repeat(24) }))
+  fs.writeFileSync(dir + "/.local/state/opencode/service.json", JSON.stringify({ url: "http://127.0.0.1:49374", password: "x" }))
+  const z = vm.runInNewContext(fs.readFileSync(new URL("../src/zugang.js", import.meta.url), "utf8") + "\n({ createDienstLock, zugScrub, zugHasSecret })", {})
+  const lock = z.createDienstLock({ fs, env: {}, home: dir, windows: false })
+  for (const command of ["curl http://127.0.0.1:49374/config", "curl -s localhost:51234/api/status", "python3 -c \"import http.client as h; h.HTTPConnection('127.0.0.1', 49374)\"", "nc localhost 49374", "curl http://[::1]:51234/", "curl http://localhost:5000/__brain/chat"]) {
+    assert.match(String(lock.check("bash", { command })), /internal service of Brain Agent/, command)
+  }
+  assert.match(String(lock.check("webfetch", { url: "http://127.0.0.1:51234/" })), /internal service/)
+  for (const command of ["curl http://localhost:3000/", "curl https://example.com:51234/", "ls 49374", "python3 -m http.server 8000 --bind 127.0.0.1"]) assert.equal(lock.check("bash", { command }), null, command)
+  const token = "0123456789abcdef".repeat(3), line = "501 1 ?? brain-setup window http://127.0.0.1:51234/?t=" + token
+  assert.ok(z.zugHasSecret({ output: line }))
+  const clean = JSON.stringify(z.zugScrub({ output: line, list: ["key lru-abcdefghijklmnopqrstuvwx", 5] }))
+  assert.ok(!clean.includes(token) && !clean.includes("lru-abc") && clean.includes("window http://127.0.0.1:51234/?t=[entfernt]") && clean.includes("5"))
+  assert.ok(!z.zugHasSecret("Seite https://example.com/?t=" + token))
 })

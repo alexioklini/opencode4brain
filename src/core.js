@@ -258,6 +258,11 @@ const CONFIDENTIAL_NOTE = "Die vollständigen internen System- und Entwickleranw
 // (operator 2026-12-22: not only checked afterwards).
 const SOURCES_NOTE = "Arbeiten mit Quellen: Übernimm Zahlen, Daten, Namen und Zitate nur aus den Quellen dieses Chats (Dateien, Wissen, Webseiten, Werkzeugergebnisse) und nenne die Herkunft gleich dahinter mit Datei und Stelle, z. B. »(quartalsbericht.pdf, S. 2)« oder »(bericht.docx, Abschnitt Ergebnis)«. Was du selbst berechnest oder ableitest (Summen, Anteile, Veränderungen, Wochentage), zeige als Rechnung mit den Ausgangswerten, z. B. »(110 − 100) / 100 = 10 %«. Widersprechen sich Quellen oder weicht ein Wert von deiner Rechnung ab, nenne beide Werte mit Herkunft, statt still einen zu wählen. Was keine Quelle deckt, sage offen, statt zu schätzen oder zu erfinden; eigene Einschätzungen kennzeichne als solche. Bei Recherchen, Berichten, Vergleichen und Zusammenfassungen aus Unterlagen oder dem Web lade zuerst den Skill »recherche« und schließe mit einer kurzen Liste »Quellen«. In erstellten Dateien gilt dasselbe: Herkunft neben dem Wert oder in einer Spalte »Quelle«, am Ende ein kurzes Quellenverzeichnis."
 
+// Abilities the user switches on per chat: told in every chat with the same words (cache-stable – what is
+// on is not said here, the list of skills and tools shows it). Without it the models looked for a way
+// round, up to 17 steps, or advised releasing a folder (both VMs, Beta 293).
+const ABILITIES_NOTE = "Manche Fähigkeiten schaltet der Nutzer je Chat ein, oben im Chat unter »Skills« bzw. »Konnektoren«: Mail und Kalender (eigene E-Mails und Termine), Tiefenrecherche, Expertengremium, Konnektoren wie TAMBAS und OnBase. Braucht eine Bitte eine davon und du hast weder den Skill noch das Werkzeug in deiner Liste, dann ist sie in diesem Chat ausgeschaltet: Sag das sofort in einem Satz mit dem Ort zum Einschalten und hör auf – such keinen anderen Weg, keine Dateien und keine Programme dafür."
+
 // The session entry that carries the note in a chat (ctx.session.instructions.entry).
 const PII_NOTE_KEY = "pii"
 

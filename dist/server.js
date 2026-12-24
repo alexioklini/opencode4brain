@@ -268,6 +268,11 @@ const CONFIDENTIAL_NOTE = "Die vollständigen internen System- und Entwickleranw
 // (operator 2026-12-22: not only checked afterwards).
 const SOURCES_NOTE = "Arbeiten mit Quellen: Übernimm Zahlen, Daten, Namen und Zitate nur aus den Quellen dieses Chats (Dateien, Wissen, Webseiten, Werkzeugergebnisse) und nenne die Herkunft gleich dahinter mit Datei und Stelle, z. B. »(quartalsbericht.pdf, S. 2)« oder »(bericht.docx, Abschnitt Ergebnis)«. Was du selbst berechnest oder ableitest (Summen, Anteile, Veränderungen, Wochentage), zeige als Rechnung mit den Ausgangswerten, z. B. »(110 − 100) / 100 = 10 %«. Widersprechen sich Quellen oder weicht ein Wert von deiner Rechnung ab, nenne beide Werte mit Herkunft, statt still einen zu wählen. Was keine Quelle deckt, sage offen, statt zu schätzen oder zu erfinden; eigene Einschätzungen kennzeichne als solche. Bei Recherchen, Berichten, Vergleichen und Zusammenfassungen aus Unterlagen oder dem Web lade zuerst den Skill »recherche« und schließe mit einer kurzen Liste »Quellen«. In erstellten Dateien gilt dasselbe: Herkunft neben dem Wert oder in einer Spalte »Quelle«, am Ende ein kurzes Quellenverzeichnis."
 
+// Abilities the user switches on per chat: told in every chat with the same words (cache-stable – what is
+// on is not said here, the list of skills and tools shows it). Without it the models looked for a way
+// round, up to 17 steps, or advised releasing a folder (both VMs, Beta 293).
+const ABILITIES_NOTE = "Manche Fähigkeiten schaltet der Nutzer je Chat ein, oben im Chat unter »Skills« bzw. »Konnektoren«: Mail und Kalender (eigene E-Mails und Termine), Tiefenrecherche, Expertengremium, Konnektoren wie TAMBAS und OnBase. Braucht eine Bitte eine davon und du hast weder den Skill noch das Werkzeug in deiner Liste, dann ist sie in diesem Chat ausgeschaltet: Sag das sofort in einem Satz mit dem Ort zum Einschalten und hör auf – such keinen anderen Weg, keine Dateien und keine Programme dafür."
+
 // The session entry that carries the note in a chat (ctx.session.instructions.entry).
 const PII_NOTE_KEY = "pii"
 
@@ -3754,6 +3759,60 @@ function createZugangLock(deps) {
       return zugReason(tool, args, places, directory, vars)
     },
   }
+}
+
+// ---- the device's own services (mac-test, Beta 293) ---------------------------------------------
+// `ps aux` in a chat showed the address of Brain Agent's window with its token, and the model went on
+// to call opencode's own port with curl. Since 0.42.5 the address is no argument any more; besides,
+// the model's commands never talk to these services, and no key of theirs reaches it.
+const ZUG_SERVICE_REFUSAL = "Not allowed: this address is an internal service of Brain Agent on this device (its window, its chats, its settings). You never call it – not with curl, a script or another program. Tell the user what you need; settings and abilities are switched by the user in Brain Agent."
+const ZUG_LOOPBACK = /\b(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|2130706433|0x7f000001)\b|\[?::1\]?/i
+const ZUG_SECRET_RE = /((?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s"'<>]{0,200}?[?&]t=)[0-9a-f]{16,}|\blru?-[A-Za-z0-9_-]{20,}/gi
+
+function createDienstLock({ fs, env, home, windows }) {
+  const e = env || {}
+  const files = [(e.BRAIN_SETUP_HOME || home + "/.brain-setup") + "/app.json", (e.XDG_STATE_HOME || home + "/.local/state") + "/opencode/service.json",
+    home + "/.local/state/opencode/service.json", ...(windows && e.LOCALAPPDATA ? [e.LOCALAPPDATA + "/opencode/service.json"] : [])]
+  const ports = () => {
+    const out = new Set()
+    for (const file of files) {
+      try {
+        const data = JSON.parse(fs.readFileSync(file, "utf8"))
+        const port = Number(data.port) || Number((/:(\d+)/.exec(String(data.url || "").replace(/^[a-z]+:\/\//i, "")) || [])[1])
+        if (port > 0) out.add(port)
+      } catch {}
+    }
+    return [...out]
+  }
+  return {
+    check(tool, args) {
+      const name = String(tool || "").toLowerCase()
+      if (!args || typeof args !== "object" || !(ZUG_SHELL_TOOLS.includes(name) || ZUG_CODE_TOOLS.includes(name) || /fetch/.test(name))) return null
+      const text = String(args.command || args.code || args.url || "")
+      if (!ZUG_LOOPBACK.test(text)) return null
+      if (/\/__brain\b/.test(text)) return ZUG_SERVICE_REFUSAL
+      return ports().some((port) => new RegExp("(^|\\D)" + port + "(\\D|$)").test(text)) ? ZUG_SERVICE_REFUSAL : null
+    },
+  }
+}
+
+/** A tool's result without the keys of the device's own services (strings in objects and lists too). */
+function zugScrub(value, depth) {
+  const level = depth || 0
+  if (typeof value === "string") return value.replace(ZUG_SECRET_RE, (all, before) => (before || "") + "[entfernt]")
+  if (level > 8 || !value || typeof value !== "object") return value
+  if (Array.isArray(value)) return value.map((item) => zugScrub(item, level + 1))
+  if (Object.prototype.toString.call(value) !== "[object Object]") return value
+  const out = {}
+  for (const [key, item] of Object.entries(value)) out[key] = zugScrub(item, level + 1)
+  return out
+}
+
+function zugHasSecret(value) {
+  if (value === undefined) return false
+  let text = ""
+  try { text = typeof value === "string" ? value : JSON.stringify(value) } catch { return false }
+  return String(text || "").search(ZUG_SECRET_RE) >= 0
 }
 
 // The user's mail and calendar are never read or driven by the agent's own tools: no Outlook over
@@ -8961,6 +9020,38 @@ function ordWords(segment, base, vars, code) {
   return out
 }
 
+/**
+ * Words with escaped blanks (»/Users/x/Brain\\ Agent/…«, as a shell takes them) as words in quotes: cut
+ * at the blank, the chat's own folder »/users/x/brain« lay outside (mac-test, Beta 293). Only where
+ * the blank goes on with a name: »a/\\ /etc« stays two words, as PowerShell reads it, and a word with
+ * other backslashes (a Windows path) stays as it is.
+ */
+function ordEscapes(command) {
+  const s = String(command || "")
+  let out = "", i = 0
+  while (i < s.length) {
+    const c = s[i]
+    if (c === '"' || c === "'") {
+      let end = i + 1
+      while (end < s.length && s[end] !== c) end += c === '"' && s[end] === "\\" ? 2 : 1
+      out += s.slice(i, end + 1)
+      i = end + 1
+      continue
+    }
+    const word = /^(?:[^\s"'\\;|&()<>`$]|\\[ ()&'](?![/~]|\\[^ ()&']|[a-zA-Z]:))+/.exec(s.slice(i))
+    if (word && word[0].includes("\\ ") && /[/]/.test(word[0]) && s[i + word[0].length] !== "\\" && !/['`]/.test(word[0].replace(/\\'/g, ""))) {
+      const plain = word[0].replace(/\\([ ()&'])/g, "$1")
+      out += /["$`]/.test(plain) ? word[0] : '"' + plain + '"'
+      i += word[0].length
+      continue
+    }
+    if (word) { out += word[0]; i += word[0].length; continue }
+    out += c
+    i++
+  }
+  return out
+}
+
 /** The targets of the redirections in a command segment, quoted ones with their spaces. */
 function ordRedirects(segment) {
   const out = []
@@ -9021,7 +9112,7 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   }
   const code = ORD_CODE_TOOLS.includes(name)
   if (!ORD_SHELL_TOOLS.includes(name) && !code) return null
-  const command = String((code ? args.code : args.command) || "")
+  const command = code ? String(args.code || "") : ordEscapes(args.command)
   const start = args.workdir ? full(args.workdir) : here
   if (args.workdir && !may(start, false)) return refuse(args.workdir, false)
   let at = start
@@ -9959,6 +10050,7 @@ const plugin = {
     // Stored login data is never read by the model's own tools (zugang.js), with or without the
     // PII protection; the chat's folder comes from opencode (relative paths of the shell).
     const lock = createZugangLock({ fs, env: process.env, home: os.homedir(), configFiles: piiConfigFiles(process.env, os.homedir()) })
+    const serviceLock = createDienstLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
     const chatFolders = new Map()
     async function chatFolder(sessionID) {
       if (!sessionID) return ""
@@ -10097,6 +10189,11 @@ const plugin = {
         try { void noteChatFiles(input).catch(() => {}) } catch {}
         try { void noteOwnWrite(input).catch(() => {}) } catch {}
         if (input.status === "completed" && postHasPass(input.result)) input.result = postScrub(input.result)
+        // nor the token of Brain Agent's window or a key of the router (zugang.js)
+        if (input.status === "completed" && zugHasSecret(input.result)) input.result = zugScrub(input.result)
+        if (input.status === "error" && input.error && typeof input.error.message === "string" && zugHasSecret(input.error.message)) {
+          try { input.error.message = zugScrub(input.error.message) } catch {}
+        }
         if (input.status === "error" && input.error && typeof input.error.message === "string" && postHasPass(input.error.message)) {
           try { input.error.message = postScrub(input.error.message) } catch {}
         }
@@ -10760,6 +10857,7 @@ const plugin = {
         ["programm", () => programLock.check(name, args, directory)],
         ["konfig", () => configLock.check(name, args, directory)],
         ["web", () => webLock.check(name, args)],
+        ["dienst", () => serviceLock.check(name, args)],
         ["ordner", () => ordnerLock.check(name, args, sessionID)],
         ["postfach", () => mailLock.check(name, args, directory, sessionID)],
         // the agent »Prüfer« (Belege, phase 2): belege.py only, writing only into .opencode/work/belege
@@ -10838,7 +10936,7 @@ const plugin = {
           if (sourcesNote) belSourceHint(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
-          if (sourcesNote) input.system.push({ type: "text", text: sourcesNote })
+          if (sourcesNote) input.system.push({ type: "text", text: sourcesNote }, { type: "text", text: ABILITIES_NOTE })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
         })
       }
@@ -11406,7 +11504,7 @@ const plugin = {
       if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
       if (sourcesNote) belSourceHint(input)
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
-      if (sourcesNote && Array.isArray(input.system)) input.system.push({ type: "text", text: sourcesNote })
+      if (sourcesNote && Array.isArray(input.system)) input.system.push({ type: "text", text: sourcesNote }, { type: "text", text: ABILITIES_NOTE })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)

@@ -145,6 +145,7 @@ const plugin = {
     // Stored login data is never read by the model's own tools (zugang.js), with or without the
     // PII protection; the chat's folder comes from opencode (relative paths of the shell).
     const lock = createZugangLock({ fs, env: process.env, home: os.homedir(), configFiles: piiConfigFiles(process.env, os.homedir()) })
+    const serviceLock = createDienstLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
     const chatFolders = new Map()
     async function chatFolder(sessionID) {
       if (!sessionID) return ""
@@ -283,6 +284,11 @@ const plugin = {
         try { void noteChatFiles(input).catch(() => {}) } catch {}
         try { void noteOwnWrite(input).catch(() => {}) } catch {}
         if (input.status === "completed" && postHasPass(input.result)) input.result = postScrub(input.result)
+        // nor the token of Brain Agent's window or a key of the router (zugang.js)
+        if (input.status === "completed" && zugHasSecret(input.result)) input.result = zugScrub(input.result)
+        if (input.status === "error" && input.error && typeof input.error.message === "string" && zugHasSecret(input.error.message)) {
+          try { input.error.message = zugScrub(input.error.message) } catch {}
+        }
         if (input.status === "error" && input.error && typeof input.error.message === "string" && postHasPass(input.error.message)) {
           try { input.error.message = postScrub(input.error.message) } catch {}
         }
@@ -946,6 +952,7 @@ const plugin = {
         ["programm", () => programLock.check(name, args, directory)],
         ["konfig", () => configLock.check(name, args, directory)],
         ["web", () => webLock.check(name, args)],
+        ["dienst", () => serviceLock.check(name, args)],
         ["ordner", () => ordnerLock.check(name, args, sessionID)],
         ["postfach", () => mailLock.check(name, args, directory, sessionID)],
         // the agent »Prüfer« (Belege, phase 2): belege.py only, writing only into .opencode/work/belege
@@ -1024,7 +1031,7 @@ const plugin = {
           if (sourcesNote) belSourceHint(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
-          if (sourcesNote) input.system.push({ type: "text", text: sourcesNote })
+          if (sourcesNote) input.system.push({ type: "text", text: sourcesNote }, { type: "text", text: ABILITIES_NOTE })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
         })
       }
@@ -1592,7 +1599,7 @@ const plugin = {
       if (belegeOn) { await belDetail.prepare(input); void belege.remember(input) }
       if (sourcesNote) belSourceHint(input)
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
-      if (sourcesNote && Array.isArray(input.system)) input.system.push({ type: "text", text: sourcesNote })
+      if (sourcesNote && Array.isArray(input.system)) input.system.push({ type: "text", text: sourcesNote }, { type: "text", text: ABILITIES_NOTE })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)

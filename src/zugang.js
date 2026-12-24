@@ -254,3 +254,57 @@ function createZugangLock(deps) {
     },
   }
 }
+
+// ---- the device's own services (mac-test, Beta 293) ---------------------------------------------
+// `ps aux` in a chat showed the address of Brain Agent's window with its token, and the model went on
+// to call opencode's own port with curl. Since 0.42.5 the address is no argument any more; besides,
+// the model's commands never talk to these services, and no key of theirs reaches it.
+const ZUG_SERVICE_REFUSAL = "Not allowed: this address is an internal service of Brain Agent on this device (its window, its chats, its settings). You never call it – not with curl, a script or another program. Tell the user what you need; settings and abilities are switched by the user in Brain Agent."
+const ZUG_LOOPBACK = /\b(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|2130706433|0x7f000001)\b|\[?::1\]?/i
+const ZUG_SECRET_RE = /((?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s"'<>]{0,200}?[?&]t=)[0-9a-f]{16,}|\blru?-[A-Za-z0-9_-]{20,}/gi
+
+function createDienstLock({ fs, env, home, windows }) {
+  const e = env || {}
+  const files = [(e.BRAIN_SETUP_HOME || home + "/.brain-setup") + "/app.json", (e.XDG_STATE_HOME || home + "/.local/state") + "/opencode/service.json",
+    home + "/.local/state/opencode/service.json", ...(windows && e.LOCALAPPDATA ? [e.LOCALAPPDATA + "/opencode/service.json"] : [])]
+  const ports = () => {
+    const out = new Set()
+    for (const file of files) {
+      try {
+        const data = JSON.parse(fs.readFileSync(file, "utf8"))
+        const port = Number(data.port) || Number((/:(\d+)/.exec(String(data.url || "").replace(/^[a-z]+:\/\//i, "")) || [])[1])
+        if (port > 0) out.add(port)
+      } catch {}
+    }
+    return [...out]
+  }
+  return {
+    check(tool, args) {
+      const name = String(tool || "").toLowerCase()
+      if (!args || typeof args !== "object" || !(ZUG_SHELL_TOOLS.includes(name) || ZUG_CODE_TOOLS.includes(name) || /fetch/.test(name))) return null
+      const text = String(args.command || args.code || args.url || "")
+      if (!ZUG_LOOPBACK.test(text)) return null
+      if (/\/__brain\b/.test(text)) return ZUG_SERVICE_REFUSAL
+      return ports().some((port) => new RegExp("(^|\\D)" + port + "(\\D|$)").test(text)) ? ZUG_SERVICE_REFUSAL : null
+    },
+  }
+}
+
+/** A tool's result without the keys of the device's own services (strings in objects and lists too). */
+function zugScrub(value, depth) {
+  const level = depth || 0
+  if (typeof value === "string") return value.replace(ZUG_SECRET_RE, (all, before) => (before || "") + "[entfernt]")
+  if (level > 8 || !value || typeof value !== "object") return value
+  if (Array.isArray(value)) return value.map((item) => zugScrub(item, level + 1))
+  if (Object.prototype.toString.call(value) !== "[object Object]") return value
+  const out = {}
+  for (const [key, item] of Object.entries(value)) out[key] = zugScrub(item, level + 1)
+  return out
+}
+
+function zugHasSecret(value) {
+  if (value === undefined) return false
+  let text = ""
+  try { text = typeof value === "string" ? value : JSON.stringify(value) } catch { return false }
+  return String(text || "").search(ZUG_SECRET_RE) >= 0
+}

@@ -2691,3 +2691,8 @@ schreiben. Beim zweiten Mal gilt es als Absicht (etwa eine Anleitung über Platz
 **Skill excel (ab Plugin 0.36.36).** `excel.py` gibt an die Shell nur Zahlen, Spaltennamen und Pfade aus. Tabellen mit Text (Namen, Kunden) und
 die Auswertung `--analyse` schreibt es neben das Dokument nach `.opencode/files/<Name>.werte.<Prüfsumme>.md`; das Modell liest sie mit `read`,
 das immer voll geprüft wird. Mehrere Mails je Aufruf (`mail lesen <id> <id> …`, `mail suchen --mit-text`) landen wie bisher in der Ergebnisdatei.
+
+**Eigene Dienste des Geräts (ab Plugin 0.36.37, setup 0.42.5).** Die Adresse des Brain-Agent-Fensters mit ihrem Zugangs-Token stand als
+Programmargument und war mit `ps aux` lesbar (mac-test, Beta 293). Sie kommt jetzt über die Standardeingabe. Dazu sperrt `createDienstLock`
+(`src/zugang.js`) Befehle, Code und webfetch auf die Ports von Brain Agent und opencode dieses Geräts, und `zugScrub` entfernt Fenster-Token und
+Router-Schlüssel (`lr-…`, `lru-…`) aus jedem Werkzeugergebnis. Andere lokale Dienste des Nutzers bleiben erreichbar.

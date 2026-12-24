@@ -5,11 +5,14 @@ package main
 // start shows the window of the first.
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -72,7 +75,10 @@ func (w *windowKeeper) show() {
 	if err != nil {
 		return
 	}
-	cmd := exec.Command(self, "window", w.url)
+	// The address carries the window's token: through a pipe, not as an argument – every program of the
+	// user sees the arguments (`ps aux` in a chat gave it to a cloud model, mac-test, Beta 293).
+	cmd := exec.Command(self, "window")
+	cmd.Stdin = strings.NewReader(w.url + "\n")
 	if cmd.Start() != nil {
 		return
 	}
@@ -226,4 +232,14 @@ func euros(v float64) string {
 
 func dollars(v float64) string {
 	return strings.Replace(fmt.Sprintf("%.2f $", v), ".", ",", 1)
+}
+
+// readWindowAddress: the one line the icon's process hands to the window – an address of this device.
+func readWindowAddress(r io.Reader) string {
+	line, _ := bufio.NewReader(io.LimitReader(r, 4096)).ReadString('\n')
+	line = strings.TrimSpace(line)
+	if u, err := url.Parse(line); err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" {
+		return ""
+	}
+	return line
 }

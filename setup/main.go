@@ -168,10 +168,12 @@ func dispatch(e *env, args []string) int {
 		// A script of brain-mail in an instance LaunchServices started (macOS, apple_zugriff.go).
 		return appleZugriffCommand(e, o)
 	case "window":
-		if len(o.values) != 1 {
+		// the address comes on standard input (app.go show), never as an argument
+		address := readWindowAddress(os.Stdin)
+		if address == "" || len(o.values) != 0 {
 			return exitProblem
 		}
-		return runWindow(e, o.values[0])
+		return runWindow(e, address)
 	case "makebundle":
 		// For the release: an app bundle around a built program (macOS).
 		if len(o.values) != 2 {

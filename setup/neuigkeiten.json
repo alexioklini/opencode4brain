@@ -166,6 +166,14 @@
         {
           "titel": "Weniger falsche Sperren",
           "text": "Pfade mit Leerzeichen im Ordner des Chats lösen keine Sperre mehr aus."
+        },
+        {
+          "titel": "Mehr Schutz",
+          "text": "Der Assistent kann die inneren Dienste von Brain Agent auf deinem Gerät nicht mehr ansprechen und sieht deren Zugangsdaten nicht."
+        },
+        {
+          "titel": "Ausgeschaltete Fähigkeiten",
+          "text": "Brauchst du etwas, das im Chat ausgeschaltet ist, etwa Mail und Kalender, sagt Brain Agent dir gleich, wo du es einschaltest."
         }
       ]
     },
