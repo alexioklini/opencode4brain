@@ -502,7 +502,7 @@ def recognized(source: Path) -> str:
     if not parts:
         return ""
     lost = [str(n) for (n, _), one in zip(pages, got) if not (one.get("text") or "").strip()]
-    note = f"> Mit Texterkennung gelesen: {len(parts)} von {total} Seiten. Einzelne Zeichen, Zahlen und Namen können falsch erkannt sein; wichtige Werte am Original prüfen."
+    note = f"> Mit Texterkennung gelesen: {len(parts)} von {total} Seiten. Einzelne Zeichen, Zahlen und Namen können falsch erkannt sein. Das ist der vollständige erkannte Text: die Seiten nicht zusätzlich als Bild ansehen und nicht noch einmal erkennen. In der Antwort steht ein Satz, dass die Person wichtige Werte am Original vergleicht."
     if lost:
         note += f" Ohne erkannten Text: Seite {', '.join(lost)}."
     return note + "\n\n" + "\n\n".join(parts)

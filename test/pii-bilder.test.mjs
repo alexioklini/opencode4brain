@@ -91,7 +91,7 @@ test("»Nicht senden« and no answer: the picture stays out with a note; no answ
   await h.methods.antworten({ id: frage.id, answers: { [frage.items[0].id]: "nein" } })
   await held
   assert.deepEqual(pieces(input).map((p) => p.type), ["text", "text"])
-  assert.equal(pieces(input)[1].text, "Bild »scan.png«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).")
+  assert.equal(pieces(input)[1].text, "Bild »scan.png«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben). Kein weiteres Bild davon ansehen, auch keinen Ausschnitt; mit dem Text weiterarbeiten oder sagen, was fehlt.")
   assert.ok(!JSON.stringify(input).includes("base64"))
   // no screen takes the question (attend time 5 s in the plugin): out, and asked again next time
   const third = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"

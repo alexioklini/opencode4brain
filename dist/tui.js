@@ -917,7 +917,7 @@ function piiDocumentNote(name) {
 
 function piiImageNote(name, mime) {
   const what = /^audio\//.test(String(mime || "")) ? "Tonaufnahme" : /^video\//.test(String(mime || "")) ? "Video" : "Bild"
-  return `${what} »${piiShortName(name)}«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).`
+  return `${what} »${piiShortName(name)}«: wurde zum Schutz der Daten nicht mitgeschickt (nicht freigegeben).${what === "Bild" ? " Kein weiteres Bild davon ansehen, auch keinen Ausschnitt; mit dem Text weiterarbeiten oder sagen, was fehlt." : ""}`
 }
 
 /**

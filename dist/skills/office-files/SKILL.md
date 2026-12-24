@@ -39,7 +39,7 @@ Helper messages (stderr):
 | PDF: merge, split, rotate | `pypdf` |
 | Outlook, RTF | `extract_msg`, `striprtf` |
 
-Not installed: PyMuPDF, LibreOffice. Scans: the helper above recognises their text by itself (says so in the first line; check important figures against the original).
+Not installed: PyMuPDF, LibreOffice. Scans: the helper above recognises their text by itself (says so in the first line). Answer from that text and tell the person in one sentence to compare important figures with the original. Never render, crop or look at the pages yourself and never recognise them a second time.
 
 ## Creating and changing
 

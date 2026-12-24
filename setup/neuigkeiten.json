@@ -167,6 +167,10 @@
           "text": "Eingescannte Dokumente lassen sich jetzt auch unter Windows lesen. Für lange Scans nimmt sich Brain Agent mehr Zeit."
         },
         {
+          "titel": "Scans schneller",
+          "text": "Ist ein Scan gelesen, antwortet Brain Agent gleich aus dem erkannten Text und sieht sich die Seiten nicht noch einmal als Bild an."
+        },
+        {
           "titel": "Bilder senden",
           "text": "Fragt Brain Agent, ob ein Bild ungeschwärzt gesendet werden soll, ist jetzt »Nicht senden« vorausgewählt."
         }
