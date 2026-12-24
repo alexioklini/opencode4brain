@@ -18,7 +18,7 @@
         "Erstellte Dateien siehst du als Vorschau direkt im Chat.",
         "OnBase beantwortet Fragen zu Dokumenten und Vorgängen.",
         "Abläufe werden in wenigen Sekunden zum fertigen Diagramm.",
-        "Word, PowerPoint und Excel sind meist in unter einer Minute fertig."
+        "Berichte und Präsentationen sind meist in unter einer Minute fertig."
       ]
     },
     {
@@ -197,8 +197,8 @@
       "titel": "Office-Dateien deutlich schneller",
       "punkte": [
         {
-          "titel": "Word, PowerPoint und Excel in unter einer Minute",
-          "text": "Bitte einfach um einen Bericht, eine Präsentation oder eine Tabelle. Brain Agent gestaltet die Datei mit Diagrammen, Karten und Tabellen und ist fertig, sobald sie stimmt. Was früher mehrere Minuten dauerte, ist jetzt meist in unter einer Minute da.",
+          "titel": "Word, PowerPoint und Excel viel schneller fertig",
+          "text": "Bitte einfach um einen Bericht, eine Präsentation oder eine Tabelle. Brain Agent gestaltet die Datei mit Diagrammen, Karten und Tabellen und ist fertig, sobald sie stimmt. Berichte und Präsentationen sind meist in unter einer Minute da. Größere Excel-Tabellen brauchen je nach Modell einige Minuten.",
           "art": "neu",
           "bild": "office.webp",
           "bildtext": "Eine fertige Folie mit Kennzahlen und Diagramm"

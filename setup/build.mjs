@@ -168,6 +168,8 @@ if (arg("--promote").length) {
       if (channel === "stable") {
         Object.assign(nextVersion, { version: keep.serial + 1, bis: tested.serial, datum: new Date().toISOString().slice(0, 10) })
         manifest.neuigkeitenVersionen = news.versionen
+        // the texts as they stand now: a wording put right after the test needs no beta of its own
+        manifest.neuigkeiten = news.eintraege.filter((e) => e.beta <= tested.serial).sort((x, y) => y.beta - x.beta).slice(0, 40)
         writeFileSync(newsFile, JSON.stringify(news, null, 2) + "\n")
       }
     })
