@@ -11,7 +11,7 @@ Aufbau wie der [TAMBAS-Konnektor](../tambas-konnektor/README.md): Go, eine Datei
 installiert sich als Windows-Dienst, jede Person trägt in Brain Agent ihr eigenes SQL-Login ein
 (**Konnektoren → OnBase → Zugangsdaten**), das Manifest bringt den Konnektor auf die Geräte.
 
-Version: `VERSION` (1.1.0).
+Version: `VERSION` (1.2.0).
 
 ## Einrichten auf dem Windows-Server
 
@@ -50,14 +50,13 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `sql.anmelde_timeout`, `sql.abfrage_timeout` | Sekunden | 15, 120 |
 | `onbase.kunden_keywords` | Stichwörter (Name wie in OnBase oder Nummer), die die Kundennummer tragen; eines genügt | – |
 | `onbase.freie_abfragen` | `onbase_query`, `onbase_tables`, `onbase_columns` anbieten; diese drei Werkzeuge sind in der Vorgabe aus | `false` |
-| `onbase.inhalte_lesen` | Dateien lesen (`onbase_document_text`: PDFs mit Text und Textformate; REST auch die Datei selbst); das Dienstkonto braucht dann Leserechte auf die Freigaben der Disk Groups | `false` |
-| `onbase.inhalt_max_bytes` | so viele Bytes einer Textdatei höchstens, der Rest wird abgeschnitten | 2 MB |
-| `onbase.datei_max_bytes` | größte Datei, die ganz gelesen wird (PDF, Datei über REST) | 20 MB |
+| `onbase.inhalte_lesen` | Dateien von Dokumenten holen (`onbase_document_file`, REST `…/content`); das Dienstkonto braucht dann Leserechte auf die Freigaben der Disk Groups | `false` |
+| `onbase.datei_max_bytes` | größte Datei, die herausgegeben wird; höchstens 100 MB je Dokument | 20 MB |
 | `rest.aktiv` | die REST-Schnittstelle anbieten | `false` |
 | `rest.aufrufe_pro_minute`, `rest.gleichzeitig` | REST-Aufrufe je Person und Minute; gleichzeitig über alle | 120, 8 |
 | `dienst.*` | wie beim TAMBAS-Konnektor (Host, Port, TLS, Router, öffentliche Adresse, Protokoll) | Port 8791 |
 | `grenzen.zeilen`, `grenzen.zeilen_max` | Zeilen je Antwort | 200, 2000 |
-| `grenzen.zellen_breite`, `grenzen.text_max` | Zeichen je Feld, je Dokumenttext | 200, 20000 |
+| `grenzen.zellen_breite` | Zeichen je Feld | 200 |
 | `grenzen.sperre_versuche`, `grenzen.sperre_sekunden` | nach so vielen abgelehnten Anmeldungen einer Person so lange Pause | 5, 300 |
 
 ## Werkzeuge für das Modell
@@ -76,7 +75,7 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `onbase_workflow_queue` | Dokumente, die jetzt in einem Workflow (einer Warteschlange, eines Kunden) warten, älteste zuerst, mit Zuständigem; `min_days`: seit mindestens so vielen Tagen |
 | `onbase_doctypes`, `onbase_keywords` | Dokumenttypen, Stichwörter (je Dokumenttyp) |
 | `onbase_tables`, `onbase_columns`, `onbase_query` | nur mit `onbase.freie_abfragen`: Erkunden und eine T-SQL-Abfrage (`SELECT`) |
-| `onbase_document_text` | nur mit `onbase.inhalte_lesen`: Text einer Datei (PDF mit Text, txt, XML, HTML, Unity Forms), lange PDFs weiter mit `pdf_page`, ältere Fassung mit `revision`; keine Scans, Bilder, Office-Dateien |
+| `onbase_document_file` | nur mit `onbase.inhalte_lesen`: holt die Datei eines Dokuments in den Chat, ältere Fassung mit `revision`. Gelesen wird sie in Brain Agent wie jedes andere Dokument, siehe [Dateien](#dateien) |
 
 **Bis 1.0.2 waren die freien Abfragen immer an.** Wer sie weiter braucht, setzt `onbase.freie_abfragen` auf `true`. Gemessen (24.12.2026, drei Modelle, erfundene
 Datenbank): ohne sie waren die Antworten gleich gut, und kein Modell erfand Tabellennamen.
@@ -91,6 +90,27 @@ werden jetzt Stichwörter vom Datentyp 12 (Groß-/Kleinschreibung, zwei Tabellen
 Antworten sind tabulatorgetrennt mit Zeilenzahl. Ein offener Aufenthalt in einer Warteschlange hat in
 `hsi.wflog` das Austrittsdatum 1964-01-01 (leeres Datum in OnBase): so erkennt der Konnektor, wo ein
 Dokument jetzt wartet.
+
+## Dateien
+
+Ab 1.2.0 liest der Konnektor Dokumente nicht mehr selbst (`onbase_document_text` ist entfallen), er **holt** sie nur. Text, Prüfung auf
+personenbezogene Daten, Vorschau und Belege macht Brain Agent wie bei jedem anderen Dokument. Nur mit `onbase.inhalte_lesen: true`.
+
+1. `onbase_document_file` (`document`, optional `revision`) liest die Dateien von der Disk Group in den Speicher. Die Antwort hat drei Zeilen: was es ist,
+   der Satz `Only Brain Agent can fetch the file.` und
+   `BRAIN-DATEI {"v":1,"dokument":…,"titel":"…","dateien":[{"token":"…","name":"….pdf","typ":"application/pdf","bytes":…,"seite":1}]}`.
+2. Brain Agent holt jede Datei mit `GET /brain/datei` am selben Port, Token im Kopf `X-Brain-Datei`, legt sie in den Chat und setzt die Pfade an die Stelle
+   der letzten beiden Zeilen. Das Modell sieht die Token nicht. Steht ein Proxy davor, muss er auch diesen Pfad weiterreichen.
+
+- **Token:** 32 Zufallsbytes, einmal verwendbar, 120 Sekunden gültig. Falsch, abgelaufen, benutzt: immer 404. Nach 30 falschen in einer Minute wartet die Adresse
+  bis zur nächsten (429). Schickt der Abruf auch `X-OnBase-User` oder den Nutzerschlüssel mit, müssen sie zu der Person gehören, die das Dokument geholt hat.
+- **Speicher:** alle wartenden Dateien zusammen höchstens 200 MB, die ältesten gehen zuerst; ein Dokument höchstens 100 MB und 100 Dateien, mehr nennt die Antwort.
+- **Seiten:** Mehrseitige Scans liegen in OnBase als einzelne Dateien und kommen so an. Gibt es eine Seite in mehreren Formaten, kommt nur das erste.
+- **Art und Endung** bestimmt der Konnektor am Inhalt, den Namen am Titel des Dokuments.
+- **Druckdateien** (COLD) enthalten oft die Dokumente vieler Kunden in einer Datei. Verweisen mehrere Dokumente auf dieselbe Datei, gibt der Konnektor sie
+  nicht heraus, auch nicht über REST.
+
+`onbase.inhalt_max_bytes` und `grenzen.text_max` haben keine Wirkung mehr; in vorhandenen Einstellungen dürfen sie stehen bleiben.
 
 ## REST-Schnittstelle
 
@@ -115,7 +135,6 @@ umstellen lassen; geprüft ist das nicht.
 | `…/queries/{query}/count`, `/workflows` | *Zusatz:* Treffer je Dokumenttyp oder (`keywordTypeId`) je Wert eines Stichworts zählen, mit Summen; ihre Workflows |
 | `/onbase/core/documents?id=…`, `/{id}`, `/{id}/keywords`, `/{id}/revisions` | Dokumente |
 | `/onbase/core/documents/{id}/revisions/{revision}/renditions`, `/{type}/content` | Dateien (`latest`, `default` wie im Vorbild) |
-| `/onbase/core/documents/{id}/revisions/{revision}/text` | *Zusatz:* Text einer Datei |
 | `/onbase/workflow/life-cycles`, `/{id}`; `/onbase/workflow/queues`, `/{id}` | Workflows, Warteschlangen |
 | `/onbase/workflow/life-cycles/{id}/status` | *Zusatz:* Rückstand und Verweildauer je Warteschlange |
 | `POST /onbase/workflow/queues/{id}/work-items` | was jetzt in der Warteschlange ist |
@@ -171,7 +190,7 @@ gespeicherten Abfragen steht dort nicht und fehlt deshalb.
 - **Passwörter** kommen im Kopf `X-OnBase-Password`, werden nur für die Anmeldung benutzt und nie
   gespeichert oder protokolliert. Ohne TLS gehen sie im Klartext durch das Netz.
 - **Protokoll:** Person, Werkzeug oder Pfadmuster, Status, Dauer; bei REST keine Nummern, Suchwerte oder Fehlertexte der Datenbank.
-- **PDFs** liest [ledongthuc/pdf](https://github.com/ledongthuc/pdf) (BSD-3-Clause) in einem eigenen Prozess mit Zeitlimit.
+- **Dateien** gehen nie durch das Modell, sondern mit einem Einmal-Schlüssel an Brain Agent, siehe [Dateien](#dateien).
 
 ## Das Wissen der Bank
 

@@ -37,7 +37,7 @@ var (
 		if s := wissenFile("instructions.txt"); s != "" {
 			return s
 		}
-		return "OnBase is the bank's document management and workflow system (SQL Server, read-only here). A customer's documents: onbase_customer_documents; where they are in Workflow: onbase_customer_workflows; documents by type, keyword or period: onbase_search; what a document says: onbase_document_text; what waits in a queue: onbase_workflow_queue. Names of document types, keywords, workflows and queues may be partial: just try, a name that does not fit is answered with those there are. One or two calls answer most questions: stop as soon as a result holds the answer. onbase_guide says what this bank's names mean."
+		return "OnBase is the bank's document management and workflow system (SQL Server, read-only here). A customer's documents: onbase_customer_documents; where they are in Workflow: onbase_customer_workflows; documents by type, keyword or period: onbase_search; what a document says: onbase_document_file, then read the file like any other document; what waits in a queue: onbase_workflow_queue. Names of document types, keywords, workflows and queues may be partial: just try, a name that does not fit is answered with those there are. One or two calls answer most questions: stop as soon as a result holds the answer. onbase_guide says what this bank's names mean."
 	}()
 )
 
@@ -107,7 +107,7 @@ func toolList(c *config) []obj {
 				"count": obj{"type": "boolean", "description": "only how many, per document type; with show also the sum of an amount"},
 				"per":   str("with count: a keyword; how many per value of it, largest first"),
 				"show":  show, "sort": sorted, "skip": skip, "limit": lim}),
-		tool("onbase_document", "OnBase: Dokument", "One document: title, type, dates, who stored it, all its keywords with values, its files, notes and older revisions. Not needed before onbase_document_text.",
+		tool("onbase_document", "OnBase: Dokument", "One document: title, type, dates, who stored it, all its keywords with values, its files, notes and older revisions. Not needed before onbase_document_file.",
 			obj{"itemnum": item}, "itemnum"),
 		tool("onbase_document_workflow", "OnBase: Workflow eines Dokuments", "One document's way through Workflow: where it is now, every stay in a queue (entered, left, who moved it, hours); with actions also the newest entries of Workflow's log.",
 			obj{"itemnum": item, "actions": obj{"type": "integer", "minimum": 0, "maximum": g.ZeilenMax, "description": "entries of the workflow log to add (default 0)"}}, "itemnum"),
@@ -130,11 +130,9 @@ func toolList(c *config) []obj {
 		tools = tools[:len(tools)-3] // tables, columns, query
 	}
 	if c.OnBase.InhalteLesen {
-		tools = append(tools, tool("onbase_document_text", "OnBase: Text eines Dokuments", "What a document says: its text (PDF with text, text files, XML, HTML, Unity Forms; not scans or images). The itemnum from a list is enough.",
-			obj{"itemnum": item, "page": obj{"type": "integer", "minimum": 0, "description": "only for documents with several files: which one, from 0"},
-				"revision": obj{"type": "integer", "minimum": 0, "description": "optional: an older revision, 0 the first"},
-				"pdf_page": obj{"type": "integer", "minimum": 1, "description": "PDF: start at this page"},
-				"raw":      obj{"type": "boolean", "description": "XML/HTML as is"}}, "itemnum"))
+		tools = append(tools, tool("onbase_document_file", "OnBase: Dokument holen", "Fetches a document's file (PDF, Office, scan, text …) into the chat. Then read it like any other document (skill office-files). One call per document; the number from a list is enough.",
+			obj{"document": obj{"type": "integer", "description": "the document's number (itemnum)"},
+				"revision": obj{"type": "integer", "minimum": 0, "description": "optional: an older revision, 0 the first"}}, "document"))
 	}
 	return tools
 }
@@ -182,11 +180,15 @@ func callTool(c *config, n string, args obj, open func() (*source, error)) (stri
 	var r refused
 	var m missing
 	var s sqlError
+	var large errTooLarge
+	var packed errPacked
 	switch {
 	case errors.As(err, &r):
 		return r.text, true, nil
 	case errors.As(err, &m):
 		return m.text, true, nil
+	case errors.As(err, &large), errors.As(err, &packed):
+		return err.Error(), true, nil
 	case errors.As(err, &s):
 		return s.text + sqlHint(s.text), true, nil
 	case err != nil:
@@ -290,10 +292,9 @@ func runTool(c *config, n string, args obj, open func() (*source, error)) (strin
 		return "", err
 	}
 	filter := docFilter{doctype: str("doctype"), from: str("from"), to: str("to")}
-	var itemnum, page int64
+	var itemnum int64
 	rev := latest
 	var wanted []keywordCondition
-	pdfPage := 1
 	// checks that need no database come first, so a wrong call costs no login
 	switch n {
 	case "onbase_customer_documents", "onbase_customer_overview", "onbase_customer_workflows":
@@ -310,26 +311,17 @@ func runTool(c *config, n string, args obj, open func() (*source, error)) (strin
 		if len(wanted) == 0 && str("doctype") == "" && str("customer") == "" && str("from") == "" && str("to") == "" {
 			return "", refused{"Give a keyword with a value, a document type, a customer or a period."}
 		}
-	case "onbase_document", "onbase_document_workflow", "onbase_document_text":
+	case "onbase_document", "onbase_document_workflow", "onbase_document_file":
+		if args["itemnum"] == nil { // both names, for all three
+			args["itemnum"] = args["document"]
+		}
 		if itemnum, err = number(args["itemnum"], "itemnum"); err != nil {
 			return "", err
-		}
-		if args["page"] != nil {
-			if page, err = number(args["page"], "page"); err != nil {
-				return "", err
-			}
 		}
 		if args["revision"] != nil {
 			if rev, err = number(args["revision"], "revision"); err != nil {
 				return "", err
 			}
-		}
-		if args["pdf_page"] != nil {
-			p, err := number(args["pdf_page"], "pdf_page")
-			if err != nil {
-				return "", err
-			}
-			pdfPage = int(min(math.MaxInt32, math.Max(1, float64(p))))
 		}
 	case "onbase_columns":
 		if t, ok := strings.CutPrefix(strings.ToLower(str("table")), strings.ToLower(c.SQL.Schema)+"."); ok {
@@ -560,9 +552,8 @@ func runTool(c *config, n string, args obj, open func() (*source, error)) (strin
 			}
 		}
 		return documentWorkflow(s, itemnum, actions)
-	case "onbase_document_text":
-		raw, _ := args["raw"].(bool)
-		return documentText(s, itemnum, rev, page, pdfPage, raw)
+	case "onbase_document_file":
+		return documentFile(s, itemnum, rev)
 	case "onbase_workflows":
 		return text(s.workflows(listFilter{search: str("search")}, true))
 	case "onbase_workflow_status":

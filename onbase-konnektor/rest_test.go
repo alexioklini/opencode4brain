@@ -2,38 +2,16 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 )
-
-// The test binary stands in for the program when readPDF starts it.
-func TestMain(m *testing.M) {
-	if os.Getenv("ONBASE_TEST_PDF") == "1" {
-		if cmdPDF(os.Args[2:], os.Stdin, os.Stdout) != nil {
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}
-	real := pdfCommand
-	pdfCommand = func(ctx context.Context, args ...string) (*exec.Cmd, error) {
-		cmd, err := real(ctx, args...)
-		if err == nil {
-			cmd.Env = append(os.Environ(), "ONBASE_TEST_PDF=1")
-		}
-		return cmd, err
-	}
-	os.Exit(m.Run())
-}
 
 var (
 	day1 = time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
@@ -118,7 +96,14 @@ func bankDB() *fakeDB {
 		case has("AS files FROM"):
 			return []string{"revision", "files"}, [][]any{{int64(0), int64(2)}, {int64(1), int64(1)}}
 		case has("pp.lastuseddrive"):
-			return []string{"drive", "path", "ext", "mime", "kind", "compress", "size"}, [][]any{{`\\srv\share\DATA`, `\V1\2\3.pdf`, "pdf", "application/pdf", "PDF", int64(0), int64(40)}}
+			page := func(n int64, kind int64, ext string) []any {
+				return []any{`\\srv\share\DATA`, fmt.Sprintf(`\V1\2\%d.%s`, n, ext), ext, "", int64(0), n, kind, int64(0)}
+			}
+			cols, rows := []string{"drive", "path", "extension", "mimetype", "compress", "page", "file_type_number", "shared"}, [][]any{page(0, 16, "pdf")}
+			if has("p.docrevnum = 0") {
+				rows = [][]any{page(0, 16, "pdf"), page(1, 16, "pdf")}
+			}
+			return cols, rows
 		case has("FROM hsi.wflog w JOIN hsi.lifecycle"):
 			return []string{"workflow", "queue", "entered", "entered_by", "left_at", "left_by", "next_queue", "hours", "workflow_number", "queue_number", "moved_in_by_number", "moved_on_by_number"},
 				[][]any{{"Kontoeröffnung", "Prüfung", at10, "MAIER", at11, "HUBER", "Freigabe", "1.5", int64(101), int64(201), int64(7), int64(8)},
@@ -210,61 +195,7 @@ func startRest(t *testing.T, change func(m map[string]any)) (*fakeDB, *bytes.Buf
 	return db, logs, client{t, url, annaHeader}
 }
 
-// rawPDF puts objects 1, 2, … (1 the catalogue) into a valid file.
-func rawPDF(objects ...string) []byte {
-	var b bytes.Buffer
-	b.WriteString("%PDF-1.4\n")
-	var at []int
-	for i, o := range objects {
-		at = append(at, b.Len())
-		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
-	}
-	x := b.Len()
-	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(at)+1)
-	for _, o := range at {
-		fmt.Fprintf(&b, "%010d 00000 n \n", o)
-	}
-	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(at)+1, x)
-	return b.Bytes()
-}
-
-func stream(s string) string {
-	return fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(s), s)
-}
-
-// testPDF: two lines of text per page ("" an empty page).
-func testPDF(pages ...string) []byte {
-	kids := ""
-	for i := range pages {
-		kids += fmt.Sprintf("%d 0 R ", 4+2*i)
-	}
-	o := []string{"<< /Type /Catalog /Pages 2 0 R >>", fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids, len(pages)),
-		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"}
-	for i, p := range pages {
-		s := ""
-		if p != "" {
-			s = "BT /F1 12 Tf 50 700 Td (" + p + ") Tj 0 -20 Td (Zeile zwei) Tj ET"
-		}
-		o = append(o, fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>", 5+2*i), stream(s))
-	}
-	return rawPDF(o...)
-}
-
-// Word and browsers write composite fonts, two bytes per character with widths of their own: letters
-// moved closer together stay one word, a gap without a blank still parts two, a column gets a tab.
-func TestPDFCompositeFont(t *testing.T) {
-	cmap := "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0041> <007A> <0041> endbfrange endcmap end end"
-	data := rawPDF("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
-		"<< /Type /Font /Subtype /Type0 /BaseFont /AAAAAA+X /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /XObject << /X 8 0 R >> >> /Contents 5 0 R >>",
-		stream("BT /F1 12 Tf 50 700 Td [<0056> 80 <00650072> -300 <00490068> -4000 <0041>] TJ ET /X Do"),
-		"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /AAAAAA+X /DW 500 /W [65 [660] 86 86 670 101 [560]] >>", stream(cmap),
-		"<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Matrix [1 0 0 1 0 -50] /Resources << /Font << /F1 3 0 R >> >> /Length 45 >>\nstream\nBT /F1 12 Tf 50 700 Td <0056006500720065> Tj ET\nendstream")
-	ans, err := readPDF(t.Context(), data, 1, 1000)
-	if err != nil || len(ans.Texts) != 1 || ans.Texts[0] != "Ver Ih\tA\nVere" {
-		t.Errorf("%q %v", ans.Texts, err)
-	}
-}
+func testPDF(text string) []byte { return []byte("%PDF-1.4\n" + text + "\n%%EOF\n") }
 
 func setFile(t *testing.T, data []byte) {
 	old := readFile
@@ -448,38 +379,6 @@ func TestFreeQueriesAreOff(t *testing.T) {
 	}
 }
 
-func TestPDFText(t *testing.T) {
-	db, _, anna := startRest(t, func(m map[string]any) { m["grenzen"].(map[string]any)["text_max"] = 160 })
-	read := func(data []byte, args map[string]any) (string, bool) {
-		setFile(t, data)
-		a := map[string]any{"itemnum": 900001}
-		for k, v := range args {
-			a[k] = v
-		}
-		return anna.tool("onbase_document_text", a)
-	}
-	long := strings.TrimSpace(strings.Repeat("Wort ", 25))
-	text, isErr := read(testPDF("Vertrag mit Anna Muster", long, "Schluss"), nil)
-	if isErr || text != "Document 900001, page 0 (PDF, PDF pages 1–1 of 3)\n\nVertrag mit Anna Muster\nZeile zwei\n(… the PDF goes on: call again with pdf_page 2)" {
-		t.Error(text)
-	}
-	text, _ = read(testPDF("a", long, "Schluss"), map[string]any{"pdf_page": 2, "revision": 0})
-	contains(t, text, "Document 900001, revision 0, page 0 (PDF, PDF pages 2–3 of 3)", "Schluss\nZeile zwei")
-	if q, _ := db.last(t, "pp.lastuseddrive"); !strings.Contains(q, "p.docrevnum = 0") {
-		t.Error(q)
-	}
-	for want, x := range map[string][]byte{"probably a scan": testPDF("", ""), "protected or damaged": []byte("%PDF-1.4 kaputt"), "not a readable PDF": {0x1f, 0x8b, 8, 0, 1},
-		"has only 1 pages": testPDF("a")} {
-		a := map[string]any{}
-		if strings.HasPrefix(want, "has") {
-			a["pdf_page"] = 9
-		}
-		if text, isErr := read(x, a); !isErr || !strings.Contains(text, want) {
-			t.Errorf("%s: %s", want, text)
-		}
-	}
-}
-
 func TestKeywordsetHoldsPasswords(t *testing.T) {
 	for _, q := range []string{"SELECT * FROM hsi.keywordset", "SELECT connectstring FROM hsi.keywordset", "SELECT l.* FROM hsi.lifecycle l"} {
 		if _, err := readOnly(q); err == nil {
@@ -634,12 +533,8 @@ func TestRestContent(t *testing.T) {
 			t.Error(path, code)
 		}
 	}
-	text, code, _ = anna.ask("GET", "/onbase/core/documents/900001/revisions/latest/text", "")
-	if code != 200 || !strings.Contains(text, `Vertrag\nZeile zwei`) {
-		t.Error(code, text)
-	}
-	setFile(t, testPDF(""))
-	if text, code, _ := anna.ask("GET", "/onbase/core/documents/900001/revisions/latest/text", ""); code != 422 {
+	setFile(t, []byte{0x1f, 0x8b, 8, 0, 1})
+	if text, code, _ := anna.ask("GET", "/onbase/core/documents/900001/revisions/latest/renditions/default/content", ""); code != 422 {
 		t.Error(code, text)
 	}
 	setFile(t, make([]byte, 6000))
@@ -647,7 +542,7 @@ func TestRestContent(t *testing.T) {
 		t.Error(code)
 	}
 	_, _, anna = startRest(t, func(m map[string]any) { m["onbase"].(map[string]any)["inhalte_lesen"] = false })
-	for _, p := range []string{"text", "renditions/default/content"} {
+	for _, p := range []string{"renditions/default/content"} {
 		if _, code, _ := anna.ask("GET", "/onbase/core/documents/900001/revisions/latest/"+p, ""); code != 403 {
 			t.Error(p, code)
 		}
@@ -850,7 +745,7 @@ func TestRightsReachEveryQuery(t *testing.T) {
 			}
 		}
 	}
-	args := map[string]any{"customer": "1", "itemnum": 900001, "workflow": "Konto", "keyword": "Betrag", "value": "1", "show": []any{"Betrag"}, "actions": 5}
+	args := map[string]any{"customer": "1", "itemnum": 900001, "document": 900001, "workflow": "Konto", "keyword": "Betrag", "value": "1", "show": []any{"Betrag"}, "actions": 5}
 	for _, tl := range toolList(c) {
 		name := tl["name"].(string)
 		n := len(db.asked)

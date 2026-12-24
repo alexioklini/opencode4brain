@@ -11,7 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -474,7 +474,7 @@ func documentDetails(s *source, itemnum int64) (string, error) {
 	b.WriteString("\nFiles\n")
 	b.WriteString(files.without("file_type_number").text(w))
 	if s.c.OnBase.InhalteLesen {
-		b.WriteString("\nText of a file: onbase_document_text with itemnum and page.")
+		b.WriteString("\nWhat it says: onbase_document_file fetches the document.")
 	}
 	if rev := toInt(doc.get(row, "revision")); rev > 0 {
 		fmt.Fprintf(&b, "\nThis is revision %d; older ones: 0 to %d.", rev, rev-1)
@@ -482,31 +482,18 @@ func documentDetails(s *source, itemnum int64) (string, error) {
 	return b.String(), nil
 }
 
-// ---- a document's text --------------------------------------------------------------------------
+// ---- a document's files -------------------------------------------------------------------------
 
+// readFile: at most max+1 bytes, so more than max means there is more. An error in the middle is one:
+// half a file must never pass for a whole one.
 var readFile = func(path string, max int) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	buf := make([]byte, max+1)
-	n, err := f.Read(buf)
-	for err == nil && n < len(buf) {
-		var m int
-		m, err = f.Read(buf[n:])
-		n += m
-	}
-	return buf[:n], nil
+	return io.ReadAll(io.LimitReader(f, int64(max)+1))
 }
-
-var textTypes = map[string]bool{"txt": true, "xml": true, "htm": true, "html": true, "csv": true, "json": true, "log": true, "rtf": true, "eml": true}
-
-var (
-	tags   = regexp.MustCompile(`(?s)<(script|style)[^>]*>.*?</(script|style)>|<[^>]+>`)
-	spaces = regexp.MustCompile(`[ \t\r\f\v]+`)
-	blank  = regexp.MustCompile(`\n\s*\n+`)
-)
 
 // latest: a document's newest revision; the others have numbers from 0.
 const latest = int64(-1)
@@ -518,53 +505,105 @@ func revision(rev int64) string {
 	return fmt.Sprintf("p.docrevnum = %d", rev)
 }
 
-// storedFile: where a file lies and what it is.
+// storedFile: where a file lies and what OnBase says it is.
 type storedFile struct {
-	path, ext, mime, kind, bytes string
-	compress                     int64
+	path, ext, mime string
+	compress        int64
+	shared          bool // other documents lie in the same file
 }
 
-func (s *source) storedFile(itemnum, rev, page int64) (storedFile, error) {
+// storedFiles: the files of one revision, in the order of the pages. kind: a file type's number, "default"
+// the first file's; "" all pages – or, when a page is there in several formats, the first format.
+func (s *source) storedFiles(itemnum, rev int64, kind string) ([]storedFile, error) {
 	if !s.c.OnBase.InhalteLesen {
-		return storedFile{}, errNoContent
+		return nil, errNoContent
 	}
 	if err := s.allowed(itemnum); err != nil {
-		return storedFile{}, err
+		return nil, err
 	}
-	r, err := s.run(fmt.Sprintf(`SELECT RTRIM(pp.lastuseddrive), RTRIM(p.filepath), LOWER(RTRIM(ft.extension)), LOWER(RTRIM(ft.mimetype)),
- RTRIM(ft.filetypestr), p.compressfile, p.filesize
+	r, err := s.run(fmt.Sprintf(`SELECT RTRIM(pp.lastuseddrive) AS drive, RTRIM(p.filepath) AS path, LOWER(RTRIM(ft.extension)) AS extension,
+ LOWER(RTRIM(ft.mimetype)) AS mimetype, p.compressfile AS compress, p.itempagenum AS page, p.filetypenum AS file_type_number,
+ CASE WHEN EXISTS (SELECT 1 FROM %[1]s.itemdatapage o WHERE o.diskgroupnum = p.diskgroupnum AND o.logicalplatternum = p.logicalplatternum
+  AND o.filepath = p.filepath AND o.itemnum <> p.itemnum) THEN 1 ELSE 0 END AS shared
 FROM %[1]s.itemdatapage p JOIN %[1]s.itemdata i ON i.itemnum = p.itemnum AND %[2]s
 LEFT JOIN %[1]s.filetype ft ON ft.filetypenum = p.filetypenum
 OUTER APPLY (SELECT TOP 1 x.lastuseddrive FROM %[1]s.physicalplatter x WHERE x.diskgroupnum = p.diskgroupnum
   AND x.logicalplatternum = p.logicalplatternum ORDER BY x.disksearchorder, x.physicalplatternum) pp
-WHERE p.itemnum = ? AND p.itempagenum = ?`, s.schema(), revision(rev)), []any{itemnum, page}, 1)
+WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision(rev)), []any{itemnum}, 10000)
 	if err != nil {
-		return storedFile{}, err
+		return nil, err
 	}
 	if len(r.rows) == 0 {
-		return storedFile{}, missing{fmt.Sprintf("Document %d has no file with page %d (onbase_document lists its files).", itemnum, page)}
+		return nil, missing{fmt.Sprintf("Document %d has no such file.", itemnum)}
 	}
-	row := r.rows[0]
-	drive, rel := cell(row[0], 1000), cell(row[1], 1000)
-	if drive == "NULL" || rel == "NULL" {
-		return storedFile{}, refused{"OnBase does not say where this file is stored."}
+	first := idText(r.get(r.rows[0], "file_type_number"))
+	if kind == "default" {
+		kind = first
 	}
-	return storedFile{path: filepath.Clean(strings.TrimRight(drive, `\/`) + `\` + strings.TrimLeft(rel, `\/`)),
-		ext: cell(row[2], 50), mime: cell(row[3], 100), kind: cell(row[4], 100), compress: toInt(row[5]), bytes: cell(row[6], 30)}, nil
+	if kind == "" {
+		pages := map[int64]bool{}
+		for _, row := range r.rows {
+			n := toInt(r.get(row, "page"))
+			if pages[n] {
+				kind = first
+			}
+			pages[n] = true
+		}
+	}
+	var out []storedFile
+	for _, row := range r.rows {
+		if kind != "" && idText(r.get(row, "file_type_number")) != kind {
+			continue
+		}
+		drive, rel := str(r.get(row, "drive")), str(r.get(row, "path"))
+		if drive == "" || rel == "" { // e.g. a virtual e-form
+			return nil, refused{"OnBase does not say where this file is stored."}
+		}
+		out = append(out, storedFile{path: filepath.Clean(strings.TrimRight(drive, `\/`) + `\` + strings.TrimLeft(rel, `\/`)),
+			ext: str(r.get(row, "extension")), mime: str(r.get(row, "mimetype")), compress: toInt(r.get(row, "compress")), shared: toInt(r.get(row, "shared")) != 0})
+	}
+	if len(out) == 0 {
+		return nil, missing{fmt.Sprintf("Document %d has no such file.", itemnum)}
+	}
+	return out, nil
 }
 
 var errNoContent = refused{"This connector does not read document files (onbase.inhalte_lesen is off): only metadata and keywords. Tell the user to open the document in OnBase."}
 
-// read: the file's bytes, at most max; cut: there are more.
-func (f storedFile) read(max int) (data []byte, cut bool, err error) {
+// whole: the file's bytes and its ending, found from the content.
+func (f storedFile) whole(max int) (data []byte, ext string, err error) {
+	if f.shared { // a print run: OnBase cuts the document out of it, the file itself holds other customers' too
+		return nil, "", refused{"The file on OnBase's storage holds several documents together, so the connector does not hand it out. Tell the user to open the document in OnBase."}
+	}
 	data, err = readFile(f.path, max)
 	if err != nil {
-		return nil, false, unreachable{"The connector cannot read the file from OnBase's storage (" + fileDiag(err) + "). Tell the user to inform IT (the service needs read rights on the disk group share)."}
+		return nil, "", unreachable{"The connector cannot read the file from OnBase's storage (" + fileDiag(err) + "). Tell the user to inform IT (the service needs read rights on the disk group share)."}
 	}
 	if len(data) > max {
-		return data[:max], true, nil
+		return nil, "", f.errLarge(max)
 	}
-	return data, false, nil
+	if ext = sniff(data, f.ext); ext != "" {
+		return data, ext, nil
+	}
+	if f.compress != 0 || len(data) == 0 || !plainExt.MatchString(f.ext) || fileKinds[f.ext] != "" { // it should be known and is not
+		return nil, "", errPacked{f.compress}
+	}
+	return data, f.ext, nil // a format of its own
+}
+
+type errTooLarge struct{ max int }
+
+func (e errTooLarge) Error() string {
+	return fmt.Sprintf("The file is larger than the connector hands out (%d MB). Tell the user to open the document in OnBase.", e.max>>20)
+}
+
+func (f storedFile) errLarge(max int) error { return errTooLarge{max} }
+
+// errPacked: OnBase may keep a file compressed or encrypted on its disk group (compressfile ≠ 0).
+type errPacked struct{ compress int64 }
+
+func (e errPacked) Error() string {
+	return fmt.Sprintf("The file is not readable on OnBase's storage (compressed or encrypted, compressfile %d). Tell the user to open the document in OnBase.", e.compress)
 }
 
 // fileDiag: what went wrong, without the path (a share of the bank).
@@ -574,103 +613,6 @@ func fileDiag(err error) string {
 		err = p.Err
 	}
 	return shortDiag(err.Error())
-}
-
-func (f storedFile) isPDF() bool {
-	return f.ext == "pdf" || strings.Contains(f.mime, "pdf") || strings.Contains(strings.ToLower(f.kind), "pdf")
-}
-
-func (f storedFile) isText() bool {
-	kind := strings.ToLower(f.kind)
-	return textTypes[f.ext] || strings.HasPrefix(f.mime, "text/") || strings.Contains(f.mime, "xml") || strings.Contains(kind, "form") || strings.Contains(kind, "html")
-}
-
-// errPacked: OnBase may keep a file compressed or encrypted on its disk group (compressfile ≠ 0).
-func (f storedFile) errPacked(what string) error {
-	return refused{fmt.Sprintf("The file is not %s on OnBase's storage (compressed or encrypted, compressfile %d). Tell the user to open the document in OnBase.", what, f.compress)}
-}
-
-func documentText(s *source, itemnum, rev, page int64, pdfPage int, raw bool) (string, error) {
-	f, err := s.storedFile(itemnum, rev, page)
-	if err != nil {
-		return "", err
-	}
-	head := fmt.Sprintf("Document %d, page %d (%s", itemnum, page, f.kind)
-	if rev != latest {
-		head = fmt.Sprintf("Document %d, revision %d, page %d (%s", itemnum, rev, page, f.kind)
-	}
-	if f.isPDF() {
-		return pdfPages(s, f, head, pdfPage)
-	}
-	if !f.isText() {
-		return "", refused{fmt.Sprintf("The file is %s (%s, %s bytes): this connector reads only PDFs with text and text files (txt, xml, html, Unity Forms …). Tell the user to open the document in OnBase.", f.kind, f.ext, f.bytes)}
-	}
-	data, cut, err := f.read(s.c.OnBase.InhaltMax)
-	if err != nil {
-		return "", err
-	}
-	text := decode(data)
-	if !looksLikeText(text) {
-		return "", f.errPacked("plain text")
-	}
-	if !raw && (f.ext != "txt" && f.ext != "csv" && f.ext != "json" && f.ext != "log") {
-		text = tags.ReplaceAllString(text, " ")
-		text = html.UnescapeString(text)
-		text = spaces.ReplaceAllString(text, " ")
-		text = blank.ReplaceAllString(text, "\n\n")
-	}
-	text = strings.TrimSpace(text)
-	if rs := []rune(text); len(rs) > s.c.Grenzen.TextMax {
-		text, cut = string(rs[:s.c.Grenzen.TextMax]), true
-	}
-	if cut {
-		text += "\n(… the text goes on; only the beginning is shown)"
-	}
-	return head + ")\n\n" + text, nil
-}
-
-// pdfPages: a PDF's text from one of its pages on, as many whole pages as fit.
-func pdfPages(s *source, f storedFile, head string, from int) (string, error) {
-	data, cut, err := f.read(s.c.OnBase.DateiMax)
-	if err != nil {
-		return "", err
-	}
-	if cut {
-		return "", refused{fmt.Sprintf("The PDF is larger than the connector reads (%d MB). Tell the user to open the document in OnBase.", s.c.OnBase.DateiMax>>20)}
-	}
-	if !bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-")) {
-		return "", f.errPacked("a readable PDF")
-	}
-	max := s.c.Grenzen.TextMax
-	ans, err := readPDF(s.ctx, data, from, max)
-	switch {
-	case s.ctx.Err() != nil:
-		return "", s.ctx.Err()
-	case err != nil:
-		return "", refused{"The connector cannot read this PDF (protected or damaged). Tell the user to open the document in OnBase."}
-	case from > ans.Pages:
-		return "", refused{fmt.Sprintf("The PDF has only %d pages.", ans.Pages)}
-	}
-	text, last := "", from
-	for i, t := range ans.Texts {
-		if i > 0 && utf8.RuneCountInString(text)+utf8.RuneCountInString(t) > max {
-			break
-		}
-		if t != "" {
-			text = strings.TrimSpace(text + "\n\n" + t)
-		}
-		last = from + i
-	}
-	if text == "" {
-		return "", refused{fmt.Sprintf("The PDF (%d pages) holds no text from page %d on: probably a scan. Tell the user to open the document in OnBase.", ans.Pages, from)}
-	}
-	if rs := []rune(text); len(rs) > max { // one page alone is too long
-		text = string(rs[:max]) + "\n(… the text goes on; only the beginning is shown)"
-	}
-	if last < ans.Pages {
-		text += fmt.Sprintf("\n(… the PDF goes on: call again with pdf_page %d)", last+1)
-	}
-	return fmt.Sprintf("%s, PDF pages %d–%d of %d)\n\n%s", head, from, last, ans.Pages, text), nil
 }
 
 // looksLikeText: at most one in fifty characters a control character.

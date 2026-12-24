@@ -83,10 +83,11 @@ type service struct {
 	// rights: what a caller may see, for MCP and REST alike (rights.go)
 	rights func(caller) (rights, error)
 	known  layoutCache
+	files  *deposit
 }
 
 func newService(c *config, open opener, logger *log.Logger) *service {
-	s := &service{cfg: c, open: open, log: logger, rights: everything,
+	s := &service{cfg: c, open: open, log: logger, rights: everything, files: newDeposit(),
 		lock: &lockout{tries: c.Grenzen.SperreVersuche, window: time.Duration(c.Grenzen.SperreSekunden) * time.Second, now: time.Now, fails: map[string][]time.Time{}}}
 	if c.Dienst.Router != "" {
 		s.id = newIdentity(c.Dienst.Router)
@@ -133,7 +134,7 @@ func (s *service) source(ctx context.Context, who caller) (*source, error) {
 		return nil, err
 	}
 	s.lock.ok(who.user)
-	return &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known}, nil
+	return &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known, who: caller{person: who.person, user: who.user}, deposit: s.files}, nil
 }
 
 func (s *service) call(ctx context.Context, n string, args obj, who caller) (string, bool) {
@@ -255,6 +256,9 @@ func (s *service) handler() http.Handler {
 		send(w, 200, obj{"status": "ok", "version": version})
 	})
 	mux.HandleFunc("/mcp", s.mcp)
+	if s.cfg.OnBase.InhalteLesen {
+		mux.HandleFunc(dateiPath, s.datei)
+	}
 	if s.cfg.Rest.Aktiv {
 		newRest(s).routes(mux)
 	}

@@ -36,11 +36,11 @@ type onbaseConfig struct {
 	// The tools for free SQL (onbase_query, onbase_tables, onbase_columns). Off by default: measured 24.12.2026,
 	// three models answered as well without them, with fewer tools to choose from.
 	FreieAbfragen *bool `json:"freie_abfragen"`
-	// Read document files (onbase_document_text): the service's account needs read rights on the
+	// Hand out document files (onbase_document_file): the service's account needs read rights on the
 	// disk groups' shares. Off: only metadata and keywords.
 	InhalteLesen bool `json:"inhalte_lesen"`
-	InhaltMax    int  `json:"inhalt_max_bytes"` // of a text file read at most; the rest is cut
-	DateiMax     int  `json:"datei_max_bytes"`  // files that must be read whole (PDF, REST) at most
+	InhaltMax    int  `json:"inhalt_max_bytes"` // without effect since 1.2.0; still taken, as settings files have it
+	DateiMax     int  `json:"datei_max_bytes"`  // a file handed out at most
 }
 
 // restConfig: the connector's own REST interface (rest.go), off unless switched on.
@@ -64,7 +64,7 @@ type grenzenConfig struct {
 	Zeilen         int `json:"zeilen"`
 	ZeilenMax      int `json:"zeilen_max"`
 	ZellenBreite   int `json:"zellen_breite"`
-	TextMax        int `json:"text_max"` // characters of a document's text returned at most
+	TextMax        int `json:"text_max"` // without effect since 1.2.0, as inhalt_max_bytes
 	SperreVersuche int `json:"sperre_versuche"`
 	SperreSekunden int `json:"sperre_sekunden"`
 }

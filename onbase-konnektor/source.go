@@ -76,6 +76,9 @@ type source struct {
 	may rights
 	// known: the database's structure, shared by all calls
 	known *layoutCache
+	// who asks, and where files wait for Brain Agent
+	who     caller
+	deposit *deposit
 }
 
 func (s *source) schema() string { return s.c.SQL.Schema }

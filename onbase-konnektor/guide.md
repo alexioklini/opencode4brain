@@ -14,7 +14,7 @@ SQL Server database. Everything here is read-only.
 | How many documents are there with …? | `onbase_search` with `count: true` |
 | Sums; who or what has the most (per customer, supplier …) | `onbase_search` with `count: true`, `show` and `per` |
 | A table of documents with amounts, dates, numbers | `onbase_search` or `onbase_customer_documents` with `show` – not `onbase_document` for each one |
-| What does the document say? | `onbase_document_text`, when the list of tools has it |
+| What does the document say? | `onbase_document_file`, when the list of tools has it, then read the file like any other document (skill `office-files`) |
 | How is a workflow doing: queues, backlog, time per queue | `onbase_workflow_status` |
 | Which documents wait in a workflow (or one queue), oldest first; which for more than n days | `onbase_workflow_queue`, with `min_days` |
 | Document types, keywords, workflows | `onbase_doctypes`, `onbase_keywords`, `onbase_workflows` |
@@ -39,8 +39,9 @@ answered with the names there are. So no lookup comes first. Complete examples (
 - The next page of a long list: the same call once more with `"skip": 200` (as many as you have) – only when the user wants more.
 - "Welche Reklamationen warten schon zwei Wochen auf eine Antwort?": `onbase_workflow_queue`
   `{"workflow": "Reklamation", "queue": "Antwort", "min_days": 14}` – this already is the full list, stop.
-- "Was steht in der Vollmacht zur Dauer?": `onbase_document_text` `{"itemnum": 900001}`; go on with `pdf_page` only
-  while the answer has not come up. "Was stand vorher darin?": add `"revision": 0`.
+- "Was steht in der Vollmacht zur Dauer?": `onbase_document_file` `{"document": 900001}` puts the file into the chat; read it
+  there like any other document (skill `office-files`) and answer. Fetch a document once, and only the one the question is
+  about. "Was stand vorher darin?": add `"revision": 0`.
 
 `match`: text exact, prefix, contains, pattern (`*` any characters, `?` one); numbers and dates also at_least, at_most. Every
 keyword of a search is checked by itself: in groups with several sets they can come from different sets.
@@ -95,8 +96,8 @@ ORDER BY i.itemdate DESC
   `mimetype`), `filesize`, `numberpages`, `diskgroupnum` → `hsi.diskgroup`, `logicalplatternum`,
   `filepath` (relative to the platter).
 - `hsi.physicalplatter`: where a disk group's platter lies (`lastuseddrive`, a share).
-- The connector reads a file's text only when the bank allows it (`onbase_document_text`): text files and PDFs with
-  text, not scans, images or Office files. `numbernotes` > 0: there are notes, to be read in OnBase only.
+- The connector hands out a file only when the bank allows it (`onbase_document_file`), and never a print file that holds
+  several documents. `numbernotes` > 0: there are notes, to be read in OnBase only.
 
 ## Workflow
 

@@ -318,34 +318,6 @@ func TestNoCustomerKeyword(t *testing.T) {
 	}
 }
 
-func TestDocumentText(t *testing.T) {
-	db := &fakeDB{user: "anna", password: "pw", answer: func(q string, args []any) ([]string, [][]any) {
-		return []string{"drive", "path", "ext", "mime", "kind", "compress", "size"},
-			[][]any{{`\\srv\share\DATA`, `\V1\2\3.xml`, "???", "", "Unity Form", int64(2), int64(40)}}
-	}}
-	c := testConfig(t, func(m map[string]any) { m["onbase"].(map[string]any)["inhalte_lesen"] = true })
-	old := readFile
-	defer func() { readFile = old }()
-	var path string
-	readFile = func(p string, max int) ([]byte, error) {
-		path = p
-		return []byte("<form><field name=\"PEP\">GO</field><b>Embargo &amp; Sanktionen</b></form>"), nil
-	}
-	_, url := startService(t, c, db)
-	anna := client{t, url, map[string]string{"X-OnBase-User": "anna", "X-OnBase-Password": "pw"}}
-	if tools := anna.call("tools/list", nil)["result"].(map[string]any)["tools"].([]any); len(tools) != 16 {
-		t.Errorf("%d tools with inhalte_lesen", len(tools))
-	}
-	text, isErr := anna.tool("onbase_document_text", map[string]any{"itemnum": 900001})
-	if isErr || !strings.Contains(text, "GO Embargo & Sanktionen") || strings.Contains(text, "<field") || !strings.HasSuffix(path, `3.xml`) {
-		t.Error(text, path)
-	}
-	readFile = func(string, int) ([]byte, error) { return []byte{0x1f, 0x8b, 0x08, 0, 0, 0, 1, 2, 3, 4}, nil }
-	if text, isErr := anna.tool("onbase_document_text", map[string]any{"itemnum": 900001}); !isErr || !strings.Contains(text, "not plain text on") {
-		t.Error(text)
-	}
-}
-
 func TestManifest(t *testing.T) {
 	frag, err := manifestFragment(testConfig(t, nil))
 	if err != nil {

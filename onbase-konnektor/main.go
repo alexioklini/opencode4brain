@@ -59,8 +59,6 @@ func main() {
 		err = cmdRun(args)
 	case "pruefe", "check":
 		err = cmdCheck(args)
-	case "pdf-text": // internal, see pdf.go
-		err = cmdPDF(args, os.Stdin, os.Stdout)
 	case "openapi":
 		_, err = os.Stdout.Write(openAPI)
 	case "manifest":

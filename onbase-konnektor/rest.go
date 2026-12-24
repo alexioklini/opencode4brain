@@ -145,7 +145,6 @@ var restRoutes = []restRoute{
 	{"GET", restCore + "/documents/{id}/revisions", "", restRevisions},
 	{"GET", restCore + "/documents/{id}/revisions/{revision}/renditions", "", restRenditions},
 	{"GET", restCore + "/documents/{id}/revisions/{revision}/renditions/{type}/content", "pages", restContent},
-	{"GET", restCore + "/documents/{id}/revisions/{revision}/text", "pages pdfPage", restText},
 	{"GET", restWorkflow + "/life-cycles", "id systemName", restLifeCycles},
 	{"GET", restWorkflow + "/life-cycles/{id}", "", restLifeCycles},
 	{"GET", restWorkflow + "/life-cycles/{id}/status", "since", restLifeCycleStatus},
@@ -1071,49 +1070,6 @@ func restRevisions(_ *rest, c *restCall) (reply, error) {
 	})
 }
 
-// restText has no counterpart in the original: the text of a file, as onbase_document_text gives it.
-func restText(_ *rest, c *restCall) (reply, error) {
-	if !c.c.OnBase.InhalteLesen {
-		return reply{}, errContentOff
-	}
-	id, err := parseID(c.r.PathValue("id"))
-	if err != nil {
-		return reply{}, err
-	}
-	rev, err := c.revision()
-	if err != nil {
-		return reply{}, err
-	}
-	at := map[string]int64{"pages": 1, "pdfPage": 1}
-	for k := range at {
-		if c.params.Has(k) {
-			if at[k], err = parseID(c.params.Get(k)); err != nil {
-				return reply{}, err
-			}
-			at[k] = max(1, min(at[k], 1<<30))
-		}
-	}
-	if _, _, _, err := c.one(); err != nil {
-		return reply{}, err
-	}
-	files, err := c.files(id, rev, c.c.Grenzen.ZeilenMax)
-	if err != nil {
-		return reply{}, err
-	}
-	if at["pages"] > int64(len(files.rows)) {
-		return reply{}, missing{"No such file."}
-	}
-	text, err := documentText(c.source, id, rev, toInt(files.get(files.rows[at["pages"]-1], "page")), int(at["pdfPage"]), false)
-	if err != nil {
-		var r refused
-		if errors.As(err, &r) { // a scan, a protected file …: the request was right, the file has no text to give
-			return reply{}, problem{422, r.text}
-		}
-		return reply{}, err
-	}
-	return reply{json: obj{"text": text}}, nil
-}
-
 var errContentOff = problem{403, "This connector does not read document files (onbase.inhalte_lesen is off)."}
 
 func restRenditions(_ *rest, c *restCall) (reply, error) {
@@ -1162,24 +1118,16 @@ func restContent(_ *rest, c *restCall) (reply, error) {
 	if err != nil {
 		return reply{}, err
 	}
-	r, err := c.files(id, rev, c.c.Grenzen.ZeilenMax)
+	pages, err := c.storedFiles(id, rev, want)
+	var r refused
+	if errors.As(err, &r) {
+		return reply{}, problem{422, r.text}
+	}
 	if err != nil {
 		return reply{}, err
 	}
-	var pages []int64
-	for _, row := range r.rows {
-		t := idText(r.get(row, "file_type_number"))
-		if want == "default" { // the first file's type
-			want = t
-		}
-		if t == want {
-			pages = append(pages, toInt(r.get(row, "page")))
-		}
-	}
 	n := 1
 	switch p := c.params.Get("pages"); {
-	case len(pages) == 0:
-		return reply{}, missing{"No such file."}
 	case c.params.Has("pages"):
 		if n, err = strconv.Atoi(p); err != nil || n < 1 || n > len(pages) {
 			return reply{}, missing{fmt.Sprintf("pages is one number from 1 to %d here.", len(pages))}
@@ -1187,26 +1135,23 @@ func restContent(_ *rest, c *restCall) (reply, error) {
 	case len(pages) > 1:
 		return reply{}, badRequest("This document consists of %d files: ask for each with pages=1 to pages=%d.", len(pages), len(pages))
 	}
-	f, err := c.storedFile(id, rev, pages[n-1])
-	if err != nil {
-		return reply{}, err
-	}
-	data, cut, err := f.read(c.c.OnBase.DateiMax)
-	if err != nil {
-		return reply{}, err
-	}
-	if cut {
-		return reply{}, problem{413, fmt.Sprintf("The file is larger than this interface hands out (%d bytes).", c.c.OnBase.DateiMax)}
-	}
-	seen := http.DetectContentType(data)
-	tiff := bytes.HasPrefix(data, []byte("II*\x00")) || bytes.HasPrefix(data, []byte("MM\x00*"))
-	if f.compress != 0 && !tiff && !looksLikeText(decode(data)) && (seen == "application/octet-stream" || seen == "application/x-gzip") {
+	data, ext, err := pages[n-1].whole(c.c.OnBase.DateiMax)
+	var large errTooLarge
+	var packed errPacked
+	switch {
+	case errors.As(err, &large):
+		return reply{}, problem{413, fmt.Sprintf("The file is larger than this interface hands out (%d bytes).", large.max)}
+	case errors.As(err, &packed):
 		return reply{}, problem{422, "The file lies compressed or encrypted on OnBase's storage and cannot be handed out."}
+	case errors.As(err, &r):
+		return reply{}, problem{422, "The file holds several documents together and cannot be handed out."}
+	case err != nil:
+		return reply{}, err
 	}
-	kind := f.mime
-	if !regexp.MustCompile(`^[\w.+-]+/[\w.+-]+$`).MatchString(kind) {
-		if kind = seen; tiff {
-			kind = "image/tiff"
+	kind := fileKinds[ext]
+	if kind == "" {
+		if kind = pages[n-1].mime; !regexp.MustCompile(`^[\w.+-]+/[\w.+-]+$`).MatchString(kind) {
+			kind = "application/octet-stream"
 		}
 	}
 	return reply{data: data, header: map[string]string{"Content-Type": kind, "Content-Disposition": "attachment", "X-Item-Count": strconv.Itoa(len(pages))}}, nil

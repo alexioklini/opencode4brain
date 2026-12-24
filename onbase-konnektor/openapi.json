@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Dokumenten-Schnittstelle des OnBase-Konnektors",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Nur lesend, bedient aus der OnBase-Datenbank der Bank. Eigene Schnittstelle, in Pfaden und Feldnamen angelehnt an die REST-Dienste von OnBase, nicht kompatibel und nicht vom Hersteller; Abweichungen stehen im README des Konnektors. Mit x-zusatz markierte Pfade gibt es im Vorbild nicht."
  },
  "servers": [
@@ -2586,7 +2586,7 @@
       }
      },
      "422": {
-      "description": "in OnBase gepackt oder verschlüsselt abgelegt",
+      "description": "in OnBase gepackt oder verschlüsselt abgelegt, oder die Datei enthält mehrere Dokumente",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2633,145 +2633,6 @@
       "description": "welche Datei, ab 1; nötig, wenn das Dokument aus mehreren besteht"
      }
     ]
-   }
-  },
-  "/onbase/core/documents/{id}/revisions/{revision}/text": {
-   "get": {
-    "summary": "Text einer Datei (PDF mit Text, Textformate). Nur mit onbase.inhalte_lesen. (Zusatz)",
-    "responses": {
-     "200": {
-      "description": "in Ordnung",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "properties": {
-          "text": {
-           "type": "string"
-          }
-         }
-        }
-       }
-      }
-     },
-     "400": {
-      "description": "Anfrage nicht verstanden oder nicht unterstützt",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "Anmeldung fehlt oder abgelehnt",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "nicht vorhanden (oder nicht erlaubt)",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "429": {
-      "description": "zu viele Anfragen",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "503": {
-      "description": "Datenbank oder Nutzerverwaltung nicht erreichbar",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "504": {
-      "description": "Zeitlimit",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "Lesen von Dateien ist ausgeschaltet",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "die Datei hat keinen lesbaren Text",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     }
-    },
-    "parameters": [
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Dokumentnummer"
-     },
-     {
-      "name": "revision",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "latest oder die Nummer der Fassung ab 0"
-     },
-     {
-      "name": "pages",
-      "in": "query",
-      "schema": {
-       "type": "integer"
-      },
-      "description": "welche Datei, ab 1"
-     },
-     {
-      "name": "pdfPage",
-      "in": "query",
-      "schema": {
-       "type": "integer"
-      },
-      "description": "PDF: ab dieser Seite"
-     }
-    ],
-    "x-zusatz": true
    }
   },
   "/onbase/workflow/life-cycles": {
