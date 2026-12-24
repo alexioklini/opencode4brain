@@ -1534,3 +1534,28 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-24 | 296 | win-test | belege/bericht-viele | 1/1 ok | 803145f4-1c7f-493c-ad19-ba957253c7a8 | nach Korrektur des Tests, Commit f1c7304: Gegenprobe des geänderten Tests |
 | 2026-12-24 | 296 | win-test | tiefenrecherche/tiefe-kompakt | 1/1 ok | 803145f4-1c7f-493c-ad19-ba957253c7a8 | nach Korrektur des Tests, Commit f1c7304: Gegenprobe des geänderten Tests |
 | 2026-12-24 | 296 | win-test | tiefenrecherche/gremium | 1/1 ok | 803145f4-1c7f-493c-ad19-ba957253c7a8 | nach Korrektur des Tests, Commit f1c7304: Gegenprobe des geänderten Tests |
+| 2026-12-24 | 297 | win-test | pii-modus-kurz | 4/4 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | Plan 139, Unit-Lauf 1318 (2110 Tests ohne Fehler), dazu 50 + 3 Python-Tests ok; gui-einstellungen-vorgabe nach einer Wiederholung (Mauszeiger verdeckte »Kosten«, Texterkennung fand es nicht) |
+| 2026-12-24 | 297 | win-test | belege-kurz | 8/8 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | sperren-kurz | 10/10 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | wissen-kurz | 4/4 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | loeschen-kurz | 4/4 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | ansichten-kurz | 7/7 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | uebersetzungen-kurz | 8/8 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | gui-text-apple nach einer Wiederholung (Router: »Modell gerade ausgelastet«, 503 bei apple-fm-system) |
+| 2026-12-24 | 297 | win-test | tambas-kurz | 3/3 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | besprechung-kurz | 3/3 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | tiefenrecherche-kurz | 4/4 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | mail-kalender-kurz | 3/3 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | win-test | skills-wissen-kurz | 5/5 ok | 33ba806f-61e7-4d52-a408-0f39e6d76f87 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | pii-modus-kurz | 4/4 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | belege-kurz | 8/8 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | sperren-kurz | 10/10 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | wissen-kurz | 4/4 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | loeschen-kurz | 4/4 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | ansichten-kurz | 7/7 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | uebersetzungen-kurz | 8/8 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | tambas-kurz | 3/3 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | besprechung-kurz | 3/3 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | tiefenrecherche-kurz | 3/4, 1 Fehler | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | tiefe-kompakt zweimal gescheitert: Treiber fand »Kurzfassung« beim seitenweisen Blättern nicht; der Abschnitt steht in beiden Läufen mit vier Zeilen in der Ansicht (abnahme-beweise), alle Prüfungen im Gast ok; keine dritte Wiederholung |
+| 2026-12-24 | 297 | mac-test | mail-kalender-kurz | 3/3 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | ohne Wiederholung |
+| 2026-12-24 | 297 | mac-test | skills-wissen-kurz | 5/5 ok | 3a8d462f-bbea-4868-a450-5ac470a8aa07 | skill-aus-von-anfang-rhapsody nach einer Wiederholung (Modell suchte im Web, 5 Umwege) |
+| 2026-12-24 | 297 | beide | Handprüfung gezielt | 6 Punkte ok, Vorauswahl »Nicht verwenden« nicht auslösbar | 3a8d462f-bbea-4868-a450-5ac470a8aa07 / 33ba806f-61e7-4d52-a408-0f39e6d76f87 | Bilder groß, 3 Bilder an ihrer Stelle je 320 Pixel hoch (mac gemessen), nach Neuöffnen gleich hoch, Scrollen gleichmäßig; Bild mit Webadresse nur Link, keine Anfrage am Testserver; Anhalten schließt die Karte (win Bildfrage, mac Auftragsfrage), »Ausführen« vorausgewählt; Erklärseite: kleine Karte folgt, große behält Regler (mac); Neuigkeiten 297 mit Bild, auf 296 nichts davon. Kleinigkeit: bei zwei Bildfragen auf einer Karte liegt der Fokus auf dem ersten »Senden« |
