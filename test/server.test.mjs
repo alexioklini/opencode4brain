@@ -765,6 +765,36 @@ test("every built half is of this version and carries the current core", async (
   assert.ok(!JSON.parse(fs.readFileSync(root + "dist/package.json", "utf8")).exports["./gui-experimental"])
 })
 
+test("a document fetched by a connector is checked in full, though it came into being during the chat (src/quellen.js)", async () => {
+  const fs = await import("node:fs")
+  const os = await import("node:os")
+  const path = await import("node:path")
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "o4b-quellen-"))
+  const sessions = { ses_q: { id: "ses_q", location: { directory: project }, time: { created: Date.now() - 60000 } } }
+  const place = path.join(project, ".opencode", "quellen", "ses_q")
+  const put = (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "Lukas Maier"); return file }
+  const files = [put(path.join(place, "123 Vertrag.txt")), put(path.join(place, ".opencode", "files", "123 Vertrag.1a2b3c4d.md")),
+    put(path.join(project, ".opencode", "work", "ses_q", "notiz.txt")), put(path.join(project, "Ergebnisse", "bericht.txt"))]
+  // as the model names them: relative and absolute
+  const named = [...files, path.relative(project, files[0]), path.relative(project, files[1])]
+  // the folders as the manifest sets them on the devices
+  const host = await load({ ...OPTIONS, folders: { work: ".opencode/work", output: "Ergebnisse" } }, { sessions })
+  try {
+    await host.hooks.context({ ...request("ses_q"), messages: [
+      // named in a command first, as doc2md is called: that makes a file in the results folder the chat's own
+      { role: "assistant", content: [{ type: "tool-call", id: "s0", name: "shell", input: { command: files.map((file) => `python doc2md.py "${file}"`).join("; ") } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "s0", name: "shell", result: { type: "text", value: "ok" } }] },
+      ...named.flatMap((file, n) => [
+      { role: "assistant", content: [{ type: "tool-call", id: "c" + n, name: "read", input: { path: file } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "c" + n, name: "read", result: { type: "text", value: "Lukas Maier" } }] }])] })
+    const sent = host.calls.find((call) => call.path === "/v1/anonymize").body.items.filter((item) => item.source)
+    assert.deepEqual(sent.map((item) => item.mode).slice(1), ["full", "full", "vault", "vault", "full", "full"],
+      "fetched files and their text versions in full; the chat's own helper file and result: known values only")
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true })
+  }
+})
+
 test("folders of a chat: told to the model, helper files are its own, a write outside is refused", async () => {
   const fs = await import("node:fs")
   const os = await import("node:os")
