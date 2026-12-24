@@ -2671,6 +2671,11 @@ Programme lesen echte Werte, ihre Ausgabe geht gedeckt an das Modell, und die Be
 Der Basisordner für Projekte und Chats (ab brain-setup 0.41.3) ändert am Schutz nichts: Ein Chat sieht weiter nur seinen eigenen Ordner und
 die für ihn freigegebenen. In Teamprojekten hat jeder Chat einen eigenen Unterordner.
 
+**Eigene Hinweise zu weggelassenen Dateien (ab Plugin 0.36.41, `inhNoteName` in `src/inhalte.js`).** Wird ein Bild nicht
+gesendet, steht an seiner Stelle ein fester Satz des Plugins (`piiImageNote`, `piiDocumentNote` in `src/core.js`). Er spricht
+das Modell an und wurde deshalb als Anweisung in der Datei gemeldet. Die Prüfung lässt genau diesen Wortlaut weg und sieht nur
+den Dateinamen darin an; Text davor, danach oder daneben wird geprüft wie bisher. Test: »the app's own note« in `test/inhalte.test.mjs`.
+
 **Inhaltsprüfung bei Konnektoren (ab Plugin 0.36.30, `inhLook` in `src/inhalte.js`).** Von einer Tabelle eines Konnektors gehen nur die
 Zellen mit einigen Wörtern oder einer Adresse an die Prüfung, nicht Spaltennamen, Zahlen und Zeilenzahl. Bleibt nichts übrig, wird
 nicht geprüft. Eigene Texte des TAMBAS- und des OnBase-Konnektors (Leitfaden, Listen der Tabellen, Spalten, Dokumenttypen,

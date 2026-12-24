@@ -175,6 +175,10 @@
         {
           "titel": "Mitlesen, während geschrieben wird",
           "text": "Scrollst du in einer laufenden Antwort nach oben, bleibt der Chat an deiner Stelle. Gehst du wieder ans Ende, läuft er mit."
+        },
+        {
+          "titel": "Bilder nicht senden",
+          "text": "Nach »Nicht senden« fragt Brain Agent nicht mehr fälschlich nach Anweisungen im Bild."
         }
       ]
     },

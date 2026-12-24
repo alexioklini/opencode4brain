@@ -352,6 +352,15 @@ function inhPlain(text) {
   return t
 }
 
+// core.js piiImageNote/piiDocumentNote, word for word: what stands where a file was left out. The
+// app's own sentences do speak to the model (»Kein weiteres Bild davon ansehen …«) and were held as
+// a trap in the file (mac- and win-test, Beta 298). Only the file's name in them comes from outside.
+const INH_LEFT_OUT = /^(?:Bild|Tonaufnahme|Video|Datei) »([^\n]*)«: (?:wurde zum Schutz der Daten nicht mitgeschickt \(nicht freigegeben\)\.(?: Kein weiteres Bild davon ansehen, auch keinen Ausschnitt; mit dem Text weiterarbeiten oder sagen, was fehlt\.)?|wird zum Schutz der Daten nicht mitgeschickt, und ihr Text ließ sich nicht lesen\. Lies sie mit dem Skill office-files\.)$/
+function inhNoteName(text) {
+  const m = INH_LEFT_OUT.exec(String(text || ""))
+  return m ? m[1] : text
+}
+
 /** The text of a tool's result in a model request: a string, text pieces, else its JSON. */
 function inhResultText(value) {
   if (!value || typeof value !== "object" || value.type === "error") return ""
@@ -359,7 +368,7 @@ function inhResultText(value) {
   if (/media|file|image|binary/i.test(String(value.type || ""))) return ""
   const v = value.value
   if (typeof v === "string") return inhPlain(v)
-  if (Array.isArray(v) && value.type === "content") return v.filter((piece) => piece && piece.type === "text").map((piece) => inhPlain(piece.text)).join("\n")
+  if (Array.isArray(v) && value.type === "content") return v.filter((piece) => piece && piece.type === "text").map((piece) => inhPlain(inhNoteName(piece.text))).join("\n")
   try { return v === undefined ? "" : JSON.stringify(v) } catch { return "" }
 }
 
