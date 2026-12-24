@@ -192,7 +192,7 @@ func TestDocumentFileRefuses(t *testing.T) {
 	}
 	setFile(t, []byte{0x1f, 0x8b, 8, 0, 1})
 	pages(row(0, 16, "pdf", 2, 0))
-	if text, isErr := ask(); !isErr || text != "The file is not readable on OnBase's storage (compressed or encrypted, compressfile 2). Tell the user to open the document in OnBase." {
+	if text, isErr := ask(); !isErr || text != "The file is not readable on OnBase's storage (compressed or encrypted, compressfile 2). Tell the user to open the document in OnBase."+final {
 		t.Error(text)
 	}
 	pages(row(0, 16, "afp", 0, 0)) // a format of its own goes out as it is
@@ -201,7 +201,7 @@ func TestDocumentFileRefuses(t *testing.T) {
 	}
 	setFile(t, make([]byte, 4<<20))
 	pages(row(0, 16, "pdf", 0, 0))
-	if text, isErr := ask(); !isErr || text != "The file is larger than the connector hands out (3 MB). Tell the user to open the document in OnBase." {
+	if text, isErr := ask(); !isErr || text != "The file is larger than the connector hands out (3 MB). Tell the user to open the document in OnBase."+final {
 		t.Error(text)
 	}
 	setFile(t, []byte("Kontoauszug"))
@@ -210,7 +210,7 @@ func TestDocumentFileRefuses(t *testing.T) {
 		t.Error(text)
 	}
 	pages([]any{nil, "", "", "", int64(0), int64(0), int64(24), int64(0)})
-	if text, isErr := ask(); !isErr || text != "OnBase does not say where this file is stored." {
+	if text, isErr := ask(); !isErr || text != "OnBase does not say where this file is stored. Tell the user to open the document in OnBase."+final {
 		t.Error(text)
 	}
 	if text, isErr := anna.tool("onbase_document_file", map[string]any{"document": 5}); !isErr || text != "No document 5." {
@@ -221,7 +221,7 @@ func TestDocumentFileRefuses(t *testing.T) {
 		return nil, &os.PathError{Op: "open", Path: `\\srv\a\V1\x`, Err: os.ErrPermission}
 	}
 	pages(row(0, 16, "pdf", 0, 0))
-	if text, isErr := ask(); !isErr || !strings.Contains(text, "The connector cannot read the file from OnBase's storage (permission denied)") || strings.Contains(text, "srv") {
+	if text, isErr := ask(); !isErr || !strings.Contains(text, "The connector cannot read the file from OnBase's storage (permission denied)") || !strings.HasSuffix(text, final) || strings.Contains(text, "srv") {
 		t.Error(text)
 	}
 	readFile = old

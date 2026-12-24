@@ -11,7 +11,7 @@ Aufbau wie der [TAMBAS-Konnektor](../tambas-konnektor/README.md): Go, eine Datei
 installiert sich als Windows-Dienst, jede Person trägt in Brain Agent ihr eigenes SQL-Login ein
 (**Konnektoren → OnBase → Zugangsdaten**), das Manifest bringt den Konnektor auf die Geräte.
 
-Version: `VERSION` (1.2.0).
+Version: `VERSION` (1.2.1).
 
 ## Einrichten auf dem Windows-Server
 

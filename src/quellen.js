@@ -69,7 +69,8 @@ function createQuellen(deps) {
     const saved = []
     try {
       for (const [n, file] of list.entries()) {
-        const name = queName(file.name, "Dokument")
+        // the connector numbers the pages itself (»… - Seite 001.tif«): the number comes once, and not into the joined PDF's name
+        const name = queName(list.length > 1 ? String(file.name || "").replace(/ - Seite \d+(?=\.[A-Za-z0-9]{2,5}$)/, "") : file.name, "Dokument")
         if (!QUE_ENDINGS.test(name)) throw new Error("Dateiart")
         const data = await fetchOne(origin, file)
         const page = list.length > 1 ? " " + String(n + 1).padStart(3, "0") : ""
@@ -92,7 +93,7 @@ function createQuellen(deps) {
       } catch {}
     }
     // short, from the chat's folder: a small model copied the long path wrong in 3 of 3 runs (canto, 24.12.2026)
-    return "Saved in this chat's folder:\n" + files.map((one) => shown(path.relative(chat, one))).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
+    return "Saved in this chat's folder (use the path exactly like this, nothing in front of it):\n" + files.map((one) => shown(path.relative(chat, one))).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
   }
   return {
     async after(input) {

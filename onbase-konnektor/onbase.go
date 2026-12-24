@@ -557,7 +557,7 @@ WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision
 		}
 		drive, rel := str(r.get(row, "drive")), str(r.get(row, "path"))
 		if drive == "" || rel == "" { // e.g. a virtual e-form
-			return nil, refused{"OnBase does not say where this file is stored."}
+			return nil, refused{"OnBase does not say where this file is stored. Tell the user to open the document in OnBase." + final}
 		}
 		out = append(out, storedFile{path: filepath.Clean(strings.TrimRight(drive, `\/`) + `\` + strings.TrimLeft(rel, `\/`)),
 			ext: str(r.get(row, "extension")), mime: str(r.get(row, "mimetype")), compress: toInt(r.get(row, "compress")), shared: toInt(r.get(row, "shared")) != 0})
@@ -570,14 +570,17 @@ WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision
 
 var errNoContent = refused{"This connector does not read document files (onbase.inhalte_lesen is off): only metadata and keywords. Tell the user to open the document in OnBase."}
 
+// final: without it models went on searching for the text in titles and keywords (up to 16 calls, 24.12.2026).
+const final = " That is the answer: do not look for its text elsewhere."
+
 // whole: the file's bytes and its ending, found from the content.
 func (f storedFile) whole(max int) (data []byte, ext string, err error) {
 	if f.shared { // a print run: OnBase cuts the document out of it, the file itself holds other customers' too
-		return nil, "", refused{"The file on OnBase's storage holds several documents together, so the connector does not hand it out. Tell the user to open the document in OnBase."}
+		return nil, "", refused{"The file on OnBase's storage holds several documents together, so the connector does not hand it out. Tell the user to open the document in OnBase." + final}
 	}
 	data, err = readFile(f.path, max)
 	if err != nil {
-		return nil, "", unreachable{"The connector cannot read the file from OnBase's storage (" + fileDiag(err) + "). Tell the user to inform IT (the service needs read rights on the disk group share)."}
+		return nil, "", unreachable{"The connector cannot read the file from OnBase's storage (" + fileDiag(err) + "). Tell the user to inform IT (the service needs read rights on the disk group share)." + final}
 	}
 	if len(data) > max {
 		return nil, "", f.errLarge(max)
@@ -594,7 +597,7 @@ func (f storedFile) whole(max int) (data []byte, ext string, err error) {
 type errTooLarge struct{ max int }
 
 func (e errTooLarge) Error() string {
-	return fmt.Sprintf("The file is larger than the connector hands out (%d MB). Tell the user to open the document in OnBase.", e.max>>20)
+	return fmt.Sprintf("The file is larger than the connector hands out (%d MB). Tell the user to open the document in OnBase."+final, e.max>>20)
 }
 
 func (f storedFile) errLarge(max int) error { return errTooLarge{max} }
@@ -603,7 +606,7 @@ func (f storedFile) errLarge(max int) error { return errTooLarge{max} }
 type errPacked struct{ compress int64 }
 
 func (e errPacked) Error() string {
-	return fmt.Sprintf("The file is not readable on OnBase's storage (compressed or encrypted, compressfile %d). Tell the user to open the document in OnBase.", e.compress)
+	return fmt.Sprintf("The file is not readable on OnBase's storage (compressed or encrypted, compressfile %d). Tell the user to open the document in OnBase."+final, e.compress)
 }
 
 // fileDiag: what went wrong, without the path (a share of the bank).

@@ -6136,7 +6136,7 @@ const INH_OUR_LISTS = /^(tambas_tambas_(guide|wissen|libraries|tables|columns|co
 const INH_OUR_TOOLS = /^(tambas_tambas|onbase_onbase)_/
 const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
 // one line, the whole answer: why a file or the database cannot be read, and what the user can do
-const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
+const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login|OnBase does not say where)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
 // one line, the whole answer, or a line below a list: which names there are, what was not shown
 const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b|Document \d+ has no such file|These are the first \d+ of \d+; tell the user)[^\n]{0,1500}$/
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
@@ -10031,7 +10031,8 @@ function createQuellen(deps) {
     const saved = []
     try {
       for (const [n, file] of list.entries()) {
-        const name = queName(file.name, "Dokument")
+        // the connector numbers the pages itself (»… - Seite 001.tif«): the number comes once, and not into the joined PDF's name
+        const name = queName(list.length > 1 ? String(file.name || "").replace(/ - Seite \d+(?=\.[A-Za-z0-9]{2,5}$)/, "") : file.name, "Dokument")
         if (!QUE_ENDINGS.test(name)) throw new Error("Dateiart")
         const data = await fetchOne(origin, file)
         const page = list.length > 1 ? " " + String(n + 1).padStart(3, "0") : ""
@@ -10054,7 +10055,7 @@ function createQuellen(deps) {
       } catch {}
     }
     // short, from the chat's folder: a small model copied the long path wrong in 3 of 3 runs (canto, 24.12.2026)
-    return "Saved in this chat's folder:\n" + files.map((one) => shown(path.relative(chat, one))).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
+    return "Saved in this chat's folder (use the path exactly like this, nothing in front of it):\n" + files.map((one) => shown(path.relative(chat, one))).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
   }
   return {
     async after(input) {

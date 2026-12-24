@@ -42,7 +42,7 @@ test("a document lands in the chat's folder; the model reads its path and never 
 
 test("the pages of a scan become one PDF; without the joining they stay pages", async (t) => {
   const files = () => ({ [token("a")]: "II*1", [token("b")]: "II*2" })
-  const pages = [{ token: token("a"), name: "Brief.tif" }, { token: token("b"), name: "Brief.tif" }]
+  const pages = [{ token: token("a"), name: "Brief - Seite 001.tif" }, { token: token("b"), name: "Brief - Seite 002.tif" }]   // as onbase-konnektor names them
   const w = await world(t, { files: files(), join: async (all, target) => fs.writeFileSync(target, all.map((f) => fs.readFileSync(f, "utf8")).join("+")) })
   assert.match(await w.run(pages), /123 Brief\.pdf/)
   assert.deepEqual(fs.readdirSync(w.folder), ["123 Brief.pdf"])
