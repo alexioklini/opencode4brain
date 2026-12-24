@@ -341,6 +341,7 @@
   function belShow(id) {
     var m = S && S.msgs[id], el = m && (S.els[id] || place(m));
     if (!el) return;
+    letGo();
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.add('cv-bel-flash');
     setTimeout(function () { el.classList.remove('cv-bel-flash'); }, 1600);
@@ -460,6 +461,7 @@
     var el = S && S.els[id];
     var u = el && el.querySelector('.cv-bel-u[data-n="' + Number(n) + '"]');
     if (!u) { belShow(id); return; }
+    letGo();
     u.scrollIntoView({ block: 'center', behavior: 'smooth' });
     var all = el.querySelectorAll('.cv-bel-u[data-n="' + Number(n) + '"]');
     Array.prototype.forEach.call(all, function (x) { x.classList.add('cv-bel-u-flash'); });
@@ -702,7 +704,7 @@
     if (stick && !byUser) toBottom();
     else if (anchor && anchor.el.isConnected) {
       var moved = anchor.el.getBoundingClientRect().top - anchor.top;
-      if (Math.abs(moved) > 0.5 && anchor.el.getBoundingClientRect().height) { scroller.scrollTop += moved; lastTop = scroller.scrollTop; }
+      if (Math.abs(moved) > 0.5 && anchor.el.getBoundingClientRect().height) { scroller.scrollTop += moved; seen(); }
     }
   }
   document.addEventListener('click', function (ev) {
@@ -1535,22 +1537,27 @@
   // sent) follows the end again – not a scroll event of an earlier write to the end that comes late:
   // the Mac's window scrolls beside the page, and one notch up in a running answer was thrown back
   // (mac-test, Beta 298).
-  var stuck = true, lastTop = 0, up = false;
+  // pressed: the mouse button or a finger is down (the scroll bar, a marked text pulled up)
+  var stuck = true, lastTop = 0, lastHeight = 0, up = false, pressed = false;
   function nearBottom() { return stuck; }
   // The place is written only when it really is another one: writing it, even the same, ends a
   // movement under way (Home, Page Up, the wheel) – a message drawn again on the way stopped the
   // reader there (mac-test, Beta 297).
-  function placeAt(top) { if (Math.abs(scroller.scrollTop - top) > 0.5) scroller.scrollTop = top; lastTop = scroller.scrollTop; }
-  function toBottom() { stuck = true; up = false; scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
+  function placeAt(top) { if (Math.abs(scroller.scrollTop - top) > 0.5) scroller.scrollTop = top; seen(); }
+  function seen() { lastTop = scroller.scrollTop; lastHeight = scroller.scrollHeight; }
+  function toBottom() { stuck = true; up = false; scroller.scrollTop = scroller.scrollHeight; seen(); }
   scroller.addEventListener('scroll', function () {
     var left = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight, atEnd = left < 80;
     // Up lets go of the end, by however little: a trackpad and Windows' smooth wheel move a pixel or
     // two at a time, and the next redraw threw the reader back (24.12.2026). Down, close to the end:
     // follow it again. (A chat that got shorter is at its very end, not moved by the user.)
-    if (scroller.scrollTop < lastTop && left > 1) stuck = false;
+    // Up without the reader's hand and with another height: the chat got shorter and grew again before
+    // this event (a view takes the place of its text) – its end is still what is read (mac-test, Beta 300).
+    var own = stuck && !up && !pressed && scroller.scrollHeight !== lastHeight;
+    if (scroller.scrollTop < lastTop && left > 1) { if (own) { toBottom(); atEnd = true; } else stuck = false; }
     else if (up) { /* let go: see above */ }
     else if (left <= 1 || (atEnd && scroller.scrollTop > lastTop)) stuck = true;
-    lastTop = scroller.scrollTop;
+    seen();
     $('cv-down').classList.toggle('on', !atEnd);
     keep();
   }, { passive: true });
@@ -1562,7 +1569,19 @@
     if (ev.deltaY > 0) up = false;
     else if (ev.deltaY < 0 && !(own && own.scrollTop > 0)) letGo();   // a long thought scrolls by itself
   }, { passive: true });
-  scroller.addEventListener('pointerdown', function () { up = false; }, { passive: true });   // the scroll bar
+  scroller.addEventListener('pointerdown', function () { up = false; pressed = true; }, { passive: true });
+  scroller.addEventListener('mousedown', function () { pressed = true; }, { passive: true });
+  ['pointerup', 'pointercancel', 'mouseup', 'blur'].forEach(function (n) { window.addEventListener(n, function () { pressed = false; }, { passive: true }); });
+  // let go outside the window or on the scroll bar no »up« comes: the next move without a button tells
+  window.addEventListener('pointermove', function (ev) { if (!ev.buttons) pressed = false; }, { passive: true });
+  // a finger on the screen: pulled down it goes up in the chat
+  var finger = null;
+  scroller.addEventListener('touchstart', function (ev) { finger = ev.touches[0] ? ev.touches[0].clientY : null; }, { passive: true });
+  scroller.addEventListener('touchmove', function (ev) {
+    var y = ev.touches[0] ? ev.touches[0].clientY : null;
+    if (y !== null && finger !== null && y !== finger) { if (y > finger) letGo(); else up = false; }
+    finger = y;
+  }, { passive: true });
   // What is read stays where it is while something above it changes its height (a view that loads, a
   // message drawn again). Chrome and Edge do that themselves; the Mac's window does not.
   var ownAnchor = !(window.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto')), held = null;
@@ -1583,12 +1602,12 @@
     held = { el: el, top: el.getBoundingClientRect().top, at: scroller.scrollTop };
   }
   if ('ResizeObserver' in window) new ResizeObserver(function () {
-    if (stuck) { scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; return; }
+    if (stuck) { scroller.scrollTop = scroller.scrollHeight; seen(); return; }
     if (!held) return;
     if (held.el.isConnected) {
       // the way the reader has gone since does not count: taken back, a movement under way stopped
       var moved = held.el.getBoundingClientRect().top - held.top + scroller.scrollTop - held.at;
-      if (Math.abs(moved) > 0.5) { scroller.scrollTop += moved; lastTop = scroller.scrollTop; }
+      if (Math.abs(moved) > 0.5) { scroller.scrollTop += moved; seen(); }
     }
     keep();
   }).observe($('cv-col'));

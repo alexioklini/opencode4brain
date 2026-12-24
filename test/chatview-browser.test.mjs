@@ -916,6 +916,49 @@ test("a running answer grows in place: what is written stays the same element, a
   }
 })
 
+test("a running answer: a chat that gets shorter and grows again is still followed, the scroll bar and a finger let go (mac-test, Beta 300)", async (t) => {
+  const pw = await import(process.env.PLAYWRIGHT_CORE || "playwright-core").catch(() => null)
+  const engines = pw ? [["webkit", await pw.webkit.launch().catch(() => null)], ["chrome", await pw.chromium.launch({ headless: true, executablePath: CHROME }).catch(() => null)]].filter((e) => e[1]) : []
+  t.after(() => Promise.all(engines.map((e) => e[1].close())))
+  if (!engines.length) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const old = Array.from({ length: 60 }, (_, k) => "Alter Absatz " + k).join("\n\n"), sessionID = "ses_custom", assistantMessageID = "m9"
+  for (const [name, b] of engines) for (const how of ["shorter", "bar", "finger"]) {
+    const srv = await start(ui)
+    let iv = null
+    try {
+      srv.set({ messages: [{ id: "m0a", type: "user", text: "Frage", time: { created: 1 } }, { id: "m0b", type: "assistant", time: { created: 1, completed: 2 }, content: [{ type: "text", text: old }] }] })
+      const page = await b.newPage({ viewport: { width: 900, height: 700 } })
+      await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=${sessionID}`)
+      await page.waitForFunction(() => document.querySelectorAll(".cv-msg").length === 2)
+      for (const e of ["execution.started", "step.started", "text.started"]) srv.event("session." + e, { sessionID, assistantMessageID, ordinal: 0 })
+      let k = 0
+      const write = () => { iv = setInterval(() => srv.event("session.text.delta", { sessionID, assistantMessageID, ordinal: 0, delta: `Zeile ${k++} einer langen Antwort.\n\n` }), 40) }
+      write()
+      await page.waitForTimeout(800)
+      const left = () => page.evaluate(() => { const s = document.querySelector("#cv-scroll"); return s.scrollHeight - s.clientHeight - s.scrollTop })
+      const move = (how) => page.evaluate((how) => {
+        const s = document.querySelector("#cv-scroll"), old = document.querySelectorAll(".cv-msg")[1]
+        if (how === "shorter") {
+          // the text of a view gives way to its short placeholder, then the view comes, all before the next scroll event
+          old.style.display = "none"; void s.scrollTop
+          const v = document.createElement("div"); v.style.height = "9000px"; old.after(v); void s.scrollTop
+          return
+        }
+        if (how === "bar") s.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, buttons: 1 }))
+        else for (const [type, y] of [["touchstart", 300], ["touchmove", 340]]) { const e = new Event(type, { bubbles: true }); e.touches = [{ clientY: y }]; s.dispatchEvent(e) }
+        s.scrollTop -= 200
+      }, how)
+      await move(how)
+      await page.waitForTimeout(700)
+      const a = await left()
+      if (how === "shorter") assert.ok(a <= 80, `${name}: stays behind by ${a} though nobody scrolled`)
+      else assert.ok(a > 250, `${name}, ${how}: pulled back to the end (${a})`)
+      await page.close()
+    } finally { clearInterval(iv); srv.close() }
+  }
+})
+
 test("window: a check that ends while its list is being fetched stays (mac-test, Beta 294: »Noch nichts geprüft« beside a red marker)", async (t) => {
   const b = await browser()
   if (!b) return t.skip("no playwright-core or browser")

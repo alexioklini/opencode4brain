@@ -2912,6 +2912,12 @@ Adressen hinter dem Cookie des Chats: `POST /__brain/dateien`, `GET /__brain/dat
 die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PDF und Office liest die gemeinsame Python-Umgebung
 (höchstens 40 MB, 25 s, zwei zugleich). Alles bleibt auf dem Gerät.
 
+**Nur der Leser lässt das Ende los (ab 0.42.12).** Erscheint in der laufenden Antwort eine Ansicht, weicht ihr langer Text
+erst einem Platzhalter: Der Chat wird kürzer und wächst wieder, bevor das `scroll`-Ereignis kommt. Das sah wie Hochscrollen
+aus, und der Chat blieb beim Diagramm stehen (mac-test, Beta 300, 5 von 7 Läufen). Als Hochscrollen zählt jetzt nur, was der
+Leser tut (Rad, Tasten, Bildlaufleiste oder gedrückte Maustaste, Finger, Sprung zu einer belegten Stelle) oder eine
+Bewegung bei gleicher Höhe (`lastHeight`). Test: »a chat that gets shorter and grows again«.
+
 **Die laufende Antwort wächst an Ort und Stelle (ab 0.42.11, `drawLive` und `grown` in `chatview.js`).** Bis Beta 299 wurde der
 offene Teil (`.cv-tail`, bei einer langen Liste die ganze Liste) mit jedem Stück neu gezeichnet und ein fertiger Block nach
 `.cv-stable` umgezogen. Auf dem Mac traf das Mausrad dadurch oft eine Zeile, die es nicht mehr gab, und die Bewegung ging

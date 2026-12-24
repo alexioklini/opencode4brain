@@ -168,6 +168,17 @@
   ],
   "eintraege": [
     {
+      "beta": 301,
+      "datum": "2026-12-24",
+      "titel": "Diagramme in laufenden Antworten",
+      "punkte": [
+        {
+          "titel": "Diagramme in laufenden Antworten",
+          "text": "Erscheint in einer Antwort ein Diagramm, während sie geschrieben wird, läuft der Chat danach weiter mit."
+        }
+      ]
+    },
+    {
       "beta": 300,
       "datum": "2026-12-24",
       "titel": "Mitlesen, während geschrieben wird",
