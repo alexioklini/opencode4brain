@@ -1382,14 +1382,15 @@ const plugin = {
       Promise.resolve(announceModel({ sessionID, local })).catch(() => {})
     }
     // A document that would go to the model as a file of its own (core.js piiFileParts): its text
-    // version from the office skill's doc2md.py on this device, cached, at most 20 s. A file of
+    // version from the office skill's doc2md.py on this device, cached, at most 3 min (a scan
+    // is recognised page by page). A file of
     // the device (`read`) is converted where it lies; a sent one (data: URI) from a copy in the
     // temporary folder.
     const docTexts = new Map()   // key → text (null: none)
     const docScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "doc2md.py")
     const doc2md = (file) => new Promise((resolve) => {
-      execFile(officeInterpreter(officeEnvDir()), [docScript, "--json", file], { timeout: 20000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
-        if (error) return resolve(null)
+      execFile(officeInterpreter(officeEnvDir()), [docScript, "--json", file], { timeout: 180000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+        if (error) return resolve(error.killed ? undefined : null)      // undefined: out of time, tried again next time
         try {
           const version = JSON.parse(String(stdout).trim().split(/\r?\n/).pop()).markdown
           resolve(version ? fs.readFileSync(version, "utf8") : null)
@@ -1428,6 +1429,7 @@ const plugin = {
         } catch { text = null }
         try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
       } else text = await doc2md(local)
+      if (text === undefined) return null
       docTexts.set(key, text)
       if (docTexts.size > 100) docTexts.delete(docTexts.keys().next().value)
       return text

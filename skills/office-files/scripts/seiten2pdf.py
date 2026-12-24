@@ -7,6 +7,9 @@ from pathlib import Path
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):      # a name outside Windows' code page must not end the run
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     from PIL import Image, ImageSequence
 
     Image.MAX_IMAGE_PIXELS = 200_000_000

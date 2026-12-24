@@ -491,9 +491,12 @@ def recognized(source: Path) -> str:
             if not pages:
                 return ""
             flags = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
-            proc = subprocess.run([*found, "erkennen", *(str(p) for _, p in pages)], capture_output=True, text=True, encoding="utf-8", timeout=60 + 20 * len(pages), **flags)
-            got = json.loads(proc.stdout.strip().splitlines()[-1])["pages"]
-        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+            proc = subprocess.run([*found, "erkennen", *(str(p) for _, p in pages)], capture_output=True, timeout=60 + 20 * len(pages),
+                                  # Windows writes a pipe in its code page: »•« and »ä« broke every scan (win-test, Beta 295)
+                                  env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}, **flags)
+            got = json.loads(proc.stdout.decode("utf-8", "replace").strip().splitlines()[-1])["pages"]
+        except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError) as error:
+            print(f"doc2md: text recognition of {source.name} failed ({type(error).__name__})", file=sys.stderr)
             return ""
     parts = [f"## Seite {n}\n\n{one['text'].strip()}" for (n, _), one in zip(pages, got) if (one.get("text") or "").strip()]
     if not parts:

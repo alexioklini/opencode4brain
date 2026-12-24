@@ -345,6 +345,18 @@ class Scans(unittest.TestCase):
         self.assertIn("## Seite 2", got)
         self.assertNotIn("Eingescannte Seiten", self.text("t.pdf"))
 
+    def test_windows_code_page_does_not_break_the_text(self):
+        """win-test, Beta 295: the helper wrote its pipe in cp1252, no scan was read there."""
+        from PIL import Image
+
+        (self.dir / "erkennen.py").write_text("import json\nprint(json.dumps({'ok':True,'pages':[{'text':'• Kündigung für Šárka: 5 €','engine':'t'}]}, ensure_ascii=False))", encoding="utf-8")
+        Image.new("L", (50, 50), 255).save(self.dir / "w.png")
+        self.assertIn("• Kündigung für Šárka: 5 €", self.text("w.png", env={**self.env, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}))
+        # an answer that is none ends in »no text«, not in a crash
+        (self.dir / "erkennen.py").write_text("print('null')", encoding="utf-8")
+        Image.new("L", (51, 50), 255).save(self.dir / "v.png")
+        self.assertIn("text recognition", self.text("v.png", 7))
+
     def test_without_recognition_a_scan_says_so(self):
         from PIL import Image
 

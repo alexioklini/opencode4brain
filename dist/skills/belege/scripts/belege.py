@@ -935,6 +935,9 @@ def lyric_prices(config=None):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):      # a name outside Windows' code page must not end the run
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="belege.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     pp = sub.add_parser("pruefen", help="Summen, Anteile, Prozente, Daten und Kennzahlen einer Datei prüfen")

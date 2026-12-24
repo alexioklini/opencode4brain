@@ -66,6 +66,9 @@ test("chat view: a picture's question shows its preview and »Senden« / »Nicht
     const card = await page.$eval(".cv-frage", (c) => ({ h: c.querySelector("h4").textContent, img: (c.querySelector("img.cv-frage-bild") || {}).src || "",
       buttons: [...c.querySelectorAll("button.cv-btn")].map((x) => x.textContent), more: c.querySelectorAll("[data-more]").length }))
     assert.deepEqual(card, { h: "Bevor das Bild gesendet wird", img: PNG, buttons: ["Senden", "Nicht senden"], more: 0 })
+    // Enter must not send an unmasked picture: marked and focused is the safe answer (win-test, Beta 295)
+    assert.equal(await page.textContent(".cv-frage .cv-primary"), "Nicht senden")
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("data-a")), "nein")
   } finally {
     srv.close()
     await b.close()

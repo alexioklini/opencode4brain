@@ -69,6 +69,9 @@ def report(problems, stream):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):      # a name outside Windows' code page must not end the run
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("input")
     parser.add_argument("--to", default="", help="docx, pptx, pdf; several with commas")

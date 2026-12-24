@@ -25,7 +25,7 @@ The versions lie in `.opencode/files` beside the original; the helper keeps them
 Helper messages (stderr):
 
 - `note: … Git project that does not ignore it`: tell the user once and suggest `**/.opencode/files/` for `.gitignore`; do not add it yourself.
-- Exit 7: no text: a scan, and the text recognition found nothing or is not set up on this device. Say so.
+- Exit 7: no text: a scan, and the text recognition found nothing or is not set up on this device. Say so; do not take the page pictures out and look at them yourself.
 - Exit 4: format not readable (`.ppt`; `.doc` outside macOS). Ask for `.pptx`/`.docx`.
 
 ## Libraries

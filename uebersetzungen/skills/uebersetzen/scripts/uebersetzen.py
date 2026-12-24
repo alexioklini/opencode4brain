@@ -1112,6 +1112,9 @@ def recognize_pages(images):
 
 def main(argv):
     global SOURCE
+    for stream in (sys.stdin, sys.stdout, sys.stderr):      # whoever calls: UTF-8, not Windows' code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", **({} if stream is sys.stdin else {"errors": "replace"}))
     if len(argv) >= 2 and argv[-2] == "--from":
         SOURCE, argv = argv[-1], argv[:-2]
     try:

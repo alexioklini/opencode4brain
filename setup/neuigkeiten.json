@@ -158,6 +158,21 @@
   ],
   "eintraege": [
     {
+      "beta": 296,
+      "datum": "2026-12-24",
+      "titel": "Scans unter Windows",
+      "punkte": [
+        {
+          "titel": "Scans unter Windows",
+          "text": "Eingescannte Dokumente lassen sich jetzt auch unter Windows lesen. Für lange Scans nimmt sich Brain Agent mehr Zeit."
+        },
+        {
+          "titel": "Bilder senden",
+          "text": "Fragt Brain Agent, ob ein Bild ungeschwärzt gesendet werden soll, ist jetzt »Nicht senden« vorausgewählt."
+        }
+      ]
+    },
+    {
       "beta": 295,
       "datum": "2026-12-24",
       "titel": "Scans lesen",

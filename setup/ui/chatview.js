@@ -1268,8 +1268,9 @@
         (it.art === 'bild' ? (/^data:image\/(png|jpeg|gif|webp);base64,/.test(it.vorschau || '') ? '<img class="cv-frage-bild" alt="Vorschau" src="' + esc(it.vorschau) + '">' : '') :
         '<button type="button" class="cv-link" data-more="' + esc(it.id) + '" aria-expanded="false">Mehr zeigen</button>' +
         '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>') +
-        '<div class="cv-row"><button type="button" class="cv-btn' + (one ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
-        '<button type="button" class="cv-btn" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
+        '<div class="cv-row"><button type="button" class="cv-btn' + (one && it.art !== 'bild' ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
+        // a picture leaves unmasked: the safe answer is the marked one (a scan's page, win-test, Beta 295)
+        '<button type="button" class="cv-btn' + (one && it.art === 'bild' ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
     });
     if (!one) html += '<div class="cv-row cv-frage-end"><button type="button" class="cv-btn cv-primary" data-a="send" disabled>Übernehmen</button></div>';
     card.innerHTML = html;
@@ -1328,7 +1329,8 @@
     // the request waits for it: always in sight
     $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
     toBottom();
-    var first = card.querySelector('button[data-a]');
+    // Enter on the fresh card: for a picture the answer that sends nothing
+    var first = one && items[0].art === 'bild' ? card.querySelector('button[data-a="nein"]') : card.querySelector('button[data-a]');
     if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
   }
 
