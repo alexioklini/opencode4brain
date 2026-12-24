@@ -459,6 +459,34 @@ def draw(d):
     return svg, notes, len(nodes), len(edges)
 
 
+def balanced(text):
+    """The JSON with the brackets a model forgot or wrote too often: closed where the structure asks for it."""
+    out, stack, quoted, skip, comma = [], [], False, False, None
+    for c in text:
+        if quoted:
+            out.append(c)
+            quoted, skip = (True, not skip and c == "\\") if skip or c != '"' else (False, False)
+            continue
+        if c == '"':
+            quoted = True
+        elif c in "[{":
+            stack.append("]" if c == "[" else "}")
+        elif c in "]}":
+            if c not in stack:
+                continue
+            while stack[-1] != c:
+                out.append(stack.pop())
+            stack.pop()
+        elif c == ",":
+            comma = len(out)
+        elif c == ":" and comma is not None:                           # a name inside a list: the list ended before it
+            while "}" in stack and stack[-1] == "]":
+                out.insert(comma, stack.pop())
+                comma += 1
+        out.append(c)
+    return re.sub(r",(\s*[\]}])", r"\1", "".join(out) + "".join(reversed(stack)))
+
+
 def visible(folder):
     """The chat's folder for results instead of its hidden helper folder (.opencode/work/…)."""
     parts = folder.parts
@@ -482,11 +510,17 @@ def main():
         fail("give the JSON file (an example: --beispiel)")
     source = Path(a.file).resolve()
     try:
-        d = json.loads(source.read_text(encoding="utf-8-sig"))
+        raw = source.read_text(encoding="utf-8-sig")
+        d = json.loads(raw)
     except OSError:
         fail(f"file not found: {a.file}")
     except ValueError as e:
-        fail(f"{source.name} is no valid JSON: {e}")
+        try:
+            d = json.loads(balanced(raw))
+        except ValueError:
+            d = None
+        if d is None:
+            fail(f"{source.name} is no valid JSON: {e}")
     svg, notes, n, m = draw(d)
     # --out: a file or a folder. Without it never into the hidden helper folder, where nobody finds the
     # picture (win-test, Beta 292): beside the chat's other results.

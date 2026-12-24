@@ -369,3 +369,17 @@ test("code (»execute«): dotted names are no files – tools.tambas.x, QSYS2.SY
   assert.match(String(await code("return await tools.fs.read('Privat/geheim.txt')")), /outside the folders/)
   assert.match(String(await code("const x = read('notizen.md')")), /outside the folders/)
 })
+
+test("escaped blanks: the chat's own folder is one path, and no way out of it (mac-test, Beta 293)", async () => {
+  const esc = (p) => p.replace(/([ ()&'])/g, "\\$1")
+  fs.mkdirSync(path.join(home, "Brain"), { recursive: true })
+  for (const command of [
+    `python3 ${cfg}/skills/office/scripts/excel.py ${esc(work)}/plan.json --out ${esc(out)}`,
+    `cd ${esc(chat)} && ls`, `cat ${esc(chat)}/a\\ \\(2\\).txt > ${esc(out)}/b.txt`, `ls ${esc(chat)}/*.txt`,
+  ]) assert.equal(await sh(command), null, command)
+  for (const command of [
+    `cat ${esc(foreign)}/geheim.txt`, `cat ${esc(chat)}/\\ ${foreign}/geheim.txt`, `cat ${esc(chat)}/x\\ ${foreign}/geheim.txt`,
+    `cp a.txt ${esc(path.join(home, "Brain Agent"))}/fremd.txt`, `cat ${esc(chat)}/../../../Privat/geheim.txt`, `cat "${chat}/a.txt" ${foreign}/geheim.txt`,
+    `echo x\\ y; cat ${foreign}/geheim.txt`, `cat ${esc(chat)}/a\\\\ ${foreign}/geheim.txt`,
+  ]) assert.notEqual(await sh(command), null, command)
+})

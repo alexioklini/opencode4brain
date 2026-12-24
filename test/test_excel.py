@@ -130,6 +130,21 @@ class Build(Case):
             self.run_spec(spec(values))
             self.assertEqual('<c:min val="0"/>' in zipfile.ZipFile(self.dir / "z.xlsx").read("xl/charts/chart1.xml").decode(), want)
 
+    def test_forgotten_and_extra_brackets(self):
+        good = json.dumps({"datei": "g.xlsx", "blaetter": [{"name": "A]}", "tabelle": {"daten": [["x", 1], ["y", 2]], "spalten": ["N", "W"], "summe": ["W"]}}]})
+        for bad in (good.replace(']], "spalten"', '], "spalten"'), good[:-3], good + "}", good.replace('"summe": ["W"]}', '"summe": ["W"], }'), good.replace('["W"]}}]', '["W"]}]')):
+            (self.dir / "s.json").write_text(bad, encoding="utf-8")
+            r = subprocess.run([sys.executable, str(SCRIPT), "s.json"], cwd=self.dir, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, bad + r.stderr)
+            self.assertIn("Klammer", r.stdout)
+            self.assertEqual(self.values("g.xlsx")[-1], ["Summe", 3])
+
+    def test_helper_files_stay_out_of_the_results(self):
+        (self.dir / "s.json").write_text(json.dumps({"datei": "h.xlsx", "blaetter": [{"name": "A", "tabelle": {"daten": [["x", 1]], "spalten": ["N", "W"]}}]}), encoding="utf-8")
+        subprocess.run([sys.executable, str(SCRIPT), "s.json", "--out", "Ergebnisse"], cwd=self.dir, check=True, capture_output=True)
+        self.assertEqual([p.name for p in (self.dir / "Ergebnisse").iterdir()], ["h.xlsx"])
+        self.assertTrue(list((self.dir / ".opencode" / "files").glob("h.werte.*.md")))
+
     def test_cross_table(self):
         self.make("d.xlsx", [["Branche", "Rating", "Betrag"], ["Bau", 1, 5000], ["Bau", 2, 7000], ["Handel", 1, 1000], ["Bau", 1, 500]])
         out = self.run_spec({"datei": "k.xlsx", "blaetter": [{"name": "K", "tabelle": {"kreuz": {"aus": "D", "zeilen": "Branche", "spalten": "Rating", "wert": "Betrag", "teiler": 1000}, "hervorheben": [{"wenn": ">=5", "farbe": "gelb"}]}},

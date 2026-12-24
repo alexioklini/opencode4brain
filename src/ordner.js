@@ -159,6 +159,38 @@ function ordWords(segment, base, vars, code) {
   return out
 }
 
+/**
+ * Words with escaped blanks (»/Users/x/Brain\\ Agent/…«, as a shell takes them) as words in quotes: cut
+ * at the blank, the chat's own folder »/users/x/brain« lay outside (mac-test, Beta 293). Only where
+ * the blank goes on with a name: »a/\\ /etc« stays two words, as PowerShell reads it, and a word with
+ * other backslashes (a Windows path) stays as it is.
+ */
+function ordEscapes(command) {
+  const s = String(command || "")
+  let out = "", i = 0
+  while (i < s.length) {
+    const c = s[i]
+    if (c === '"' || c === "'") {
+      let end = i + 1
+      while (end < s.length && s[end] !== c) end += c === '"' && s[end] === "\\" ? 2 : 1
+      out += s.slice(i, end + 1)
+      i = end + 1
+      continue
+    }
+    const word = /^(?:[^\s"'\\;|&()<>`$]|\\[ ()&'](?![/~]|\\[^ ()&']|[a-zA-Z]:))+/.exec(s.slice(i))
+    if (word && word[0].includes("\\ ") && /[/]/.test(word[0]) && s[i + word[0].length] !== "\\" && !/['`]/.test(word[0].replace(/\\'/g, ""))) {
+      const plain = word[0].replace(/\\([ ()&'])/g, "$1")
+      out += /["$`]/.test(plain) ? word[0] : '"' + plain + '"'
+      i += word[0].length
+      continue
+    }
+    if (word) { out += word[0]; i += word[0].length; continue }
+    out += c
+    i++
+  }
+  return out
+}
+
 /** The targets of the redirections in a command segment, quoted ones with their spaces. */
 function ordRedirects(segment) {
   const out = []
@@ -219,7 +251,7 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   }
   const code = ORD_CODE_TOOLS.includes(name)
   if (!ORD_SHELL_TOOLS.includes(name) && !code) return null
-  const command = String((code ? args.code : args.command) || "")
+  const command = code ? String(args.code || "") : ordEscapes(args.command)
   const start = args.workdir ? full(args.workdir) : here
   if (args.workdir && !may(start, false)) return refuse(args.workdir, false)
   let at = start

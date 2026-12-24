@@ -1539,7 +1539,9 @@ def report(target, book, bad, done=()):
             long += [f"## {t.name} ({t.n} Zeilen)", ""] + table_lines(book, t) + [""]
     if long:
         digest = hashlib.sha256(target.read_bytes()).hexdigest()[:8]      # named like doc2md's text versions, which tidies them
-        side = target.parent / ".opencode" / "files" / f"{target.stem}.werte.{digest}.md"
+        here = Path.cwd().resolve()                                    # the chat's folder, not the user's folder of results
+        base = here if here in target.resolve().parents else target.parent
+        side = base / ".opencode" / "files" / f"{target.stem}.werte.{digest}.md"
         side.parent.mkdir(parents=True, exist_ok=True)
         side.write_text("\n".join([f"# Werte aus {target.name}", ""] + long), encoding="utf-8")
         print(f"Werte der Tabellen zum Lesen mit read: {side}")
@@ -1682,6 +1684,34 @@ def analyse(paths, amount=None, key=None, picks=()):
     print(f"Ergebnis zum Lesen mit read: {side}")
 
 
+def balanced(text):
+    """The JSON with the brackets a model forgot or wrote too often: closed where the structure asks for it."""
+    out, stack, quoted, skip, comma = [], [], False, False, None
+    for c in text:
+        if quoted:
+            out.append(c)
+            quoted, skip = (True, not skip and c == "\\") if skip or c != '"' else (False, False)
+            continue
+        if c == '"':
+            quoted = True
+        elif c in "[{":
+            stack.append("]" if c == "[" else "}")
+        elif c in "]}":
+            if c not in stack:
+                continue
+            while stack[-1] != c:
+                out.append(stack.pop())
+            stack.pop()
+        elif c == ",":
+            comma = len(out)
+        elif c == ":" and comma is not None:                           # a name inside a list: the list ended before it
+            while "}" in stack and stack[-1] == "]":
+                out.insert(comma, stack.pop())
+                comma += 1
+        out.append(c)
+    return re.sub(r",(\s*[\]}])", r"\1", "".join(out) + "".join(reversed(stack)))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("file", nargs="+")
@@ -1708,9 +1738,16 @@ def main():
         if not file.exists():
             raise Problem(f"{file} gibt es nicht")
         try:
-            spec = json.loads(file.read_text(encoding="utf-8-sig"))
+            raw = file.read_text(encoding="utf-8-sig")
+            spec = json.loads(raw)
         except json.JSONDecodeError as e:
-            raise Problem(f"die JSON-Datei ist in Zeile {e.lineno}, Spalte {e.colno} nicht lesbar: {e.msg} (Texte in Formeln mit einfachen Anführungszeichen: 'offen')") from None
+            try:
+                spec = json.loads(balanced(raw))
+                print(f"note: Zeile {e.lineno}: eine Klammer fehlte oder war zu viel, ergänzt")
+            except ValueError:
+                spec = None
+            if spec is None:
+                raise Problem(f"die JSON-Datei ist in Zeile {e.lineno}, Spalte {e.colno} nicht lesbar: {e.msg} (Texte in Formeln mit einfachen Anführungszeichen: 'offen')") from None
         folder = Path.cwd()
         if not a.out and (folder / "Ergebnisse").is_dir() and ".opencode" in file.resolve().parts:
             a.out = str(folder / "Ergebnisse")                         # a chat of Brain Agent: where its results lie

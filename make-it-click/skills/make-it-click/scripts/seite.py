@@ -373,6 +373,34 @@ function all(){var v={};for(var k in V)v[k]=V[k];CALC(v);draws.forEach(function(
 })();"""
 
 
+def balanced(text):
+    """The JSON with the brackets a model forgot or wrote too often: closed where the structure asks for it."""
+    out, stack, quoted, skip, comma = [], [], False, False, None
+    for c in text:
+        if quoted:
+            out.append(c)
+            quoted, skip = (True, not skip and c == "\\") if skip or c != '"' else (False, False)
+            continue
+        if c == '"':
+            quoted = True
+        elif c in "[{":
+            stack.append("]" if c == "[" else "}")
+        elif c in "]}":
+            if c not in stack:
+                continue
+            while stack[-1] != c:
+                out.append(stack.pop())
+            stack.pop()
+        elif c == ",":
+            comma = len(out)
+        elif c == ":" and comma is not None:                           # a name inside a list: the list ended before it
+            while "}" in stack and stack[-1] == "]":
+                out.insert(comma, stack.pop())
+                comma += 1
+        out.append(c)
+    return re.sub(r",(\s*[\]}])", r"\1", "".join(out) + "".join(reversed(stack)))
+
+
 def main():
     p = argparse.ArgumentParser(description="Build an interactive HTML page from a short JSON file.")
     p.add_argument("file", nargs="?")
@@ -387,11 +415,17 @@ def main():
             raise Problem("die JSON-Datei fehlt (ein Beispiel: --beispiel)")
         src = Path(a.file).expanduser().resolve()
         try:
-            d = json.loads(src.read_text(encoding="utf-8-sig"))
+            raw = src.read_text(encoding="utf-8-sig")
+            d = json.loads(raw)
         except OSError:
             raise Problem(f"{src} gibt es nicht") from None
         except ValueError as x:
-            raise Problem(f"{src.name} ist kein gültiges JSON: {x}") from None
+            try:
+                d = json.loads(balanced(raw))
+            except ValueError:
+                d = None
+            if d is None:
+                raise Problem(f"{src.name} ist kein gültiges JSON: {x}") from None
         page, results = build(d, src.parent)
         parts, base = src.parts, src.parent
         if ".opencode" in parts:                    # a chat's hidden helper folder: beside its other results
