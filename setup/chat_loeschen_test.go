@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -249,5 +251,59 @@ func TestDeleteChatPIIServiceLater(t *testing.T) {
 	w.srv.base.flushPIIPending(w.srv.base.readPIIPending())
 	if len(w.pii) != 2 || exists(w.srv.base.piiPendingFile()) {
 		t.Errorf("retried: %v", w.pii)
+	}
+}
+
+// What a deleted chat leaves in the database (24.12.2026): cleared with the Python of the device, the
+// rest untouched, never while a chat works.
+func TestDeletedChatsLeaveNothingInTheDatabase(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	w := newDeleteWorld(t)
+	e := w.srv.base
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	db := filepath.Join(e.opencodeData(), "opencode.db")
+	os.MkdirAll(filepath.Dir(db), 0o755)
+	run := func(code string) string {
+		out, err := exec.Command(py, "-c", code, db).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run(`import sqlite3,sys
+c=sqlite3.connect(sys.argv[1]); c.execute("pragma journal_mode=wal"); c.execute("create table m(id integer, t text)")
+c.executemany("insert into m values(?,?)", [(i, ("GEHEIM" if i % 2 else "bleibt") * 400) for i in range(200)]); c.commit(); c.execute("delete from m where id % 2 = 1"); c.commit(); c.close()`)
+	left := func() bool { data, _ := os.ReadFile(db); return strings.Contains(string(data), "GEHEIM") }
+	if !left() {
+		t.Skip("this SQLite clears by itself")
+	}
+	venv := filepath.Join(e.uEnvDir(), "venv", "bin")
+	if runtime.GOOS == "windows" {
+		t.Skip("the test's Python is linked")
+	}
+	os.MkdirAll(venv, 0o755)
+	if err := os.Symlink(py, filepath.Join(venv, "python")); err != nil {
+		t.Fatal(err)
+	}
+	if did, err := e.tidyChatDB(); err != nil || !did {
+		t.Fatalf("%v %v", did, err)
+	}
+	if left() || run(`import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("select count(*) from m where t like 'bleibt%'").fetchone()[0])`) != "100" {
+		t.Fatal("text of the deleted rows stays, or others went")
+	}
+	if did, _ := e.tidyChatDB(); did {
+		t.Error("again without a reason")
+	}
+	e.noteChatDeleted()
+	w.busy = true
+	if did, _ := e.tidyChatDB(); did {
+		t.Error("while a chat works")
+	}
+	w.busy = false
+	if did, err := e.tidyChatDB(); err != nil || !did {
+		t.Errorf("after a deletion: %v %v", did, err)
 	}
 }

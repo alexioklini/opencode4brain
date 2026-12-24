@@ -842,6 +842,9 @@ func (e *env) jobDsgvoDelete(raw json.RawMessage) (jobResult, error) {
 	if out.Open > 0 {
 		return jobResult{Detail: fmt.Sprintf("%d Chats arbeiten noch", out.Open)}, nil
 	}
+	if _, err := e.tidyChatDB(); err != nil { // else the update service does, within the hour
+		e.say("%v", err)
+	}
 	e.say("Datenschutz-Anfrage %d: %d Fundstellen bearbeitet", load.Request, len(out.Finds))
 	return jobResult{Done: true, Result: out, Detail: fmt.Sprintf("%d Fundstellen bearbeitet", len(out.Finds)),
 		Outcome: &jobOutcome{Kind: "cleanup", Title: "Datenschutz-Anfrage",

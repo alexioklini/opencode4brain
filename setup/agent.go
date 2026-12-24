@@ -227,6 +227,7 @@ type agent struct {
 	m         *manifest
 	nextCheck time.Time
 	nextCmd   time.Time
+	dbTried   time.Time // chat_db.go
 	nextPII   time.Time // chats deleted while the PII service was out of reach (chat_loeschen.go)
 	stamp     time.Time // of this program's file at the start
 	// commandSeen: forced updates that met no newer state yet, since when (forcedPatience).
@@ -354,6 +355,7 @@ func (a *agent) turn() {
 		if !now.Before(next) {
 			a.cleanup(now)
 		}
+		a.chatDBTurn(now) // what deleted chats left in the database (chat_db.go)
 	}
 	if !now.Before(a.nextPII) {
 		a.nextPII = now.Add(time.Hour)

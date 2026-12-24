@@ -161,6 +161,7 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 		}
 		return out, err
 	}
+	e.noteChatDeleted() // its text still stands in freed pages of the database (chat_db.go)
 	// 3. the work folders
 	if how.Work {
 		for _, w := range works {

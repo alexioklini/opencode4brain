@@ -147,6 +147,17 @@
   ],
   "eintraege": [
     {
+      "beta": 295,
+      "datum": "2026-12-24",
+      "titel": "Vollständig löschen",
+      "punkte": [
+        {
+          "titel": "Vollständig löschen",
+          "text": "Von einem gelöschten Chat bleiben auch in der Datenbank keine Textreste zurück. Brain Agent räumt sie weg, sobald gerade kein Chat arbeitet."
+        }
+      ]
+    },
+    {
       "beta": 294,
       "datum": "2026-12-24",
       "titel": "Erklärseiten im Chat",
