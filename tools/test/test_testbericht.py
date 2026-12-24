@@ -159,6 +159,20 @@ class CatalogueAndProtocol(unittest.TestCase):
         self.assertEqual(len(rows), 2)                   # areas written by hand are no rows for the router
         self.assertTrue(testbericht.protocol_rows())     # the repository's own protocol reads
 
+    def test_protocol_rows_without_a_serial_the_router_takes(self):
+        row = "| 2026-12-17 | %s | mac-test | pii-modus-kurz | 4/4 ok | s-1 | – |\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "protokoll.md")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("".join(row % s for s in ("191", "191/192", "193", "", "r-1.2_b")))
+            skipped = []
+            rows = testbericht.protocol_rows(path, skipped)
+            self.assertEqual([r["serial"] for r in rows], ["191", "193", "r-1.2_b"])
+            self.assertEqual(skipped, ["2026-12-17 · 191/192 · pii-modus-kurz", "2026-12-17 ·  · pii-modus-kurz"])
+            self.assertEqual(len(testbericht.protocol_rows(path)), 3)   # without a list: left out as well
+        for r in testbericht.protocol_rows():                           # the repository's own rows all pass
+            self.assertRegex(r["serial"], r"^[A-Za-z0-9._-]{1,40}$")
+
 
 class Upload(unittest.TestCase):
     def test_catalogue_and_protocol_go_out_keys_never_show(self):

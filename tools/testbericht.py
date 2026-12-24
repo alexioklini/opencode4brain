@@ -474,8 +474,10 @@ def job_suites(job):
     return [(job["id"], job["area"])]
 
 
-def protocol_rows(path=None):
-    """The rows of abnahme/protokoll.md: date, serial, VM, area, result, session, note."""
+def protocol_rows(path=None, skipped=None):
+    """The rows of abnahme/protokoll.md: date, serial, VM, area, result, session, note. A row whose
+    serial the router does not take (»191/192«) is left out and put into `skipped`: the router refuses
+    the whole upload for one such row (seen with Beta 294 to 296)."""
     path = path or os.path.join(ROOT, "abnahme", "protokoll.md")
     rows = []
     with open(path, encoding="utf-8") as f:
@@ -489,6 +491,10 @@ def protocol_rows(path=None):
                 continue  # a release without acceptance (VM »–«) is no result of a VM
             if not re.match(r"^[a-z0-9][a-z0-9-]{0,99}$", cells[3]):
                 continue  # an area written by hand (»a,b«, »x (von Hand)«): the router takes plain names only
+            if not re.match(r"^[A-Za-z0-9._-]{1,40}$", cells[1]):
+                if skipped is not None:
+                    skipped.append("%s · %s · %s" % (cells[0], cells[1], cells[3]))
+                continue
             note = " | ".join(cells[6:]).strip()
             rows.append({"day": cells[0], "serial": cells[1], "vm": cells[2], "area": cells[3], "result": cells[4],
                          "session": cells[5], "note": "" if note in ("–", "-") else note})
@@ -847,7 +853,11 @@ def main(argv=None):
         print("\n".join(lines))
     report = dict(head, seconds=round(time.time() - started, 1),
                   suites=[{"name": n, "area": s["area"], "tests": s["tests"]} for n, s in sorted(suites.items())])
-    cat, rows = catalog(), protocol_rows()
+    skipped = []
+    cat, rows = catalog(), protocol_rows(skipped=skipped)
+    if skipped:
+        print("Protokoll: %d %s ohne gültigen Stand ausgelassen (%s)" % (
+            len(skipped), "Zeile" if len(skipped) == 1 else "Zeilen", "; ".join(skipped[:5])))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump({"units": report, "catalog": cat, "protocol": rows}, f, ensure_ascii=False, indent=1)
