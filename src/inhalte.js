@@ -293,6 +293,8 @@ const INH_OUR_TOOLS = /^(tambas_tambas|onbase_onbase)_/
 const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
 // one line, the whole answer: why a file or the database cannot be read, and what the user can do
 const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
+// one line, the whole answer, or a line below a list: which names there are, what was not shown
+const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b)[^\n]{0,1500}$/
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
 const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
@@ -310,12 +312,12 @@ function inhLook(item) {
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""
   const ours = INH_OUR_TOOLS.test(tool)
-  if (ours && (INH_OUR_ERROR.test(text) || INH_OUR_REFUSAL.test(text.trim()))) return ""
+  if (ours && (INH_OUR_ERROR.test(text) || INH_OUR_REFUSAL.test(text.trim()) || INH_OUR_HINT.test(text.trim()))) return ""
   const lines = text.split("\n")
   if (!lines.some((line) => line.includes("\t")) && !(ours && INH_ROWS.test(lines[lines.length - 1].trim()))) return text
   const out = new Set()
   lines.forEach((line, n) => {
-    if (INH_ROWS.test(line.trim()) || (ours && (INH_OUR_NOTE.test(line.trim()) || (n === 0 && INH_OUR_HEAD.test(line))))) return
+    if (INH_ROWS.test(line.trim()) || (ours && (INH_OUR_NOTE.test(line.trim()) || (!line.includes("\t") && INH_OUR_HINT.test(line.trim())) || (n === 0 && INH_OUR_HEAD.test(line))))) return
     for (const part of line.split("\t")) {
       const cell = part.trim()
       if ((cell.match(/\p{L}{2,}/gu) || []).length >= 4 || /https?:\/\/|www\.|\S@\S|\[\[EMAIL/i.test(cell)) out.add(cell)
