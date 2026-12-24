@@ -264,6 +264,18 @@ const plugin = {
         // An opencode without this hook: the skills' fixed path still works.
       }
     }
+    // Files a connector hands over go into the chat's folder and are read there like any other (quellen.js)
+    const sources = createQuellen({
+      fs, path, fetch: (url, init) => fetch(url, init), shown, folder: chatFolder,
+      address: async (server) => {
+        const config = JSON.parse(fs.readFileSync(path.join(officeConfigDir(), "opencode.json"), "utf8"))
+        return ((((config.mcp || {}).servers || {})[server]) || {}).url || ""
+      },
+      join: (files, target) => new Promise((done, fail) => {
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "seiten2pdf.py")
+        execFile(officeInterpreter(officeEnvDir()), [script, target, ...files], { timeout: 120000, windowsHide: true }, (error) => (error ? fail(error) : done()))
+      }),
+    })
     async function mailPassHooks() {
       try {
         await ctx.shell.hook("create.before", (shell) => mailPass.apply(shell))
@@ -273,6 +285,7 @@ const plugin = {
       // A release a command printed (`env`) is not shown to the model.
       await ctx.tool.hook("execute.after", async (input) => {
         if (!input) return
+        try { await sources.after(input) } catch {}
         try { await tiefe.after(input) } catch {}
         // A draft of brain-mail that waits for the user (core.js MAIL_EVENT): the window shows it
         // with recipients, subject and text, and the user sends, changes or drops it there.

@@ -34,6 +34,9 @@ def opendocument(path: Path, body: str) -> None:
         archive.writestr("content.xml", ODF % body)
 
 
+SCANS = Path(__file__).resolve().parent.parent / "skills" / "office-files" / "scripts" / "doc2md.py"
+
+
 class Doc2mdTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -294,6 +297,68 @@ class Doc2mdTest(unittest.TestCase):
         mail.unlink()
         self.run_script(self.docx())
         self.assertFalse(version.exists() or folder.exists())
+
+
+
+class Scans(unittest.TestCase):
+    """Scans go through the text recognition; here a stand-in that says how large each page picture is."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name).resolve()
+        stub = self.dir / "erkennen.py"
+        stub.write_text("import json,sys\nfrom PIL import Image\nprint(json.dumps({'ok':True,'pages':[{'text':'' if Image.open(f).size[0]==10 else 'Erkannt %d x %d'%Image.open(f).size,'engine':'t'} for f in sys.argv[2:]]}))", encoding="utf-8")
+        self.env = {**os.environ, "DOC2MD_OCR": str(stub)}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def text(self, name, code=0, env=None):
+        r = subprocess.run([sys.executable, str(SCANS), str(self.dir / name)], capture_output=True, text=True, encoding="utf-8", env=env or self.env)
+        self.assertEqual(r.returncode, code, r.stderr)
+        return Path(r.stdout.strip()).read_text(encoding="utf-8") if code == 0 else r.stderr
+
+    def test_tiff_with_pages_pdf_of_pictures_and_mixed(self):
+        from PIL import Image
+        from pypdf import PdfReader, PdfWriter
+        from reportlab.pdfgen.canvas import Canvas
+
+        pages = [Image.new("1", (300, 200), 1), Image.new("1", (10, 10), 1), Image.new("1", (320, 210), 1)]
+        pages[0].save(self.dir / "a.tif", save_all=True, append_images=pages[1:], compression="group4")
+        got = self.text("a.tif")
+        self.assertIn("gelesen: 2 von 3 Seiten", got)
+        self.assertIn("Ohne erkannten Text: Seite 2.", got)
+        self.assertIn("## Seite 3\n\nErkannt 320 x 210", got)
+        pages[0].convert("L").save(self.dir / "b.pdf", "PDF", resolution=72)
+        self.assertIn("## Seite 1\n\nErkannt", self.text("b.pdf"))
+        c = Canvas(str(self.dir / "t.pdf"))
+        c.drawString(72, 720, "Vertrag mit einer eingescannten Anlage, ausreichend Text")
+        c.save()
+        w = PdfWriter()
+        for f in ("t.pdf", "b.pdf"):
+            w.add_page(PdfReader(str(self.dir / f)).pages[0])
+        w.write(str(self.dir / "c.pdf"))
+        got = self.text("c.pdf")
+        self.assertIn("Vertrag mit einer", got)
+        self.assertIn("# Eingescannte Seiten", got)
+        self.assertIn("gelesen: 1 von 2 Seiten", got)
+        self.assertIn("## Seite 2", got)
+        self.assertNotIn("Eingescannte Seiten", self.text("t.pdf"))
+
+    def test_without_recognition_a_scan_says_so(self):
+        from PIL import Image
+
+        Image.new("L", (50, 50), 255).save(self.dir / "x.png")
+        self.assertIn("text recognition", self.text("x.png", 7, {**os.environ, "DOC2MD_OCR": str(self.dir / "weg.py")}))
+
+    def test_pages_of_a_scan_become_one_pdf(self):
+        from PIL import Image
+        from pypdf import PdfReader
+
+        for n in (1, 2):
+            Image.new("1", (300, 200), 1).save(self.dir / f"s{n}.tif", dpi=(200, 200))
+        subprocess.run([sys.executable, str(SCANS.with_name("seiten2pdf.py")), str(self.dir / "s.pdf"), str(self.dir / "s1.tif"), str(self.dir / "s2.tif")], check=True, capture_output=True)
+        self.assertEqual(len(PdfReader(str(self.dir / "s.pdf")).pages), 2)
 
 
 if __name__ == "__main__":

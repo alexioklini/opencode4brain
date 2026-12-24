@@ -1,6 +1,6 @@
 ---
 name: office-files
-description: Read EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg) and change Word, PowerPoint and PDF files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument". To create, evaluate, compare or change Excel files use skill excel, for a NEW Word, PowerPoint or PDF document skill office-create – when they are in your list of skills; when not, this one.
+description: Read EXISTING PDF (also scans), Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg, scans as .tif .jpg .png) and change Word, PowerPoint and PDF files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument". To create, evaluate, compare or change Excel files use skill excel, for a NEW Word, PowerPoint or PDF document skill office-create – when they are in your list of skills; when not, this one.
 ---
 
 # Office and PDF files
@@ -25,7 +25,7 @@ The versions lie in `.opencode/files` beside the original; the helper keeps them
 Helper messages (stderr):
 
 - `note: … Git project that does not ignore it`: tell the user once and suggest `**/.opencode/files/` for `.gitignore`; do not add it yourself.
-- Exit 7: no text, a scan. There is no OCR; say so.
+- Exit 7: no text: a scan, and the text recognition found nothing or is not set up on this device. Say so.
 - Exit 4: format not readable (`.ppt`; `.doc` outside macOS). Ask for `.pptx`/`.docx`.
 
 ## Libraries
@@ -39,7 +39,7 @@ Helper messages (stderr):
 | PDF: merge, split, rotate | `pypdf` |
 | Outlook, RTF | `extract_msg`, `striprtf` |
 
-Not installed: PyMuPDF, OCR, LibreOffice.
+Not installed: PyMuPDF, LibreOffice. Scans: the helper above recognises their text by itself (says so in the first line; check important figures against the original).
 
 ## Creating and changing
 

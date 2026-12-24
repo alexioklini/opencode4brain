@@ -156,6 +156,10 @@
           "text": "Eine erstellte Seite siehst du als Vorschau unter der Antwort. Ein Klick öffnet sie groß, die Regler funktionieren gleich im Chat. Die Seite kann dabei nichts ins Internet senden."
         },
         {
+          "titel": "Scans lesen",
+          "text": "Eingescannte Dokumente liest Brain Agent jetzt wie jedes andere: PDF ohne Text, TIFF und Fotos, auch Verträge mit gescannten Anlagen. Die Texterkennung läuft auf deinem Gerät oder im Haus. Wichtige Zahlen prüfst du am besten am Original."
+        },
+        {
           "titel": "Vollständig löschen",
           "text": "Mit einem gelöschten Chat verschwinden auch die gespeicherten Ausgaben seiner Befehle und alle Textreste in der Datenbank. Brain Agent räumt sie weg, sobald gerade kein Chat arbeitet."
         },

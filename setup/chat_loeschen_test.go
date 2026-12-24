@@ -134,6 +134,8 @@ func (w *deleteWorld) files(t *testing.T) (work, made, changed, own string) {
 func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	w := newDeleteWorld(t)
 	work, made, changed, own := w.files(t)
+	fetched := filepath.Join(w.chatDir, ".opencode", "quellen", "ses_chat", "123 Vertrag.pdf") // a connector's document (src/quellen.js)
+	put(t, fetched, "%PDF")
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	printed, others := filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_2942865fe001mkgLA8ilR9UqGT.out"), filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_andererChat000001.out")
 	put(t, printed, "ps aux …")
@@ -147,6 +149,9 @@ func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if exists(fetched) {
+		t.Error("a document of a connector stays")
+	}
 	if exists(printed) || exists(normal) || !exists(others) {
 		t.Errorf("what its commands printed stays, or another chat's went: %v %v", exists(printed), exists(others))
 	}
@@ -158,7 +163,7 @@ func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	if len(w.deleted) != 1 || w.deleted[0] != "ses_chat" {
 		t.Errorf("the chat in opencode: %v", w.deleted)
 	}
-	if exists(work) || done.Work != 1 {
+	if exists(work) || done.Work != 2 {
 		t.Errorf("work folder stays: %v %+v", exists(work), done)
 	}
 	for _, f := range []string{made, changed, own} {
@@ -180,7 +185,7 @@ func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	var list map[string]any
 	data, _ := os.ReadFile(filepath.Join(done.Bin, "liste.json"))
 	json.Unmarshal(data, &list)
-	if list["art"] != "chat" || list["titel"] != "Brief an Frau Muster" || len(list["dateien"].([]any)) != 1 {
+	if list["art"] != "chat" || list["titel"] != "Brief an Frau Muster" || len(list["dateien"].([]any)) != 2 {
 		t.Errorf("liste.json: %s", data)
 	}
 	for _, f := range []string{"chat.json", filepath.Join("kinder", "ses_kind.json"), filepath.Join("1-ses_chat", "auszug.txt"), secBinName} {

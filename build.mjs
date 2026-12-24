@@ -71,7 +71,7 @@ const esm = (entry, ...parts) => {
 const office = JSON.parse(readFileSync(path.join(root, "office", "packages.json"), "utf8"))
 const officePackages = Object.fromEntries(["python", "libs"].map((part) => [part, { version: office[part].version, ...(office[part].platformVersion ? { platformVersion: office[part].platformVersion } : {}), files: office[part].files || {} }]))
 writeFileSync(path.join(out, "server.js"), esm("server.js",
-  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js"), read("zugang.js"), read("postfach.js"), read("programme.js"), read("rueckfrage.js"), read("konfig.js"), read("websperre.js"), read("befehle.js"), read("inhalte.js"), read("belege.js"), read("ordner.js"), read("chatdateien.js"), read("sicherheit.js"), read("tiefe.js")))
+  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js"), read("zugang.js"), read("postfach.js"), read("programme.js"), read("rueckfrage.js"), read("konfig.js"), read("websperre.js"), read("befehle.js"), read("inhalte.js"), read("belege.js"), read("ordner.js"), read("chatdateien.js"), read("sicherheit.js"), read("tiefe.js"), read("quellen.js")))
 // The skill goes out with the plugin; the Outlook extractor is the wiki's, kept in one place.
 // File by file through writeFileSync above, and over what is there instead of after a delete.
 const written = new Set()

@@ -6130,6 +6130,8 @@ const INH_OUR_TOOLS = /^(tambas_tambas|onbase_onbase)_/
 const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
 // one line, the whole answer: why a file or the database cannot be read, and what the user can do
 const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
+// one line, the whole answer, or a line below a list: which names there are, what was not shown
+const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b)[^\n]{0,1500}$/
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
 const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
@@ -6147,12 +6149,12 @@ function inhLook(item) {
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""
   const ours = INH_OUR_TOOLS.test(tool)
-  if (ours && (INH_OUR_ERROR.test(text) || INH_OUR_REFUSAL.test(text.trim()))) return ""
+  if (ours && (INH_OUR_ERROR.test(text) || INH_OUR_REFUSAL.test(text.trim()) || INH_OUR_HINT.test(text.trim()))) return ""
   const lines = text.split("\n")
   if (!lines.some((line) => line.includes("\t")) && !(ours && INH_ROWS.test(lines[lines.length - 1].trim()))) return text
   const out = new Set()
   lines.forEach((line, n) => {
-    if (INH_ROWS.test(line.trim()) || (ours && (INH_OUR_NOTE.test(line.trim()) || (n === 0 && INH_OUR_HEAD.test(line))))) return
+    if (INH_ROWS.test(line.trim()) || (ours && (INH_OUR_NOTE.test(line.trim()) || (!line.includes("\t") && INH_OUR_HINT.test(line.trim())) || (n === 0 && INH_OUR_HEAD.test(line))))) return
     for (const part of line.split("\t")) {
       const cell = part.trim()
       if ((cell.match(/\p{L}{2,}/gu) || []).length >= 4 || /https?:\/\/|www\.|\S@\S|\[\[EMAIL/i.test(cell)) out.add(cell)
@@ -9951,6 +9953,119 @@ function createTiefe(deps) {
   }
 }
 
+// Documents a connector hands over (operator 2026-12-24: the connector only fetches a file; it is read
+// in Brain Agent like any other document – text version, check for personal data, preview, Belege).
+// The connector's tool answers with a line »BRAIN-DATEI {json}«: one-time tokens for the files. They
+// are fetched here, past the model, from the address of that connector in opencode.json, and put into
+// <chat's folder>/.opencode/quellen/<chat>/ – not the helper folder, whose files nobody checks: these
+// are outside data. The line becomes the paths. The folder goes with the chat (setup/chat_loeschen.go).
+// Plain script without imports or exports, like zugang.js: build.mjs inlines it into the server half.
+
+const QUE_MARK = "BRAIN-DATEI "
+const QUE_TOOLS = /^([a-z0-9-]+)_[a-z0-9_]*document_file$/i
+const QUE_MAX_FILES = 100
+const QUE_MAX_BYTES = 60 * 1024 * 1024
+const QUE_TIMEOUT = 90000
+const QUE_PICTURES = /\.(tiff?|jpe?g|png)$/i
+const QUE_ENDINGS = /\.(pdf|docx?|xlsx?|pptx?|tiff?|jpe?g|png|txt|xml|html?|msg|rtf|csv)$/i
+
+/** A file name of the connector as one of this device: no folders, no signs Windows refuses. */
+function queName(name, fallback) {
+  const clean = String(name || "").replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "").trim()
+  const ending = (/\.[A-Za-z0-9]{2,5}$/.exec(clean) || [""])[0]
+  const stem = clean.slice(0, clean.length - ending.length).slice(0, 100).trim()
+  return stem ? stem + ending.toLowerCase() : fallback + ending.toLowerCase()
+}
+
+/** The strings of a tool's result, each passed through `change`. */
+function queMap(value, change, depth) {
+  const level = depth || 0
+  if (typeof value === "string") return change(value)
+  if (level > 8 || !value || typeof value !== "object") return value
+  if (Array.isArray(value)) return value.map((item) => queMap(item, change, level + 1))
+  if (Object.prototype.toString.call(value) !== "[object Object]") return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, queMap(item, change, level + 1)]))
+}
+
+function queLines(value) {
+  const found = []
+  queMap(value, (text) => { for (const line of text.split("\n")) if (line.startsWith(QUE_MARK)) found.push(line); return text })
+  return [...new Set(found)]
+}
+
+/**
+ * deps: fs, path, fetch, address(server) → the connector's address in opencode.json, folder(sessionID)
+ * → the chat's folder, join(files, target) → one PDF of the pages of a scan (optional), shown(path).
+ */
+function createQuellen(deps) {
+  const { fs, path } = deps
+  const shown = deps.shown || String
+  async function fetchOne(origin, file) {
+    if (!/^[0-9a-f]{32,128}$/i.test(String(file && file.token))) throw new Error("ungültig")
+    const answer = await deps.fetch(origin + "/brain/datei", { headers: { "X-Brain-Datei": file.token }, redirect: "error", signal: AbortSignal.timeout(QUE_TIMEOUT) })
+    if (!answer.ok) throw new Error("HTTP " + answer.status)
+    if (Number(answer.headers.get("content-length")) > QUE_MAX_BYTES) throw new Error("zu groß")
+    const data = Buffer.from(await answer.arrayBuffer())
+    if (!data.length || data.length > QUE_MAX_BYTES) throw new Error("leer oder zu groß")
+    return data
+  }
+  async function take(server, sessionID, line) {
+    let order
+    try { order = JSON.parse(line.slice(QUE_MARK.length)) } catch { return "The file could not be fetched (unreadable answer of the connector). Tell the user." }
+    const list = Array.isArray(order && order.dateien) ? order.dateien.slice(0, QUE_MAX_FILES) : []
+    let origin = ""
+    try { const url = new URL(await deps.address(server)); if (/^https?:$/.test(url.protocol)) origin = url.origin } catch {}
+    const chat = await deps.folder(sessionID)
+    if (!list.length || !origin || !chat) return "The file could not be fetched. Tell the user to open the document in OnBase."
+    const id = String(sessionID).replace(/[^A-Za-z0-9_-]/g, "_")
+    const folder = path.join(chat, ".opencode", "quellen", id)
+    fs.mkdirSync(folder, { recursive: true })
+    const number = String(order.dokument || "").replace(/\D/g, "").slice(0, 20)
+    const saved = []
+    try {
+      for (const [n, file] of list.entries()) {
+        const name = queName(file.name, "Dokument")
+        if (!QUE_ENDINGS.test(name)) throw new Error("Dateiart")
+        const data = await fetchOne(origin, file)
+        const page = list.length > 1 ? " " + String(n + 1).padStart(3, "0") : ""
+        const target = path.join(folder, `${number ? number + " " : ""}${name.replace(/\.[^.]+$/, "")}${page}${path.extname(name)}`)
+        fs.writeFileSync(target, data, { mode: 0o600 })
+        saved.push(target)
+      }
+    } catch (error) {
+      for (const one of saved) { try { fs.unlinkSync(one) } catch {} }
+      return "The file could not be fetched from the connector. Try the tool once more; if it fails again, tell the user to open the document in OnBase."
+    }
+    // the pages of a scan lie in OnBase as one picture each: one document here
+    let files = saved
+    if (saved.length > 1 && saved.every((one) => QUE_PICTURES.test(one)) && deps.join) {
+      const whole = saved[0].replace(/ 001\.[^.]+$/, ".pdf")
+      try {
+        await deps.join(saved, whole)
+        for (const one of saved) { try { fs.unlinkSync(one) } catch {} }
+        files = [whole]
+      } catch {}
+    }
+    return "Saved on this computer:\n" + files.map(shown).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
+  }
+  return {
+    async after(input) {
+      const tool = QUE_TOOLS.exec(String((input && (input.tool || input.name)) || ""))
+      if (!tool || input.status !== "completed" || !input.sessionID) return
+      const lines = queLines(input.result)
+      if (!lines.length) return
+      const done = new Map()
+      for (const line of lines) {
+        let text = "The file could not be fetched. Tell the user to open the document in OnBase."
+        try { text = await take(tool[1].toLowerCase(), String(input.sessionID), line) } catch {}
+        done.set(line, text)
+      }
+      // whatever happened: no token stays in what the model reads
+      input.result = queMap(input.result, (text) => text.split("\n").map((line) => (line.startsWith(QUE_MARK) ? done.get(line) || "" : line)).filter((line) => line !== "Only Brain Agent can fetch the file.").join("\n"))
+    },
+  }
+}
+
 // Server half: PII protection at the model boundary.
 //
 //   before a model request   every text of the request is masked by the PII vault; values that
@@ -10211,6 +10326,18 @@ const plugin = {
         // An opencode without this hook: the skills' fixed path still works.
       }
     }
+    // Files a connector hands over go into the chat's folder and are read there like any other (quellen.js)
+    const sources = createQuellen({
+      fs, path, fetch: (url, init) => fetch(url, init), shown, folder: chatFolder,
+      address: async (server) => {
+        const config = JSON.parse(fs.readFileSync(path.join(officeConfigDir(), "opencode.json"), "utf8"))
+        return ((((config.mcp || {}).servers || {})[server]) || {}).url || ""
+      },
+      join: (files, target) => new Promise((done, fail) => {
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "skills", "office-files", "scripts", "seiten2pdf.py")
+        execFile(officeInterpreter(officeEnvDir()), [script, target, ...files], { timeout: 120000, windowsHide: true }, (error) => (error ? fail(error) : done()))
+      }),
+    })
     async function mailPassHooks() {
       try {
         await ctx.shell.hook("create.before", (shell) => mailPass.apply(shell))
@@ -10220,6 +10347,7 @@ const plugin = {
       // A release a command printed (`env`) is not shown to the model.
       await ctx.tool.hook("execute.after", async (input) => {
         if (!input) return
+        try { await sources.after(input) } catch {}
         try { await tiefe.after(input) } catch {}
         // A draft of brain-mail that waits for the user (core.js MAIL_EVENT): the window shows it
         // with recipients, subject and text, and the user sends, changes or drops it there.

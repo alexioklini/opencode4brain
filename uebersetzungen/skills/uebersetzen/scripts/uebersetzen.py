@@ -1092,6 +1092,24 @@ def saved_blocks(work):
 SOURCE = ""  # the language of the original, for the text recognition (extract … --from de)
 
 
+def recognize_pages(images):
+    """The text of page pictures, in the order given, several at once: {"text", "engine"} or {"error"} each.
+    For the text versions of scans (office-files, doc2md.py)."""
+    from concurrent.futures import ThreadPoolExecutor
+    import ue_ocr
+
+    def one(image):
+        try:
+            found = ue_ocr.recognize(image, languages_for(SOURCE))
+        except ue_ocr.OcrError as error:
+            return {"error": str(error)}
+        texts = found.get("paragraphs") or [b["text"] for b in ue_ocr.paragraphs(found["lines"])]
+        return {"text": "\n\n".join(texts), "engine": found["engine"]}
+
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(one, images))
+
+
 def main(argv):
     global SOURCE
     if len(argv) >= 2 and argv[-2] == "--from":
@@ -1104,6 +1122,8 @@ def main(argv):
             out(result, 0 if result["ok"] else 1)
         if len(argv) == 4 and argv[0] == "apply":
             out(apply(argv[1], argv[2], argv[3]))
+        if len(argv) >= 2 and argv[0] == "erkennen":
+            out({"ok": True, "pages": recognize_pages(argv[1:])})
         if len(argv) == 1 and argv[0] == "pruefe":
             # {"source", "result", "to", "formality", "kind"} on stdin → {"ok": true, "problems": [codes]}
             ask = json.loads(sys.stdin.read() or "{}")

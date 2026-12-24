@@ -23,8 +23,9 @@ an unchanged file is not read again just to know its checksum.
 
 Formats: .pdf .docx .docm .xlsx .xlsm .xls .pptx .pptm .epub (markitdown), .msg (extract-msg),
 .rtf (striprtf), .odt .ods .odp (read directly), .doc (macOS only, through textutil). Text, data and
-code files are their own text: their path is printed unchanged. No OCR: a scanned PDF gives no
-text and is reported as such.
+code files are their own text: their path is printed unchanged. Scans (.tif .jpg .png .heic, and the
+pages of a PDF that hold only a picture) go through the text recognition of the plugin opencode-uebersetzungen
+on this computer (or the company's own server); without it a scan gives no text and is reported as such.
 
 Exit codes: 0 ok · 2 file missing or conversion failed · 3 libraries missing (run this with
 the Python of the office environment) · 4 format not supported · 7 no text in the file (scan).
@@ -52,14 +53,16 @@ STORE = (".opencode", "files")
 INDEX = "index.json"
 VERSION_RE = re.compile(r"^(?P<stem>.+)\.(?P<digest>[0-9a-f]{8})$")
 
+PICTURES = {".tif", ".tiff", ".jpg", ".jpeg", ".png", ".heic", ".bmp"}
+MAX_SCAN_PAGES = 150
 MARKITDOWN = {".pdf", ".docx", ".docm", ".xlsx", ".xlsm", ".xls", ".pptx", ".pptm", ".epub"}
 OWN = {".msg", ".rtf", ".odt", ".ods", ".odp", ".doc"}
-CONVERTIBLE = MARKITDOWN | OWN
+CONVERTIBLE = MARKITDOWN | OWN | PICTURES
 UNSUPPORTED = {
     ".ppt": "the old binary PowerPoint format; save it as .pptx first",
     ".dot": "an old binary Word template; save it as .docx first",
 }
-NO_TEXT = "no text in the file (a scanned PDF? there is no OCR here)"
+NO_TEXT = "no text in the file (a scan, and the text recognition found nothing or is not set up)"
 
 
 class Failure(Exception):
@@ -431,8 +434,81 @@ def outlook_text(path: Path, work: Path) -> str:
     return body
 
 
+def recognizer() -> tuple[str, str] | None:
+    """(python, script) of the text recognition: the skill uebersetzen with its own environment."""
+    script = Path(__file__).resolve().parents[2] / "uebersetzen" / "scripts" / "uebersetzen.py"
+    base = Path(sys.executable).parent.parent.parent / "uebersetzungen" / "venv"
+    python = base / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    if os.environ.get("DOC2MD_OCR"):                        # a test's own
+        return sys.executable, os.environ["DOC2MD_OCR"]
+    return (str(python), str(script)) if python.exists() and script.exists() else None
+
+
+def scan_pages(source: Path, folder: Path) -> tuple[list[tuple[int, Path]], int]:
+    """[(page number, picture)] of the pages that hold only a picture, and the number of pages."""
+    suffix = source.suffix.lower()
+    out: list[tuple[int, Path]] = []
+    if suffix == ".pdf":
+        pdfium = need("pypdfium2")
+        pdf = pdfium.PdfDocument(str(source))
+        try:
+            for n in range(len(pdf)):
+                page = pdf[n]
+                if page.get_textpage().count_chars() >= 20 or not any(o.type == 3 for o in page.get_objects(max_depth=3)):
+                    continue                                # text, or an empty page
+                if len(out) < MAX_SCAN_PAGES:
+                    target = folder / f"{n + 1:04d}.png"
+                    page.render(scale=200 / 72, grayscale=True).to_pil().save(target)
+                    out.append((n + 1, target))
+            return out, len(pdf)
+        finally:
+            pdf.close()
+    if suffix == ".heic":
+        return [(1, source)], 1
+    image = need("PIL.Image")
+    frames = need("PIL.ImageSequence")
+    with image.open(source) as picture:
+        total = getattr(picture, "n_frames", 1)
+        for n, frame in enumerate(frames.Iterator(picture)):
+            if n >= MAX_SCAN_PAGES:
+                break
+            target = folder / f"{n + 1:04d}.png"
+            frame.convert("L").save(target)
+            out.append((n + 1, target))
+    return out, total
+
+
+def recognized(source: Path) -> str:
+    """The text of a scan, page by page, with a line that says so; "" without scanned pages or recognition."""
+    found = recognizer()
+    if found is None:
+        return ""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="doc2md-") as folder:
+        try:
+            pages, total = scan_pages(source, Path(folder))
+            if not pages:
+                return ""
+            flags = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+            proc = subprocess.run([*found, "erkennen", *(str(p) for _, p in pages)], capture_output=True, text=True, encoding="utf-8", timeout=60 + 20 * len(pages), **flags)
+            got = json.loads(proc.stdout.strip().splitlines()[-1])["pages"]
+        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+            return ""
+    parts = [f"## Seite {n}\n\n{one['text'].strip()}" for (n, _), one in zip(pages, got) if (one.get("text") or "").strip()]
+    if not parts:
+        return ""
+    lost = [str(n) for (n, _), one in zip(pages, got) if not (one.get("text") or "").strip()]
+    note = f"> Mit Texterkennung gelesen: {len(parts)} von {total} Seiten. Einzelne Zeichen, Zahlen und Namen können falsch erkannt sein; wichtige Werte am Original prüfen."
+    if lost:
+        note += f" Ohne erkannten Text: Seite {', '.join(lost)}."
+    return note + "\n\n" + "\n\n".join(parts)
+
+
 def to_markdown(source: Path, work: Path) -> str:
     suffix = source.suffix.lower()
+    if suffix in PICTURES:
+        return recognized(source)
     if suffix == ".msg":
         return outlook_text(source, work)
     if suffix == ".rtf":
@@ -453,7 +529,11 @@ def to_markdown(source: Path, work: Path) -> str:
     wanted = b"%PDF" if suffix == ".pdf" else (b"\xd0\xcf\x11\xe0" if suffix == ".xls" else b"PK")
     if wanted not in (head if suffix == ".pdf" else head[:4]):
         raise Failure(f"{source.name} is not a {suffix[1:]} file (damaged, or another format under this name)")
-    return markitdown_text(source)
+    if suffix != ".pdf":
+        return markitdown_text(source)
+    text = markitdown_text(source)
+    scans = recognized(source)                              # a contract with a scanned annex holds both
+    return (text.rstrip() + "\n\n# Eingescannte Seiten\n\n" + scans) if text.strip() and scans else text if text.strip() else scans
 
 
 def git_note(store: Path) -> str:

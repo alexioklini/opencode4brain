@@ -124,6 +124,14 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	list := e.readChatFiles(id)
 	dir := s.dir()
 	works := e.chatWorkFolders(id, dir, list.Work, list.Former...)
+	// documents a connector handed over (src/quellen.js), of the chat and its helpers
+	for _, one := range append([]string{id}, sub...) {
+		for _, d := range append([]string{dir}, list.Former...) {
+			if q := filepath.Join(filepath.FromSlash(d), ".opencode", "quellen", one); strings.TrimSpace(d) != "" && filepath.IsAbs(q) && isDir(q) && !contains(works, q) {
+				works = append(works, q)
+			}
+		}
+	}
 	results := []string{}
 	if how.Results {
 		seen := map[string]bool{}

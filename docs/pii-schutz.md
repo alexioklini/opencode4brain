@@ -2696,3 +2696,8 @@ das immer voll geprüft wird. Mehrere Mails je Aufruf (`mail lesen <id> <id> …
 Programmargument und war mit `ps aux` lesbar (mac-test, Beta 293). Sie kommt jetzt über die Standardeingabe. Dazu sperrt `createDienstLock`
 (`src/zugang.js`) Befehle, Code und webfetch auf die Ports von Brain Agent und opencode dieses Geräts, und `zugScrub` entfernt Fenster-Token und
 Router-Schlüssel (`lr-…`, `lru-…`) aus jedem Werkzeugergebnis. Andere lokale Dienste des Nutzers bleiben erreichbar.
+
+**Scans und Dateien aus Konnektoren (ab Plugin 0.36.38).** `doc2md.py` schickt Bilder und Seiten ohne Text durch die Texterkennung des Plugins
+uebersetzungen (auf dem Gerät, sonst das lokale Modell im Haus); der Text wird beim Lesen voll geprüft wie jeder andere. Dateien, die ein Konnektor
+übergibt (`src/quellen.js`), holt das Plugin am Modell vorbei mit Einmal-Kennungen und legt sie nach `<Chat-Ordner>/.opencode/quellen/<Chat>/`,
+bewusst nicht in den Hilfsordner, dessen Dateien nicht geprüft werden. Sie gehen mit dem Chat.
