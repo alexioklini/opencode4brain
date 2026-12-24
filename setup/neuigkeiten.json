@@ -7,7 +7,10 @@
         "Brain Agent liest jetzt auch eingescannte Dokumente und Fotos von Seiten.",
         "Erklärseiten siehst und bedienst du direkt im Chat.",
         "Mit einem Chat löschst du auch seine Textreste und temporären Dateien."
-      ]
+      ],
+      "version": 122,
+      "bis": 296,
+      "datum": "2026-12-24"
     },
     {
       "von": 293,
