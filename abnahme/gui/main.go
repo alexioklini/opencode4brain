@@ -201,7 +201,8 @@ func ownWindows(els []element) []element {
 func ownApp(app string) bool {
 	a := strings.ToLower(app)
 	return strings.HasPrefix(a, "brain setup") || strings.HasPrefix(a, "brain-setup") || a == "hex" || a == "hex.exe" ||
-		strings.Contains(a, "openandsavepanel") || a == "pickerhost.exe"
+		strings.Contains(a, "openandsavepanel") || a == "pickerhost.exe" ||
+		a == "msedgewebview2.exe" // the window's own hints and lists on Windows (Beta 295, win-test)
 }
 
 // ---- finding what a person reads ---------------------------------------------------------------
