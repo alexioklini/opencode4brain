@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 291,
+  "serial": 292,
   "channel": "beta",
   "chatFrontend": "eigen",
-  "released": "2026-12-23",
+  "released": "2026-12-24",
   "setup": {
-    "version": "0.42.2",
+    "version": "0.42.3",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.2-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.2/brain-setup-darwin-arm64",
-        "sha256": "1fbd29f024b5c8720bc207773b34cd3bc026c939442c8fa07568de9bb00d40ec",
-        "size": 14963200
+        "file": "brain-setup-0.42.3-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.3/brain-setup-darwin-arm64",
+        "sha256": "f1c15788c61f772c6ad7a6021a59b8c81153399bfef2714b74c889d89c151148",
+        "size": 15061696
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.2-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.2/brain-setup-darwin-x64",
-        "sha256": "540505e44c84c5be4f88009b94e992b619571e0ed4d1b11ef3b7cac0d8f71df6",
-        "size": 16077136
+        "file": "brain-setup-0.42.3-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.3/brain-setup-darwin-x64",
+        "sha256": "59dc2f2dd9efae7fa9a6c89895144c05033916df5d35fbf9193a0cc6c9ad8eb2",
+        "size": 16163824
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.2-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.2/brain-setup-cli-windows-x64.zip",
-        "sha256": "26bea6127cf0df376ff017d0fd058935a3a79ed7ed6e1af141ed82c7d24b49e6",
-        "size": 7703952
+        "file": "brain-setup-cli-0.42.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.3/brain-setup-cli-windows-x64.zip",
+        "sha256": "73a8b0708453883cc854d47d87c6ecf6bed5e3875ba80628149f7de65ebf494e",
+        "size": 7785447
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.2-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.2/brain-setup-cli-windows-arm64.zip",
-        "sha256": "9561191ef8996d7cb0b3aab2f51778975a6bccb46b96e09b4778ed55c1e369da",
-        "size": 7147666
+        "file": "brain-setup-cli-0.42.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.3/brain-setup-cli-windows-arm64.zip",
+        "sha256": "d986e77979a11f468b01e69afb5dbb0545c695565709b9ee1918599a0b84239e",
+        "size": 7230996
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.2-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.2/brain-setup-app-windows-x64.zip",
-        "sha256": "b672f0e5b7d3cbb78de24a288ba10cf5a4757a43974b414de093c7f392ad625c",
-        "size": 7703708
+        "file": "brain-setup-app-0.42.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.3/brain-setup-app-windows-x64.zip",
+        "sha256": "32f3110aab4409e341761b91ea214dfce31338e66f5f85646dd7e76052dc3b18",
+        "size": 7785396
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.2-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.2/brain-setup-app-windows-arm64.zip",
-        "sha256": "754cfea7d5d8bc6ec6c8a22cc8d29daccc238e6072637d3bea41a71281e395e7",
-        "size": 7146855
+        "file": "brain-setup-app-0.42.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.3/brain-setup-app-windows-arm64.zip",
+        "sha256": "872c800ab04f706769b00e163f8293565a67289d35d92839bdbf1fec9b2e4481",
+        "size": 7231031
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.34",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.35",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.34": {
-        "file": "opencode4brain-0.36.34.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.34/opencode4brain-0.36.34.zip",
-        "sha256": "b624bb9200bcc18552bddff3e7739e135081ba22d3b5c0c1d203a274f9a110b1",
-        "size": 1277675
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.35": {
+        "file": "opencode4brain-0.36.35.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.35/opencode4brain-0.36.35.zip",
+        "sha256": "7f8d206d68f1d2c7bb4c658fa369385a4d6443660c4278d9f1df22879db5eaf5",
+        "size": 1278975
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki": {
         "file": "opencode-wiki-2.0.18.zip",
@@ -593,6 +593,37 @@
   },
   "neuigkeiten": [
     {
+      "beta": 292,
+      "datum": "2026-12-24",
+      "titel": "Neuigkeiten nach Version",
+      "punkte": [
+        {
+          "titel": "Neuigkeiten",
+          "text": "Jede Version beginnt mit ihren Highlights. Große neue Funktionen stehen einzeln darunter, jede mit eigenem Bild."
+        },
+        {
+          "titel": "Belege in Ansichten",
+          "text": "Auch Zahlen in Tabellen und Diagrammen einer Ansicht werden geprüft."
+        },
+        {
+          "titel": "Eigene Dateien",
+          "text": "Dateien, die Brain Agent gerade selbst erstellt hat, gelten nicht mehr als »Quelle nicht gelesen«."
+        },
+        {
+          "titel": "Dateilinks",
+          "text": "Ein Link in einem unterstrichenen Satz öffnet die Datei."
+        },
+        {
+          "titel": "Chat-Titel",
+          "text": "Namen neuer Chats enthalten keine Sternchen und kein »Title:« mehr."
+        },
+        {
+          "titel": "Präsentationen",
+          "text": "Auf vollen Folien bleibt die Beschriftung von Kennzahlen in ihrer Karte."
+        }
+      ]
+    },
+    {
       "beta": 291,
       "datum": "2026-12-23",
       "titel": "Wissen findet schneller",
@@ -625,8 +656,11 @@
       "titel": "Office-Dateien deutlich schneller",
       "punkte": [
         {
-          "titel": "Berichte, Präsentationen und Excel",
-          "text": "Brain Agent ist fertig, sobald die Datei stimmt, statt sie noch lange zu überarbeiten. Aus mehreren Minuten wird so meist unter eine Minute."
+          "titel": "Word, PowerPoint und Excel in unter einer Minute",
+          "text": "Bitte einfach um einen Bericht, eine Präsentation oder eine Tabelle. Brain Agent gestaltet die Datei mit Diagrammen, Karten und Tabellen und ist fertig, sobald sie stimmt. Was früher mehrere Minuten dauerte, ist jetzt meist in unter einer Minute da.",
+          "art": "neu",
+          "bild": "office.webp",
+          "bildtext": "Eine fertige Folie mit Kennzahlen und Diagramm"
         },
         {
           "titel": "Vorschau von Excel-Dateien",
@@ -1058,8 +1092,11 @@
       "titel": "Belege neu",
       "punkte": [
         {
-          "titel": "Schnelle Prüfung",
-          "text": "Nach einer Antwort zeigt »Belege«, welche Aussagen ihre Quelle nennen: »mit Quelle«, »ohne Quellenangabe« oder »Quelle nicht gelesen«. Ob die Quelle die Aussage wirklich stützt, klärt »Gründlich prüfen«."
+          "titel": "Belege: Woher stammt das?",
+          "text": "Nach einer Recherche siehst du auf einen Blick, welche Aussagen eine Quelle nennen und welche nicht. Fehlt sie, ist der Satz im Chat unterstrichen. Der Knopf »Belege« über dem Chat zeigt alle Stellen. Ob die Quelle eine Aussage wirklich stützt, klärt »Gründlich prüfen«.",
+          "art": "neu",
+          "bild": "belege.webp",
+          "bildtext": "Das Fenster »Belege« mit den geprüften Aussagen eines Chats"
         },
         {
           "titel": "Wann geprüft wird",
@@ -1400,20 +1437,137 @@
           "text": "Gibt es gerade keinen Richtwert – an freien Tagen oder solange zu wenige Tage gezählt sind –, bleibt der Kreis leer stehen und sagt, warum."
         }
       ]
+    }
+  ],
+  "neuigkeitenVersionen": [
+    {
+      "von": 292,
+      "highlights": [
+        "Die Neuigkeiten sind nach Version geordnet, mit den Highlights zuerst.",
+        "»Belege« prüft auch die Zahlen in Ansichten."
+      ]
     },
     {
-      "beta": 248,
-      "datum": "2026-12-20",
-      "titel": "Klarere Namen und Kosten",
-      "punkte": [
-        {
-          "titel": "»DSGVO« statt »PII«",
-          "text": "Der Knopf über dem Chat heißt jetzt »DSGVO«, sein Dialog »Personenbezogene Daten in diesem Chat«, die Einstellung »Neue personenbezogene Daten«."
-        },
-        {
-          "titel": "Meine Kosten",
-          "text": "Reichen die gezählten Tage nicht für einen ganzen Zeitraum, steht dort »seit …« und kein Richtwert."
-        }
+      "version": 119,
+      "von": 283,
+      "bis": 291,
+      "datum": "2026-12-23",
+      "highlights": [
+        "Projekte merken sich deine Einstellungen für neue Chats.",
+        "Erstellte Dateien siehst du als Vorschau direkt im Chat.",
+        "OnBase beantwortet Fragen zu Dokumenten und Vorgängen.",
+        "Abläufe werden in wenigen Sekunden zum fertigen Diagramm.",
+        "Word, PowerPoint und Excel sind meist in unter einer Minute fertig."
+      ]
+    },
+    {
+      "version": 118,
+      "von": 281,
+      "bis": 282,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Die Tiefenrecherche beantwortet große Fragen mit Plan, Quellen und Kurzfassung.",
+        "Das Expertengremium holt mehrere Meinungen zu einer Entscheidung ein.",
+        "Du siehst, welche Unter-Agenten gerade für dich arbeiten."
+      ]
+    },
+    {
+      "version": 117,
+      "von": 280,
+      "bis": 280,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Recherchen nennen ihre Quellen, auch in Tabellen.",
+        "Gezeigte Rechnungen gelten als belegt."
+      ]
+    },
+    {
+      "version": 116,
+      "von": 279,
+      "bis": 279,
+      "datum": "2026-12-22",
+      "highlights": [
+        "»Belege« meldet deutlich weniger Fehlalarme."
+      ]
+    },
+    {
+      "version": 115,
+      "von": 278,
+      "bis": 278,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Nach der Installation und nach Updates ist gleich alles bereit."
+      ]
+    },
+    {
+      "version": 114,
+      "von": 277,
+      "bis": 277,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Ansichten im Chat flackern nicht mehr."
+      ]
+    },
+    {
+      "version": 113,
+      "von": 276,
+      "bis": 276,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Brain Agent lässt sich mit einem Klick neu starten.",
+        "Vor dem Öffnen fremder Programme wirst du gefragt.",
+        "Das Fachwissen eines Konnektors kannst du im Leitfaden nachlesen."
+      ]
+    },
+    {
+      "version": 112,
+      "von": 272,
+      "bis": 275,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Fragen an TAMBAS brauchen weniger Schritte.",
+        "Antworten aus Dateien, Web und Konnektoren enden mit einer Liste »Quellen«."
+      ]
+    },
+    {
+      "version": 111,
+      "von": 266,
+      "bis": 271,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Zahlen, Daten und Zitate nennen gleich dahinter ihre Quelle.",
+        "»Belege« zeigt nach jeder Recherche, welche Aussagen eine Quelle haben."
+      ]
+    },
+    {
+      "version": 110,
+      "von": 257,
+      "bis": 265,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Dokumente gehen nur mit geschwärzten persönlichen Daten an Cloud-Modelle.",
+        "Bilder gehen nur mit deiner Zustimmung an ein Cloud-Modell.",
+        "Fehler in einer Antwort korrigiert Brain Agent auf Knopfdruck in einer Kopie."
+      ]
+    },
+    {
+      "version": 108,
+      "von": 255,
+      "bis": 256,
+      "datum": "2026-12-21",
+      "highlights": [
+        "Unter jeder Antwort siehst du, was deine Unterlagen belegen.",
+        "Unter Windows öffnen sich Ordner wieder per Klick."
+      ]
+    },
+    {
+      "version": 107,
+      "von": 252,
+      "bis": 254,
+      "datum": "2026-12-21",
+      "highlights": [
+        "Angehängte Dateien kann Brain Agent direkt bearbeiten.",
+        "Dateilinks im Chat öffnen sich unter Windows wieder."
       ]
     }
   ]
