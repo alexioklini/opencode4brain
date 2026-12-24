@@ -45,15 +45,18 @@
     var out = '', last = 0, m;
     LINK.lastIndex = 0;
     while ((m = LINK.exec(text))) {
-      out += emphasis(esc(text.slice(last, m.index)));
-      if (m[1] !== undefined) out += link((m[2] || m[3]).trim(), emphasis(esc(m[1])));
+      // »![…](…)«: a link too, marked; the chat view puts a picture of the chat in its place (vorschau.js)
+      var pic = m[1] !== undefined && m.index > last && text.charAt(m.index - 1) === '!';
+      out += emphasis(esc(text.slice(last, pic ? m.index - 1 : m.index)));
+      if (pic) out += link((m[2] || m[3]).trim(), emphasis(esc(m[1])) || 'Bild', true);
+      else if (m[1] !== undefined) out += link((m[2] || m[3]).trim(), emphasis(esc(m[1])));
       else { var href = m[4] || m[5]; out += link(href, esc(href)); }
       last = LINK.lastIndex;
     }
     return out + emphasis(esc(text.slice(last)));
   }
-  function link(href, label) {
-    return '<a href="#" class="cv-link" data-href="' + esc(href) + '" title="' + esc(href) + '">' + label + '</a>';
+  function link(href, label, pic) {
+    return '<a href="#" class="cv-link' + (pic ? ' cv-pic' : '') + '" data-href="' + esc(href) + '" title="' + esc(href) + '">' + label + '</a>';
   }
   // on escaped text: ** __ * _ ~~ (an underscore only at word edges: snake_case stays)
   function emphasis(s) {

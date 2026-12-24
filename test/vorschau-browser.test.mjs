@@ -42,16 +42,16 @@ test("previews: one card per file the chat made, a picture's formats together, l
     await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
     await page.waitForFunction(() => document.querySelectorAll(".vs-card").length === 4)
     await page.evaluate(() => { window.said = []; window.addEventListener("message", (e) => window.said.push(e.data)) })
-    assert.deepEqual(await page.$$eval(".vs-name", (x) => x.map((e) => e.textContent)), ["ablauf.png", "plan.xlsx", "bericht.pdf", "notiz.md"])
-    assert.deepEqual(await page.$$eval(".vs-card:first-child .vs-open", (x) => x.map((e) => e.textContent)), ["PNG", "SVG"])
+    assert.deepEqual(await page.$$eval(".vs-name", (x) => x.map((e) => e.textContent)), ["plan.xlsx", "bericht.pdf", "notiz.md", "text.docx"])
+    assert.deepEqual(await page.$$eval(".vs-pic .vs-open", (x) => x.map((e) => e.textContent)), ["PNG", "SVG"])
     if (process.env.PROJEKTE_BILDER) await page.screenshot({ path: process.env.PROJEKTE_BILDER + "/karten.png" })
     await page.click(".vs-more")
-    assert.equal(await page.$$eval(".vs-card", (x) => x.length), 6)
+    assert.equal(await page.$$eval(".vs-card", (x) => x.length), 5)
     assert.equal(await page.$$eval(".vs-card audio", (x) => x.length), 1)
     // drawn anew (the check of the sources marks the answer): the same cards, all still shown
     await page.evaluate(() => window.postMessage({ brain: "belege", session: "ses_custom", entries: [{ kind: "laeuft", messageID: "msg_2" }] }, "*"))
     await page.waitForSelector(".cv-bel-running")
-    assert.equal(await page.$$eval(".vs-card", (x) => x.length), 6)
+    assert.equal(await page.$$eval(".vs-card", (x) => x.length), 5)
     // large: a table with its sheets, values as text
     await page.click('.vs-view[aria-label^="plan.xlsx"]')
     await page.waitForSelector(".vs-body td")
@@ -124,4 +124,49 @@ test("a page the chat made: small without its scripts, large it calculates – a
       assert.notEqual(await page.title(), "gekapert")
     } finally { srv.close(); await b.close() }
   }
+})
+
+test("one or two pictures stand large in the answer, where it puts them; more only named are cards; none from the web is loaded", async (t) => {
+  if (!where || !fs.existsSync(CHROME)) return t.skip("no browser")
+  const pw = await import(where), { start } = await import("../tools/themes/server.mjs")
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bilder-"))
+  const svg = (w, h) => { const f = `${tmp}/${w}x${h}.svg`; fs.writeFileSync(f, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#0f8b8d"/></svg>`); return { art: "bild", raw: f } }
+  const engines = [await pw.chromium.launch({ executablePath: CHROME }), await pw.webkit.launch().catch(() => null)].filter(Boolean)
+  const say = (text, files) => ({ files, messages: [{ id: "msg_1", type: "user", text: "Zeig es.", time: { created: 1 } }, { id: "msg_2", type: "assistant", content: [{ type: "text", text }], time: { created: 1, completed: 2 } }] })
+  const srv = await start(at("../setup/ui"))
+  try {
+    for (const b of engines) {
+      const page = await b.newPage({ viewport: { width: 900, height: 900 } }), web = []
+      page.on("request", (r) => { if (!r.url().startsWith("http://127.0.0.1")) web.push(r.url()) })
+      const open = async (text, files, ready) => { srv.set(say(text, files)); await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`); await page.waitForFunction(ready) }
+      await open(`Oben ![Der Ablauf](Ergebnisse/ablauf.svg) unten.\n\nMehr Text.\n\n[klein.svg](${D}klein.svg)\n\n![Netz](https://example.org/bild.png)\n\n[plan.xlsx](${D}plan.xlsx)`,
+        { [D + "ablauf.svg"]: svg(1600, 800), [D + "klein.svg"]: svg(120, 60), [D + "plan.xlsx"]: { art: "tabelle", inhalt: { art: "tabelle", blaetter: [] } } },
+        () => [...document.querySelectorAll(".vs-pic img")].filter((i) => i.offsetWidth > 20).length === 2)
+      const seen = await page.evaluate(() => ({ text: document.querySelector(".cv-text").innerText.replace(/\s+/g, " "), first: document.querySelector(".cv-text p .vs-pic img").offsetWidth, column: document.querySelector(".cv-text").clientWidth,
+        widths: [...document.querySelectorAll(".vs-pic img")].map((i) => i.offsetWidth), cards: document.querySelectorAll(".vs-card").length }))
+      assert.ok(seen.first >= seen.column - 4 && seen.first <= seen.column, JSON.stringify(seen))
+      assert.equal(seen.widths[1], 120, "a small one is not blown up")
+      assert.equal(seen.cards, 1, "the table stays a card")
+      assert.ok(seen.text.startsWith("Oben") && !seen.text.includes("!") && seen.text.includes("Netz"), seen.text)
+      // drawn anew: the same height at once
+      const height = () => page.evaluate(() => document.querySelector(".vs-pic img").offsetHeight)
+      const before = await height()
+      await page.evaluate(() => window.postMessage({ brain: "belege", session: "ses_custom", entries: [{ kind: "laeuft", messageID: "msg_2" }] }, "*"))
+      await page.waitForSelector(".cv-bel-running")
+      assert.equal(await height(), before)
+      await page.click(".cv-text .vs-pic-view")
+      await page.waitForSelector(".vs-over img.vs-big")
+      if (process.env.PROJEKTE_BILDER) { await page.keyboard.press("Escape"); await page.screenshot({ path: process.env.PROJEKTE_BILDER + "/bilder.png" }) }
+      // three: cards
+      const three = Object.fromEntries([1, 2, 3].map((n) => [`${D}b${n}.svg`, svg(300 + n, 200)]))
+      await open(Object.keys(three).map((f) => `[Bild](${f})`).join("\n"), three, () => document.querySelectorAll(".vs-card").length === 3)
+      assert.equal(await page.$(".vs-pic"), null)
+      // three the answer puts between its words: there, a little lower
+      const tall = Object.fromEntries([1, 2, 3].map((n) => [`${D}h${n}.svg`, svg(500, 900 + n)]))
+      await open(Object.keys(tall).map((f, n) => `**Bild ${n + 1}**\n\n![Bild](${f})`).join("\n\n"), tall, () => [...document.querySelectorAll(".cv-text .vs-pic img")].filter((i) => i.offsetHeight > 300).length === 3)
+      assert.ok(await page.$$eval(".vs-pic img", (x) => x.every((i) => i.offsetHeight <= 321)))
+      assert.equal(await page.$(".vs-card"), null)
+      assert.deepEqual(web, [])
+    }
+  } finally { srv.close(); for (const b of engines) await b.close(); fs.rmSync(tmp, { recursive: true, force: true }) }
 })

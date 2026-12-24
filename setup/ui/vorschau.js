@@ -2,10 +2,15 @@
    operator, 2026-12-23). The view hands over each finished answer; its links to files are looked up on
    the device, and those the chat made itself get a card: a small picture, the first lines or rows.
    A click shows the file large, in the chat; »Öffnen« hands it to the system. The same picture as SVG
-   and PNG is one card. Nothing of this goes to the model. */
+   and PNG is one card. Pictures stand large in the answer where it puts them (»![…](path)«); one or two
+   it only names stand below it, more are cards (operator, 2026-12-24). Pictures from the
+   web are never loaded: only files of this chat. Nothing of this goes to the model. */
 (function () {
   'use strict';
   var SHOWN = 4;                 // cards before »Weitere anzeigen«
+  var LARGE = 2;                 // so many pictures only named stand large, more are cards
+  var PLACED = 8;                // so many stand where the answer puts them
+  var sizes = {};                // path + size → [width, height]: a redrawn answer keeps its height
   var ORDER = ['html', 'htm', 'png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'md', 'txt', 'mp4', 'webm', 'mov', 'mp3', 'm4a', 'wav', 'ogg'];
   var WORDS = { seite: 'Interaktive Seite', bild: 'Bild', pdf: 'PDF', tabelle: 'Tabelle', text: 'Dokument', ton: 'Ton', video: 'Video' };
   var asked = {};                // session + paths → Promise of the files
@@ -25,14 +30,17 @@
   }
   function size(n) { return n < 1000 ? n + ' Byte' : n < 1e6 ? Math.round(n / 1000) + ' KB' : (n / 1e6).toFixed(1).replace('.', ',') + ' MB'; }
 
+  function pathOf(href, toFile) {
+    var url = toFile(href), m = url && /^file:\/\/(\/.*)$/.exec(url), p;
+    if (!m) return '';
+    try { p = decodeURIComponent(m[1]); } catch (e) { return ''; }
+    return /^\/[A-Za-z]:\//.test(p) ? p.slice(1) : p;
+  }
   // the files an answer names: its links, and paths written as code
   function pathsOf(box, toFile) {
     var out = [];
     var take = function (href) {
-      var url = toFile(href), m = url && /^file:\/\/(\/.*)$/.exec(url);
-      if (!m) return;
-      var p; try { p = decodeURIComponent(m[1]); } catch (e) { return; }
-      if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+      var p = pathOf(href, toFile);
       if (ORDER.indexOf(ext(p)) >= 0 && out.indexOf(p) < 0) out.push(p);
     };
     Array.prototype.forEach.call(box.querySelectorAll('.cv-text a, .cv-text code'), function (n) {
@@ -121,15 +129,35 @@
     foot.appendChild(name);
     var row = el('div', 'vs-row');
     var kind = el('span', 'vs-kind', WORDS[f.art]); kind.title = size(f.groesse); row.appendChild(kind);
+    openers(group, row);
+    foot.appendChild(row);
+    c.appendChild(view); c.appendChild(foot);
+    return c;
+  }
+
+  // a picture in the answer: as wide as the text, a click shows it large
+  function picture(session, group, most) {
+    var f = group[0], c = el('span', 'vs-pic'), view = el('button', 'vs-pic-view'), k = f.path + '|' + f.groesse;
+    view.type = 'button'; view.setAttribute('aria-label', f.name + ' groß ansehen');
+    view.onclick = function () { large(session, group, view); };
+    var img = el('img'); img.alt = f.name;
+    var fit = function (s) { img.style.width = Math.round(s[0] * Math.min(1, most / s[1])) + 'px'; img.style.aspectRatio = s[0] + ' / ' + s[1]; };
+    if (sizes[k]) fit(sizes[k]);
+    img.onload = function () { if (img.naturalWidth && img.naturalHeight) fit(sizes[k] = [img.naturalWidth, img.naturalHeight]); };
+    img.onerror = function () { c.replaceWith(card(session, group)); };
+    img.src = rawUrl(session, f);
+    view.appendChild(img); c.appendChild(view);
+    var row = el('span', 'vs-row'), name = el('span', 'vs-kind', f.name); name.title = f.name + ', ' + size(f.groesse);
+    row.appendChild(name); openers(group, row); c.appendChild(row);
+    return c;
+  }
+  function openers(group, row) {
     group.forEach(function (g) {
       var b = el('button', 'vs-open', group.length > 1 ? ext(g.name).toUpperCase() : 'Öffnen');
       b.type = 'button'; b.title = g.name + ' öffnen';
       b.onclick = function () { env.open(g.path); };
       row.appendChild(b);
     });
-    foot.appendChild(row);
-    c.appendChild(view); c.appendChild(foot);
-    return c;
   }
 
   // ---- large, over the chat ----------------------------------------------------------------------
@@ -222,6 +250,21 @@
     var fill = function (files) {
       var groups = grouped(files || []);
       if (!groups.length) { hold.remove(); if (!(files || []).length) delete asked[k]; return; }
+      // a picture stands where the answer puts it (its first »![…](…)«); one or two only named: large below it
+      var stands = [], named = [];
+      groups.forEach(function (g) {
+        if (g[0].art !== 'bild') return;
+        var at = Array.prototype.filter.call(box.querySelectorAll('.cv-text a.cv-pic'), function (a) {
+          var p = pathOf(a.getAttribute('data-href'), toFile);
+          return g.some(function (f) { return f.path === p; });
+        })[0];
+        if (at && stands.length < PLACED) stands.push([g, at]); else named.push(g);
+      });
+      if (named.length > LARGE) named = [];
+      var most = stands.length + named.length > LARGE ? 320 : 480;
+      stands.forEach(function (x) { x[1].replaceWith(picture(session, x[0], most)); });
+      named.forEach(function (g) { hold.parentNode.insertBefore(picture(session, g, most), hold); });
+      groups = groups.filter(function (g) { return named.indexOf(g) < 0 && !stands.some(function (x) { return x[0] === g; }); });
       var shown = unfolded[id] ? groups.length : Math.min(SHOWN, groups.length);
       groups.slice(0, shown).forEach(function (g) { hold.appendChild(card(session, g)); });
       if (shown < groups.length) {
