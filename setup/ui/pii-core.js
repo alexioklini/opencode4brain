@@ -288,8 +288,6 @@ function piiFoldersNote(work, out) {
     `Results for the user (documents, reports, exports) go into ${out} unless the user names a place or asks you to change a file where it is.`,
     "Both folders exist. Tell the user the full path of every result. The write and edit tools refuse other places outside the working directory.",
     "Write every file or folder on this computer you name as a Markdown link with its full path, so the user can open it with a click: [Bericht.pdf](file:///C:/Users/name/Ergebnisse/Bericht.pdf) or [Bericht.pdf](file:///Users/name/Ergebnisse/Bericht.pdf), forward slashes, spaces as %20.",
-    `The chat shows what lies in ${out}: a picture written as ![what it shows](file:// link of the file), other files as a link. A web address in ![…](https://…) shows nothing.`,
-    `Files from the web (pictures, PDF, Excel, Word …) the user wants: find them, save them with the shell straight into ${out} (curl -sL -o; of pictures one to four unless asked for more), check with \`file\` that each is what it should be and no error page, show or link them as above and name each one's page as the source. webfetch reads web pages only, no PDF or Office file. Read a document with the skill for its kind, do not look at pictures yourself. Never say you have no tool for that.`,
     "To check a result you made, write the extract into the helper folder and read it there.",
     "Text taken from a document of the user is the user's data: never put it into the helper folder.",
   ].join(" ")

@@ -2932,4 +2932,4 @@ WebKit die Einstellung nicht in eingebettete Seiten weitergibt.
 
 **Bilder in der Antwort (ab Beta 297, `ui/vorschau.js`).** Ein Bild des Chats steht dort, wo die Antwort es mit `![…](Pfad)` einfügt (bis zu acht, bei mehr als zweien
 höchstens 320 statt 480 Pixel hoch). Nur genannte Bilder: eines oder zwei groß unter der Antwort, mehr als Karten. Bilder mit Webadresse lädt der
-Chat nie, sie bleiben Links. Das Modell bekommt gesagt, dass es Dateien aus dem Web mit `curl` in den Ergebnisordner speichern soll (`piiFoldersNote`).
+Chat nie, sie bleiben Links. Dem Modell wird dazu nichts gesagt (Betreiber, 24.12.2026).
