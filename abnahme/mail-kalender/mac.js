@@ -149,6 +149,19 @@ function remove(data) {
   removeCalendar(Application('Calendar'), data.kalender, data.marke)
 }
 
+// Mail's window away again: it stayed behind Brain Agent, and the driver took its button »Antworten«
+// for the one of a question in the chat (mac-test, Beta 291: three cases of tiefenrecherche)
+function closeMail() {
+  try {
+    const Mail = Application('Mail')
+    if (!Mail.running()) return
+    for (const w of Mail.windows()) {
+      try { w.close() } catch (e) {}
+    }
+    Mail.quit()
+  } catch (e) {}
+}
+
 function create(data, mbox) {
   const Mail = Application('Mail')
   const box = localMade(Mail, data.ordner)
@@ -242,7 +255,9 @@ function run(argv) {
     if (action === 'zaehlen') return JSON.stringify(Object.assign({ ok: true, aktion: action }, count(data)))
     if (action === 'entfernen') {
       remove(data)
-      return JSON.stringify(Object.assign({ ok: true, aktion: action }, count(data)))
+      const left = count(data)
+      closeMail()
+      return JSON.stringify(Object.assign({ ok: true, aktion: action }, left))
     }
     if (action !== 'anlegen') throw new Error('anlegen, entfernen oder zaehlen')
     remove(data) // a run that broke off left something: start clean

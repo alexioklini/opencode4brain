@@ -8,7 +8,7 @@ const vm = require('vm')
 
 const [macJs, dataFile, scenario] = process.argv.slice(2)
 const data = JSON.parse(fs.readFileSync(dataFile, 'utf8'))
-const seen = { imports: 0, mailboxDeletes: 0, calendarDeletes: 0 }
+const seen = { imports: 0, mailboxDeletes: 0, calendarDeletes: 0, windowsClosed: 0, quits: 0 }
 
 function aeError() { return new Error('Fehler in der AppleEvent-Routine.') }
 
@@ -38,6 +38,10 @@ function add(name, subjects) {
 }
 
 const Mail = {
+  running: () => true,
+  // one window that closes, one behind a sheet that refuses
+  windows: () => [{ close: () => { seen.windowsClosed++ } }, { close: () => { throw aeError() } }],
+  quit: () => { seen.quits++ },
   mailboxes: () => top.slice(),
   make: ({ withProperties }) => { add(withProperties.name) },
   delete: (x) => {

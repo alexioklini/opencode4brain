@@ -362,6 +362,8 @@ class MacJs(unittest.TestCase):
             self.assertIn("Brain-Abnahme", got[key]["leer"])
         self.assertEqual(got["seen"]["mailboxDeletes"], 0)
         self.assertEqual(got["kalender"], 0)
+        # Mail is closed again after the clean-up, also with a window that refuses (mac-test, Beta 291)
+        self.assertEqual((got["seen"]["windowsClosed"], got["seen"]["quits"]), (2, 2))
 
     def test_fresh_imports_once_and_then_reuses_the_parked_mails(self):
         got = self.fake("frisch")
