@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 300,
+  "serial": 301,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-24",
   "setup": {
-    "version": "0.42.11",
+    "version": "0.42.12",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.11-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-darwin-arm64",
-        "sha256": "a58198d60ff020296df410c642ae411249f043c2c658494f4e21cbe743d3cc75",
+        "file": "brain-setup-0.42.12-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.12/brain-setup-darwin-arm64",
+        "sha256": "1c25fe8f49dc6dfcd5f7f65de7b85865c4e1e00cb39680ae2d39da4246b5461b",
         "size": 15307984
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.11-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-darwin-x64",
-        "sha256": "1bfd113f3089ced105cf618133b1fd4872978a222374f08aa7c502c0b1261835",
+        "file": "brain-setup-0.42.12-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.12/brain-setup-darwin-x64",
+        "sha256": "4ce8456a718c4f86e4b63585dfa7e760e8f3956b16b81db2f61cb6b9c5202091",
         "size": 16415680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-cli-windows-x64.zip",
-        "sha256": "ca6c4cf63a0fc5ab7ec0e6a7514c50f048cc8d45985fe42fff5c1596190c6315",
-        "size": 8004826
+        "file": "brain-setup-cli-0.42.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.12/brain-setup-cli-windows-x64.zip",
+        "sha256": "6dcbc20cd1574a065c36a8802dc36c9b8c681bdacec3b9e15aaf2234ddc290e8",
+        "size": 8004828
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-cli-windows-arm64.zip",
-        "sha256": "266f95e8a897774c94f69871794611b88b7f4acb4fd55dfc012a0f18ff266394",
-        "size": 7450082
+        "file": "brain-setup-cli-0.42.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.12/brain-setup-cli-windows-arm64.zip",
+        "sha256": "3a74724635b39464883973ec96f36a833f2c4c7bf88e6b164dd20d567f133a6e",
+        "size": 7450667
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-app-windows-x64.zip",
-        "sha256": "e2496781f4d53101e9bf568b203585b8c7cbf96d9014ee5f3276e2669f18b4d3",
-        "size": 8004787
+        "file": "brain-setup-app-0.42.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.12/brain-setup-app-windows-x64.zip",
+        "sha256": "022005cf4852de6e95e275e8a98b2506ce9f8b80b558c7e4bb32bbd7b5153b7f",
+        "size": 8005339
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-app-windows-arm64.zip",
-        "sha256": "8f21eac45a22997c4030406581933adfa9878db7b1cd31f0e4708c9ea4eb7f81",
-        "size": 7450080
+        "file": "brain-setup-app-0.42.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.12/brain-setup-app-windows-arm64.zip",
+        "sha256": "d431d7d0846b9209e225802b5650fb16c6a99f503c944e9f5307ecc05e9fc2d4",
+        "size": 7450298
       }
     }
   },
@@ -592,6 +592,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 301,
+      "datum": "2026-12-24",
+      "titel": "Diagramme in laufenden Antworten",
+      "punkte": [
+        {
+          "titel": "Diagramme in laufenden Antworten",
+          "text": "Erscheint in einer Antwort ein Diagramm, während sie geschrieben wird, läuft der Chat danach weiter mit."
+        }
+      ]
+    },
     {
       "beta": 300,
       "datum": "2026-12-24",
@@ -1507,29 +1518,6 @@
         {
           "titel": "Belege genauer",
           "text": "Widersprüche zeigen die Quelle, die in der Aussage genannt wird. Steht das Jahr nur im Titel, zeigt das Zitat es dazu. Wörtliche Zitate gelten als belegt."
-        }
-      ]
-    },
-    {
-      "beta": 257,
-      "datum": "2026-12-21",
-      "titel": "Belege in der Titelleiste",
-      "punkte": [
-        {
-          "titel": "Knopf »Belege«",
-          "text": "Oben neben »Sicherheit« zeigt »Belege« per Farbe, wie gut die Antworten des Chats belegt sind: grün alles belegt, orange etwas ohne Beleg, rot ein Widerspruch. Ein Klick zeigt die Fundstellen und startet auf Wunsch »Gründlich prüfen«."
-        },
-        {
-          "titel": "Ruhiger Chat",
-          "text": "Unter einer Antwort steht nur noch ein kleiner farbiger Punkt mit der Zahl offener Stellen."
-        },
-        {
-          "titel": "PDFs als Quelle",
-          "text": "Aussagen aus PDF-Dateien werden jetzt mit Zitat und Seite belegt."
-        },
-        {
-          "titel": "Schneller",
-          "text": "Die Prüfung dauert höchstens 20 Sekunden, sonst steht »nicht geprüft« da."
         }
       ]
     }
