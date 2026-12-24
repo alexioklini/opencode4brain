@@ -157,7 +157,7 @@
         },
         {
           "titel": "Vollständig löschen",
-          "text": "Von einem gelöschten Chat bleiben auch in der Datenbank keine Textreste zurück. Brain Agent räumt sie weg, sobald gerade kein Chat arbeitet."
+          "text": "Mit einem gelöschten Chat verschwinden auch die gespeicherten Ausgaben seiner Befehle und alle Textreste in der Datenbank. Brain Agent räumt sie weg, sobald gerade kein Chat arbeitet."
         },
         {
           "titel": "Belege",
@@ -193,10 +193,6 @@
         {
           "titel": "Belege nach Recherchen",
           "text": "Was Rechercheure und Experten gelesen haben, gilt als gelesen. Die falschen roten Hinweise »Quelle nicht gelesen« entfallen."
-        },
-        {
-          "titel": "Gründlicher löschen",
-          "text": "Mit einem Chat verschwinden jetzt auch die gespeicherten Ausgaben seiner Befehle. Ältere Reste räumt Brain Agent nach sieben Tagen weg."
         }
       ]
     },

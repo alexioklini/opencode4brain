@@ -1,7 +1,8 @@
 # Was beim Löschen eines Chats sonst noch weggeht
 
-- **Befehlsausgaben** (ab setup 0.42.5, `setup/chat_ausgaben.go`): opencode schreibt je Befehl eine Datei `shell/<…>/sh_….out` und lässt sie liegen.
-  Sie gehen mit dem Chat, alles nicht mehr Beschriebene nach 7 Tagen.
+- **Befehlsausgaben** (`setup/chat_ausgaben.go`, wirksam ab setup 0.42.6): opencode schreibt je Befehl eine Datei `shell/<…>/sh_….out` und lässt sie
+  liegen. Nur Hintergrundbefehle nennen sie im Chat; die übrigen werden über die Zeit zugeordnet, in der der Befehl lief (am echten Dienst geprüft: 6 von
+  6). In 0.42.5 griff nur das Aufräumen nach Tagen. Alles, was 48 Stunden nicht mehr beschrieben wurde, geht ohnehin.
 - **Datenbank** (ab setup 0.42.6, `setup/chat_db.go`): opencode löscht die Zeilen, ihr Text blieb in freien Seiten von `opencode.db` und im
   Schreibprotokoll (gemessen: 354 Stellen eines erfundenen Textes). `VACUUM` und `wal_checkpoint(TRUNCATE)` mit dem Python des Geräts entfernen
   sie, auch bei laufendem Dienst. Einmal nach dem ersten Start, dann nach Löschungen (stündlicher Versuch, solange etwas offen ist), gleich nach einer

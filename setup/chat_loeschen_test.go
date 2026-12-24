@@ -58,7 +58,7 @@ func newDeleteWorld(t *testing.T) *deleteWorld {
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/session/ses_") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/api/session/"), "/"):
 			data(fmt.Sprintf(`{"id":%q}`, strings.TrimPrefix(r.URL.Path, "/api/session/")))
 		case strings.HasSuffix(r.URL.Path, "/message"):
-			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"},{"type":"tool","state":{"metadata":{"shell":"sh_2942865fe001mkgLA8ilR9UqGT"}}}]}]`)
+			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"},{"type":"tool","state":{"metadata":{"shellID":"sh_2942865fe001mkgLA8ilR9UqGT"}}}],"content":[{"type":"tool","name":"shell","state":{"status":"completed","metadata":{"exit":0}},"time":{"created":1797782109325,"ran":1797782109330,"completed":1797782109724}}]}]`)
 		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/api/session/"):
 			w.deleted = append(w.deleted, strings.TrimPrefix(r.URL.Path, "/api/session/"))
 			rw.WriteHeader(204)
@@ -138,11 +138,16 @@ func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	printed, others := filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_2942865fe001mkgLA8ilR9UqGT.out"), filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_andererChat000001.out")
 	put(t, printed, "ps aux …")
 	put(t, others, "anderer Chat")
+	// a normal command: nothing in the chat names its file, only the time it ran
+	normal := filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_normalerBefehl0001.out")
+	put(t, normal, "Testserver")
+	ran := time.UnixMilli(1797782109600)
+	os.Chtimes(normal, ran, ran)
 	done, err := w.srv.deleteChat("ses_chat", chatDeleteHow{Bin: true, Work: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if exists(printed) || !exists(others) {
+	if exists(printed) || exists(normal) || !exists(others) {
 		t.Errorf("what its commands printed stays, or another chat's went: %v %v", exists(printed), exists(others))
 	}
 	old := w.srv.base.now().Add(-8 * 24 * time.Hour)
