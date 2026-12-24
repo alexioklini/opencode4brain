@@ -12,13 +12,13 @@ const QUE_MAX_FILES = 100
 const QUE_MAX_BYTES = 60 * 1024 * 1024
 const QUE_TIMEOUT = 90000
 const QUE_PICTURES = /\.(tiff?|jpe?g|png)$/i
-const QUE_ENDINGS = /\.(pdf|docx?|xlsx?|pptx?|tiff?|jpe?g|png|txt|xml|html?|msg|rtf|csv)$/i
+const QUE_ENDINGS = /\.(pdf|docx?|xlsx?|pptx?|tiff?|jpe?g|png|txt|xml|html?|msg|rtf|csv|gif|ppt|json|eml)$/i
 
 /** A file name of the connector as one of this device: no folders, no signs Windows refuses. */
 function queName(name, fallback) {
   const clean = String(name || "").replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "").trim()
   const ending = (/\.[A-Za-z0-9]{2,5}$/.exec(clean) || [""])[0]
-  const stem = clean.slice(0, clean.length - ending.length).slice(0, 100).trim()
+  const stem = clean.slice(0, clean.length - ending.length).slice(0, 48).trim()
   return stem ? stem + ending.toLowerCase() : fallback + ending.toLowerCase()
 }
 
@@ -91,7 +91,8 @@ function createQuellen(deps) {
         files = [whole]
       } catch {}
     }
-    return "Saved on this computer:\n" + files.map(shown).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
+    // short, from the chat's folder: a small model copied the long path wrong in 3 of 3 runs (canto, 24.12.2026)
+    return "Saved in this chat's folder:\n" + files.map((one) => shown(path.relative(chat, one))).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
   }
   return {
     async after(input) {

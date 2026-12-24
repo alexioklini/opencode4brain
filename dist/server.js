@@ -6131,7 +6131,7 @@ const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
 // one line, the whole answer: why a file or the database cannot be read, and what the user can do
 const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
 // one line, the whole answer, or a line below a list: which names there are, what was not shown
-const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b)[^\n]{0,1500}$/
+const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b|Document \d+ has no such file|These are the first \d+ of \d+; tell the user)[^\n]{0,1500}$/
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
 const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
@@ -9967,13 +9967,13 @@ const QUE_MAX_FILES = 100
 const QUE_MAX_BYTES = 60 * 1024 * 1024
 const QUE_TIMEOUT = 90000
 const QUE_PICTURES = /\.(tiff?|jpe?g|png)$/i
-const QUE_ENDINGS = /\.(pdf|docx?|xlsx?|pptx?|tiff?|jpe?g|png|txt|xml|html?|msg|rtf|csv)$/i
+const QUE_ENDINGS = /\.(pdf|docx?|xlsx?|pptx?|tiff?|jpe?g|png|txt|xml|html?|msg|rtf|csv|gif|ppt|json|eml)$/i
 
 /** A file name of the connector as one of this device: no folders, no signs Windows refuses. */
 function queName(name, fallback) {
   const clean = String(name || "").replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "").trim()
   const ending = (/\.[A-Za-z0-9]{2,5}$/.exec(clean) || [""])[0]
-  const stem = clean.slice(0, clean.length - ending.length).slice(0, 100).trim()
+  const stem = clean.slice(0, clean.length - ending.length).slice(0, 48).trim()
   return stem ? stem + ending.toLowerCase() : fallback + ending.toLowerCase()
 }
 
@@ -10046,7 +10046,8 @@ function createQuellen(deps) {
         files = [whole]
       } catch {}
     }
-    return "Saved on this computer:\n" + files.map(shown).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
+    // short, from the chat's folder: a small model copied the long path wrong in 3 of 3 runs (canto, 24.12.2026)
+    return "Saved in this chat's folder:\n" + files.map((one) => shown(path.relative(chat, one))).join("\n") + "\nRead it now like any other document (skill office-files; txt, xml and csv with `read`). Do not call this tool again for the same document."
   }
   return {
     async after(input) {

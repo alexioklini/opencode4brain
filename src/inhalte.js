@@ -294,7 +294,7 @@ const INH_OUR_ERROR = /^(TAMBAS|OnBase's database) refused the query: /
 // one line, the whole answer: why a file or the database cannot be read, and what the user can do
 const INH_OUR_REFUSAL = /^(The (file|PDF|connector|SQL Server)|This connector|No OnBase login|OnBase refused the login)[^\n]{0,400}\b(tell the user to (open the document in OnBase|inform IT)[^\n]{0,120}|Tell the user; do not retry[^\n]{0,40})\.?$/i
 // one line, the whole answer, or a line below a list: which names there are, what was not shown
-const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b)[^\n]{0,1500}$/
+const INH_OUR_HINT = /^(No (document type|queue|workflow|keyword) "[^"\n]{0,120}"|Several keywords fit "|Name the keyword that holds the value|"[^"\n]{0,80}" needs a value, e\.g\.|Not shown: |No document type is called "|Per document type\b|Document \d+ has no such file|These are the first \d+ of \d+; tell the user)[^\n]{0,1500}$/
 const INH_OUR_HEAD = /^(Keyword|Workflows): /
 const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/

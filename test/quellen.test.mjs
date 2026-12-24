@@ -36,7 +36,7 @@ test("a document lands in the chat's folder; the model reads its path and never 
   const text = await w.run([{ token: token("a"), name: "Vertrag: Muster/GmbH.pdf", bytes: 16 }])
   const file = path.join(w.folder, "123 Vertrag Muster GmbH.pdf")
   assert.equal(fs.readFileSync(file, "utf8"), "%PDF-1.7 Vertrag")
-  assert.ok(text.includes(file) && text.startsWith("Document 123") && !text.includes(token("a")) && !text.includes("BRAIN-DATEI") && !text.includes("Only Brain Agent"), text)
+  assert.ok(text.includes(path.join(".opencode", "quellen", "ses_1", "123 Vertrag Muster GmbH.pdf")) && !text.includes(w.chat) && text.startsWith("Document 123") && !text.includes(token("a")) && !text.includes("BRAIN-DATEI") && !text.includes("Only Brain Agent"), text)
   assert.deepEqual(w.asked, [["/brain/datei", token("a")]])
 })
 
