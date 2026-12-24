@@ -47,7 +47,7 @@ class Diagramm(unittest.TestCase):
     def test_errors_in_one_line(self):
         with tempfile.TemporaryDirectory() as t:
             f = Path(t) / "x.json"
-            for text, want in (("{", "no valid JSON"), ("{}", "no boxes"), ('{"knoten":["A"],"pfeile":["A"]}', "an arrow must be"), (json.dumps({"knoten": [str(i) for i in range(61)]}), "too many")):
+            for text, want in (("{\"a", "no valid JSON"), ("{", "no boxes"), ("{}", "no boxes"), ('{"knoten":["A"],"pfeile":["A"]}', "an arrow must be"), (json.dumps({"knoten": [str(i) for i in range(61)]}), "too many")):
                 f.write_text(text, encoding="utf-8")
                 r = subprocess.run([sys.executable, str(SCRIPTS / "diagramm.py"), str(f)], capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(r.returncode, 1)
