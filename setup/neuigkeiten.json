@@ -6,7 +6,10 @@
       "highlights": [
         "Die Neuigkeiten sind nach Version geordnet, mit den Highlights zuerst.",
         "»Belege« prüft auch die Zahlen in Ansichten."
-      ]
+      ],
+      "version": 120,
+      "bis": 292,
+      "datum": "2026-12-24"
     },
     {
       "version": 119,

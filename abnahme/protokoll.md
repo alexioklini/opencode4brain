@@ -1468,3 +1468,4 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-24 | 292 | mac-test | tambas-kurz | 3/3 ok | 6cac8c86-da29-4869-8bbe-ac2e0ea5baeb | ohne Wiederholung; Fensterfälle fehlen im Router (Treiber auf dem iMac: »Router nicht erreichbar«) |
 | 2026-12-24 | 292 | mac-test | besprechung-kurz | 3/3 ok | 6cac8c86-da29-4869-8bbe-ac2e0ea5baeb | ohne Wiederholung; Fensterfälle fehlen im Router (Treiber auf dem iMac: »Router nicht erreichbar«) |
 | 2026-12-24 | 292 | mac-test | skills-wissen-kurz | 5/5 ok | 6cac8c86-da29-4869-8bbe-ac2e0ea5baeb | ohne Wiederholung; Fensterfälle fehlen im Router (Treiber auf dem iMac: »Router nicht erreichbar«) |
+| 2026-12-24 | 292 | – | alle 12 Bereiche der Gruppe »Abnahme« | freigegeben als stable 120 |  | regulär durch die Freigabesperre; Fensterfälle der letzten acht Bereiche fehlen im Router (iMacs erreichten ihn nicht) |
