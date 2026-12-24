@@ -126,7 +126,7 @@ class Build(Case):
     def test_bars_start_at_zero(self):
         import zipfile
         spec = lambda values: {"datei": "z.xlsx", "blaetter": [{"name": "A", "tabelle": {"daten": values, "spalten": ["N", "W"]}, "diagramm": {"art": "balken", "x": "N", "y": ["W"]}}]}
-        for values, want in (([["a", 90], ["b", 100]], True), ([["a", -5], ["b", 100]], False)):
+        for values, want in (([["a", 90], ["b", 100]], True), ([["a", -5], ["b", 100]], False), ([["a", 20], ["b", 100]], False)):
             self.run_spec(spec(values))
             self.assertEqual('<c:min val="0"/>' in zipfile.ZipFile(self.dir / "z.xlsx").read("xl/charts/chart1.xml").decode(), want)
 

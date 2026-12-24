@@ -229,6 +229,8 @@ button { font: inherit; color: inherit; }
 .vs-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; min-width: 0; }
 .vs-view { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; height: 140px; padding: 0; border: 0; border-bottom: 1px solid var(--line); background: var(--soft); color: var(--text); overflow: hidden; text-align: left; font: inherit; cursor: zoom-in; position: relative; }
 .vs-view img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vs-view iframe.vs-mini { width: 400%; height: 560px; border: 0; transform: scale(.25); transform-origin: 0 0; pointer-events: none; flex: none; background: #fff; }
+.vs-body.vs-frame { padding: 0; display: flex; } .vs-seite { flex: 1; border: 0; width: 100%; min-height: 60vh; background: #fff; }
 .vs-view.vs-page img { object-fit: cover; object-position: top; }
 .vs-view.vs-play { cursor: default; align-items: center; justify-content: center; }
 .vs-view audio { width: calc(100% - 16px); } .vs-view video { width: 100%; height: 100%; }

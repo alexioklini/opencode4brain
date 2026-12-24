@@ -1172,7 +1172,7 @@ def write(book, path):
                 right = any(isinstance(v, (int, float)) for v in sample) and not t.quer
                 year = t.quer and k == 0
                 put(*((t.top + k, t.left) if t.quer else (t.top, t.left + k)), c["titel"], bold=True, **({"bg_color": "#123A54", "font_color": "#FFFFFF"} if not t.quer or k == 0 else {}),
-                    **({"align": "right"} if right else {}), **({} if t.quer else {"text_wrap": False}))
+                    **({"align": "right", "indent": 2 if t.n and len(s["_tabellen"]) == 1 and not t.quer else 0} if right else {}), **({} if t.quer else {"text_wrap": False}))
                 code = fmt_code(c["format"])
                 for i in range(t.n):
                     v = t.value(c, i)
@@ -1270,8 +1270,11 @@ def make_chart(wb, book, s, d):
         names = {"num_format": fmt_code(x["format"]), "major_gridlines": {"visible": False}, **({"interval_unit": max(1, t.n // 15)} if t.n > 20 else {})}
         if "€" in code and max((abs(v) for y in ys for v in t.values(y["titel"]) if isinstance(v, (int, float))), default=0) >= 2e6:
             value["num_format"] = '#,##0.0,," Mio. €"'                 # full figures run into each other
-        # bars and areas start at zero: cut off, a small difference looks like a big one
-        if base != "line" and all(v >= 0 for y in ys for v in t.values(y["titel"]) if isinstance(v, (int, float))):
+        # Bars and areas start at zero: cut off, a small difference looks like a big one. Excel does so by
+        # itself unless all values lie close together; only then it is fixed, for a fixed zero hides bars
+        # that turn negative when an input changes (win-test, Beta 293)
+        shown = [v for y in ys for v in t.values(y["titel"]) if isinstance(v, (int, float))]
+        if base != "line" and shown and min(shown) > 0.75 * max(shown) > 0:
             value["min"] = 0
         if base == "bar":                                              # the first row on top
             chart.set_x_axis({**value, "label_position": "high"})

@@ -832,7 +832,12 @@
     if (!box) { fill(el, m); return; }
     if (p.type === 'reasoning') {
       var body = box.querySelector('.cv-think-body');
-      if (body) { body.textContent = p.text || ''; body.scrollTop = body.scrollHeight; }
+      if (body) {
+        // follows the newest thought, unless the user scrolled up in it (mac-test, Beta 293)
+        var end = body.scrollHeight - body.scrollTop - body.clientHeight < 24, at = body.scrollTop;
+        body.textContent = p.text || '';
+        body.scrollTop = end ? body.scrollHeight : at;
+      }
       return;
     }
     var stable = box.querySelector('.cv-stable'), tail = box.querySelector('.cv-tail');

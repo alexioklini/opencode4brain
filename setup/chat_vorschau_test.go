@@ -83,6 +83,20 @@ func TestPreviewOnlyOwnResults(t *testing.T) {
 			t.Errorf("%s: %d", path, w.Code)
 		}
 	}
+	// a page the chat made: may calculate, reaches nothing
+	page := h.file("seite.html", "<h1>Kredit</h1>", true)
+	if got := list("ses_1", page); len(got) != 1 || got[0].Kind != "seite" {
+		t.Fatalf("%+v", got)
+	}
+	csp := h.get("datei", page, "").Header().Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'none'", "form-action 'none'", "sandbox allow-scripts"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("page without %q: %s", want, csp)
+		}
+	}
+	if strings.Contains(csp, "allow-same-origin") || strings.Contains(csp, "http") {
+		t.Errorf("a page reaches too far: %s", csp)
+	}
 	// noted, but a link by now
 	os.Remove(own)
 	if err := os.Symlink(other, own); err == nil {

@@ -2916,3 +2916,7 @@ die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PD
 (auch 1–2 Pixel vom Trackpad oder vom sanften Mausrad unter Windows), gleicht auf dem Mac Höhenänderungen selbst aus (WebKit kann kein
 `overflow-anchor`) und setzt nach dem Neuzeichnen einer Nachricht die Stelle zurück. Tabellen in Ansichten haben im Chat keine eigene
 Scrollfläche mehr. Ein fehlerhafter Versuch einer Ansicht verschwindet, sobald die korrigierte steht (`bvTidy`).
+
+**HTML-Seiten in der Vorschau (ab 0.42.5).** Vom Chat erzeugte `.html`-Dateien bekommen eine Karte (klein ohne Skripte) und laufen groß im
+Chat. Schutz: eigener Ursprung (`sandbox allow-scripts`), `default-src 'none'` in der Antwort von `/__brain/datei`, dazu verhindert die Regel der
+Chatseite (`default-src 'self'` gilt auch für Rahmen), dass die Seite sich selbst woandershin lenkt. Test mit Gegenprobe: `vorschau-browser.test.mjs`.

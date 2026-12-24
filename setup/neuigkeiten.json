@@ -147,6 +147,29 @@
   ],
   "eintraege": [
     {
+      "beta": 294,
+      "datum": "2026-12-24",
+      "titel": "Erklärseiten im Chat",
+      "punkte": [
+        {
+          "titel": "Erklärseiten im Chat",
+          "text": "Eine erstellte Seite siehst du als Vorschau unter der Antwort. Ein Klick öffnet sie groß, die Regler funktionieren gleich im Chat. Die Seite kann dabei nichts ins Internet senden."
+        },
+        {
+          "titel": "Gedanken lesen",
+          "text": "Scrollst du in »Denkt nach …« nach oben, bleibt die Stelle stehen."
+        },
+        {
+          "titel": "Diagramme in Excel",
+          "text": "Balken bleiben sichtbar, auch wenn ein Ergebnis nach einer Änderung negativ wird. Überschriften werden nicht mehr vom Filterknopf verdeckt."
+        },
+        {
+          "titel": "Weniger falsche Sperren",
+          "text": "Pfade mit Leerzeichen im Ordner des Chats lösen keine Sperre mehr aus."
+        }
+      ]
+    },
+    {
       "beta": 293,
       "datum": "2026-12-24",
       "titel": "Excel, Auswertungen und Erklärseiten",

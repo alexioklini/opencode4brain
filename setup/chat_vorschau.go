@@ -39,6 +39,7 @@ var previewKinds = map[string][2]string{
 	".mp3": {"ton", "audio/mpeg"}, ".wav": {"ton", "audio/wav"}, ".m4a": {"ton", "audio/mp4"}, ".ogg": {"ton", "audio/ogg"},
 	".mp4": {"video", "video/mp4"}, ".webm": {"video", "video/webm"}, ".mov": {"video", "video/quicktime"},
 	".pdf": {"pdf", ""}, ".xlsx": {"tabelle", ""}, ".xlsm": {"tabelle", ""}, ".csv": {"tabelle", ""}, ".tsv": {"tabelle", ""},
+	".html": {"seite", "text/html; charset=utf-8"}, ".htm": {"seite", "text/html; charset=utf-8"},
 	".docx": {"text", ""}, ".pptx": {"text", ""}, ".md": {"text", ""}, ".txt": {"text", ""},
 }
 
@@ -147,6 +148,12 @@ func (p *chatProxy) previewRaw(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-cache")
 	// an SVG may hold scripts and addresses: opened on its own it runs and loads nothing
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox")
+	if kind[0] == "seite" {
+		// A page the chat made (sliders, charts) may calculate, in an origin of its own and without any
+		// address: it reaches neither Brain Agent nor the network. The chat view's own policy keeps its
+		// frame from going elsewhere.
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts")
+	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
 

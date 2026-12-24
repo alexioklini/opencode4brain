@@ -6,8 +6,8 @@
 (function () {
   'use strict';
   var SHOWN = 4;                 // cards before »Weitere anzeigen«
-  var ORDER = ['png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'md', 'txt', 'mp4', 'webm', 'mov', 'mp3', 'm4a', 'wav', 'ogg'];
-  var WORDS = { bild: 'Bild', pdf: 'PDF', tabelle: 'Tabelle', text: 'Dokument', ton: 'Ton', video: 'Video' };
+  var ORDER = ['html', 'htm', 'png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'pdf', 'docx', 'pptx', 'xlsx', 'xlsm', 'csv', 'tsv', 'md', 'txt', 'mp4', 'webm', 'mov', 'mp3', 'm4a', 'wav', 'ogg'];
+  var WORDS = { seite: 'Interaktive Seite', bild: 'Bild', pdf: 'PDF', tabelle: 'Tabelle', text: 'Dokument', ton: 'Ton', video: 'Video' };
   var asked = {};                // session + paths → Promise of the files
   var content = {};              // session + path + size + page → Promise of the content
   var unfolded = {};             // message id → all cards shown
@@ -84,6 +84,11 @@
       box.appendChild(img);
       return;
     }
+    if (f.art === 'seite') {     // as it looks; its scripts run only when it is opened large
+      var fr = el('iframe', 'vs-mini'); fr.setAttribute('sandbox', ''); fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); fr.loading = 'lazy'; fr.src = rawUrl(session, f);
+      box.appendChild(fr);
+      return;
+    }
     if (f.art === 'ton' || f.art === 'video') {
       var play = el(f.art === 'ton' ? 'audio' : 'video'); play.controls = true; play.preload = 'metadata'; play.src = rawUrl(session, f);
       box.classList.add('vs-play');
@@ -152,6 +157,11 @@
     document.body.appendChild(over);
     x.focus();
     if (f.art === 'bild') { var img = el('img', 'vs-big'); img.alt = f.name; img.src = rawUrl(session, f); body.appendChild(img); return; }
+    if (f.art === 'seite') {
+      var fr = el('iframe', 'vs-seite'); fr.setAttribute('sandbox', 'allow-scripts'); fr.title = f.name; fr.src = rawUrl(session, f);
+      body.classList.add('vs-frame'); body.appendChild(fr);
+      return;
+    }
     var page = 1;
     var draw = function () {
       body.textContent = ''; body.classList.add('vs-load');
