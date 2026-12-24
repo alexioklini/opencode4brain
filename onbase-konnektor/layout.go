@@ -169,6 +169,25 @@ func (k keyword) places(schema string) ([]place, error) {
 	return out, nil
 }
 
+// once: the places for adding up. OnBase may keep a value of a group in the keyword's own table as well:
+// there it counts only where no group of
+// the same document holds the same value, or the sum was twice the amount.
+func once(schema string, places []place, k keyword) []place {
+	if len(places) < 2 || k.onlyGroups {
+		return places
+	}
+	out := append([]place(nil), places...)
+	own := out[0]
+	var not []string
+	for _, g := range k.groups {
+		not = append(not, fmt.Sprintf("SELECT 1 FROM %s.%s kg WHERE kg.itemnum = own.itemnum AND kg.kg%d = own.val", schema, g.name(), k.num))
+	}
+	out[0].from = fmt.Sprintf("(SELECT own.itemnum, own.val FROM (SELECT %s AS itemnum, %s AS val FROM %s) own WHERE NOT EXISTS (%s)) kv",
+		own.item, own.value, own.from, strings.Join(not, ") AND NOT EXISTS ("))
+	out[0].item, out[0].value, out[0].shown = "kv.itemnum", "kv.val", "kv.val"
+	return out
+}
+
 func (g groupTable) shown(num int64) string {
 	if g.keywords[num] {
 		return fmt.Sprintf("COALESCE(kg.kgcs%[1]d, kg.kg%[1]d)", num)

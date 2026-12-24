@@ -1,8 +1,9 @@
 package main
 
 // What a caller may see. One place for both ways in (MCP and REST): service.source asks for the rights
-// once per call, and every query of the shared layer (source.go) carries them. Today everybody who gets
-// through the sign-in sees everything, as before; rights per team only need another service.rights.
+// once per call, and every query of the shared layer (source.go) carries them. Without
+// zugriff in the settings everybody who gets through the sign-in sees everything; with it zugriff.go
+// puts the rights of the person's teams in.
 
 import (
 	"strconv"
@@ -13,6 +14,7 @@ import (
 type caller struct {
 	person         int64 // the LLM router's user, 0 without dienst.router
 	user, password string
+	teams          []string // the names of the person's teams, from the router
 }
 
 type rights struct {
@@ -20,6 +22,7 @@ type rights struct {
 	doctypes  []int64
 	workflows []int64
 	free      bool // onbase_query and the lists of tables and columns; only counts when limited
+	closed    bool // everything, but no free queries
 }
 
 func everything(caller) (rights, error) { return rights{}, nil }
@@ -58,7 +61,7 @@ func (r rights) flows(column string) string { // column: a workflow's number
 	return inList(column, r.workflows)
 }
 
-func (r rights) query() bool { return !r.limited || r.free }
+func (r rights) query() bool { return (!r.limited && !r.closed) || r.free }
 
 // and joins conditions, leaving out empty ones; all of them with a leading AND.
 func and(conds ...string) string {

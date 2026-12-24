@@ -77,6 +77,7 @@ type config struct {
 	Rest    restConfig    `json:"rest"`
 	Dienst  dienstConfig  `json:"dienst"`
 	Grenzen grenzenConfig `json:"grenzen"`
+	Zugriff zugriffConfig `json:"zugriff"` // rights per team (zugriff.go)
 }
 
 func loadConfig(path string) (*config, error) {
@@ -174,6 +175,9 @@ func parseConfig(data []byte) (*config, error) {
 		return nil, errors.New("Einstellungen: onbase.inhalt_max_bytes und onbase.datei_max_bytes höchstens 1 GB")
 	case c.Rest.ProMinute < 1 || c.Rest.Gleichzeitig < 1:
 		return nil, errors.New("Einstellungen: rest.aufrufe_pro_minute und rest.gleichzeitig müssen größer als 0 sein")
+	}
+	if err := c.Zugriff.check(d.Router); err != nil {
+		return nil, err
 	}
 	return &c, nil
 }

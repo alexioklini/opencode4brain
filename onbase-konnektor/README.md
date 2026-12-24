@@ -11,7 +11,7 @@ Aufbau wie der [TAMBAS-Konnektor](../tambas-konnektor/README.md): Go, eine Datei
 installiert sich als Windows-Dienst, jede Person trägt in Brain Agent ihr eigenes SQL-Login ein
 (**Konnektoren → OnBase → Zugangsdaten**), das Manifest bringt den Konnektor auf die Geräte.
 
-Version: `VERSION` (1.3.0).
+Version: `VERSION` (1.4.0).
 
 ## Einrichten auf dem Windows-Server
 
@@ -56,6 +56,7 @@ Schnelltest: `Invoke-RestMethod http://<Server>:8791/health`.
 | `rest.aktiv` | die REST-Schnittstelle anbieten | `false` |
 | `rest.aufrufe_pro_minute`, `rest.gleichzeitig` | REST-Aufrufe je Person und Minute; gleichzeitig über alle | 120, 8 |
 | `dienst.*` | wie beim TAMBAS-Konnektor (Host, Port, TLS, Router, öffentliche Adresse, Protokoll) | Port 8791 |
+| `zugriff.*` | wer was sieht, je Team, siehe [Zugriff je Team](#zugriff-je-team) | `aus` |
 | `grenzen.zeilen`, `grenzen.zeilen_max` | Zeilen je Antwort | 200, 2000 |
 | `grenzen.zellen_breite` | Zeichen je Feld | 200 |
 | `grenzen.sperre_versuche`, `grenzen.sperre_sekunden` | nach so vielen abgelehnten Anmeldungen einer Person so lange Pause | 5, 300 |
@@ -87,6 +88,9 @@ Kundennummer, nur nicht mehr aktive, oder aktive, die nicht zur Abfrage passen. 
 **Stichwortgruppen (ab 1.1.0):** Stichwörter einer Gruppe liegen in OnBase in eigenen Tabellen (`keygroupdata<n>`, `keyrecorddata<n>`).
 Der Konnektor liest einmal je Stunde nach, welche es gibt, und sucht und zeigt ihre Werte mit; bis 1.0.2 fehlten sie. Ebenso gefunden
 werden jetzt Stichwörter vom Datentyp 12 (Groß-/Kleinschreibung, zwei Tabellen).
+
+**Zählung in Workflows (ab 1.4.0):** `hsi.wflog` behält offene Aufenthalte gelöschter und ausgelagerter Dokumente. Gezählt und gezeigt werden nur aktive Dokumente;
+bis 1.3.0 waren »jetzt in der Warteschlange« und die längste Wartezeit deshalb oft viel zu hoch.
 
 Antworten sind tabulatorgetrennt mit Zeilenzahl. Ein offener Aufenthalt in einer Warteschlange hat in
 `hsi.wflog` das Austrittsdatum 1964-01-01 (leeres Datum in OnBase): so erkennt der Konnektor, wo ein
@@ -128,6 +132,32 @@ Mit `onbase.file-access: "dummy"` (ab 1.3.0) lässt sich der ganze Weg bis zur A
 
 Nicht geprüft sind damit Netz, Rechte auf der Freigabe und ob die Dateien gepackt sind. `pruefe` zeigt bei jeder Einstellung die Ablagen aus der
 Datenbank und die Art ihres Pfads, mit `ja` auch, ob sie erreichbar sind.
+
+## Zugriff je Team
+
+Ab 1.4.0. Der Konnektor fragt den LLM-Router (`dienst.router`), wer anfragt und in welchen Teams die Person ist, und zeigt nur, was diese Teams dürfen.
+
+```json
+"zugriff": {
+  "modus": "protokoll",
+  "teams": {
+    "Kredit": { "onbase_gruppen": ["GRUPPE_KREDIT"] },
+    "Service": { "dokumenttypen": ["Konto - *"], "workflows": ["Kontoeröffnung"] },
+    "Archiv-Leitung": { "alles": true }
+  }
+}
+```
+
+- **`modus`:** `aus` (Vorgabe); `protokoll`: nichts gesperrt, das Protokoll nennt je Aufruf, wie viele Dokumenttypen und Workflows erlaubt wären; `pruefen`: gilt.
+- **`onbase_gruppen`:** Das Team bekommt, was diese OnBase-Benutzergruppen dürfen, aus `usergroupconfig` (Dokumenttypen) und `userglc` (Workflows) gelesen.
+  Eine Änderung in OnBase wirkt nach höchstens fünf Minuten. Hyland beschreibt diese Tabellen nicht: Vor `pruefen` an einigen Personen mit dem OnBase-Client vergleichen.
+- **`dokumenttypen`, `workflows`:** Namen, `*` steht für beliebigen Text. Mehrere Teams und Angaben addieren sich.
+- **`alles`:** ohne Grenze; `freie_abfragen` (nur zusammen mit `alles`) erlaubt dazu die SQL-Werkzeuge, wenn `onbase.freie_abfragen` an ist.
+- **Im Zweifel nichts:** kein zugeordnetes Team, eine unbekannte Gruppe, nicht lesbare Rechte oder eine Gruppe mit Sicherheits-Stichwörtern (die der Konnektor
+  nicht anwenden kann) geben keinen Zugriff. Ein Dokument ohne Recht ist »nicht vorhanden«.
+- **Grenzen:** Rechte einzelner Personen und einzelner Warteschlangen wertet der Konnektor nicht aus; der Leitfaden mit den Namen der Dokumenttypen ist für alle gleich.
+- **Voraussetzung:** Das Manifest muss den Nutzerschlüssel mitschicken (`onbase-konnektor.exe manifest` mit gesetztem `dienst.router`). Ohne TLS geht er im Klartext durchs Netz.
+  Solange das SQL-Login auf den Geräten liegt, kommt man damit auch am Konnektor vorbei an die Datenbank; danach ein Dienstkonto (`sql.anmeldung: windows`).
 
 ## REST-Schnittstelle
 
@@ -191,8 +221,8 @@ gespeicherten Abfragen steht dort nicht und fehlt deshalb.
 
 ## Sicherheit
 
-- **Eine Stelle für Rechte:** `service.source` meldet an und fragt `service.rights`, was die Person sehen darf; jede Abfrage der gemeinsamen Schicht trägt
-  das mit, für MCP und REST (`rights.go`). Vorgabe wie bisher: wer sich anmelden kann, sieht alles. Rechte je Team gibt es noch nicht.
+- **Eine Stelle für Rechte:** `service.source` meldet an und bestimmt, was die Person sehen darf (`zugriff.go`); jede Abfrage der gemeinsamen Schicht trägt
+  das mit, für MCP und REST (`rights.go`). Ohne `zugriff` sieht jeder, der sich anmelden kann, alles.
 
 - **Nur lesen:** Verbindung mit `ApplicationIntent=ReadOnly`; die festen Werkzeuge übergeben Werte als
   ODBC-Parameter, Tabellennamen entstehen nur aus Nummern, die die Datenbank selbst liefert.
@@ -202,8 +232,8 @@ gespeicherten Abfragen steht dort nicht und fehlt deshalb.
   vierteiligen Namen (andere Server). Maßgeblich bleiben die Rechte des Logins: nur `db_datareader` vergeben.
 - **Zeilen und Zeit:** höchstens `grenzen.zeilen_max` Zeilen je Antwort, Abfragen nach
   `sql.abfrage_timeout` Sekunden abgebrochen.
-- **OnBase-Rechte gelten nicht:** der Konnektor liest die Datenbank, nicht über den OnBase-Client – die
-  Dokumenttyp-Rechte der OnBase-Benutzer greifen nicht. Wer das Login hat, sieht alle Dokumente.
+- **OnBase-Rechte gelten nur über `zugriff`:** Der Konnektor liest die Datenbank, nicht über den OnBase-Client. Ist `zugriff` aus, sieht jeder mit
+  dem Login alle Dokumente.
 - **Passwörter** kommen im Kopf `X-OnBase-Password`, werden nur für die Anmeldung benutzt und nie
   gespeichert oder protokolliert. Ohne TLS gehen sie im Klartext durch das Netz.
 - **Protokoll:** Person, Werkzeug oder Pfadmuster, Status, Dauer; bei REST keine Nummern, Suchwerte oder Fehlertexte der Datenbank.

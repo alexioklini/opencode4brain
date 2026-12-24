@@ -444,16 +444,18 @@ func (s *source) sums(conds []string, args []any, show []keyword) (result, error
 		if err != nil {
 			return out, err
 		}
-		for _, p := range places {
-			r, err := s.run(fmt.Sprintf(`SELECT SUM(%[2]s) AS total, COUNT(%[2]s) AS n FROM %[3]s WHERE %[4]s IN (
- SELECT i.itemnum FROM %[1]s.itemdata i JOIN %[1]s.doctype d ON d.itemtypenum = i.itemtypenum WHERE i.status = 0 AND %[5]s)`,
-				s.schema(), p.value, p.from, p.item, strings.Join(s.own(conds), " AND ")), args, 1)
-			if err != nil {
-				return out, err
-			}
-			if len(r.rows) > 0 && len(r.rows[0]) > 1 && toInt(r.rows[0][1]) > 0 {
-				out.rows = append(out.rows, []any{k.name, r.rows[0][0], r.rows[0][1]})
-			}
+		var parts []string
+		for _, p := range once(s.schema(), places, k) {
+			parts = append(parts, fmt.Sprintf("SELECT %s AS itemnum, %s AS amount FROM %s", p.item, p.value, p.from))
+		}
+		r, err := s.run(fmt.Sprintf(`SELECT SUM(a.amount) AS total, COUNT(a.amount) AS n FROM (%[2]s) a WHERE a.itemnum IN (
+ SELECT i.itemnum FROM %[1]s.itemdata i JOIN %[1]s.doctype d ON d.itemtypenum = i.itemtypenum WHERE i.status = 0 AND %[3]s)`,
+			s.schema(), strings.Join(parts, " UNION ALL "), strings.Join(s.own(conds), " AND ")), args, 1)
+		if err != nil {
+			return out, err
+		}
+		if len(r.rows) > 0 && len(r.rows[0]) > 1 && toInt(r.rows[0][1]) > 0 {
+			out.rows = append(out.rows, []any{k.name, r.rows[0][0], r.rows[0][1]})
 		}
 	}
 	return out, nil
@@ -481,7 +483,7 @@ func (s *source) perValue(conds []string, args []any, per keyword, show []keywor
 			return result{}, "", err
 		}
 		amount = k.name
-		for _, p := range list {
+		for _, p := range once(s.schema(), list, k) {
 			amounts = append(amounts, fmt.Sprintf("SELECT %s AS itemnum, %s AS amount FROM %s WHERE %s%s", p.item, p.value, p.from, p.item, found))
 		}
 	}
@@ -716,7 +718,7 @@ GROUP BY p.docrevnum ORDER BY p.docrevnum`, s.schema()), []any{itemnum}, s.c.Gre
 
 func (s *source) workflows(f listFilter, counts bool) (result, error) {
 	cond, args := f.where("l.lcnum", "l.lifecyclename")
-	return s.run(qWorkflows(s.schema(), cond+and(s.may.flows("l.lcnum")), s.may.docsOf(s.schema(), "w.itemnum"), counts), args, s.c.Grenzen.ZeilenMax)
+	return s.run(qWorkflows(s.schema(), cond+and(s.may.flows("l.lcnum")), and(s.may.docsOf(s.schema(), "w.itemnum"), s.layout().documentsOnly("w")), counts), args, s.c.Grenzen.ZeilenMax)
 }
 
 func (s *source) queues(f listFilter, workflows listFilter) (result, error) {
@@ -740,7 +742,7 @@ func (s *source) resolveWorkflows(ref string) ([]workflow, error) {
 
 func (s *source) workflowStatus(wf []workflow, since time.Time) (result, error) {
 	in, a := nums(wf)
-	return s.run(qWorkflowStatus(s.schema(), in, s.may.docsOf(s.schema(), "w.itemnum")), append([]any{since, since, since}, a...), s.c.Grenzen.ZeilenMax)
+	return s.run(qWorkflowStatus(s.schema(), in, and(s.may.docsOf(s.schema(), "w.itemnum"), s.layout().documentsOnly("w"))), append([]any{since, since, since}, a...), s.c.Grenzen.ZeilenMax)
 }
 
 // ownDocs: also only documents, no other things Workflow moves.

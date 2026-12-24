@@ -84,6 +84,7 @@ type service struct {
 	rights func(caller) (rights, error)
 	known  layoutCache
 	files  *deposit
+	held   rightsCache
 }
 
 func newService(c *config, open opener, logger *log.Logger) *service {
@@ -134,7 +135,12 @@ func (s *service) source(ctx context.Context, who caller) (*source, error) {
 		return nil, err
 	}
 	s.lock.ok(who.user)
-	return &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known, who: caller{person: who.person, user: who.user}, deposit: s.files, log: s.log}, nil
+	src := &source{ctx: ctx, c: s.cfg, q: q, may: may, known: &s.known, who: caller{person: who.person, user: who.user}, deposit: s.files, log: s.log}
+	if err := s.limit(src, who); err != nil {
+		q.close()
+		return nil, err
+	}
+	return src, nil
 }
 
 func (s *service) call(ctx context.Context, n string, args obj, who caller) (string, bool) {
@@ -275,14 +281,14 @@ func (s *service) identify(r *http.Request) (who caller, status int) {
 		if len(auth) > 7 && strings.EqualFold(auth[:7], "bearer ") {
 			key = strings.TrimSpace(auth[7:])
 		}
-		person, err := s.id.who(key)
+		person, teams, err := s.id.who(key)
 		if err != nil {
 			return who, 503
 		}
 		if person == 0 {
 			return who, 401
 		}
-		who.person = person
+		who.person, who.teams = person, teams
 	}
 	who.user, who.password = header(r, "X-OnBase-User"), header(r, "X-OnBase-Password")
 	return who, 0

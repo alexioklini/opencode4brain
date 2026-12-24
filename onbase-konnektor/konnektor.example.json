@@ -31,6 +31,10 @@
     "oeffentliche_url": "http://server.bank.local:8791/mcp",
     "protokoll": ""
   },
+  "zugriff": {
+    "modus": "aus",
+    "teams": {}
+  },
   "grenzen": {
     "zeilen": 200,
     "zeilen_max": 2000,

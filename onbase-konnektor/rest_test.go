@@ -224,7 +224,7 @@ func TestSearchWithSeveralKeywords(t *testing.T) {
 	args["count"] = true
 	text, _ = anna.tool("onbase_search", args)
 	contains(t, text, "Keyword: Betrag, ISIN\ndoctype\tdocuments\tnewest\toldest\nVertrag\t3\t", "keyword\tsum\tvalues\nBetrag\t4500.50\t3\n(1 row)")
-	if q, a := db.last(t, "AS total"); strings.Count(q, "?") != len(a) || !strings.Contains(q, "SUM(kg.kg778)") {
+	if q, a := db.last(t, "AS total"); strings.Count(q, "?") != len(a) || !strings.Contains(q, "kg.kg778 AS amount FROM hsi.keygroupdata31") {
 		t.Error(a, q)
 	}
 

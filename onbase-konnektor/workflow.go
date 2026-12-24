@@ -77,6 +77,11 @@ func names(wf []workflow) string {
 	return strings.Join(out, ", ")
 }
 
+// waiting: an open stay of a document that is still there. Workflow's log keeps the open stay of documents that
+// were deleted or taken out of OnBase, so most open stays can be stale ones. The queries join the
+// documents still there as live.
+const waiting = "live.itemnum IS NOT NULL AND " + stillOpen
+
 // qWorkflows: the life cycles with their number of queues, documents in them now and the last entry.
 // cond: which life cycles, with a leading AND; docs: which documents count.
 func qWorkflows(schema, cond, docs string, counts bool) string {
@@ -88,27 +93,28 @@ func qWorkflows(schema, cond, docs string, counts bool) string {
  COALESCE(a.open_now, 0) AS documents_in_it_now, a.last_entry
 FROM %[1]s.lifecycle l
 LEFT JOIN (SELECT w.lcnum, SUM(CASE WHEN %[2]s THEN 1 ELSE 0 END) AS open_now, MAX(w.entrytime) AS last_entry
-  FROM %[1]s.wflog w WHERE 1 = 1%[4]s GROUP BY w.lcnum) a ON a.lcnum = l.lcnum
+  FROM %[1]s.wflog w LEFT JOIN %[1]s.itemdata live ON live.itemnum = w.itemnum AND live.status = 0 WHERE 1 = 1%[4]s GROUP BY w.lcnum) a ON a.lcnum = l.lcnum
 WHERE 1 = 1%[3]s
-ORDER BY l.lifecyclename`, schema, stillOpen, cond, and(docs))
+ORDER BY l.lifecyclename`, schema, waiting, cond, and(docs))
 }
 
 // qWorkflowStatus: per queue of the workflows the documents in it now, the oldest of them, and since
 // a day the entries and the average stay of those that left.
 func qWorkflowStatus(schema, in, docs string) string {
 	return fmt.Sprintf(`SELECT RTRIM(l.lifecyclename) AS workflow, RTRIM(s.statename) AS queue,
- SUM(CASE WHEN w.itemnum IS NOT NULL AND %[2]s THEN 1 ELSE 0 END) AS in_queue_now,
- MIN(CASE WHEN %[2]s THEN w.entrytime END) AS oldest_waiting_since,
+ SUM(CASE WHEN %[5]s THEN 1 ELSE 0 END) AS in_queue_now,
+ MIN(CASE WHEN %[5]s THEN w.entrytime END) AS oldest_waiting_since,
  SUM(CASE WHEN w.entrytime >= ? THEN 1 ELSE 0 END) AS entries_since,
  CAST(AVG(CASE WHEN w.entrytime >= ? AND NOT %[2]s THEN CAST(DATEDIFF(minute, w.entrytime, w.exittime) AS float) END) / 60 AS decimal(12, 1)) AS avg_hours_in_queue
 FROM %[1]s.lcxstate x JOIN %[1]s.lcstate s ON s.statenum = x.statenum JOIN %[1]s.lifecycle l ON l.lcnum = x.lcnum
 LEFT JOIN %[1]s.wflog w ON w.lcnum = x.lcnum AND w.statenum = x.statenum AND (w.entrytime >= ? OR %[2]s)%[4]s
+LEFT JOIN %[1]s.itemdata live ON live.itemnum = w.itemnum AND live.status = 0
 WHERE x.lcnum IN (%[3]s)
 GROUP BY l.lifecyclename, s.statename, x.seqnum, x.statenum
-ORDER BY l.lifecyclename, x.seqnum, s.statename`, schema, stillOpen, in, and(docs))
+ORDER BY l.lifecyclename, x.seqnum, s.statename`, schema, stillOpen, in, and(docs), waiting)
 }
 
-// qQueue: the documents in a workflow's queues now, longest waiting first.
+// qQueue: the active documents in a workflow's queues now, longest waiting first.
 func qQueue(schema, in string, conds []string, n int) string {
 	extra := ""
 	if len(conds) > 0 {
@@ -117,7 +123,7 @@ func qQueue(schema, in string, conds []string, n int) string {
 	return fmt.Sprintf(`SELECT TOP (%[5]d) w.itemnum, RTRIM(d.itemtypename) AS doctype, RTRIM(i.itemname) AS title,
  RTRIM(l.lifecyclename) AS workflow, RTRIM(s.statename) AS queue, w.entrytime AS in_queue_since,
  DATEDIFF(day, w.entrytime, GETDATE()) AS days_waiting, RTRIM(u.username) AS moved_there_by, RTRIM(a.username) AS assigned_to_user
-FROM %[1]s.wflog w JOIN %[1]s.itemdata i ON i.itemnum = w.itemnum JOIN %[1]s.doctype d ON d.itemtypenum = i.itemtypenum
+FROM %[1]s.wflog w JOIN %[1]s.itemdata i ON i.itemnum = w.itemnum AND i.status = 0 JOIN %[1]s.doctype d ON d.itemtypenum = i.itemtypenum
 JOIN %[1]s.lcstate s ON s.statenum = w.statenum JOIN %[1]s.lifecycle l ON l.lcnum = w.lcnum
 LEFT JOIN %[1]s.useraccount u ON u.usernum = w.usernum
 OUTER APPLY (SELECT TOP 1 au.username FROM %[1]s.itemlc x JOIN %[1]s.useraccount au ON au.usernum = x.assignedtouser

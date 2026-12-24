@@ -571,7 +571,7 @@ WHERE p.itemnum = ? ORDER BY p.itempagenum, p.filetypenum`, s.schema(), revision
 		for _, f := range out {
 			f.dummy.of = len(out)
 			if s.log != nil { // the whole path only here, on the server: for checking it by hand
-				s.log.Printf("dummy: Dokument %d, Datei %d von %d: %s (%s), Typ %q, gepackt %d, mit anderen Dokumenten geteilt %v",
+				s.log.Printf("dummy: Dokument %d, Datei %d von %d: %s (%s), Typ %q, compressfile %d, mit anderen Dokumenten geteilt %v",
 					itemnum, f.dummy.n, len(out), oneLine(f.path), pathKind(f.path), f.ext, f.compress, f.shared)
 			}
 		}

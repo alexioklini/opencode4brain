@@ -88,6 +88,12 @@ func asProblem(ctx context.Context, err error) (problem, string) {
 		case lockedOut:
 			return problem{429, "Too many failed logins of this user. Try again in a few minutes."}, "gesperrt"
 		}
+		if l.text == noTeam {
+			return problem{403, "None of this person's teams has access to OnBase."}, "kein Team"
+		}
+		if l.text == rightsBroken {
+			return problem{503, "The person's rights could not be read, so nothing is shown."}, "Rechte nicht lesbar"
+		}
 		return problem{401, "The login was refused."}, "Anmeldung abgelehnt"
 	case errors.As(err, &m):
 		return problem{404, m.text}, ""

@@ -56,12 +56,9 @@ func pathKind(p string) string {
 
 func (f storedFile) dummyLines() []string {
 	d := f.dummy
-	ext, packed, rev := f.ext, "nein", "aktuell"
+	ext, rev := f.ext, "aktuell"
 	if ext == "" {
 		ext = "unbekannt"
-	}
-	if f.compress != 0 {
-		packed = fmt.Sprintf("ja (Wert %d)", f.compress)
 	}
 	if d.rev != latest {
 		rev = fmt.Sprint(d.rev)
@@ -74,7 +71,7 @@ func (f storedFile) dummyLines() []string {
 		"Dateityp in OnBase: " + ext,
 		"Ablage in OnBase: " + pathKind(f.path),
 		"Pfad ab der Ablage: " + d.rel,
-		"Gepackt oder verschlüsselt laut OnBase: " + packed,
+		fmt.Sprintf("Kennzahl compressfile in OnBase: %d", f.compress),
 		"",
 		"Kreditvertrag (Muster)",
 		"Kreditnehmer: Erika Mustermann, geboren am 12.08.1964",
