@@ -213,7 +213,14 @@ def render(doc, out_file):
         free = h - GAP * (len(items) - 1)
         total = sum(wants)
         if total > free:
-            wants = [v * free / total for v in wants]
+            # a chart or picture gives way first: figures and cards squeezed below their text lay over
+            # their own edge (picture for the news of Beta 292)
+            soft = sum(v for v, u in zip(wants, items) if u["kind"] in ("chart", "image"))
+            keep = free - (total - soft)
+            if soft and keep >= soft * 0.55:
+                wants = [v * keep / soft if u["kind"] in ("chart", "image") else v for v, u in zip(wants, items)]
+            else:
+                wants = [v * free / total for v in wants]
         else:
             left = free - total
             flex = [k for k, u in enumerate(items) if flexible(u)]
@@ -285,19 +292,20 @@ def render(doc, out_file):
             fits = [len(k["value"]) + len(k["unit"]) * 0.6 for k in items]
             share = (cw - 0.56 * z) * 3.3 / z
             big = (30 if max(fits) <= share else 22 if max(fits) <= share * 1.4 else 16) * z
+            icons = h > natural(unit, w) - 0.1       # squeezed: without the row of icons
             for n, k in enumerate(items):
                 cx = x + n * (cw + GAP)
                 color, tint = doc.kpi_colors(n)
                 box(s, cx, y, cw, h, t.white, t.line, radius=0.14)
                 pad = 0.28 * z
-                top = y + 0.24 * z
-                if k["icon"]:
+                top = y + (0.24 if icons else 0.06) * z
+                if k["icon"] and icons:
                     badge(s, k["icon"], cx + pad, top, 0.56 * z, tint, color)
                 if k["delta"]:
                     dw = min(cw - 2 * pad - 0.7 * z, (0.3 + len(k["delta"]) * 0.085) * z)
                     box(s, cx + cw - pad - dw, top + 0.13 * z, dw, 0.3 * z, t.accent_l, radius=0.15 * z)
                     text(s, cx + cw - pad - dw, top + 0.13 * z, dw, 0.3 * z, k["delta"], size=9.5 * z, color=t.accent_d, bold=True, align="c", anchor="m")
-                vy = top + (0.68 if k["icon"] or k["delta"] else 0.1) * z
+                vy = top + (0.68 if icons and (k["icon"] or k["delta"]) else 0.1) * z
                 text(s, cx + pad, vy, cw - 2 * pad, 0.6 * z, [[(k["value"], {"size": big, "bold": True, "color": t.primary})]
                      + ([(" " + k["unit"], {"size": 13 * z, "bold": True, "color": t.muted})] if k["unit"] else [])], anchor="m")
                 text(s, cx + pad, vy + 0.6 * z, cw - 2 * pad, 0.4 * z, k["label"], size=max(11, 11.5 * z), color=t.muted)

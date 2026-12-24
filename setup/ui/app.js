@@ -2117,33 +2117,38 @@ function newsUnseen() {
   if (!seen) { localStorage.setItem(NEWS_SEEN, String(s.applied)); return false; }   // a first start: nothing to point at
   return s.applied > seen;
 }
-// What is new comes with its picture, improvements and fixes as a list. A picture this version does
-// not have (the news of the next update) is left out.
+// Every new feature stands alone, with its picture; improvements and fixes come as a list below. A
+// picture this version does not have (the news of the next update) is left out.
 function newsPoints(points) {
   var big = points.filter(function (p) { return p.art === 'neu'; }), small = points.filter(function (p) { return p.art !== 'neu'; });
   return big.map(function (p) {
-    var pic = /^[a-z0-9-]+\.webp$/.test(p.bild || '') ? '<img class="news-pic" src="/static/neuigkeiten/' + p.bild + '" alt="' + esc(p.bildtext || p.titel) + '" onerror="this.remove()">' : '';
-    return '<div class="news-point news-big"><div class="news-point-title">' + esc(p.titel) + '</div><div>' + esc(p.text) + '</div>' + pic + '</div>';
-  }).join('') + (!small.length ? '' : (big.length ? '<div class="news-more">Verbesserungen und Fehlerbehebungen</div>' : '') +
-    '<ul class="news-list">' + small.map(function (p) { return '<li><b>' + esc(p.titel) + ':</b> ' + esc(p.text) + '</li>'; }).join('') + '</ul>');
+    var pic = /^[a-z0-9-]+\.webp$/.test(p.bild || '') ? '<img class="news-pic" loading="lazy" src="/static/neuigkeiten/' + p.bild + '" alt="' + esc(p.bildtext || p.titel) + '" onerror="this.remove()">' : '';
+    return '<section class="card news-big"><span class="pill pill-info">Neu</span><h3>' + esc(p.titel) + '</h3><p>' + esc(p.text) + '</p>' + pic + '</section>';
+  }).join('') + (!small.length ? '' : '<section class="card news-small"><h3>Verbesserungen und Fehlerbehebungen</h3>' +
+    '<ul class="news-list">' + small.map(function (p) { return '<li><b>' + esc(p.titel) + ':</b> ' + esc(p.text) + '</li>'; }).join('') + '</ul></section>');
 }
+// By version (the stand everybody gets), newest first: its highlights, then the details. Open are the
+// versions up to the newest one with a new feature; the older ones open with a click.
 function newsPage() {
   var n = state.news;
   if (!n) return pageHead('Neuigkeiten', '') + '<div class="loading"><div class="spinner"></div></div>';
-  if (!n.eintraege.length) return pageHead('Neuigkeiten', '') + '<p class="muted">Für diesen Stand gibt es noch keine Beschreibung.</p>';
-  var html = n.eintraege.map(function (e, i) {
-    var coming = i < n.kommt;
-    return '<div class="card news-card' + (coming ? ' news-coming' : '') + '">' +
-      '<div class="news-head"><b>' + esc(e.titel) + '</b><span class="muted">' +
-      (coming ? 'kommt mit dem nächsten Update' : new Date(e.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
-      newsPoints(e.punkte || []) +
-      '</div>';
+  if (!n.versionen.length) return pageHead('Neuigkeiten', '') + '<p class="muted">Für diesen Stand gibt es noch keine Beschreibung.</p>';
+  var open = true;
+  var html = n.versionen.map(function (v) {
+    var points = [].concat.apply([], v.eintraege.map(function (e) { return e.punkte || []; }));
+    var date = v.datum || v.eintraege[0].datum, now = open, high = v.highlights || [];
+    if (!v.kommt && points.some(function (p) { return p.art === 'neu'; })) open = false;
+    return '<div class="news-version' + (v.kommt ? ' news-coming' : '') + '">' +
+      '<div class="news-head"><h2>' + (v.version ? 'Version ' + esc(String(v.version)) : 'Nächste Version') + '</h2><span class="muted">' +
+      (v.kommt ? 'kommt mit dem nächsten Update' : (v.version ? '' : 'im Test · ') + new Date(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
+      (high.length ? '<div class="news-high"><b>Highlights</b><ul>' + high.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul></div>' : '') +
+      '<details class="news-details"' + (now ? ' open' : '') + '><summary>Details</summary>' + newsPoints(points) + '</details></div>';
   }).join('');
   return pageHead('Neuigkeiten', 'Was Brain Agent neu kann – das Neueste zuerst.') + html;
 }
 function loadNews() {
   return api('GET', 'neuigkeiten').then(function (res) {
-    state.news = res || { eintraege: [], kommt: 0 };
+    state.news = res && res.versionen ? res : { versionen: [] };
     if (state.status && state.status.applied) localStorage.setItem(NEWS_SEEN, String(state.status.applied));
     var stand = $('brand-stand');
     if (stand) stand.classList.remove('unseen');

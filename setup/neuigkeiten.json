@@ -1,6 +1,169 @@
 {
-  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
+  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
+  "versionen": [
+    {
+      "von": 292,
+      "highlights": [
+        "Die Neuigkeiten sind nach Version geordnet, mit den Highlights zuerst.",
+        "»Belege« prüft auch die Zahlen in Ansichten."
+      ]
+    },
+    {
+      "version": 119,
+      "von": 283,
+      "bis": 291,
+      "datum": "2026-12-23",
+      "highlights": [
+        "Projekte merken sich deine Einstellungen für neue Chats.",
+        "Erstellte Dateien siehst du als Vorschau direkt im Chat.",
+        "OnBase beantwortet Fragen zu Dokumenten und Vorgängen.",
+        "Abläufe werden in wenigen Sekunden zum fertigen Diagramm.",
+        "Word, PowerPoint und Excel sind meist in unter einer Minute fertig."
+      ]
+    },
+    {
+      "version": 118,
+      "von": 281,
+      "bis": 282,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Die Tiefenrecherche beantwortet große Fragen mit Plan, Quellen und Kurzfassung.",
+        "Das Expertengremium holt mehrere Meinungen zu einer Entscheidung ein.",
+        "Du siehst, welche Unter-Agenten gerade für dich arbeiten."
+      ]
+    },
+    {
+      "version": 117,
+      "von": 280,
+      "bis": 280,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Recherchen nennen ihre Quellen, auch in Tabellen.",
+        "Gezeigte Rechnungen gelten als belegt."
+      ]
+    },
+    {
+      "version": 116,
+      "von": 279,
+      "bis": 279,
+      "datum": "2026-12-22",
+      "highlights": [
+        "»Belege« meldet deutlich weniger Fehlalarme."
+      ]
+    },
+    {
+      "version": 115,
+      "von": 278,
+      "bis": 278,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Nach der Installation und nach Updates ist gleich alles bereit."
+      ]
+    },
+    {
+      "version": 114,
+      "von": 277,
+      "bis": 277,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Ansichten im Chat flackern nicht mehr."
+      ]
+    },
+    {
+      "version": 113,
+      "von": 276,
+      "bis": 276,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Brain Agent lässt sich mit einem Klick neu starten.",
+        "Vor dem Öffnen fremder Programme wirst du gefragt.",
+        "Das Fachwissen eines Konnektors kannst du im Leitfaden nachlesen."
+      ]
+    },
+    {
+      "version": 112,
+      "von": 272,
+      "bis": 275,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Fragen an TAMBAS brauchen weniger Schritte.",
+        "Antworten aus Dateien, Web und Konnektoren enden mit einer Liste »Quellen«."
+      ]
+    },
+    {
+      "version": 111,
+      "von": 266,
+      "bis": 271,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Zahlen, Daten und Zitate nennen gleich dahinter ihre Quelle.",
+        "»Belege« zeigt nach jeder Recherche, welche Aussagen eine Quelle haben."
+      ]
+    },
+    {
+      "version": 110,
+      "von": 257,
+      "bis": 265,
+      "datum": "2026-12-22",
+      "highlights": [
+        "Dokumente gehen nur mit geschwärzten persönlichen Daten an Cloud-Modelle.",
+        "Bilder gehen nur mit deiner Zustimmung an ein Cloud-Modell.",
+        "Fehler in einer Antwort korrigiert Brain Agent auf Knopfdruck in einer Kopie."
+      ]
+    },
+    {
+      "version": 108,
+      "von": 255,
+      "bis": 256,
+      "datum": "2026-12-21",
+      "highlights": [
+        "Unter jeder Antwort siehst du, was deine Unterlagen belegen.",
+        "Unter Windows öffnen sich Ordner wieder per Klick."
+      ]
+    },
+    {
+      "version": 107,
+      "von": 252,
+      "bis": 254,
+      "datum": "2026-12-21",
+      "highlights": [
+        "Angehängte Dateien kann Brain Agent direkt bearbeiten.",
+        "Dateilinks im Chat öffnen sich unter Windows wieder."
+      ]
+    }
+  ],
   "eintraege": [
+    {
+      "beta": 292,
+      "datum": "2026-12-24",
+      "titel": "Neuigkeiten nach Version",
+      "punkte": [
+        {
+          "titel": "Neuigkeiten",
+          "text": "Jede Version beginnt mit ihren Highlights. Große neue Funktionen stehen einzeln darunter, jede mit eigenem Bild."
+        },
+        {
+          "titel": "Belege in Ansichten",
+          "text": "Auch Zahlen in Tabellen und Diagrammen einer Ansicht werden geprüft."
+        },
+        {
+          "titel": "Eigene Dateien",
+          "text": "Dateien, die Brain Agent gerade selbst erstellt hat, gelten nicht mehr als »Quelle nicht gelesen«."
+        },
+        {
+          "titel": "Dateilinks",
+          "text": "Ein Link in einem unterstrichenen Satz öffnet die Datei."
+        },
+        {
+          "titel": "Chat-Titel",
+          "text": "Namen neuer Chats enthalten keine Sternchen und kein »Title:« mehr."
+        },
+        {
+          "titel": "Präsentationen",
+          "text": "Auf vollen Folien bleibt die Beschriftung von Kennzahlen in ihrer Karte."
+        }
+      ]
+    },
     {
       "beta": 291,
       "datum": "2026-12-23",
@@ -34,8 +197,11 @@
       "titel": "Office-Dateien deutlich schneller",
       "punkte": [
         {
-          "titel": "Berichte, Präsentationen und Excel",
-          "text": "Brain Agent ist fertig, sobald die Datei stimmt, statt sie noch lange zu überarbeiten. Aus mehreren Minuten wird so meist unter eine Minute."
+          "titel": "Word, PowerPoint und Excel in unter einer Minute",
+          "text": "Bitte einfach um einen Bericht, eine Präsentation oder eine Tabelle. Brain Agent gestaltet die Datei mit Diagrammen, Karten und Tabellen und ist fertig, sobald sie stimmt. Was früher mehrere Minuten dauerte, ist jetzt meist in unter einer Minute da.",
+          "art": "neu",
+          "bild": "office.webp",
+          "bildtext": "Eine fertige Folie mit Kennzahlen und Diagramm"
         },
         {
           "titel": "Vorschau von Excel-Dateien",
@@ -467,8 +633,11 @@
       "titel": "Belege neu",
       "punkte": [
         {
-          "titel": "Schnelle Prüfung",
-          "text": "Nach einer Antwort zeigt »Belege«, welche Aussagen ihre Quelle nennen: »mit Quelle«, »ohne Quellenangabe« oder »Quelle nicht gelesen«. Ob die Quelle die Aussage wirklich stützt, klärt »Gründlich prüfen«."
+          "titel": "Belege: Woher stammt das?",
+          "text": "Nach einer Recherche siehst du auf einen Blick, welche Aussagen eine Quelle nennen und welche nicht. Fehlt sie, ist der Satz im Chat unterstrichen. Der Knopf »Belege« über dem Chat zeigt alle Stellen. Ob die Quelle eine Aussage wirklich stützt, klärt »Gründlich prüfen«.",
+          "art": "neu",
+          "bild": "belege.webp",
+          "bildtext": "Das Fenster »Belege« mit den geprüften Aussagen eines Chats"
         },
         {
           "titel": "Wann geprüft wird",

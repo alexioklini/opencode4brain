@@ -87,8 +87,10 @@ const sign = (channel, change = () => {}) => {
   // »Neuigkeiten« for the people (neuigkeiten.go): on beta the entries up to this serial; a
   // promoted stable takes them over from the beta it equals
   if (channel === "beta") {
-    const all = JSON.parse(readFileSync(path.join(here, "neuigkeiten.json"), "utf8")).eintraege
+    const { eintraege: all, versionen } = JSON.parse(readFileSync(path.join(here, "neuigkeiten.json"), "utf8"))
+    if (all.some((e) => e.beta === manifest.serial) && !versionen.some((v) => v.von <= manifest.serial && !(v.bis < manifest.serial))) throw new Error(`neuigkeiten.json: Beta ${manifest.serial} gehört zu keiner Version – oben in »versionen« einen Block {von, highlights} anlegen`)
     manifest.neuigkeiten = all.filter((e) => e.beta <= manifest.serial).sort((a, b) => b.beta - a.beta).slice(0, 40)
+    manifest.neuigkeitenVersionen = versionen.filter((v) => v.von <= manifest.serial)
   }
   manifest.released = new Date().toISOString().slice(0, 10)
   writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n")
@@ -150,6 +152,11 @@ if (arg("--promote").length) {
   const open = gate({ serial: tested.serial, areas: arg("--bereiche"), members, without: reason, full: process.argv.includes("--voll") })
   if (open.without) console.log(`ohne Abnahme (${open.without}) – fehlte: ${open.missing.join("; ")}`)
   else console.log(`abgenommen: Beta ${tested.serial}, ${open.areas.join(", ")} auf allen Test-VMs`)
+  // the version in the news that this promotion makes: the block without a number gets it
+  const newsFile = path.join(here, "neuigkeiten.json")
+  const news = JSON.parse(readFileSync(newsFile, "utf8"))
+  const nextVersion = news.versionen.find((v) => !v.version)
+  if (!nextVersion || nextVersion.von > tested.serial) throw new Error("neuigkeiten.json: oben in »versionen« fehlt der Block der neuen Version (von, highlights)")
   for (const channel of arg("--promote")) {
     if (channel === "beta") throw new Error("--promote takes the channel that receives beta, e.g. stable")
     sign(channel, (manifest) => {
@@ -158,6 +165,11 @@ if (arg("--promote").length) {
       // `beta`: the serial of the beta this stable was promoted from, signed with the rest; the
       // router keeps the test runs of that beta and later ones by it (brain-setup ignores the field)
       Object.assign(manifest, tested, keep, { beta: tested.serial })
+      if (channel === "stable") {
+        Object.assign(nextVersion, { version: keep.serial + 1, bis: tested.serial, datum: new Date().toISOString().slice(0, 10) })
+        manifest.neuigkeitenVersionen = news.versionen
+        writeFileSync(newsFile, JSON.stringify(news, null, 2) + "\n")
+      }
     })
   }
   stampInstall(tested.setup)

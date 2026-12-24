@@ -86,9 +86,11 @@ type manifest struct {
 	Beta int64 `json:"beta,omitempty"`
 	// Neuigkeiten: what is new, for the people (neuigkeiten.go); written by build.mjs.
 	Neuigkeiten json.RawMessage `json:"neuigkeiten,omitempty"`
-	Deadline    string          `json:"deadline,omitempty"`
-	Setup       *product        `json:"setup,omitempty"`
-	Opencode    *product        `json:"opencode,omitempty"`
+	// NewsVersions: the same entries grouped by the version people know (the stand of stable).
+	NewsVersions json.RawMessage `json:"neuigkeitenVersionen,omitempty"`
+	Deadline     string          `json:"deadline,omitempty"`
+	Setup        *product        `json:"setup,omitempty"`
+	Opencode     *product        `json:"opencode,omitempty"`
 	// "desktop" (opencode's desktop app) is no longer read since 0.36.0: an older manifest's part
 	// is ignored, the app brain-setup installed is removed (desktop_alt.go).
 	// PortableGit for Windows: Git Bash, where the device has none (gitbash.go).

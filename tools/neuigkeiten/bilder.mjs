@@ -183,6 +183,52 @@ const pictures = {
     await save("denken", page, { x: 0, y: 60, width: 780, height: 360 })
     await page.close(); await w.end()
   },
+  async belege() {
+    const w = await window_({}, { width: 1180, height: 760 }), now = Date.now(), Q = "/Users/x/Brain/Unterlagen/Quartalsbericht.pdf"
+    const said = ["Das Neugeschäft stieg im dritten Quartal auf 4,35 Mio. Euro (Quartalsbericht.pdf, S. 2).", "Die Ausfallquote lag bei 1,2 % (Quartalsbericht.pdf, S. 4).", "Der Markt wuchs im selben Zeitraum um 6 %."]
+    await w.page.route("**/api/session/*/message*", (r) => r.fulfill({ json: { data: [
+      { id: "msg_1", type: "user", text: "Wie lief das dritte Quartal im Vergleich zum Markt?", time: { created: now - 9000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: said.join("\n\n") }], time: { created: now - 8000, completed: now - 1000 } }] } }))
+    await w.page.route("**/api/session/*/permission*", (r) => r.fulfill({ json: [] }))
+    await w.page.click('[data-chat="ses_a1"]')
+    await w.page.waitForFunction(() => state.frame && state.frame.ready && document.querySelector("#chat-belege"))
+    await settle(w.page)
+    w.srv.windowEvent("belege", { sessionID: "ses_a1", entry: { kind: "pruefung", messageID: "msg_2", at: new Date(now).toISOString(), status: "fertig", art: "zitate", geprueft: 3, gesamt: 3, counts: { belegt: 0, zitiert: 2, ohne: 1, widerspruch: 0 },
+      summary: "2 mit Quelle · 1 ohne Quellenangabe", dateien: [], aussagen: said.map((text, i) => ({ text, status: i < 2 ? "zitiert" : "ohne" })) } })
+    await settle(w.page)
+    await w.page.click("#chat-belege")
+    await w.page.waitForSelector("#popup.bel-pop")
+    await settle(w.page)
+    const main = await box(w.page, "#main"), pop = await box(w.page, "#popup")
+    await save("belege", w.page, { x: 268, y: 0, width: 1180 - 268, height: Math.max(420, Math.min(700, pop.y + pop.height + 18)) })
+    await w.end()
+  },
+  async office() {
+    const dir = fs.mkdtempSync(path.join(tmp, "o-")), py = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")
+    fs.writeFileSync(path.join(dir, "d.md"), `---
+title: Quartalsbericht
+organisation: Muster Bank
+---
+# Das Neugeschäft wächst in jedem Quartal
+
+::: kpi
+12,2 Mio. € | Neugeschäft | + 18 % | coins
+615 | Neue Kunden | + 9 % | users
+:::
+
+::: chart bar Neugeschäft je Quartal in Mio. €
+Q1 | 2,4
+Q2 | 2,8
+Q3 | 3,2
+Q4 | 3,8
+:::
+`)
+    execFileSync(py, [at("../../skills/office-create/scripts/mkdoc.py"), path.join(dir, "d.md"), "--to", "pptx", "--out", dir], { stdio: "inherit" })
+    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", dir, path.join(dir, "d.pptx")], { stdio: "ignore" })
+    execFileSync(py, ["-c", "import sys,pypdfium2 as p; p.PdfDocument(sys.argv[1])[1].render(scale=1.6).to_pil().save(sys.argv[2])", path.join(dir, "d.pdf"), path.join(dir, "d.png")])
+    execFileSync("cwebp", ["-quiet", "-q", "82", path.join(dir, "d.png"), "-o", path.join(out, "office.webp")])
+    console.log("office")
+  },
   async "unter-agenten"() {
     const w = await window_()
     const agents = [{ id: "s1", name: "Rechercheur", state: "running", running: true, seconds: 74, task: "Marktberichte zu Wohnbaukrediten suchen und zusammenfassen" },
