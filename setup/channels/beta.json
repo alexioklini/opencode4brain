@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 293,
+  "serial": 294,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-24",
   "setup": {
-    "version": "0.42.4",
+    "version": "0.42.5",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.4-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.4/brain-setup-darwin-arm64",
-        "sha256": "27a6a9a405cbb735aec7bef8d0670eee7437e667db5afafd72b990bb23550b5d",
-        "size": 15209440
+        "file": "brain-setup-0.42.5-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.5/brain-setup-darwin-arm64",
+        "sha256": "9abb095d3a9b643510eb940e88f0dad134a2370d449f16af120d8ad0f6eff979",
+        "size": 15225872
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.4-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.4/brain-setup-darwin-x64",
-        "sha256": "466acd69bdeb445e57503f36c3be8777b2e5c86f4c4855669e594ee6825903c2",
-        "size": 16320688
+        "file": "brain-setup-0.42.5-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.5/brain-setup-darwin-x64",
+        "sha256": "fc89b8dc4aae60c892447740b14afcc062d222f7932f06a2940099d9cfe8fe82",
+        "size": 16328960
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.4/brain-setup-cli-windows-x64.zip",
-        "sha256": "3ab606a880cd98d8f9fcce23e2fb363691e1e45358e858a2861ff14eacf6ccea",
-        "size": 7931866
+        "file": "brain-setup-cli-0.42.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.5/brain-setup-cli-windows-x64.zip",
+        "sha256": "d47ca854322f7c6c642f066504f1df5618df18c689023827ec1c9f29f36092b9",
+        "size": 7935977
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.4/brain-setup-cli-windows-arm64.zip",
-        "sha256": "4c27bfd988f43c9e0a0342ed9f7181e6cc36388c277171da994f90129591614a",
-        "size": 7378058
+        "file": "brain-setup-cli-0.42.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.5/brain-setup-cli-windows-arm64.zip",
+        "sha256": "b057dec35565d6b1652bb76a44fd3d4572efe5f25ae4b7663873887773a9e3fc",
+        "size": 7384672
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.4/brain-setup-app-windows-x64.zip",
-        "sha256": "06390173ff066a71f324d7ef6b7a676aa73ffb2925f6cb2acb26a39d4941f8f8",
-        "size": 7931942
+        "file": "brain-setup-app-0.42.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.5/brain-setup-app-windows-x64.zip",
+        "sha256": "b6f0054edb93a1ffeb137f5b88b764f79cd4474ceafcf8f6040104252166a142",
+        "size": 7936071
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.4/brain-setup-app-windows-arm64.zip",
-        "sha256": "28209833a8db159f0db10fcb87a33f1b1cc19fed4a4119a9f08754658ded35ff",
-        "size": 7378003
+        "file": "brain-setup-app-0.42.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.5/brain-setup-app-windows-arm64.zip",
+        "sha256": "a13c9ca051a4edfb840f6f9467059b6587b1f0b858e2f3a09aaa490f0490733b",
+        "size": 7384983
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.36",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.37",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -394,7 +394,7 @@
         }
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki",
-      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.4::path:make-it-click",
+      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.6::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.15::path:uebersetzungen",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.36": {
-        "file": "opencode4brain-0.36.36.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.36/opencode4brain-0.36.36.zip",
-        "sha256": "19b95975025b9f73557038adfdfe3948dccc470c0a2b00cf6f69b9ba5148f0d9",
-        "size": 1312591
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.37": {
+        "file": "opencode4brain-0.36.37.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.37/opencode4brain-0.36.37.zip",
+        "sha256": "1499887d76048d9c91e235eebae4f92563adfbc74568c1a0804acc6e6ef70a08",
+        "size": 1316319
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki": {
         "file": "opencode-wiki-2.0.18.zip",
@@ -435,11 +435,11 @@
         "sha256": "f9a4bd8bfeca679d08c62b0332907a7e4eedd55d0b4d78066adbedcaffc770aa",
         "size": 104065
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.4::path:make-it-click": {
-        "file": "opencode-make-it-click-1.0.4.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/make-it-click-v1.0.4/opencode-make-it-click-1.0.4.zip",
-        "sha256": "e4edad90f837d8e6fbe3f173c0c333c72bbaad930b96d1e24635f50bbfc5e857",
-        "size": 43971
+      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click": {
+        "file": "opencode-make-it-click-1.0.5.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/make-it-click-v1.0.5/opencode-make-it-click-1.0.5.zip",
+        "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
+        "size": 44385
       },
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.6::path:ansichten": {
         "file": "opencode-ansichten-1.1.6.zip",
@@ -593,6 +593,45 @@
   },
   "neuigkeiten": [
     {
+      "beta": 294,
+      "datum": "2026-12-24",
+      "titel": "Erklärseiten im Chat",
+      "punkte": [
+        {
+          "titel": "Erklärseiten im Chat",
+          "text": "Eine erstellte Seite siehst du als Vorschau unter der Antwort. Ein Klick öffnet sie groß, die Regler funktionieren gleich im Chat. Die Seite kann dabei nichts ins Internet senden."
+        },
+        {
+          "titel": "Gedanken lesen",
+          "text": "Scrollst du in »Denkt nach …« nach oben, bleibt die Stelle stehen."
+        },
+        {
+          "titel": "Diagramme in Excel",
+          "text": "Balken bleiben sichtbar, auch wenn ein Ergebnis nach einer Änderung negativ wird. Überschriften werden nicht mehr vom Filterknopf verdeckt."
+        },
+        {
+          "titel": "Weniger falsche Sperren",
+          "text": "Pfade mit Leerzeichen im Ordner des Chats lösen keine Sperre mehr aus."
+        },
+        {
+          "titel": "Mehr Schutz",
+          "text": "Der Assistent kann die inneren Dienste von Brain Agent auf deinem Gerät nicht mehr ansprechen und sieht deren Zugangsdaten nicht."
+        },
+        {
+          "titel": "Ausgeschaltete Fähigkeiten",
+          "text": "Brauchst du etwas, das im Chat ausgeschaltet ist, etwa Mail und Kalender, sagt Brain Agent dir gleich, wo du es einschaltest."
+        },
+        {
+          "titel": "Belege nach Recherchen",
+          "text": "Was Rechercheure und Experten gelesen haben, gilt als gelesen. Die falschen roten Hinweise »Quelle nicht gelesen« entfallen."
+        },
+        {
+          "titel": "Gründlicher löschen",
+          "text": "Mit einem Chat verschwinden jetzt auch die gespeicherten Ausgaben seiner Befehle. Ältere Reste räumt Brain Agent nach sieben Tagen weg."
+        }
+      ]
+    },
+    {
       "beta": 293,
       "datum": "2026-12-24",
       "titel": "Excel, Auswertungen und Erklärseiten",
@@ -620,7 +659,7 @@
         },
         {
           "titel": "Tiefenrecherche",
-          "text": "Mehrere Rechercheure arbeiten gleichzeitig an deinen Teilfragen. Du siehst sie unter »Unter-Agenten«."
+          "text": "Bei Fragen mit vielen Quellen arbeiten mehrere Rechercheure gleichzeitig an deinen Teilfragen. Du siehst sie unter »Unter-Agenten«."
         },
         {
           "titel": "Scrollen",
@@ -1459,25 +1498,6 @@
           "text": "Aufträge mit geschützten Angaben wie [[PERSON_1]] lösen keine unnötige Rückfrage mehr aus."
         }
       ]
-    },
-    {
-      "beta": 250,
-      "datum": "2026-12-20",
-      "titel": "»Immer erlauben« verlässlich",
-      "punkte": [
-        {
-          "titel": "»Immer erlauben« gilt für das Programm",
-          "text": "Ein Programm, das du einmal immer erlaubt hast, läuft danach ohne Rückfrage – auch wenn der Befehl mehrere Zeilen oder Variablen enthält."
-        },
-        {
-          "titel": "Meine Kosten",
-          "text": "An freien Tagen steht bei »Heute« kein Richtwert von 0,00 € mehr."
-        },
-        {
-          "titel": "Gelöschter Chat",
-          "text": "Wurde ein offener Chat inzwischen gelöscht, etwa nach Ablauf der Aufbewahrungsfrist, kehrt das Fenster beim Senden zur Startseite zurück, statt eine englische Fehlermeldung zu zeigen."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
@@ -1487,7 +1507,7 @@
         "Excel-Dateien erstellst, vergleichst und änderst du jetzt meist in unter einer Minute.",
         "Listen wertet Brain Agent in einem Schritt aus, auch im Vergleich zum Vormonat.",
         "Interaktive Erklärseiten mit Reglern und Diagrammen sind in ein bis zwei Minuten fertig.",
-        "Mehrere Rechercheure arbeiten bei der Tiefenrecherche gleichzeitig.",
+        "Bei großen Tiefenrecherchen arbeiten mehrere Rechercheure gleichzeitig.",
         "Der Chat springt beim Scrollen nicht mehr."
       ]
     },
