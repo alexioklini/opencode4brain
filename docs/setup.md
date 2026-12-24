@@ -2912,6 +2912,11 @@ Adressen hinter dem Cookie des Chats: `POST /__brain/dateien`, `GET /__brain/dat
 die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PDF und Office liest die gemeinsame Python-Umgebung
 (höchstens 40 MB, 25 s, zwei zugleich). Alles bleibt auf dem Gerät.
 
+**Hochscrollen in einer laufenden Antwort (ab 0.42.10).** Bis Beta 298 warf eine Raste nach oben den Leser auf dem Mac oft
+wieder ans Ende: Safari scrollt neben der Seite her, und das `scroll`-Ereignis des letzten eigenen Schreibens kam erst nach dem
+Mausrad. Wer nach oben geht (`letGo`: Rad, Bild auf, Pfeil auf, Pos1), hat das Ende jetzt so lange losgelassen (`up`), bis er
+selbst wieder hinuntergeht, »Ende« oder den Pfeil nimmt oder etwas sendet. Test: »a running answer: one notch up«.
+
 **Pos1, Ende und der Pfeil nach unten (ab 0.42.9).** Bis Beta 297 blieben sie in langen Chats unterwegs stehen (mac-test,
 beim Pfeil auch win-test): Weit entfernte Nachrichten werden beim Näherkommen neu gezeichnet, und dabei schrieb `fill` dieselbe
 Stelle noch einmal – das beendet eine laufende Bewegung. Geschrieben wird jetzt nur eine andere Stelle (`placeAt`), das Halten

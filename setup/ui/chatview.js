@@ -1513,19 +1513,24 @@
   var scroller = $('cv-scroll');
   // stuck: the view follows the end (the newest) until the user scrolls away from it; heights that
   // settle later (messages drawn for the first time) keep it there
-  var stuck = true, lastTop = 0;
+  // up: the reader's last move was upwards. Then only the reader (down, End, the arrow, a message
+  // sent) follows the end again – not a scroll event of an earlier write to the end that comes late:
+  // the Mac's window scrolls beside the page, and one notch up in a running answer was thrown back
+  // (mac-test, Beta 298).
+  var stuck = true, lastTop = 0, up = false;
   function nearBottom() { return stuck; }
   // The place is written only when it really is another one: writing it, even the same, ends a
   // movement under way (Home, Page Up, the wheel) – a message drawn again on the way stopped the
   // reader there (mac-test, Beta 297).
   function placeAt(top) { if (Math.abs(scroller.scrollTop - top) > 0.5) scroller.scrollTop = top; lastTop = scroller.scrollTop; }
-  function toBottom() { stuck = true; scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
+  function toBottom() { stuck = true; up = false; scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
   scroller.addEventListener('scroll', function () {
     var left = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight, atEnd = left < 80;
     // Up lets go of the end, by however little: a trackpad and Windows' smooth wheel move a pixel or
     // two at a time, and the next redraw threw the reader back (24.12.2026). Down, close to the end:
     // follow it again. (A chat that got shorter is at its very end, not moved by the user.)
     if (scroller.scrollTop < lastTop && left > 1) stuck = false;
+    else if (up) { /* let go: see above */ }
     else if (left <= 1 || (atEnd && scroller.scrollTop > lastTop)) stuck = true;
     lastTop = scroller.scrollTop;
     $('cv-down').classList.toggle('on', !atEnd);
@@ -1533,7 +1538,13 @@
   }, { passive: true });
   // up with the wheel or the trackpad lets go of the end at once, also within the last 80 pixels:
   // a height that settled meanwhile pulled the view back down
-  scroller.addEventListener('wheel', function (ev) { if (ev.deltaY < 0 && scroller.scrollHeight > scroller.clientHeight) stuck = false; }, { passive: true });
+  function letGo() { if (scroller.scrollHeight > scroller.clientHeight) { stuck = false; up = true; } }
+  scroller.addEventListener('wheel', function (ev) {
+    var own = ev.target.closest && ev.target.closest('.cv-think-body');
+    if (ev.deltaY > 0) up = false;
+    else if (ev.deltaY < 0 && !(own && own.scrollTop > 0)) letGo();   // a long thought scrolls by itself
+  }, { passive: true });
+  scroller.addEventListener('pointerdown', function () { up = false; }, { passive: true });   // the scroll bar
   // What is read stays where it is while something above it changes its height (a view that loads, a
   // message drawn again). Chrome and Edge do that themselves; the Mac's window does not.
   var ownAnchor = !(window.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto')), held = null;
@@ -1566,14 +1577,16 @@
   // Home and End: there at once. The browser's own way through a long chat is moved aside by what
   // loads on it (a view above the text: Chrome ended 1,600 pixels before the start).
   document.addEventListener('keydown', function (ev) {
-    if ((ev.key !== 'Home' && ev.key !== 'End') || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
     var t = ev.target;
-    if (t !== document.body && !(t.closest && t.closest('#cv-scroll')) || t.closest('input, textarea, select, [contenteditable]')) return;
+    if (ev.defaultPrevented || t !== document.body && !(t.closest && t.closest('#cv-scroll')) || t.closest('input, textarea, select, [contenteditable]')) return;
+    if (ev.key === 'PageUp' || ev.key === 'ArrowUp' || (ev.key === ' ' && ev.shiftKey && !t.closest('button, summary, a'))) letGo();
+    else if (ev.key === 'PageDown' || ev.key === 'ArrowDown' || ev.key === ' ') up = false;
+    if ((ev.key !== 'Home' && ev.key !== 'End') || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
     ev.preventDefault();
-    if (ev.key === 'End') toBottom(); else { stuck = false; placeAt(0); }
+    if (ev.key === 'End') toBottom(); else { letGo(); placeAt(0); }
   });
   // bound for the end: a chat that grows on the way is followed there
-  $('cv-down').onclick = function () { stuck = true; scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); };
+  $('cv-down').onclick = function () { stuck = true; up = false; scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); };
 
   var away = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {

@@ -808,6 +808,45 @@ test("a chat with several long rounds: Home, End and the arrow reach their end w
   }
 })
 
+test("a running answer: one notch up or Page Up lets go of the end for good, down to the end follows again (mac-test, Beta 298)", async (t) => {
+  const pw = await import(process.env.PLAYWRIGHT_CORE || "playwright-core").catch(() => null)
+  const engines = pw ? [["webkit", await pw.webkit.launch().catch(() => null)], ["chrome", await pw.chromium.launch({ headless: true, executablePath: CHROME }).catch(() => null)]].filter((e) => e[1]) : []
+  t.after(() => Promise.all(engines.map((e) => e[1].close())))
+  if (!engines.length) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const old = Array.from({ length: 60 }, (_, k) => "Alter Absatz " + k).join("\n\n"), sessionID = "ses_custom", assistantMessageID = "m9"
+  for (const [name, b] of engines) for (const how of ["wheel", "late", "PageUp"]) {
+    const srv = await start(ui)
+    let iv = null
+    try {
+      srv.set({ messages: [{ id: "m0a", type: "user", text: "Frage", time: { created: 1 } }, { id: "m0b", type: "assistant", time: { created: 1, completed: 2 }, content: [{ type: "text", text: old }] }] })
+      const page = await b.newPage({ viewport: { width: 900, height: 700 } })
+      await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=${sessionID}`)
+      await page.waitForFunction(() => document.querySelectorAll(".cv-msg").length === 2)
+      for (const e of ["execution.started", "step.started", "text.started"]) srv.event("session." + e, { sessionID, assistantMessageID, ordinal: 0 })
+      let k = 0
+      iv = setInterval(() => srv.event("session.text.delta", { sessionID, assistantMessageID, ordinal: 0, delta: `Zeile ${k++} einer langen Antwort.${k % 3 ? " " : "\n\n"}` }), 15)
+      await page.waitForFunction(() => document.querySelector("#cv-scroll").scrollHeight > 3600, null, { timeout: 15000 })
+      const pos = () => page.evaluate(() => { const s = document.querySelector("#cv-scroll"); return { top: s.scrollTop, left: s.scrollHeight - s.clientHeight - s.scrollTop } })
+      assert.ok((await pos()).left <= 40, `${name}: follows the running answer`)
+      await page.mouse.click(450, 300)
+      if (how === "wheel") await page.mouse.wheel(0, -40)
+      else if (how === "PageUp") await page.keyboard.press("PageUp")
+      // the scroll event of the last write to the end, after the notch
+      else await page.evaluate(() => { const s = document.querySelector("#cv-scroll"); s.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true })); s.scrollTop = s.scrollHeight; s.dispatchEvent(new Event("scroll")) })
+      await page.waitForTimeout(700)
+      const a = await pos()
+      await page.waitForTimeout(900)
+      const c = await pos()
+      assert.ok(Math.abs(c.top - a.top) < 2 && c.left > a.left + 100, `${name}, ${how}: thrown back from ${a.top} to ${c.top}`)
+      for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 2000); await page.waitForTimeout(40) }
+      await page.waitForTimeout(900)
+      assert.ok((await pos()).left <= 80, `${name}, ${how}: at the end again it follows`)
+      await page.close()
+    } finally { clearInterval(iv); srv.close() }
+  }
+})
+
 test("window: a check that ends while its list is being fetched stays (mac-test, Beta 294: »Noch nichts geprüft« beside a red marker)", async (t) => {
   const b = await browser()
   if (!b) return t.skip("no playwright-core or browser")

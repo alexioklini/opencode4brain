@@ -168,6 +168,17 @@
   ],
   "eintraege": [
     {
+      "beta": 299,
+      "datum": "2026-12-24",
+      "titel": "Mitlesen, während geschrieben wird",
+      "punkte": [
+        {
+          "titel": "Mitlesen, während geschrieben wird",
+          "text": "Scrollst du in einer laufenden Antwort nach oben, bleibt der Chat an deiner Stelle. Gehst du wieder ans Ende, läuft er mit."
+        }
+      ]
+    },
+    {
       "beta": 298,
       "datum": "2026-12-24",
       "titel": "Springen in langen Chats",
