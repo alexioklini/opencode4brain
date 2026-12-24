@@ -281,5 +281,13 @@
   function fresh(session) {
     [asked, content].forEach(function (o) { Object.keys(o).forEach(function (k) { if (k.indexOf(session + '\n') === 0 || k.indexOf(session + '|') === 0) delete o[k]; }); });
   }
-  window.brainFiles = { attach: attach, fresh: fresh, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
+  // light or dark changed: the small pages follow (a large one keeps what was set in it)
+  function scheme() {
+    var dark = document.documentElement.getAttribute('data-scheme') === 'dark';
+    Array.prototype.forEach.call(document.querySelectorAll('iframe.vs-mini'), function (fr) {
+      var url = fr.src.replace(/&hell=[01]/, '') + (dark ? '&hell=0' : '&hell=1');
+      if (fr.src !== url) fr.src = url;
+    });
+  }
+  window.brainFiles = { scheme: scheme, attach: attach, fresh: fresh, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
 })();

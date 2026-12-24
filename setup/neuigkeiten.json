@@ -6,6 +6,7 @@
       "highlights": [
         "Brain Agent liest jetzt auch eingescannte Dokumente und Fotos von Seiten.",
         "Erklärseiten siehst und bedienst du direkt im Chat.",
+        "Bilder und Diagramme stehen groß in der Antwort.",
         "Mit einem Chat löschst du auch seine Textreste und temporären Dateien."
       ]
     },
@@ -157,6 +158,32 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 297,
+      "datum": "2026-12-24",
+      "titel": "Bilder im Chat",
+      "punkte": [
+        {
+          "titel": "Bilder im Chat",
+          "text": "Bilder und Diagramme, die ein Chat erstellt oder herunterlädt, stehen jetzt groß in der Antwort. Ein Klick zeigt sie in voller Größe.",
+          "art": "neu",
+          "bild": "bilder.webp",
+          "bildtext": "Ein Balkendiagramm mitten in der Antwort"
+        },
+        {
+          "titel": "Rückfragen zur Sicherheit",
+          "text": "Konnte ein Inhalt nicht geprüft werden, ist »Nicht verwenden« vorausgewählt. Hältst du den Chat an, schließt sich eine offene Rückfrage."
+        },
+        {
+          "titel": "Belege",
+          "text": "Abkürzungen wie »Abschn.« trennen Sätze nicht mehr. Dadurch gibt es weniger falsche Hinweise auf fehlende Quellen."
+        },
+        {
+          "titel": "Erklärseiten",
+          "text": "Auch die kleine Vorschau wechselt sofort mit, wenn du zwischen Hell und Dunkel umschaltest."
+        }
+      ]
+    },
     {
       "beta": 296,
       "datum": "2026-12-24",

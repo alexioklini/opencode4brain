@@ -764,3 +764,25 @@ test("window: a check that ends while its list is being fetched stays (mac-test,
     assert.match(await page.textContent("#popup .bel-total"), /^Geprüft: /)
   } finally { srv.close(); await b.close() }
 })
+
+test("chat view: an unchecked content marks »Nicht verwenden«; stopping the chat closes the question (win-test, Beta 296)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    srv.set({ fragen: [{ id: "inh-m1", items: [{ id: "0", art: "inhalt", quelle: "Mail", erklaerung: [], frage: "Diese Mail konnte nicht geprüft werden. Für den Assistenten verwenden?" }] }], fragenFrom: Date.now() })
+    const page = await b.newPage(), said = []
+    await page.route("**/api/session/active*", (r) => r.fulfill({ json: { data: { ses_empty: { type: "running" } } } }))
+    page.on("request", (r) => { if (r.method() === "POST") said.push(r.url().replace(/^.*?127\.0\.0\.1:\d+/, "") + " " + (r.postData() || "")) })
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_empty`)
+    await page.waitForSelector(".cv-frage", { timeout: 8000 })
+    assert.equal(await page.textContent(".cv-frage .cv-primary"), "Nicht verwenden")
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("data-a")), "nein")
+    await page.waitForFunction(() => /Anhalten|Stopp|Abbrechen/i.test(document.querySelector("#cv-box button[type=submit]")?.getAttribute("aria-label") || document.querySelector("#cv-box button[type=submit]")?.title || ""), null, { timeout: 5000 })
+    await page.click("#cv-box button[type=submit]")
+    await page.waitForFunction(() => !document.querySelector(".cv-frage"), null, { timeout: 4000 })
+    const stopped = said.findIndex((x) => x.includes("/interrupt")), no = said.findIndex((x) => x.includes("inh-m1") && x.includes('"nein"'))
+    assert.ok(stopped >= 0 && no > stopped, JSON.stringify(said).slice(0, 600))
+  } finally { srv.close(); await b.close() }
+})

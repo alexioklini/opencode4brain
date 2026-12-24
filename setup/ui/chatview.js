@@ -1268,9 +1268,10 @@
         (it.art === 'bild' ? (/^data:image\/(png|jpeg|gif|webp);base64,/.test(it.vorschau || '') ? '<img class="cv-frage-bild" alt="Vorschau" src="' + esc(it.vorschau) + '">' : '') :
         '<button type="button" class="cv-link" data-more="' + esc(it.id) + '" aria-expanded="false">Mehr zeigen</button>' +
         '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>') +
-        '<div class="cv-row"><button type="button" class="cv-btn' + (one && it.art !== 'bild' ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
-        // a picture leaves unmasked: the safe answer is the marked one (a scan's page, win-test, Beta 295)
-        '<button type="button" class="cv-btn' + (one && it.art === 'bild' ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
+        '<div class="cv-row"><button type="button" class="cv-btn' + (one && it.art === 'auftrag' ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
+        // a picture leaves unmasked, a content was not checked or looks like a trap: the safe answer is the
+        // marked one (win-test, Beta 295 and 296); the user's own task is what the user wants
+        '<button type="button" class="cv-btn' + (one && it.art !== 'auftrag' ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
     });
     if (!one) html += '<div class="cv-row cv-frage-end"><button type="button" class="cv-btn cv-primary" data-a="send" disabled>Übernehmen</button></div>';
     card.innerHTML = html;
@@ -1287,6 +1288,7 @@
       items.forEach(function (it) { all[it.id] = 'nein'; });
       send(all);
     }
+    card._no = safe;
     // »Mehr zeigen«: only now the plugin asks the router where it stands (the question came at once)
     function more(btn) {
       var i = btn.getAttribute('data-more'), box = card.querySelector('[data-more-box="' + cssq(i) + '"]');
@@ -1329,8 +1331,8 @@
     // the request waits for it: always in sight
     $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
     toBottom();
-    // Enter on the fresh card: for a picture the answer that sends nothing
-    var first = one && items[0].art === 'bild' ? card.querySelector('button[data-a="nein"]') : card.querySelector('button[data-a]');
+    // Enter on the fresh card: the safe answer, except for the user's own task
+    var first = one && items[0].art !== 'auftrag' ? card.querySelector('button[data-a="nein"]') : card.querySelector('button[data-a]');
     if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
   }
 
@@ -1671,7 +1673,14 @@
     }
     banner(e.message);
   }
-  function stop() { if (S) call('POST', sp('/interrupt'), {}).catch(function (e) { banner(e.message); }); }
+  // Stopping also answers an open question with »no«: the request waited for it, the card stayed and the
+  // chat went on »arbeitet …« (win-test, Beta 296).
+  function stop() {
+    if (!S) return;
+    call('POST', sp('/interrupt'), {}).catch(function (e) { banner(e.message); }).then(function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.cv-frage'), function (c) { if (c._no) c._no(); });
+    });
+  }
 
   // attachments: kept in the message (data: addresses), up to 20 MB each
   $('cv-attach').onclick = function () { $('cv-file').click(); };
@@ -1848,6 +1857,7 @@
   function applyScheme(p) {
     var dark = p === 'dark' || (p !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
+    if (window.brainFiles) window.brainFiles.scheme();
   }
   // the theme (themes.css): as the window has it
   function applyLook(t) {

@@ -6668,7 +6668,8 @@ const BEL_WRITE_TOOLS = new Set(["write", "edit", "patch", "multiedit", "apply_p
 
 const BEL_ABBREV = new Set(["z", "b", "d", "h", "u", "a", "s", "ca", "bzw", "ggf", "inkl", "exkl", "vgl", "nr", "dr", "prof", "abs",
   "mio", "mrd", "tsd", "bzgl", "usw", "etc", "evtl", "jan", "feb", "mär", "apr", "jun", "jul", "aug", "sep", "sept", "okt", "nov", "dez",
-  "mo", "di", "mi", "do", "fr", "sa", "so", "st", "str", "ff", "f", "i", "e", "v", "o", "zzgl", "max", "min", "rd", "bspw", "lt", "gem"])
+  "mo", "di", "mi", "do", "fr", "sa", "so", "st", "str", "ff", "f", "i", "e", "v", "o", "zzgl", "max", "min", "rd", "bspw", "lt", "gem",
+  "abschn", "kap", "ziff", "abb", "rz", "insb", "durchschn", "sog", "gez", "mtl"])
 const BEL_COURTESY = /^(die (gründliche )?prüfung ist (abgeschlossen|fertig)|gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
 
 /** A line that only names files (»[a.svg](a.svg) · [PNG](a.png)«, Bank 23.12.2026) states nothing. */

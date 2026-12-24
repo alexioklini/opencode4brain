@@ -1535,3 +1535,8 @@ test("a file a command of the chat wrote is the chat's own, a link to it no unre
   assert.equal(lib.belCiteStatus("Die Seite liegt in seite.html.", known), "zitiert")
   assert.equal(lib.belCiteStatus("Laut bericht.pdf sind es 5 %.", known), "ungelesen")
 })
+
+test("»(Abschn. 1)« ends no sentence (Beta 296: fragments »1) könnten …« without a source)", () => {
+  const one = "Die Reserven (Abschn. 1) könnten für einen Ausbau um 12 % sprechen."
+  assert.deepEqual([...lib.belSentences(one + " Das zeigt auch Kap. 3 mit 40 Seiten.")], [one, "Das zeigt auch Kap. 3 mit 40 Seiten."])
+})

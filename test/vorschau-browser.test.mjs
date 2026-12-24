@@ -115,6 +115,13 @@ test("a page the chat made: small without its scripts, large it calculates – a
       await top.waitForTimeout(400)
       const text = async (sel) => { const f = await (await chat.$(sel)).contentFrame(); return f.textContent("#h", { timeout: 2000 }) }
       assert.equal(await text(".vs-mini"), "vorher")
+      // light or dark changed in the window: the small page follows (mac-test, Beta 296)
+      const src = () => chat.$eval(".vs-mini", (x) => x.src.slice(-7))
+      for (const [scheme, end] of [["dark", "&hell=0"], ["light", "&hell=1"]]) {
+        await chat.evaluate((s) => { document.documentElement.setAttribute("data-scheme", s); window.brainFiles.scheme() }, scheme)
+        assert.equal(await src(), end)
+      }
+      await top.waitForTimeout(300)
       await chat.click(".vs-view")
       await chat.waitForSelector(".vs-seite")
       const f = await (await chat.$(".vs-seite")).contentFrame()

@@ -270,6 +270,23 @@ Q4 | 3,8
     await save("scans", page, { x: 0, y: 0, width: 780, height: t + 22 })
     await page.close(); await w.end()
   },
+  async bilder() {
+    const now = Date.now(), D = "/Users/x/Brain/Chats/2026-12-24/Ergebnisse/", raw = path.join(tmp, "balken.svg")
+    const bars = [["Bau", 20.6], ["Dienstleistung", 21.0], ["Handel", 17.4], ["Industrie", 15.2], ["Tourismus", 12.9]]
+    fs.writeFileSync(raw, `<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="430" font-family="Helvetica,Arial" font-size="22"><rect width="1100" height="430" fill="#fff"/>` +
+      bars.map(([n, v], i) => `<text x="190" y="${66 + i * 74}" text-anchor="end" fill="#444">${n}</text><rect x="210" y="${40 + i * 74}" width="${v * 36}" height="40" rx="5" fill="#0f8b8d"/><text x="${224 + v * 36}" y="${68 + i * 74}" fill="#222">${String(v.toFixed(1)).replace(".", ",")}</text>`).join("") + "</svg>")
+    const w = await window_({ files: { [D + "branchen.svg"]: { art: "bild", raw } }, messages: [
+      { id: "msg_1", type: "user", text: "Zeig mir das Kreditvolumen je Branche als Diagramm.", time: { created: now - 9000 } },
+      { id: "msg_2", type: "assistant", content: [{ type: "text", text: `Dienstleistung liegt knapp vor Bau (Beträge in Mio. €):\n\n![Kreditvolumen je Branche](${D}branchen.svg)\n\nZusammen machen beide fast die Hälfte aus.` }],
+        time: { created: now - 8000, completed: now - 1000 } }] })
+    const page = await b.newPage({ viewport: { width: 780, height: 1000 }, deviceScaleFactor: 2 })
+    await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForSelector(".vs-pic img")
+    await settle(page)
+    const t = await page.evaluate(() => [...document.querySelectorAll(".cv-text p")].at(-1).getBoundingClientRect().bottom)
+    await save("bilder", page, { x: 0, y: 0, width: 780, height: t + 22 })
+    await page.close(); await w.end()
+  },
   async erklaerseite() {
     const dir = fs.mkdtempSync(path.join(tmp, "e-")), script = at("../../make-it-click/skills/make-it-click/scripts/seite.py")
     fs.writeFileSync(path.join(dir, "e.json"), execFileSync("python3", [script, "--beispiel"]))
