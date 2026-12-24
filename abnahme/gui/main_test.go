@@ -414,6 +414,49 @@ func TestGUIListThatDidNotOpen(t *testing.T) {
 	}
 }
 
+// The bar above the chat moves after a new chat: the button is looked up again before the click. The
+// fake goes on one screen with every call; for some length the bar moves right after the first look.
+func TestGUIButtonOfTheBarThatMoves(t *testing.T) {
+	bar := func(x int) []textBox {
+		return []textBox{{Text: "Skills", X: x - 200, Y: 80, Width: 60, Height: 20}, {Text: "Wissen", X: x, Y: 80, Width: 60, Height: 20}}
+	}
+	moved := 0
+	for n := 1; n <= 14; n++ {
+		st := fakeState{
+			Screens: map[string][]textBox{"moved": bar(1100),
+				"skills": {{Text: "Skills in diesem Chat", X: 900, Y: 120, Width: 200, Height: 20}},
+				"wissen": append(bar(1100), textBox{Text: "Handbuch", X: 1000, Y: 160, Width: 90, Height: 20})},
+			On:     map[string]string{"click:Skills": "skills", "click:Wissen": "wissen"},
+			After:  map[string]fakeAfter{},
+			Screen: "s0",
+		}
+		for i := 0; i < n; i++ {
+			next := fmt.Sprintf("s%d", i+1)
+			if i == n-1 {
+				next = "moved"
+			}
+			st.Screens[fmt.Sprintf("s%d", i)] = bar(900)
+			st.After[fmt.Sprintf("s%d", i)] = fakeAfter{S: 0, Next: next}
+		}
+		dir, state := setup(t, st, oneCase(`[{"klicke": "Wissen", "rechtes": true, "wort": true, "merke": true}, {"klicke": "Handbuch", "neu": true}]`))
+		out, _ := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+		if !strings.Contains(out, "gerückt: von (930,90) nach (1130,90)") {
+			continue
+		}
+		moved++
+		got := strings.Join(calls(t, state), "\n")
+		if !strings.Contains(got, "click 1130 90") || strings.Contains(got, "click 930 90") {
+			t.Fatalf("not clicked where the button came to rest:\n%s\n%s", got, out)
+		}
+		if !strings.Contains(got, "click 1045 170") {
+			t.Errorf("the row of its popup was not found:\n%s\n%s", got, out)
+		}
+	}
+	if moved == 0 {
+		t.Error("the bar never moved between the look and the click")
+	}
+}
+
 // The PII review shows only a few rows: a value not on the screen is found through the search.
 func TestGUIPIIRowThroughTheSearch(t *testing.T) {
 	review := []textBox{{Text: "Q Suchen ...", X: 246, Y: 270, Width: 169, Height: 31},

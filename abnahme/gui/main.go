@@ -925,6 +925,9 @@ func (d *driver) describe(s map[string]any) string {
 	return "unbekannter Schritt"
 }
 
+// near: the same place, but for a few pixels of the text recognition
+func near(a, b int) bool { return a-b <= 6 && b-a <= 6 }
+
 func (d *driver) clickText(target, role string, s map[string]any) error {
 	pick := ""
 	if flag1(s, "letztes") {
@@ -954,6 +957,24 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 		return err
 	}
 	if flag1(s, "merke") {
+		// The buttons above the chat move while a new chat settles (labels come and go): the place is
+		// looked up again right before the click until it stays (mac-test, Beta 291: »Skills« opened
+		// instead of »Wissen«).
+		for try := 0; try < 5; try++ {
+			time.Sleep(d.pause)
+			again, now, err := d.look(target, role, pick, int(num(s, "nr", 0)), d.lookup)
+			if err != nil {
+				return err
+			}
+			still := near(again.x, h.x) && near(again.y, h.y)
+			if !still {
+				d.say("  gerückt: von (%d,%d) nach (%d,%d)", h.x, h.y, again.x, again.y)
+			}
+			h, boxes = again, now
+			if still {
+				break
+			}
+		}
 		d.base = boxes
 	}
 	d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
