@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 299,
+  "serial": 300,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-24",
   "setup": {
-    "version": "0.42.10",
+    "version": "0.42.11",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.10-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.10/brain-setup-darwin-arm64",
-        "sha256": "0ccf10623858f7a406d8cfc8eb40bce3ce7040ed1938e8a67e223bdf476b523e",
+        "file": "brain-setup-0.42.11-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-darwin-arm64",
+        "sha256": "a58198d60ff020296df410c642ae411249f043c2c658494f4e21cbe743d3cc75",
         "size": 15307984
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.10-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.10/brain-setup-darwin-x64",
-        "sha256": "a839ab43950b28b14a87451f01a838fea41f829a2ce57245cb1408ce971add8c",
+        "file": "brain-setup-0.42.11-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-darwin-x64",
+        "sha256": "1bfd113f3089ced105cf618133b1fd4872978a222374f08aa7c502c0b1261835",
         "size": 16415680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.10-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.10/brain-setup-cli-windows-x64.zip",
-        "sha256": "d2dedf9e0b820ed42c7f96991c9c8749c8aaccc0d748bbb57ce067b056d6acec",
-        "size": 8004965
+        "file": "brain-setup-cli-0.42.11-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-cli-windows-x64.zip",
+        "sha256": "ca6c4cf63a0fc5ab7ec0e6a7514c50f048cc8d45985fe42fff5c1596190c6315",
+        "size": 8004826
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.10-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.10/brain-setup-cli-windows-arm64.zip",
-        "sha256": "e6417d132429f97ee06fc9b03e3fa18101d4054b375bc17ff6459f05c6610abd",
-        "size": 7449290
+        "file": "brain-setup-cli-0.42.11-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-cli-windows-arm64.zip",
+        "sha256": "266f95e8a897774c94f69871794611b88b7f4acb4fd55dfc012a0f18ff266394",
+        "size": 7450082
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.10-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.10/brain-setup-app-windows-x64.zip",
-        "sha256": "1d4f72371ccca478e7da53972786072794cb0f9603ccbe48848b5b75d0a6b22b",
-        "size": 8004994
+        "file": "brain-setup-app-0.42.11-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-app-windows-x64.zip",
+        "sha256": "e2496781f4d53101e9bf568b203585b8c7cbf96d9014ee5f3276e2669f18b4d3",
+        "size": 8004787
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.10-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.10/brain-setup-app-windows-arm64.zip",
-        "sha256": "91d7f770a68ec58d49a92dd25beecadbf4b6c1d985f488e11c460393760ff716",
-        "size": 7448828
+        "file": "brain-setup-app-0.42.11-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.11/brain-setup-app-windows-arm64.zip",
+        "sha256": "8f21eac45a22997c4030406581933adfa9878db7b1cd31f0e4708c9ea4eb7f81",
+        "size": 7450080
       }
     }
   },
@@ -593,14 +593,21 @@
   },
   "neuigkeiten": [
     {
-      "beta": 299,
+      "beta": 300,
       "datum": "2026-12-24",
       "titel": "Mitlesen, während geschrieben wird",
       "punkte": [
         {
           "titel": "Mitlesen, während geschrieben wird",
           "text": "Scrollst du in einer laufenden Antwort nach oben, bleibt der Chat an deiner Stelle. Gehst du wieder ans Ende, läuft er mit."
-        },
+        }
+      ]
+    },
+    {
+      "beta": 299,
+      "datum": "2026-12-24",
+      "titel": "Bilder nicht senden",
+      "punkte": [
         {
           "titel": "Bilder nicht senden",
           "text": "Nach »Nicht senden« fragt Brain Agent nicht mehr fälschlich nach Anweisungen im Bild."
@@ -1523,17 +1530,6 @@
         {
           "titel": "Schneller",
           "text": "Die Prüfung dauert höchstens 20 Sekunden, sonst steht »nicht geprüft« da."
-        }
-      ]
-    },
-    {
-      "beta": 256,
-      "datum": "2026-12-21",
-      "titel": "Ordner unter Windows",
-      "punkte": [
-        {
-          "titel": "Ordner öffnen sich wieder",
-          "text": "Unter Windows öffnen sich Arbeitsordner, Ergebnisordner und die anderen Ordner wieder per Klick."
         }
       ]
     }
