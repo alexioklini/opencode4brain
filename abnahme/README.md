@@ -1013,3 +1013,5 @@ Lesestelle, wenn man hochscrollt, während eine Antwort geschrieben wird? Fünf 
 je vier Blicke auf die Nummern der Sätze; »ZURÜCKGEWORFEN«, sobald sie wieder steigen. Kein Teil der Abnahme.
 Die Zahl der Rückwürfe schwankt von Lauf zu Lauf, deshalb je Art mindestens zweimal messen.
 Beta 298: Rad mac-test 7 von 15 zurückgeworfen, win-test 0 von 15; Bild auf mac-test 5 von 9, win-test 1 von 5.
+Beta 299: Rad mac-test 5 von 15, win-test 3 von 10; Bild auf mac-test 3 von 15, win-test 2 von 10.
+`messen/einmal-hoch.sh` ist die Gegenprobe: eine einzige Bewegung nach oben, sonst keine Eingabe, zehn Blicke.
