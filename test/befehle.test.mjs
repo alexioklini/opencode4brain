@@ -578,3 +578,11 @@ test("opening an application for the user is asked; what Brain Agent itself runs
   await check.evaluate(alone)
   assert.equal(alone.effect, "deny")
 })
+
+test("»Immer erlauben« for curl also beside `command -v` (win-test, Beta 294)", () => {
+  const keys = (c) => [...lib.befAlwaysKeys(c)]
+  assert.deepEqual(keys("command -v curl && curl --version | head -1; ls; curl -s https://example.com"), ["which", "curl", "head", "ls"])
+  assert.deepEqual(keys("command curl -s https://example.com"), ["curl"])
+  assert.deepEqual(keys("command -p rm -rf x"), ["rm"])
+  assert.ok(keys("command rm -rf x").includes("rm"), "what it runs is seen")
+})

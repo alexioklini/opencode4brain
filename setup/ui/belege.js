@@ -19,7 +19,7 @@
 // per chat: entries (checks, oldest first), running {message id: true}, reports [{path, name}];
 // detail: per chat and answer 'ask' | 'started' (»Gründlich prüfen«); pop: the open popover {chatID, msg}
 // on: per chat whether it is checked (»In diesem Chat prüfen«, belege_schalter.go); unknown: on
-var belState = { entries: {}, running: {}, reports: {}, loading: {}, prices: null, detail: {}, detailAt: {}, pop: null, alle: {}, exported: {}, fix: {}, on: {} };
+var belState = { entries: {}, running: {}, reports: {}, loading: {}, meanwhile: {}, prices: null, detail: {}, detailAt: {}, pop: null, alle: {}, exported: {}, fix: {}, on: {} };
 
 // whether the chat is checked (unknown until asked: on)
 function belChatOn(chatID) { return belState.on[chatID] !== false; }
@@ -81,8 +81,14 @@ function belDetailDone(chatID) {
 
 function belLoad(chatID) {
   if (!chatID || belState.loading[chatID]) return belState.loading[chatID] || null;
+  // a check that ends while the list is on its way: its result came as an event and is not in the answer
+  // yet – taken over it was gone again (»Noch nichts geprüft« beside a red marker, mac-test, Beta 294)
+  belState.meanwhile[chatID] = [];
   belState.loading[chatID] = api('GET', 'belege?id=' + encodeURIComponent(chatID)).then(function (res) {
-    belState.entries[chatID] = (res && res.entries) || [];
+    var got = (res && res.entries) || [];
+    var key = function (e) { return [e.messageID, e.at, e.kind].join('|'); }, have = {};
+    got.forEach(function (e) { if (e) have[key(e)] = true; });
+    belState.entries[chatID] = got.concat((belState.meanwhile[chatID] || []).filter(function (e) { return !have[key(e)]; }));
     belState.reports[chatID] = (res && res.berichte) || [];
     belDetailDone(chatID);
     if (res && res.preise) belState.prices = res.preise;
@@ -107,6 +113,7 @@ function belEvent(data) {
   if (e.kind === 'aus' && belDetailRunning(chatID)) belLoad(chatID);
   if (e.kind === 'pruefung') {
     (belState.entries[chatID] || (belState.entries[chatID] = [])).push(e);
+    if (belState.loading[chatID]) belState.meanwhile[chatID].push(e);
     if (e.alle) delete belState.alle[chatID + ' ' + e.messageID];
     // a report of »Gründlich prüfen« lands in the chat's folder: the list anew – on any new check of
     // the chat while one runs (the report is an answer of its own, checked under its own id: win-test,

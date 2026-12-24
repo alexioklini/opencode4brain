@@ -736,3 +736,28 @@ test("slow scrolling keeps its place while answers are drawn again; a long table
     } finally { srv.close(); await b.close() }
   }
 })
+
+test("window: a check that ends while its list is being fetched stays (mac-test, Beta 294: »Noch nichts geprüft« beside a red marker)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const page = await b.newPage({ viewport: { width: 1400, height: 900 } })
+    let hold = null
+    await page.route("**/api/belege?*", async (r) => { if (hold) await hold; await r.fulfill({ json: { entries: [], berichte: [] } }) })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.evaluate(() => go({ kind: "chat", id: "ses_a1" }))
+    await page.waitForFunction(() => document.querySelector("#chat-belege") && !belState.loading.ses_a1, null, { timeout: 8000 })
+    let release
+    hold = new Promise((ok) => { release = ok })
+    await page.evaluate(() => { belLoad("ses_a1") })
+    srv.windowEvent("belege", { sessionID: "ses_a1", entry: BEL_FULL(Date.now(), { messageID: "msg_002" }) })
+    await page.waitForFunction(() => document.querySelector("#chat-belege.sec-locked"), null, { timeout: 4000 })
+    release()
+    await page.waitForFunction(() => !belState.loading.ses_a1)
+    assert.ok(await page.$("#chat-belege.sec-locked"), "the finding is still there")
+    await page.click("#chat-belege")
+    assert.match(await page.textContent("#popup .bel-total"), /^Geprüft: /)
+  } finally { srv.close(); await b.close() }
+})

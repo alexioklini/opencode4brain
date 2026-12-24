@@ -254,6 +254,13 @@ function befAlwaysKeys(command) {
     }
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) continue            // VAR=… before the program
     if (w.startsWith("$") || w.includes("`")) return []          // the program is a variable
+    // `command -v curl` only asks where a program is (as `which`); `command curl …` runs it: the
+    // allowed curl asked again because of it (win-test, Beta 294)
+    if (low === "command") {
+      if (/^\s+-[vV](?=\s)/.test(s.slice(i))) { out.push("which"); start = false }
+      else i += (/^\s+-p(?=\s)/.exec(s.slice(i)) || [""])[0].length
+      continue
+    }
     if (/^\d*[<>]/.test(w)) continue                            // a redirection before the program
     out.push(w.replace(/\\/g, "/").toLowerCase())
     start = false
