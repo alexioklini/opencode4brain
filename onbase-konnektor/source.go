@@ -133,7 +133,7 @@ func (s *source) doctypes(f listFilter, groups []int64, counts bool) (result, er
 	}
 	count := ""
 	if counts {
-		count = fmt.Sprintf(",\n (SELECT COUNT(*) FROM %s.itemdata i WHERE i.itemtypenum = d.itemtypenum AND i.status = 0) AS documents", s.schema())
+		count = fmt.Sprintf(",\n (SELECT COUNT(*) FROM %s.itemdata i WHERE i.itemtypenum = d.itemtypenum AND i.status = 0%s) AS documents", s.schema(), and(s.may.docs("i.itemtypenum")))
 	}
 	return s.run(fmt.Sprintf(`SELECT d.itemtypenum AS number, RTRIM(d.itemtypename) AS doctype, RTRIM(g.itemtypegroupname) AS doctype_group,
  d.itemtypegroupnum AS group_number%[2]s

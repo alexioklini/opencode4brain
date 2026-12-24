@@ -18,9 +18,9 @@ func rightsDB() *fakeDB {
 		in := func(n string) bool { return strings.Contains(q, "IN ("+n) || strings.Contains(q, ", "+n) }
 		switch {
 		case strings.Contains(q, "FROM hsi.usergroup g"):
-			return []string{"n", "g"}, [][]any{{int64(1), "gruppe_kredit  "}, {int64(2), "gruppe_wertpapier"}, {int64(3), "gruppe_geheim"}}
+			return []string{"n", "g"}, [][]any{{int64(1), "gruppe_kredit  "}, {int64(2), "gruppe_wertpapier"}, {int64(3), "gruppe_geheim"}, {int64(4), "gruppe_eigene"}, {int64(5), "gruppe_unklar"}}
 		case strings.Contains(q, "FROM hsi.usergroupseckeys"):
-			return []string{"n"}, [][]any{{int64(3)}}
+			return []string{"g", "k", "v", "f"}, [][]any{{int64(3), int64(780), "Team O'Neill  ", int64(1)}, {int64(4), int64(780), "Team A", int64(0)}, {int64(4), int64(780), "Team B", int64(0)}, {int64(5), int64(780), "X", int64(2)}}
 		case strings.Contains(q, "FROM hsi.usergroupconfig"):
 			var r [][]any
 			if in("1") {
@@ -28,6 +28,9 @@ func rightsDB() *fakeDB {
 			}
 			if in("2") {
 				r = append(r, []any{int64(198)})
+			}
+			if in("3") || in("4") {
+				r = append(r, []any{int64(186)})
 			}
 			return []string{"n"}, r
 		case strings.Contains(q, "FROM hsi.userglc"):
@@ -43,7 +46,7 @@ func rightsDB() *fakeDB {
 }
 
 const kreditTeams = `{"Kredit":{"onbase_gruppen":["GRUPPE_Kredit"]},"Wertpapier":{"onbase_gruppen":["gruppe_wertpapier"]},"Namen":{"dokumenttypen":["ab - *","AB - Zusage [neu]"],"workflows":["W1*"]},
- "Geheim":{"onbase_gruppen":["gruppe_geheim","gibtsnicht"]},"Leitung":{"alles":true},"IT":{"alles":true,"freie_abfragen":true}}`
+ "Geheim":{"onbase_gruppen":["gruppe_geheim","gibtsnicht"]},"Eigene":{"onbase_gruppen":["gruppe_eigene"]},"Beide":{"onbase_gruppen":["gruppe_geheim","gruppe_eigene"],"dokumenttypen":["Korrespondenz"]},"Unklar":{"onbase_gruppen":["gruppe_unklar"]},"Leitung":{"alles":true},"IT":{"alles":true,"freie_abfragen":true}}`
 
 func rightsService(t *testing.T, mode string, teams ...string) (*service, *fakeDB, *bytes.Buffer, client) {
 	t.Helper()
@@ -74,7 +77,6 @@ func TestTeamRights(t *testing.T) {
 		{[]string{"kredit "}, []int64{185, 186}, []int64{101}, false, true},
 		{[]string{"Kredit", "Wertpapier", "Kantine"}, []int64{185, 186, 198}, []int64{101}, false, true},
 		{[]string{"Namen"}, []int64{185, 199}, []int64{101}, false, true},
-		{[]string{"Geheim"}, []int64{}, []int64{}, false, true}, // security keywords: the connector cannot apply them
 		{[]string{"Kredit", "Leitung"}, nil, nil, true, true},
 		{[]string{"Kantine"}, nil, nil, false, false},
 		{nil, nil, nil, false, false},
@@ -84,6 +86,47 @@ func TestTeamRights(t *testing.T) {
 		if err != nil || named != x.ok || may.limited == x.everything || (x.ok && !x.everything && (!slices.Equal(may.doctypes, x.types) || !slices.Equal(may.workflows, x.flows))) {
 			t.Errorf("%v: %+v %v %v", x.teams, may, named, err)
 		}
+	}
+}
+
+// Security keywords: equal and not equal, in every table that holds the keyword; what is not understood gives nothing.
+func TestSecurityKeywords(t *testing.T) {
+	get := func(team string) (rights, error) {
+		s, db, _, _ := rightsService(t, "pruefen", team)
+		may, _, err := s.teamRights(&source{ctx: t.Context(), c: s.cfg, q: fakeConn{db}, log: s.log}, []string{team})
+		return may, err
+	}
+	may, err := get("Geheim")
+	if err != nil || len(may.doctypes) != 0 || !slices.Equal(may.types(), []int64{186}) || !strings.HasPrefix(may.keyed[0].where, "NOT (EXISTS (SELECT 1 FROM hsi.keyrecorddata32 kg WHERE kg.itemnum = %[1]s AND kg.kg780 IN (N'Team O''Neill'))") {
+		t.Errorf("%+v %v", may, err)
+	}
+	if got := may.docs("i.itemtypenum"); !strings.HasPrefix(got, "(1 = 0 OR (i.itemtypenum IN (186) AND NOT (EXISTS (") || !strings.Contains(got, "kg.itemnum = i.itemnum") || strings.Contains(got, "%") {
+		t.Error(got)
+	}
+	if got := may.docsOf("hsi", "w.itemnum"); !strings.Contains(got, "ri.itemtypenum IN (186)") || !strings.Contains(got, "kg.itemnum = ri.itemnum") {
+		t.Error(got)
+	}
+	if may, err = get("Eigene"); err != nil || !strings.HasPrefix(may.keyed[0].where, "(EXISTS (") || !strings.Contains(may.keyed[0].where, "IN (N'Team A', N'Team B')") {
+		t.Errorf("%+v %v", may, err)
+	}
+	// both groups: both restrictions; a type named in the settings is free of them
+	if may, err = get("Beide"); err != nil || !slices.Equal(may.doctypes, []int64{198}) || strings.Count(may.keyed[0].where, "Team") != 3 || !strings.Contains(may.keyed[0].where, " AND NOT (") {
+		t.Errorf("%+v %v", may, err)
+	}
+	if may, err = get("Unklar"); err == nil || !may.limited || len(may.types()) != 0 {
+		t.Errorf("a flag nobody knows gives rights: %+v %v", may, err)
+	}
+	// where the values lie is unknown: nothing
+	s, db, _, _ := rightsService(t, "pruefen", "Geheim")
+	was := db.answer
+	db.answer = func(q string, args []any) ([]string, [][]any) {
+		if strings.Contains(q, "FROM sys.tables t JOIN sys.columns") {
+			return []string{"a", "b"}, nil
+		}
+		return was(q, args)
+	}
+	if _, _, err := s.teamRights(&source{ctx: t.Context(), c: s.cfg, q: fakeConn{db}}, []string{"Geheim"}); err == nil {
+		t.Error("rights without knowing the tables")
 	}
 }
 

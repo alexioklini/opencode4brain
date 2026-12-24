@@ -4,8 +4,7 @@ package main
 // names the person's teams (identity.go), the settings say what a team may see: what OnBase itself gives
 // its user groups, or document types and workflows by name. Teams add up. Whoever is in no team named
 // here sees nothing. OnBase keeps its rights in tables Hyland does not document: usergroupconfig (group, document type), userglc (group, workflow),
-// usergroupseckeys (security keywords of a group – these the connector cannot apply yet, so such a group
-// gives nothing).
+// usergroupseckeys (security keywords of a group, see keyRule).
 
 import (
 	"errors"
@@ -13,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -126,7 +126,7 @@ func (s *service) teamRights(q *source, teams []string) (may rights, named bool,
 		groups, types, flows = append(groups, t.Gruppen...), append(types, t.Dokumenttypen...), append(flows, t.Workflows...)
 	}
 	if may.limited {
-		if may.doctypes, may.workflows, err = q.rightsOf(groups, types, flows, s.log.Printf); err != nil {
+		if may, err = q.rightsOf(groups, types, flows, s.log.Printf); err != nil {
 			return rights{limited: true}, true, err
 		}
 	} else {
@@ -142,7 +142,8 @@ func (s *service) teamRights(q *source, teams []string) (may rights, named bool,
 }
 
 // rightsOf reads the numbers of the document types and workflows; any query that fails ends in an error, never in more.
-func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any)) (doctypes, workflows []int64, err error) {
+func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any)) (may rights, err error) {
+	may.limited = true
 	numbers := func(sql string) (map[int64]string, error) {
 		r, err := s.run(sql, nil, 100000)
 		if err == nil && r.more {
@@ -158,15 +159,18 @@ func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any
 		}
 		return out, err
 	}
-	d, w := map[int64]bool{}, map[int64]bool{}
+	d, w, fromGroups, where := map[int64]bool{}, map[int64]bool{}, map[int64]bool{}, ""
 	if len(groups) > 0 {
 		all, err := numbers(fmt.Sprintf("SELECT g.usergroupnum, RTRIM(g.usergroupname) FROM %s.usergroup g", s.schema()))
 		if err != nil {
-			return nil, nil, err
+			return rights{limited: true}, err
 		}
-		keyed, err := numbers(fmt.Sprintf("SELECT DISTINCT k.usergroupnum FROM %s.usergroupseckeys k", s.schema()))
+		keys, err := s.run(fmt.Sprintf("SELECT k.usergroupnum, k.keytypenum, RTRIM(k.keyvaluechar), k.seckeywordflag FROM %s.usergroupseckeys k ORDER BY k.usergroupnum, k.keytypenum", s.schema()), nil, 10000)
 		if err != nil {
-			return nil, nil, err
+			return rights{limited: true}, err
+		}
+		if keys.more {
+			return rights{limited: true}, errors.New("too many security keywords")
 		}
 		var nums []int64
 		for _, want := range groups {
@@ -176,10 +180,6 @@ func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any
 					continue
 				}
 				found = true
-				if _, ok := keyed[n]; ok {
-					say("zugriff: OnBase-Gruppe %q hat Sicherheits-Stichwörter, die der Konnektor nicht anwenden kann: sie gibt keine Rechte", want)
-					continue
-				}
 				nums = append(nums, n)
 			}
 			if !found {
@@ -188,16 +188,19 @@ func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any
 		}
 		if len(nums) > 0 {
 			slices.Sort(nums)
+			if where, err = s.keyRule(keys, nums); err != nil {
+				return rights{limited: true}, err
+			}
 			for _, x := range []struct {
 				into map[int64]bool
 				sql  string
 			}{
-				{d, "SELECT DISTINCT c.itemtypenum FROM %[1]s.usergroupconfig c JOIN %[1]s.doctype t ON t.itemtypenum = c.itemtypenum WHERE %[2]s"},
+				{fromGroups, "SELECT DISTINCT c.itemtypenum FROM %[1]s.usergroupconfig c JOIN %[1]s.doctype t ON t.itemtypenum = c.itemtypenum WHERE %[2]s"},
 				{w, "SELECT DISTINCT c.lcnum FROM %[1]s.userglc c JOIN %[1]s.lifecycle l ON l.lcnum = c.lcnum WHERE %[2]s"},
 			} {
 				got, err := numbers(fmt.Sprintf(x.sql, s.schema(), inList("c.usergroupnum", nums)))
 				if err != nil {
-					return nil, nil, err
+					return rights{limited: true}, err
 				}
 				for n := range got {
 					x.into[n] = true
@@ -219,7 +222,7 @@ func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any
 		}
 		all, err := numbers(fmt.Sprintf(x.sql, s.schema()))
 		if err != nil {
-			return nil, nil, err
+			return rights{limited: true}, err
 		}
 		for _, p := range x.names {
 			hit := false
@@ -241,7 +244,76 @@ func (s *source) rightsOf(groups, types, flows []string, say func(string, ...any
 		slices.Sort(out)
 		return out
 	}
-	return list(d), list(w), nil
+	if where != "" {
+		may.keyed = []keyedTypes{{list(fromGroups), where}}
+	} else {
+		for n := range fromGroups {
+			d[n] = true
+		}
+	}
+	may.doctypes, may.workflows = list(d), list(w)
+	return may, nil
+}
+
+// keyRule: the condition the groups' security keywords put on every document they give (%[1]s: its number).
+// Hyland knows two: Equal (only documents with the value; several values of one keyword are alternatives,
+// different keywords must all match) and Not Equal (all but those with the value). The restrictions of
+// several groups add up. seckeywordflag 0 is taken for Equal, 1 for Not Equal; that is an assumption until it
+// is compared with OnBase's client, anything else is an error, and so no rights.
+func (s *source) keyRule(keys result, groups []int64) (string, error) {
+	equal, not, order := map[int64][]string{}, map[int64][]string{}, []int64{}
+	for _, row := range keys.rows {
+		if len(row) < 4 || !slices.Contains(groups, toInt(row[0])) {
+			continue
+		}
+		num, value, flag := toInt(row[1]), strings.TrimSpace(str(row[2])), toInt(row[3])
+		if value == "" || row[3] == nil || (flag != 0 && flag != 1) {
+			return "", fmt.Errorf("security keyword %d of group %d: value or seckeywordflag %v not understood", num, toInt(row[0]), row[3])
+		}
+		if !slices.Contains(order, num) {
+			order = append(order, num)
+		}
+		if flag == 0 {
+			equal[num] = append(equal[num], value)
+		} else {
+			not[num] = append(not[num], value)
+		}
+	}
+	if len(order) > 0 && len(s.layout().keywordTables) == 0 { // where the values lie must be known, or a document slips through
+		return "", errors.New("the keyword tables could not be read")
+	}
+	var parts []string
+	for _, num := range order {
+		k, err := s.keyword(strconv.FormatInt(num, 10))
+		if err != nil {
+			return "", err
+		}
+		if !k.isText() {
+			return "", fmt.Errorf("security keyword %d is no text", num)
+		}
+		places, err := k.places(s.schema())
+		if err != nil {
+			return "", err
+		}
+		has := func(values []string) string {
+			quoted := make([]string, len(values))
+			for i, v := range values { // from OnBase's own configuration, as a literal: rights take no parameters
+				quoted[i] = "N'" + strings.ReplaceAll(v, "'", "''") + "'"
+			}
+			var any []string
+			for _, p := range places {
+				any = append(any, fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE %s = %%[1]s AND %s IN (%s))", p.from, p.item, p.value, strings.Join(quoted, ", ")))
+			}
+			return "(" + strings.Join(any, " OR ") + ")"
+		}
+		if v := equal[num]; len(v) > 0 {
+			parts = append(parts, has(v))
+		}
+		if v := not[num]; len(v) > 0 {
+			parts = append(parts, "NOT "+has(v))
+		}
+	}
+	return strings.Join(parts, " AND "), nil
 }
 
 // limit puts the teams' rights on a source just opened.
@@ -260,7 +332,7 @@ func (s *service) limit(src *source, who caller) error {
 		case !named:
 			s.log.Printf("zugriff (nur Protokoll): %s hätte keinen Zugriff, kein Team zugeordnet", who.label())
 		case may.limited:
-			s.log.Printf("zugriff (nur Protokoll): %s hätte %d Dokumenttypen und %d Workflows", who.label(), len(may.doctypes), len(may.workflows))
+			s.log.Printf("zugriff (nur Protokoll): %s hätte %d Dokumenttypen und %d Workflows", who.label(), len(may.types()), len(may.workflows))
 		default:
 			s.log.Printf("zugriff (nur Protokoll): %s hätte alles", who.label())
 		}

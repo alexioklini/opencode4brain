@@ -11,7 +11,7 @@ Aufbau wie der [TAMBAS-Konnektor](../tambas-konnektor/README.md): Go, eine Datei
 installiert sich als Windows-Dienst, jede Person trägt in Brain Agent ihr eigenes SQL-Login ein
 (**Konnektoren → OnBase → Zugangsdaten**), das Manifest bringt den Konnektor auf die Geräte.
 
-Version: `VERSION` (1.4.0).
+Version: `VERSION` (1.5.0).
 
 ## Einrichten auf dem Windows-Server
 
@@ -153,8 +153,11 @@ Ab 1.4.0. Der Konnektor fragt den LLM-Router (`dienst.router`), wer anfragt und 
   Eine Änderung in OnBase wirkt nach höchstens fünf Minuten. Hyland beschreibt diese Tabellen nicht: Vor `pruefen` an einigen Personen mit dem OnBase-Client vergleichen.
 - **`dokumenttypen`, `workflows`:** Namen, `*` steht für beliebigen Text. Mehrere Teams und Angaben addieren sich.
 - **`alles`:** ohne Grenze; `freie_abfragen` (nur zusammen mit `alles`) erlaubt dazu die SQL-Werkzeuge, wenn `onbase.freie_abfragen` an ist.
-- **Im Zweifel nichts:** kein zugeordnetes Team, eine unbekannte Gruppe, nicht lesbare Rechte oder eine Gruppe mit Sicherheits-Stichwörtern (die der Konnektor
-  nicht anwenden kann) geben keinen Zugriff. Ein Dokument ohne Recht ist »nicht vorhanden«.
+- **Sicherheits-Stichwörter** der Gruppen (`usergroupseckeys`, ab 1.5.0): »gleich« zeigt nur Dokumente mit dem Wert (mehrere Werte eines Stichworts: einer genügt),
+  »ungleich« alle ohne den Wert, auch solche ohne Eintrag. Mehrere Gruppen schränken sich gegenseitig ein. Welche Zahl was bedeutet (0 gleich, 1 ungleich), ist eine Annahme:
+  vor `pruefen` am OnBase-Client vergleichen. In Workflows gelten sie hier auch, in OnBase dort nicht.
+- **Im Zweifel nichts:** kein zugeordnetes Team, eine unbekannte Gruppe, nicht lesbare Rechte oder ein Sicherheits-Stichwort, das der Konnektor nicht versteht, geben
+  keinen Zugriff. Ein Dokument ohne Recht ist »nicht vorhanden«.
 - **Grenzen:** Rechte einzelner Personen und einzelner Warteschlangen wertet der Konnektor nicht aus; der Leitfaden mit den Namen der Dokumenttypen ist für alle gleich.
 - **Voraussetzung:** Das Manifest muss den Nutzerschlüssel mitschicken (`onbase-konnektor.exe manifest` mit gesetztem `dienst.router`). Ohne TLS geht er im Klartext durchs Netz.
   Solange das SQL-Login auf den Geräten liegt, kommt man damit auch am Konnektor vorbei an die Datenbank; danach ein Dienstkonto (`sql.anmeldung: windows`).

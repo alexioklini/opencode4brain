@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Dokumenten-Schnittstelle des OnBase-Konnektors",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Nur lesend, bedient aus der OnBase-Datenbank der Bank. Eigene Schnittstelle, in Pfaden und Feldnamen angelehnt an die REST-Dienste von OnBase, nicht kompatibel und nicht vom Hersteller; Abweichungen stehen im README des Konnektors. Mit x-zusatz markierte Pfade gibt es im Vorbild nicht."
  },
  "servers": [
