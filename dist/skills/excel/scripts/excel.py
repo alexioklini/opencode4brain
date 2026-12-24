@@ -1633,6 +1633,10 @@ def analyse(paths, amount=None, key=None, picks=()):
         block(f"Nach {c['titel']}, je Jahr", "Jahr", sorted(years.items()))
         now = dt.date.today().year
         near_years = [y for y in sorted(years) if now - 1 <= int(y) <= now + 2] or sorted(years)[:3]
+        for y in [y for y in near_years if int(y) >= now and y in years][:2]:
+            rows = sorted(years[y], key=lambda i: values[c["titel"]][i])
+            if len(rows) <= 60:
+                out += ["", f"## {c['titel']} {y}, einzeln ({len(rows)})", "", line([x["titel"] for x in cols]), "|" + "---|" * len(cols)] + [line([show(values[x["titel"]][i], x["format"]) for x in cols]) for i in rows]
         block(f"Nach {c['titel']}, je Quartal ({near_years[0]} bis {near_years[-1]})", "Quartal", sorted((q, r) for q, r in quarters.items() if q[:4] in near_years))
     if main_col:
         top = sorted(range(n), key=lambda i: -A[i])[:10]
