@@ -1005,3 +1005,11 @@ und Texterkennung. Häufen sich Fehlklicks, die Pause über die Umgebung wieder 
 **Aufträge:** neue Fälle, die noch nie gelaufen sind, je Fall ein InfraScout-Auftrag; eingespielte
 Bereiche der Kurzabnahme ein Auftrag je Bereich (jeder Fall meldet sich trotzdem einzeln mit
 `--bericht` beim Router).
+
+## Messungen von Hand
+
+`messen/lesestelle.sh <mac|win> <rad|bildauf> [Thema]` (auf dem iMac-Host, wie die Fenstertests): Bleibt die
+Lesestelle, wenn man hochscrollt, während eine Antwort geschrieben wird? Fünf Versuche in einer laufenden Antwort,
+je vier Blicke auf die Nummern der Sätze; »ZURÜCKGEWORFEN«, sobald sie wieder steigen. Kein Teil der Abnahme.
+Die Zahl der Rückwürfe schwankt von Lauf zu Lauf, deshalb je Art mindestens zweimal messen.
+Beta 298: Rad mac-test 7 von 15 zurückgeworfen, win-test 0 von 15; Bild auf mac-test 5 von 9, win-test 1 von 5.
