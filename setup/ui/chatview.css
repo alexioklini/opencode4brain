@@ -7,6 +7,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 button { font: inherit; color: inherit; }
 
 .cv-scroll { flex: 1; overflow-x: hidden; overflow-y: auto; overflow-anchor: auto; }
+.cv-scroll:focus { outline: none; }   /* holds the focus after a click into the text: Page Down, Home and End stay with the chat */
 .cv-col { max-width: var(--chat-width); margin: 0 auto; padding: 18px 24px 24px; }
 .cv-title { font-size: 13px; color: var(--muted); padding: 2px 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-more { text-align: center; color: var(--muted); font-size: 12.5px; padding: 8px 0 14px; min-height: 1px; }

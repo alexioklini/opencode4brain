@@ -2912,6 +2912,13 @@ Adressen hinter dem Cookie des Chats: `POST /__brain/dateien`, `GET /__brain/dat
 die Liste, Verknüpfungen werden nicht verfolgt, SVG läuft in einer Sandbox. PDF und Office liest die gemeinsame Python-Umgebung
 (höchstens 40 MB, 25 s, zwei zugleich). Alles bleibt auf dem Gerät.
 
+**Pos1, Ende und der Pfeil nach unten (ab 0.42.9).** Bis Beta 297 blieben sie in langen Chats unterwegs stehen (mac-test,
+beim Pfeil auch win-test): Weit entfernte Nachrichten werden beim Näherkommen neu gezeichnet, und dabei schrieb `fill` dieselbe
+Stelle noch einmal – das beendet eine laufende Bewegung. Geschrieben wird jetzt nur eine andere Stelle (`placeAt`), das Halten
+der Lesestelle rechnet den Weg des Lesers heraus (`held.at`), der Chatbereich hält den Fokus (`tabindex="-1"`; Safari verlor
+sonst das Ziel der Tasten, wenn der angeklickte Text geleert wurde), und Pos1/Ende springen direkt statt gleitend. Im
+Eingabefeld gehören beide Tasten weiter dem Text. Test: »several long rounds« in `test/chatview-browser.test.mjs` (WebKit und Chrome).
+
 **Scrollen im Chat (ab 0.42.4).** Der Chat hält die Stelle, an der gelesen wird: `chatview.js` lässt das Ende bei jeder Bewegung nach oben los
 (auch 1–2 Pixel vom Trackpad oder vom sanften Mausrad unter Windows), gleicht auf dem Mac Höhenänderungen selbst aus (WebKit kann kein
 `overflow-anchor`) und setzt nach dem Neuzeichnen einer Nachricht die Stelle zurück. Tabellen in Ansichten haben im Chat keine eigene

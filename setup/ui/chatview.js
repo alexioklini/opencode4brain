@@ -243,8 +243,7 @@
     });
     afterDraw(el, m);
     if (y !== null) {
-      scroller.scrollTop = y + (over ? el.getBoundingClientRect().height - was.height : 0);
-      lastTop = scroller.scrollTop;
+      placeAt(y + (over ? el.getBoundingClientRect().height - was.height : 0));
       keep();
     }
     groupsSoon();
@@ -1331,8 +1330,8 @@
     // the request waits for it: always in sight
     $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
     toBottom();
-    // Enter on the fresh card: the safe answer, except for the user's own task
-    var first = one && items[0].art !== 'auftrag' ? card.querySelector('button[data-a="nein"]') : card.querySelector('button[data-a]');
+    // Enter on the fresh card: the safe answer, also for the first of several, except for the user's own task
+    var first = items[0].art !== 'auftrag' ? card.querySelector('button[data-a="nein"]') : card.querySelector('button[data-a]');
     if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
   }
 
@@ -1516,6 +1515,10 @@
   // settle later (messages drawn for the first time) keep it there
   var stuck = true, lastTop = 0;
   function nearBottom() { return stuck; }
+  // The place is written only when it really is another one: writing it, even the same, ends a
+  // movement under way (Home, Page Up, the wheel) – a message drawn again on the way stopped the
+  // reader there (mac-test, Beta 297).
+  function placeAt(top) { if (Math.abs(scroller.scrollTop - top) > 0.5) scroller.scrollTop = top; lastTop = scroller.scrollTop; }
   function toBottom() { stuck = true; scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
   scroller.addEventListener('scroll', function () {
     var left = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight, atEnd = left < 80;
@@ -1548,18 +1551,29 @@
       if (!inner) break;
       el = inner;
     }
-    held = { el: el, top: el.getBoundingClientRect().top };
+    held = { el: el, top: el.getBoundingClientRect().top, at: scroller.scrollTop };
   }
   if ('ResizeObserver' in window) new ResizeObserver(function () {
     if (stuck) { scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; return; }
     if (!held) return;
     if (held.el.isConnected) {
-      var moved = held.el.getBoundingClientRect().top - held.top;
+      // the way the reader has gone since does not count: taken back, a movement under way stopped
+      var moved = held.el.getBoundingClientRect().top - held.top + scroller.scrollTop - held.at;
       if (Math.abs(moved) > 0.5) { scroller.scrollTop += moved; lastTop = scroller.scrollTop; }
     }
     keep();
   }).observe($('cv-col'));
-  $('cv-down').onclick = function () { scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); };
+  // Home and End: there at once. The browser's own way through a long chat is moved aside by what
+  // loads on it (a view above the text: Chrome ended 1,600 pixels before the start).
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.key !== 'Home' && ev.key !== 'End') || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+    var t = ev.target;
+    if (t !== document.body && !(t.closest && t.closest('#cv-scroll')) || t.closest('input, textarea, select, [contenteditable]')) return;
+    ev.preventDefault();
+    if (ev.key === 'End') toBottom(); else { stuck = false; placeAt(0); }
+  });
+  // bound for the end: a chat that grows on the way is followed there
+  $('cv-down').onclick = function () { stuck = true; scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); };
 
   var away = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {

@@ -5,7 +5,7 @@
       "von": 297,
       "highlights": [
         "Bilder und Diagramme stehen groß in der Antwort.",
-        "Rückfragen zur Sicherheit wählen die sichere Antwort vor."
+        "Ungeprüfte Inhalte und Bilder gibst du nur noch bewusst frei: Vorausgewählt ist die sichere Antwort."
       ]
     },
     {
@@ -167,6 +167,21 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 298,
+      "datum": "2026-12-24",
+      "titel": "Springen in langen Chats",
+      "punkte": [
+        {
+          "titel": "Springen in langen Chats",
+          "text": "Die Tasten »Pos1« und »Ende« und der Pfeil nach unten bringen dich jetzt auch in langen Chats mit einem Mal an den Anfang oder ans Ende."
+        },
+        {
+          "titel": "Mehrere Bilder in einer Rückfrage",
+          "text": "Auch wenn mehrere Bilder auf einmal gefragt werden, ist zuerst »Nicht senden« angewählt."
+        }
+      ]
+    },
     {
       "beta": 297,
       "datum": "2026-12-24",

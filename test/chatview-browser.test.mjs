@@ -69,6 +69,11 @@ test("chat view: a picture's question shows its preview and »Senden« / »Nicht
     // Enter must not send an unmasked picture: marked and focused is the safe answer (win-test, Beta 295)
     assert.equal(await page.textContent(".cv-frage .cv-primary"), "Nicht senden")
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("data-a")), "nein")
+    // two pictures on one card: the same (acceptance of Beta 297)
+    srv.set({ fragen: [{ id: "inh-b2", items: ["x", "y"].map((id) => ({ id, art: "bild", quelle: "", erklaerung: [], vorschau: PNG, frage: `Das Bild »${id}.png« geht ungeschwärzt an Rhapsody. Senden?` })) }], fragenFrom: Date.now() })
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_empty`)
+    await page.waitForSelector('.cv-frage[data-frage="inh-b2"]', { timeout: 8000 })
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("data-i") + document.activeElement.getAttribute("data-a")), "xnein")
   } finally {
     srv.close()
     await b.close()
@@ -737,6 +742,69 @@ test("slow scrolling keeps its place while answers are drawn again; a long table
         if (moved !== null) assert.ok(Math.abs(moved - step) < 6, `step ${k}: ${moved} instead of ${step}`)
       }
     } finally { srv.close(); await b.close() }
+  }
+})
+
+test("a chat with several long rounds: Home, End and the arrow reach their end with one press; a page key's own movement is not cut off (mac-test, Beta 297)", async (t) => {
+  const pw = await import(process.env.PLAYWRIGHT_CORE || "playwright-core").catch(() => null)
+  const engines = pw ? [["webkit", await pw.webkit.launch().catch(() => null)], ["chrome", await pw.chromium.launch({ headless: true, executablePath: CHROME }).catch(() => null)]].filter((e) => e[1]) : []
+  t.after(() => Promise.all(engines.map((e) => e[1].close())))
+  if (!engines.length) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const file = (n) => fs.readFileSync(new URL("../ansichten/skills/brain-ansichten/ui/" + n, import.meta.url), "utf8")
+  const rows = Array.from({ length: 45 }, (_, i) => ({ k: "Kunde " + i, b: 1000 * i })), messages = []
+  for (let i = 0; i < 5; i++) {
+    messages.push({ id: "m" + i + "a", type: "user", text: "Frage " + i, time: { created: 1 } })
+    messages.push({ id: "m" + i + "b", type: "assistant", time: { created: 1, completed: 2 }, content: [{ type: "text",
+      text: Array.from({ length: 90 }, (_, k) => `Absatz ${k} der Runde ${i}: ein erfundener Satz, der eine Zeile füllt.`).join("\n\n") + (i % 2 ? "\n\n```brain-ansicht\n" + JSON.stringify({ board: 1, title: "T" + i, data: { d: { columns: { k: "text", b: "money" }, rows } }, layout: [{ type: "table", data: "d" }] }) + "\n```\n\nDanach" : "") }] })
+  }
+  for (const [name, b] of engines) {
+    const srv = await start(ui)
+    try {
+      srv.set({ messages })
+      const page = await b.newPage({ viewport: { width: 900, height: 700 } })
+      await page.route("**/__brain/board", (r) => { const board = JSON.parse(JSON.parse(r.request().postData()).text); return r.fulfill({ json: { state: "ok", message: board.title, index: 0, board } }) })
+      await page.route("**/__brain/board.js", (r) => r.fulfill({ contentType: "text/javascript", body: file("board.js") }))
+      await page.route("**/__brain/board.css", (r) => r.fulfill({ contentType: "text/css", body: file("board.css") }))
+      await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+      await page.waitForFunction(() => document.querySelectorAll(".cv-msg").length === 10)
+      await page.waitForTimeout(800)
+      const left = () => page.evaluate(() => { const s = document.querySelector("#cv-scroll"); return { top: Math.round(s.scrollTop), end: Math.round(s.scrollHeight - s.clientHeight - s.scrollTop) } })
+      // the place once nothing moves any more
+      const rest = async () => { let a = await left(), same = 0
+        for (let k = 0; k < 60 && same < 4; k++) { await page.waitForTimeout(100); const n = await left(); same = n.top === a.top && n.end === a.end ? same + 1 : 0; a = n }
+        return a }
+      const focus = () => page.mouse.click(450, 300)   // into the text, as a reader does: the keys go to the chat
+      assert.ok((await left()).end <= 1, name + ": opens at the end")
+      for (let k = 0; k < 3; k++) {
+        await focus()
+        await page.keyboard.press("Home")
+        let r = await rest()
+        assert.ok(r.top <= 1, `${name}: Home ${k} stops at ${r.top}`)
+        assert.ok(await page.$eval('.cv-msg[data-id="m0a"]', (e) => /Frage 0/.test(e.textContent)), name + ": the first message is drawn")
+        if (k === 1) await page.click("#cv-down"); else await page.keyboard.press("End")
+        r = await rest()
+        assert.ok(r.end <= 1, `${name}: ${k === 1 ? "the arrow" : "End"} ${k} stops ${r.end} before the end`)
+      }
+      // in the input Home and End belong to the text
+      await page.fill("#cv-input", "abc")
+      await page.keyboard.press("Home")
+      assert.ok((await rest()).end <= 1, name + ": Home in the input leaves the chat where it is")
+      // messages drawn again unchanged do not write the place: that cuts off a movement under way
+      await page.evaluate(() => { const s = document.querySelector("#cv-scroll"); s.scrollTop = s.scrollHeight / 2 })
+      await rest()
+      const wrote = await page.evaluate(async () => {
+        const s = document.querySelector("#cv-scroll"), d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"); let n = 0
+        Object.defineProperty(s, "scrollTop", { configurable: true, get() { return d.get.call(this) }, set(v) { n++; d.set.call(this, v) } })
+        const l = [...document.querySelectorAll(".cv-msg:not(.cv-user):not([data-away])")].map((e) => e.getAttribute("data-id"))
+        window.postMessage({ brain: "belege", session: "ses_custom", entries: l.map((messageID) => ({ kind: "pruefung", at: new Date().toISOString(), messageID, status: "laeuft" })) }, "*")
+        s.scrollBy({ top: -3000, behavior: "smooth" })
+        await new Promise((ok) => setTimeout(ok, 1500))
+        delete s.scrollTop
+        return n
+      })
+      assert.equal(wrote, 0, name + ": the place written although nothing moved")
+    } finally { srv.close() }
   }
 })
 
