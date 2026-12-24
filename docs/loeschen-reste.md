@@ -9,3 +9,5 @@
   Datenschutz-Löschung. Nie, während ein Chat arbeitet; nur mit genug freiem Platz (doppelte Größe + 200 MB).
 - **Nicht erfasst:** Sicherungen des Geräts (Time Machine u. a.), die Protokolldatei `opencode.log` (enthält Befehlszeilen von `opencode run`, nicht
   die Chats aus Brain Agent).
+
+**Temp-Ordner (ab 0.42.7):** siehe `docs/setup.md`, »Temporäre Dateien«. Bis dahin blieben die Ordner der Unter-Agenten und lose Dateien liegen (win-test: 144 Ordner).

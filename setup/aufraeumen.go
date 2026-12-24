@@ -336,6 +336,9 @@ func (e *env) cleanup(m *manifest) (deleted int, soon []cleanupItem, err error) 
 	}
 	chats, err := e.allChats()
 	if err == nil {
+		if n := e.tidyTemp(now); n > 0 {
+			e.say("Temporäre Ordner gelöschter Chats entfernt: %d", n)
+		}
 		e.pruneChatFiles(chats, now)
 		e.pruneSecFiles(chats, now)
 	}

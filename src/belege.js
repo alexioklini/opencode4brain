@@ -291,6 +291,7 @@ function belCitation(sentence) {
 
 /** The quick check of one claim: »zitiert« (names its origin, and a file it names was read in the
  *  chat), »ungelesen« (names a file the chat never read), »ohne« (no origin at all). */
+const BEL_COMMAND_OUT = /(?:(?:^|\s)(?:-o|-O|--out|--output|-OutFile)(?:\s+|=)|(?:^|[^\d&>=-])\d?>{1,2}\s*)(?:"([^"\n]{1,400})"|'([^'\n]{1,400})'|([^\s"';&|<>()]{1,400}))/gi
 /** The files the chat read at any time (stored messages: tool parts with a path) – a claim naming one
  *  of them names its origin, also when the model answered from what it read rounds before and
  *  opencode had cleared the old tool output (mac/win-test, Beta 270). */
@@ -302,6 +303,8 @@ function belChatFiles(stored) {
       if (!p || typeof p !== "object") continue
       const input = (p.state && p.state.input) || p.input || {}
       for (const k of ["filePath", "path", "file"]) if (typeof input[k] === "string" && input[k]) out.add(input[k])
+      // what a command of the chat wrote (`curl -o x.html`, `> x.csv`): the chat's own, a link to it is no unread source (win-test, Beta 295)
+      if (typeof input.command === "string") for (const m of input.command.matchAll(BEL_COMMAND_OUT)) out.add(m[1] || m[2] || m[3])
     }
   }
   return [...out]

@@ -612,6 +612,7 @@ func (a *appServer) discardChat(id string) error {
 	if err := a.base.oc("DELETE", "/api/session/"+url.PathEscape(id), nil, nil); err != nil {
 		return err
 	}
+	dropTemp(id)
 	_ = os.Remove(filepath.Join(a.base.configDir(), "llm-wiki-chats", id+".json")) // a project's knowledge
 	// its own folder goes with it while nothing is in it (os.Remove leaves a full one)
 	if dir := s.dir(); a.base.ownChatFolder(dir) {

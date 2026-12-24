@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belChatFiles, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1524,4 +1524,14 @@ test("a contract number the sources do not hold takes the credit away (win-test,
   assert.equal(lib.belFromPool("V-12 – Muster – 250.000 €.", pool), false)
   assert.equal(lib.belFromPool("AT4711 – Probe – 12.500 €.", pool), true)
   assert.equal(lib.belFromPool("Im Q3 lag der Betrag bei 250.000 €.", pool), true)
+})
+
+test("a file a command of the chat wrote is the chat's own, a link to it no unread source (win-test, Beta 295)", () => {
+  const files = (command) => [...lib.belChatFiles([{ content: [{ type: "tool", name: "shell", state: { input: { command } } }] }])]
+  assert.deepEqual(files('curl -sL -o "Ergebnisse/seite 1.html" https://example.com'), ["Ergebnisse/seite 1.html"])
+  assert.deepEqual(files("curl https://x.at/a.csv > werte.csv 2>&1"), ["werte.csv"])
+  assert.deepEqual(files("ls bericht.pdf; cat notiz.md"), [])
+  const known = files("curl -o seite.html https://example.com").map((path) => ({ path }))
+  assert.equal(lib.belCiteStatus("Die Seite liegt in seite.html.", known), "zitiert")
+  assert.equal(lib.belCiteStatus("Laut bericht.pdf sind es 5 %.", known), "ungelesen")
 })

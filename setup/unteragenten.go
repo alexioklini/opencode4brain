@@ -142,6 +142,7 @@ func (e *env) subTidy(list []subAgent, all bool) int {
 			}
 		}
 		if e.oc("DELETE", "/api/session/"+url.PathEscape(s.ID), nil, nil) == nil {
+			dropTemp(s.ID)
 			gone++
 		}
 	}

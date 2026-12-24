@@ -97,6 +97,14 @@ func TestPreviewOnlyOwnResults(t *testing.T) {
 	if strings.Contains(csp, "allow-same-origin") || strings.Contains(strings.Replace(csp, "http://127.0.0.1:*", "", 1), "http") {
 		t.Errorf("a page reaches too far: %s", csp)
 	}
+	// light or dark as Brain Agent, not as the system (Safari's engine: mac-test, Beta 295)
+	css := "<style>@media (prefers-color-scheme: dark){b{c:1}} @media(prefers-color-scheme:light) and (width>1px){}</style>"
+	if got := string(schemeFixed([]byte(css), true)); got != "<style>@media (min-width:0px){b{c:1}} @media(max-width:0px) and (width>1px){}</style>" {
+		t.Error(got)
+	}
+	if got := string(schemeFixed([]byte(css), false)); !strings.HasPrefix(got, "<style>@media (max-width:0px){") {
+		t.Error(got)
+	}
 	// noted, but a link by now
 	os.Remove(own)
 	if err := os.Symlink(other, own); err == nil {

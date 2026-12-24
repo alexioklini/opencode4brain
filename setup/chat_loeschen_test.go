@@ -50,7 +50,7 @@ func newDeleteWorld(t *testing.T) *deleteWorld {
 		case r.URL.Path == "/api/session":
 			data(`[]`)
 		case r.URL.Path == "/api/session/ses_chat" && r.Method == "GET":
-			data(fmt.Sprintf(`{"id":"ses_chat","title":"Brief an Frau Muster","location":{"directory":%q}}`, w.chatDir))
+			data(fmt.Sprintf(`{"id":"ses_chat","title":"Brief an Frau Muster","time":{"created":1000},"location":{"directory":%q}}`, w.chatDir))
 		case r.URL.Path == "/api/session/ses_weg" && r.Method == "GET":
 			rw.WriteHeader(404) // deleted past Brain
 		case r.URL.Path == "/api/session/ses_kind" && r.Method == "GET":
@@ -58,7 +58,7 @@ func newDeleteWorld(t *testing.T) *deleteWorld {
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/session/ses_") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/api/session/"), "/"):
 			data(fmt.Sprintf(`{"id":%q}`, strings.TrimPrefix(r.URL.Path, "/api/session/")))
 		case strings.HasSuffix(r.URL.Path, "/message"):
-			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"},{"type":"tool","state":{"metadata":{"shellID":"sh_2942865fe001mkgLA8ilR9UqGT"}}}],"content":[{"type":"tool","name":"shell","state":{"status":"completed","metadata":{"exit":0}},"time":{"created":1797782109325,"ran":1797782109330,"completed":1797782109724}}]}]`)
+			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"},{"type":"tool","input":{"command":"python $TMPDIR/opencode/seite1.png \"%TEMP%\\opencode\\Teile\""}},{"type":"tool","state":{"metadata":{"shellID":"sh_2942865fe001mkgLA8ilR9UqGT"}}}],"content":[{"type":"tool","name":"shell","state":{"status":"completed","metadata":{"exit":0}},"time":{"created":1797782109325,"ran":1797782109330,"completed":1797782109724}}]}]`)
 		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/api/session/"):
 			w.deleted = append(w.deleted, strings.TrimPrefix(r.URL.Path, "/api/session/"))
 			rw.WriteHeader(204)
@@ -315,5 +315,46 @@ c.executemany("insert into m values(?,?)", [(i, ("GEHEIM" if i % 2 else "bleibt"
 	w.busy = false
 	if did, err := e.tidyChatDB(); err != nil || !did {
 		t.Errorf("after a deletion: %v %v", did, err)
+	}
+}
+
+// opencode's temporary folder: the helpers' folders and the loose files a chat named go with it; folders
+// whose chat is long gone with the daily tidying (win-test, Beta 295: 144 of them).
+func TestDeleteChatTakesTheTemporaryFiles(t *testing.T) {
+	w := newDeleteWorld(t)
+	w.files(t)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	at := func(p ...string) string { return filepath.Join(append([]string{tmp, "opencode"}, p...)...) }
+	own, child, loose, folder := at("ses_chat", "a.txt"), at("ses_kind", "b.png"), at("seite1.png"), at("Teile", "1.json")
+	other, similar, gone, there := at("ses_anderer", "c.txt"), at("seite1.png2"), at("ses_weg", "d.txt"), at("ses_offen", "e.txt")
+	for _, f := range []string{own, child, loose, folder, other, similar, gone, there} {
+		put(t, f, "x")
+	}
+	if _, err := w.srv.deleteChat("ses_chat", chatDeleteHow{Bin: true, Work: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{own, child, loose, folder} {
+		if exists(f) {
+			t.Errorf("stays: %s", f)
+		}
+	}
+	for _, f := range []string{other, similar, gone, there} {
+		if !exists(f) {
+			t.Errorf("went: %s", f)
+		}
+	}
+	e := w.srv.base
+	if n := e.tidyTemp(time.Now()); n != 0 {
+		t.Errorf("young folders went: %d", n)
+	}
+	if n := e.tidyTemp(time.Now().Add(72 * time.Hour)); n != 1 {
+		t.Errorf("a folder without a chat stays: %d", n)
+	}
+	if exists(filepath.Dir(gone)) || !exists(there) {
+		t.Errorf("gone %v, there %v", exists(gone), exists(there))
 	}
 }

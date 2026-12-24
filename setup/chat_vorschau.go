@@ -19,11 +19,13 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -154,7 +156,30 @@ func (p *chatProxy) previewRaw(w http.ResponseWriter, r *http.Request) {
 		// frame from going elsewhere.
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors http://127.0.0.1:*; sandbox allow-scripts")
 	}
+	if scheme := q.Get("hell"); kind[0] == "seite" && (scheme == "0" || scheme == "1") && info.Size() <= previewPage {
+		// light or dark as Brain Agent, not as the system: Safari's engine does not hand the window's
+		// choice on to a frame (mac-test, Beta 295)
+		if data, err := io.ReadAll(io.LimitReader(f, previewPage)); err == nil {
+			http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(schemeFixed(data, scheme == "0")))
+			return
+		}
+		_, _ = f.Seek(0, io.SeekStart)
+	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+const previewPage = 20 << 20
+
+var schemeQuery = regexp.MustCompile(`(?i)\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)`)
+
+// schemeFixed answers a page's question for light or dark, in its styles and its scripts.
+func schemeFixed(page []byte, dark bool) []byte {
+	return schemeQuery.ReplaceAllFunc(page, func(q []byte) []byte {
+		if bytes.Contains(bytes.ToLower(q), []byte("dark")) == dark {
+			return []byte("(min-width:0px)")
+		}
+		return []byte("(max-width:0px)")
+	})
 }
 
 // previewContent: what the preview shows of a document.

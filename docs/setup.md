@@ -2924,3 +2924,8 @@ Chatseite (`default-src 'self'` gilt auch für Rahmen), dass die Seite sich selb
 **Scans und Konnektor-Dateien (ab 0.42.6).** `doc2md.py` liest Bilder und PDF-Seiten ohne Text über die Texterkennung des Plugins uebersetzungen
 (`uebersetzen.py erkennen`, höchstens 150 Seiten); fehlt sie auf dem Gerät, endet es wie bisher mit »kein Text«. Dateien, die ein Konnektor
 übergibt, liegen unter `<Chat-Ordner>/.opencode/quellen/<Chat>/` und gehen mit dem Chat (`chat_loeschen.go`).
+
+**Temporäre Dateien (ab 0.42.7, `setup/chat_temp.go`).** opencode legt je Sitzung `<Temp>/opencode/<Sitzung>` an. Beim Löschen eines Chats gehen dieser Ordner, die
+der Unter-Agenten und lose Dateien daneben, die der Chat mit diesem Pfad nannte und seit seinem Beginn schrieb. Sitzungsordner ohne Chat, an denen
+48 Stunden nichts geschrieben wurde, entfernt das tägliche Aufräumen. Seiten in der Vorschau bekommen Hell/Dunkel vom Fenster (`&hell=0|1`), weil
+WebKit die Einstellung nicht in eingebettete Seiten weitergibt.

@@ -132,6 +132,15 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 			}
 		}
 	}
+	// opencode's temporary folder: those of the helpers, and what the chat put beside them (chat_temp.go)
+	for _, one := range sub {
+		for _, w := range e.chatWorkFolders(one, dir, "", list.Former...) {
+			if !contains(works, w) {
+				works = append(works, w)
+			}
+		}
+	}
+	works = append(works, e.tempLoose(append([]string{id}, sub...), s.Time.Created)...)
 	results := []string{}
 	if how.Results {
 		seen := map[string]bool{}

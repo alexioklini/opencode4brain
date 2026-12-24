@@ -6,7 +6,7 @@
       "highlights": [
         "Brain Agent liest jetzt auch eingescannte Dokumente und Fotos von Seiten.",
         "Erklärseiten siehst und bedienst du direkt im Chat.",
-        "Ein gelöschter Chat hinterlässt keine Textreste mehr auf dem Gerät."
+        "Mit einem Chat löschst du auch seine Textreste und temporären Dateien."
       ]
     },
     {
@@ -173,6 +173,18 @@
         {
           "titel": "Bilder senden",
           "text": "Fragt Brain Agent, ob ein Bild ungeschwärzt gesendet werden soll, ist jetzt »Nicht senden« vorausgewählt."
+        },
+        {
+          "titel": "Chats löschen",
+          "text": "Mit einem gelöschten Chat gehen jetzt auch seine temporären Dateien und die seiner Unter-Agenten. Reste früher gelöschter Chats räumt Brain Agent nach und nach weg."
+        },
+        {
+          "titel": "Erklärseiten im dunklen Design",
+          "text": "Erstellte Seiten richten sich im Chat jetzt auch auf dem Mac nach der Einstellung Hell oder Dunkel von Brain Agent."
+        },
+        {
+          "titel": "Belege",
+          "text": "Ein Link auf eine Datei, die der Chat selbst heruntergeladen oder angelegt hat, gilt nicht mehr als ungelesene Quelle."
         }
       ]
     },

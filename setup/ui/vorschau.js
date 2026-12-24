@@ -18,6 +18,11 @@
   function stem(path) { return path.replace(/\.[a-z0-9]+$/i, '').toLowerCase(); }
   function query(o) { return Object.keys(o).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&'); }
   function rawUrl(session, f) { return '/__brain/datei?' + query({ session: session, path: f.path, v: f.groesse }); }
+  // a page of its own: light or dark as the window
+  function pageUrl(session, f) {
+    var s = document.documentElement.getAttribute('data-scheme');
+    return rawUrl(session, f) + (s === 'dark' ? '&hell=0' : s === 'light' ? '&hell=1' : '');
+  }
   function size(n) { return n < 1000 ? n + ' Byte' : n < 1e6 ? Math.round(n / 1000) + ' KB' : (n / 1e6).toFixed(1).replace('.', ',') + ' MB'; }
 
   // the files an answer names: its links, and paths written as code
@@ -85,7 +90,7 @@
       return;
     }
     if (f.art === 'seite') {     // as it looks; its scripts run only when it is opened large
-      var fr = el('iframe', 'vs-mini'); fr.setAttribute('sandbox', ''); fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); fr.loading = 'lazy'; fr.src = rawUrl(session, f);
+      var fr = el('iframe', 'vs-mini'); fr.setAttribute('sandbox', ''); fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); fr.loading = 'lazy'; fr.src = pageUrl(session, f);
       box.appendChild(fr);
       return;
     }
@@ -158,7 +163,7 @@
     x.focus();
     if (f.art === 'bild') { var img = el('img', 'vs-big'); img.alt = f.name; img.src = rawUrl(session, f); body.appendChild(img); return; }
     if (f.art === 'seite') {
-      var fr = el('iframe', 'vs-seite'); fr.setAttribute('sandbox', 'allow-scripts'); fr.title = f.name; fr.src = rawUrl(session, f);
+      var fr = el('iframe', 'vs-seite'); fr.setAttribute('sandbox', 'allow-scripts'); fr.title = f.name; fr.src = pageUrl(session, f);
       body.classList.add('vs-frame'); body.appendChild(fr);
       return;
     }
