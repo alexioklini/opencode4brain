@@ -11,7 +11,7 @@ A question, a report, slides or a dashboard about an Excel or CSV file needs no 
 
 `__PYTHON__ __EXCEL__ --analyse "<file.xlsx>"` – or with an older version of the same list to compare: `--analyse "<new.xlsx>" "<old.xlsx>"`
 
-It works out sums, shares and weighted averages per group, the ten largest, due dates per year and quarter, a cross table and – with two files – what is new, gone and changed. `read` the one file it names: all figures for your answer stand there. `--wenn "[Rating]>=4"` (repeatable, formulas as below) adds the rows that meet a condition with their number and sum – give all you need in the first call. `--betrag "<column>"` if another column than the main amount counts, `--schluessel "<column>"` for the key of the comparison. Build a workbook only if the user wants an Excel file, or for a figure that is not there.
+It works out sums, shares and weighted averages per group, the ten largest, due dates per year and quarter with the single items of this and the next year, a cross table and – with two files – what is new, gone and changed. `read` the one file it names: all figures for your answer stand there. `--wenn "[Rating]>=4"` (repeatable, formulas as below) adds the rows that meet a condition with their number and sum – give all you need in the first call. `--betrag "<column>"` if another column than the main amount counts, `--schluessel "<column>"` for the key of the comparison. Build a workbook only if the user wants an Excel file, or for a figure that is not there.
 
 ## A workbook
 

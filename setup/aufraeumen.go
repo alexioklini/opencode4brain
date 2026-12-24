@@ -331,6 +331,9 @@ func (e *env) cleanup(m *manifest) (deleted int, soon []cleanupItem, err error) 
 	c := e.loadCleanup()
 	defer func() { e.saveCleanup(c) }()
 	e.tidyBin(rule.BinDays, now)
+	if n := e.tidyShellOutputs(now); n > 0 {
+		e.say("Alte Befehlsausgaben entfernt: %d", n)
+	}
 	chats, err := e.allChats()
 	if err == nil {
 		e.pruneChatFiles(chats, now)

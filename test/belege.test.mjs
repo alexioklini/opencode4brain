@@ -1503,3 +1503,17 @@ test("the rows and texts of a view are checked like a table, forms and code are 
     ["Die Quote lag bei 12,5 % im März.", "Kreditvolumen: 4.350.000 €."])
   assert.deepEqual(plain(lib.belSentences("```brain-ansicht\n{kaputt\n```\n\n```js\nconst betrag = 1200000 // der Betrag\n```")), [])
 })
+
+test("what a helper of the chat read counts as read (deep research, mac-test Beta 293)", async () => {
+  const text = "Der Umsatz lag bei 4,35 Mio. Euro (quartalsbericht.pdf, S. 2). Der Gewinn sank auf 1,2 Mio. Euro (fremd.pdf, S. 1)."
+  const helper = [{ type: "assistant", content: [{ type: "tool", name: "read", state: { input: { filePath: "/w/.opencode/files/quartalsbericht.1a2b3c4d.md" } } }] }]
+  const run = async (task) => {
+    const { belege } = setup({ extra: { mode: "zitate", messages: async (id) => id === "ses_helfer1" ? helper : [{ type: "user", id: "u1" }, ...task, { type: "assistant", id: "msg_9", content: [{ type: "text", text }] }] } })
+    await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: "Recherchiere" }, { role: "assistant", content: [{ type: "tool-call", id: "t", name: "read", input: { filePath: "/w/liste.md" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "t", name: "read", result: { type: "text", value: "Liste der Unterlagen ohne Zahlen" } }] }] })
+    const e = plain(await belege.finished("ses_1"))
+    return e.aussagen.map((a) => a.status)
+  }
+  assert.deepEqual(await run([]), ["ungelesen", "ungelesen"])
+  assert.deepEqual(await run([{ type: "assistant", content: [{ type: "tool", name: "subagent", state: { status: "completed", metadata: { sessionId: "ses_helfer1" }, output: "fertig" } }] }]), ["zitiert", "ungelesen"])
+})

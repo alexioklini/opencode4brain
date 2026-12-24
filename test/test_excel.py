@@ -182,7 +182,7 @@ class Analyse(Case):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("Bau", r.stdout, "contents only in the file that `read` checks")
         text = next((self.dir / ".opencode" / "files").glob("neu.werte.*.md")).read_text(encoding="utf-8")
-        for want in ("12 Zeilen · Summe Betrag: 78.000", "| Handel | 6 | 42.000 | 53,85 % |", "| 2028 | 6 | 36.000 | 46,15 % |", "## Neu: 1 · 1.000", "## [Rating]>=3: 4 von 12 Zeilen · Betrag 26.000 (33,33 %)", "## YEAR([Ende])=2027: 6 von 12", "## Entfallen: 1 · 500", "| K2 | Betrag | 2001 | 2000 | -1 |"):
+        for want in ("12 Zeilen · Summe Betrag: 78.000", "| Handel | 6 | 42.000 | 53,85 % |", "| 2028 | 6 | 36.000 | 46,15 % |", "## Neu: 1 · 1.000", "## Ende 2027, einzeln (6)", "## [Rating]>=3: 4 von 12 Zeilen · Betrag 26.000 (33,33 %)", "## YEAR([Ende])=2027: 6 von 12", "## Entfallen: 1 · 500", "| K2 | Betrag | 2001 | 2000 | -1 |"):
             self.assertIn(want, text)
 
     def test_other_amount_and_unreadable(self):

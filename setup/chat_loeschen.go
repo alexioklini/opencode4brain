@@ -152,6 +152,7 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 		}
 		out.Bin = bin
 	}
+	outputs := e.shellOutputs(append([]string{id}, sub...))
 	// 5. the chat itself (opencode deletes its sub-chats with it); before the files, so that a chat
 	// that cannot go leaves its files
 	if err := e.oc("DELETE", "/api/session/"+url.PathEscape(id), nil, nil); err != nil {
@@ -179,6 +180,10 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	}
 	if out.Kept > 0 && how.Results {
 		out.Problems = append(out.Problems, fmt.Sprintf("%d Ergebnisdatei(en) wurden seit dem Chat geändert oder sind geöffnet und blieben erhalten", out.Kept))
+	}
+	// what its commands printed: opencode keeps a file per command and leaves it when the chat goes
+	for _, f := range outputs {
+		_ = os.Remove(f)
 	}
 	// 6. the PII service
 	pending := e.readPIIPending()

@@ -307,6 +307,22 @@ function belChatFiles(stored) {
   return [...out]
 }
 
+/** The sessions of the helpers a chat started (Rechercheure, experts): what they read counts as read in
+ *  the chat – 29 claims of a deep research were »Quelle nicht gelesen« (mac-test, Beta 293). */
+function belHelperSessions(stored) {
+  const out = new Set()
+  for (const m of Array.isArray(stored) ? stored : []) {
+    const parts = m && (Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : [])
+    for (const p of parts || []) {
+      if (!p || typeof p !== "object" || !/^(task|subagent)$/i.test(String(p.tool || p.name || p.toolName || ""))) continue
+      let text = ""
+      try { text = JSON.stringify([p.metadata, p.state, p.output, p.result]) } catch { continue }
+      for (const id of text.match(/\bses_[A-Za-z0-9]{6,}\b/g) || []) out.add(id)
+    }
+  }
+  return [...out].slice(-12)
+}
+
 /** The reminder at the end of every content a tool brought (file, web, connector): the same words
  *  every time, so the request stays the same for the cache. The models seldom load the skill
  *  »recherche« and seldom end with »Quellen« (mac/win-test, Beta 267–271); next to the data they do. */
@@ -1661,6 +1677,11 @@ function createBelege(deps) {
         let claims = [], failed = false, off = false, keep = null
         try {
           turn.chatFiles = belChatFiles(stored)
+          const helpers = belHelperSessions(stored).filter((one) => one !== id)
+          if (helpers.length) {
+            const read = await Promise.race([Promise.all(helpers.map((one) => Promise.resolve(deps.messages(one)).then(belChatFiles, () => []))), new Promise((done) => setTimeout(() => done([]), 3000))])
+            turn.chatFiles = [...new Set([...turn.chatFiles, ...read.flat()])]
+          }
           const done = await Promise.race([checkClaims(id, turn, answer, claimController.signal, written), hard])
           claims = done.claims
           off = done.off

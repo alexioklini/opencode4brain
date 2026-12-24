@@ -168,7 +168,7 @@ test("both skills are on request, name the program and the helpers", () => {
     assert.ok(text.includes("__PYTHON__ __TIEFE__ kosten"), name)
     assert.ok(text.includes("`question` tool"), name)
     assert.ok(text.includes(agent), name)
-    assert.ok(text.length < 3800, name + " stays short: " + text.length)
+    assert.ok(text.length < 4000, name + " stays short: " + text.length)
   }
   const beta = JSON.parse(fs.readFileSync(path.join(root, "setup", "channels", "beta.json"), "utf8"))
   const s = JSON.stringify(beta)

@@ -56,7 +56,7 @@ func newDeleteWorld(t *testing.T) *deleteWorld {
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/session/ses_") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/api/session/"), "/"):
 			data(fmt.Sprintf(`{"id":%q}`, strings.TrimPrefix(r.URL.Path, "/api/session/")))
 		case strings.HasSuffix(r.URL.Path, "/message"):
-			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"}]}]`)
+			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"},{"type":"tool","state":{"metadata":{"shell":"sh_2942865fe001mkgLA8ilR9UqGT"}}}]}]`)
 		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/api/session/"):
 			w.deleted = append(w.deleted, strings.TrimPrefix(r.URL.Path, "/api/session/"))
 			rw.WriteHeader(204)
@@ -132,9 +132,21 @@ func (w *deleteWorld) files(t *testing.T) (work, made, changed, own string) {
 func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	w := newDeleteWorld(t)
 	work, made, changed, own := w.files(t)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	printed, others := filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_2942865fe001mkgLA8ilR9UqGT.out"), filepath.Join(w.srv.base.opencodeData(), "shell", "abc", "sh_andererChat000001.out")
+	put(t, printed, "ps aux …")
+	put(t, others, "anderer Chat")
 	done, err := w.srv.deleteChat("ses_chat", chatDeleteHow{Bin: true, Work: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if exists(printed) || !exists(others) {
+		t.Errorf("what its commands printed stays, or another chat's went: %v %v", exists(printed), exists(others))
+	}
+	old := w.srv.base.now().Add(-8 * 24 * time.Hour)
+	os.Chtimes(others, old, old)
+	if n := w.srv.base.tidyShellOutputs(w.srv.base.now()); n != 1 || exists(others) {
+		t.Errorf("an old output stays: %d", n)
 	}
 	if len(w.deleted) != 1 || w.deleted[0] != "ses_chat" {
 		t.Errorf("the chat in opencode: %v", w.deleted)
