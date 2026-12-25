@@ -936,6 +936,11 @@ tr.w-r:hover td { background: var(--hover); }
   .bb-card { box-shadow: none; }
   .bb-card:not(.bb-table) { break-inside: avoid; }
   .bb-t tr { break-inside: avoid; }
+  /* WebKit keeps no card whole inside a flex column: cards were cut and drawn over each other (mac-test, Beta 308) */
+  .bb, .bb-stack { display: block !important; }
+  .bb > * + *, .bb-stack > * + * { margin-top: 12px; }
+  .bb-row:not(:has(.bb-table)), .bb-grid:not(:has(.bb-table)) { break-inside: avoid; }
+  .bb-title, .bb-h { break-after: avoid; }
   .bb-scroll { overflow: visible !important; max-height: none !important; }
   .bb-foot { display: none !important; }
 

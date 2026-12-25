@@ -1960,7 +1960,7 @@ ein Stand gezeigt wird) und oben in der Leiste neben dem Chat (Symbol) öffnet �
   Danach „Gespeichert.“ mit „Öffnen“ (`POST board/excel-open` mit der Nummer der Datei; öffnet nur hier geschriebene
   Dateien, im Programm des Systems).
 - **Zurück zur Seite:** Das Fenster zeichnet den gemerkten Stand und fragt gleich nach dem neuesten (seit setup 0.42.19; vorher blieb „Noch keine Daten“, wenn der Lauf endete, während eine andere Seite offen war). Überholte Antworten verfallen.
-- **„Als PDF“**: der Druckdialog des Fensters mit „Als PDF sichern“. WKWebView (macOS) tut bei `window.print()` Gedruckt wird ohne Kopf- und Fußzeile des Browsers: unter Windows stand dort die Adresse des Fensters samt Kennung (bis setup 0.42.18; leere Randfelder in `app.css`, und während des Druckens steht die Kennung nicht in der Adresse).
+- **„Als PDF“**: der Druckdialog des Fensters mit „Als PDF sichern“. WKWebView (macOS) tut bei `window.print()` Gedruckt wird ohne Kopf- und Fußzeile des Browsers: unter Windows stand dort die Adresse des Fensters samt Kennung (bis setup 0.42.18; leere Randfelder in `app.css`, und während des Druckens steht die Kennung nicht in der Adresse). Karten bleiben ganz auf einer Seite: im Druck stehen sie untereinander als Block, weil WebKit sie in einer Flex-Spalte zerschnitt und übereinander zeichnete (bis setup 0.42.19).
   nichts; das Fenster bindet darum `brainPrint` (`window_darwin.go`: `printOperationWithPrintInfo:` des Web-Views,
   als Blatt am Fenster, Breite auf die Seite eingepasst). Unter Windows druckt WebView2 mit `window.print()`
   (ungetestet), im Browser ebenso. Gedruckt wird nur die Ansicht: `html[data-print="board"|"bchat"]` und die

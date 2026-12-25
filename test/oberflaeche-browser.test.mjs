@@ -141,3 +141,31 @@ test("printed: no header and footer of the browser, and no token in the address 
     for (const corner of ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]) assert.ok(css.includes("@" + corner), corner)
   } finally { srv.close(); await b.close() }
 })
+
+test("printed: the cards of a view stand in a block, not in a flex column that WebKit cuts through (mac-test, Beta 308)", async (t) => {
+  const all = await browsers()
+  if (!all.length) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  try {
+    for (const b of all) {
+      const page = await b.newPage()
+      await page.goto(`http://127.0.0.1:${srv.port}/`)
+      await page.waitForSelector("[data-chat]")
+      const css = (await import("node:fs")).readFileSync(at("../ansichten/skills/brain-ansichten/ui/board.css"), "utf8")
+      await page.addStyleTag({ content: css }) // comes after app.css, as in the window
+      const look = () => page.evaluate(() => {
+        const h = document.createElement("div")
+        h.innerHTML = '<div class="bb"><div class="bb-row"><div class="bb-card"></div></div><div class="bb-stack"></div><div class="bb-row"><div class="bb-card bb-table"></div></div></div>'
+        document.body.append(h)
+        const s = (q, k, n = 0) => getComputedStyle(h.querySelectorAll(q)[n])[k]
+        const out = [s(".bb", "display"), s(".bb-stack", "display"), s(".bb-stack", "marginTop"), s(".bb-row", "breakInside"), s(".bb-row", "breakInside", 1)]
+        h.remove()
+        return out
+      })
+      assert.deepEqual(await look(), ["flex", "flex", "0px", "auto", "auto"])
+      await page.emulateMedia({ media: "print" })
+      assert.deepEqual(await look(), ["block", "block", "12px", "avoid", "auto"], "a row with a long table may break")
+    }
+  } finally { srv.close(); for (const b of all) await b.close() }
+})
