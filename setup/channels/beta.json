@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.46",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.47",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -393,7 +393,7 @@
           }
         }
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki",
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
@@ -423,13 +423,13 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.46": {
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.47": {
         "file": "opencode4brain-0.36.46.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.46/opencode4brain-0.36.46.zip",
         "sha256": "4e9b4463a58ab8e788008d10b9ceb4c8a1cfe9956e528e296d081f8e993c5009",
         "size": 1327810
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki": {
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.18.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.18/opencode-wiki-2.0.18.zip",
         "sha256": "f9a4bd8bfeca679d08c62b0332907a7e4eedd55d0b4d78066adbedcaffc770aa",

@@ -223,6 +223,14 @@ class Building(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("--to", err)
 
+    def test_years_as_names_of_the_series(self):
+        """»Monat | 2025 | 2026« is what the skill shows; the years were drawn as values of a month »Monat«."""
+        chart = lambda rows: next(b for b in read(f"# A\n\n::: chart line T\n{rows}\n:::\n")[1] if b["kind"] == "chart")
+        b = chart("Monat | 2025 | 2026\nQ1 | 28 | 32,4\nQ2 | 29 | 40,9")
+        self.assertEqual((b["labels"], [n for n, _ in b["series"]]), (["Q1", "Q2"], ["2025", "2026"]))
+        b = chart("Gründung | 1999 | 2004\nUmzug | 2010 | 2012")
+        self.assertEqual(b["labels"], ["Gründung", "Umzug"], "years as values stay values")
+
     def test_a_theme_colours_the_document(self):
         with tempfile.TemporaryDirectory() as folder:
             code, _, err = run(folder, SAMPLE.replace("organisation: Beispiel GmbH", "organisation: Beispiel GmbH\ntheme: bordeaux"), "--to", "docx")
