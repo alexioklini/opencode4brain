@@ -855,10 +855,10 @@ const PII_DOC_TYPES = {
   "application/vnd.oasis.opendocument.spreadsheet": ".ods",
   "application/vnd.oasis.opendocument.presentation": ".odp",
   "application/rtf": ".rtf", "text/rtf": ".rtf",
-  "application/vnd.ms-outlook": ".msg",
+  "application/vnd.ms-outlook": ".msg", "message/rfc822": ".eml",
   "application/msword": ".doc",
 }
-const PII_DOC_EXT = /\.(pdf|docx|doc|xlsx|xlsm|xls|pptx|odt|ods|odp|rtf|msg)$/i
+const PII_DOC_EXT = /\.(pdf|docx|doc|xlsx|xlsm|xls|pptx|odt|ods|odp|rtf|msg|eml)$/i
 
 /** What a file part is: {mime, name, ext, uri, kind: "dokument" | "text" | "bild" | "andere"}. */
 function piiFileOf(part) {

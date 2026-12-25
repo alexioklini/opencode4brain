@@ -1011,7 +1011,10 @@ and without it no Office file could be read there:
   path of that one. And the wiki (from 1.7.0) refers to a version in `.opencode/files` instead
   of converting again.
 
-Formats: `.pdf .docx .docm .xlsx .xlsm .xls .pptx .pptm .epub .msg .rtf .odt .ods .odp`;
+Formats: `.pdf .docx .docm .xlsx .xlsm .xls .pptx .pptm .epub .msg .eml .rtf .odt .ods .odp`;
+a mail (`.msg`, since 0.36.47 `.eml`) with subject, people, date and text, its PDF, Office and picture attachments
+converted beside it, other files named with their path, and (since 0.36.47) mails attached to it below it with their own
+attachments – before, they fell away without a word, so versions made by the older reader are made anew;
 `.doc` on macOS only (through the system's `textutil`); `.ppt` not at all. There is no OCR: a
 scanned PDF is reported as having no text.
 

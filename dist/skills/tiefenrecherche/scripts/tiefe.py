@@ -253,11 +253,32 @@ def read_result(file):
     return r
 
 
+PART_FIELDS = {"teilfragen", "quellen", "offen", "titel", "frage", "kurzfassung", "kosten", "dauer"}
+PART_FORM = ('{"teilfragen": [{"frage", "befund", "sicherheit"}], "quellen": [{"titel", "art", "datum", "wofuer", "link"}], '
+             '"offen": ["…"]}')
+
+
+def part_problem(p):
+    """What of a helper's file would fall away unseen (»befunde« instead of »teilfragen«, win-test Beta 305), else ""."""
+    wrong = [k for k in ("teilfragen", "quellen", "offen") if p.get(k) and not isinstance(p[k], list)]
+    wrong += [k for k in ("teilfragen", "quellen") if isinstance(p.get(k), list) and any(not isinstance(x, dict) for x in p[k])]
+    other = [str(k) for k, v in p.items() if k not in PART_FIELDS and v and isinstance(v, (list, dict))]
+    if not wrong and any(not t.get("befund") for t in p.get("teilfragen") or []):
+        return "Teilfragen ohne »befund«"
+    empty = not p.get("teilfragen") and (other or not (p.get("quellen") or p.get("offen")))
+    if wrong:
+        return "falsch aufgebaut: " + ", ".join(dict.fromkeys(wrong))
+    if empty:
+        return "keine »teilfragen«" + (", stattdessen: " + ", ".join(other[:6]) if other else "")
+    return ""
+
+
 def merged(r, parts):
     """The helpers' findings, sources and open points into the result, in the order given; every source once."""
     r.setdefault("teilfragen", [])
     r.setdefault("quellen", [])
     r.setdefault("offen", [])
+    problems = []
     seen = {(str(q.get("titel")).lower(), str(q.get("link") or "")) for q in r["quellen"] if isinstance(q, dict)}
     for name in parts:
         try:
@@ -266,13 +287,21 @@ def merged(r, parts):
             r["offen"].append(f"Ein Teil der Recherche fehlt ({Path(name).name}).")
             print(f"note: {e}", file=sys.stderr)
             continue
-        r["teilfragen"] += [t for t in p.get("teilfragen") or [] if isinstance(t, dict)]
-        r["offen"] += [o for o in p.get("offen") or [] if o]
+        problem = part_problem(p)
+        if problem:
+            problems.append(f"{name}: {problem}")
+            continue
+        # a second call finds the parts already in the result
+        r["teilfragen"] += [t for t in p.get("teilfragen") or [] if t not in r["teilfragen"]]
+        r["offen"] += [o for o in p.get("offen") or [] if o and o not in r["offen"]]
         for q in p.get("quellen") or []:
             key = (str(q.get("titel")).lower(), str(q.get("link") or "")) if isinstance(q, dict) else None
             if key and key not in seen:
                 seen.add(key)
                 r["quellen"].append(q)
+    if problems:
+        raise ValueError("; ".join(problems) + ". Diese Inhalte würden in der Ansicht fehlen. Die Datei mit denselben Inhalten "
+                         "in dieser Form schreiben und noch einmal aufrufen: " + PART_FORM)
     return r
 
 

@@ -124,7 +124,7 @@ den Fortschritt je Datei als `[ n/ gesamt] <Art> <Pfad>` auf die Fehlerausgabe.
 | Art | Endungen | Was gelesen wird |
 |---|---|---|
 | Office und PDF | `.pdf .docx .xlsx .xls .pptx .epub`; `.rtf .odt .ods .odp` (und `.doc` am Mac) nur mit der Python-Umgebung und dem Skill `office-files` von `opencode4brain` (Abschnitt 4.4); `.ppt` und sonst `.doc` scheitern | das Markdown in `parsed/` oder die Fassung in `.opencode/files` neben der Datei |
-| Outlook | `.msg` | Betreff, Beteiligte, Text; Office/PDF-Anhänge werden mit umgewandelt |
+| Outlook | `.msg` | Betreff, Beteiligte, Text; Office/PDF-Anhänge werden mit umgewandelt; angehängte Mails stehen mit ihren Anhängen darunter (ab wiki 2.0.19) |
 | Text, Daten, Code | `.txt .md .csv .xml .json .yaml .html .py .sql .jcl .cbl …` | die Datei selbst |
 | Bilder | `.png .jpg .jpeg .tif .tiff .bmp .webp .gif` | nur mit OCR (Abschnitt 8) |
 

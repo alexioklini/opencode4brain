@@ -1,6 +1,6 @@
 ---
 name: office-files
-description: Read EXISTING PDF (also scans), Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg, scans as .tif .jpg .png) and change Word, PowerPoint and PDF files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument". To create, evaluate, compare or change Excel files use skill excel, for a NEW Word, PowerPoint or PDF document skill office-create – when they are in your list of skills; when not, this one.
+description: Read EXISTING PDF (also scans), Word, Excel, PowerPoint, OpenDocument, RTF and mail files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg .eml, scans as .tif .jpg .png) and change Word, PowerPoint and PDF files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument". To create, evaluate, compare or change Excel files use skill excel, for a NEW Word, PowerPoint or PDF document skill office-create – when they are in your list of skills; when not, this one.
 ---
 
 # Office and PDF files
@@ -37,7 +37,7 @@ Helper messages (stderr):
 | PowerPoint | `pptx` (python-pptx) |
 | PDF: text by page, tables | `pypdf`, `pdfplumber` |
 | PDF: merge, split, rotate | `pypdf` |
-| Outlook, RTF | `extract_msg`, `striprtf` |
+| Outlook, RTF | `extract_msg`, `striprtf`; `.eml`: `email` |
 
 Not installed: PyMuPDF, LibreOffice. Scans: the helper above recognises their text by itself (says so in the first line). Answer from that text and tell the person in one sentence to compare important figures with the original. Never render, crop or look at the pages yourself and never recognise them a second time.
 

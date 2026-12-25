@@ -21,7 +21,7 @@ versions without an original are removed, an emptied store folder too.
 `index.json` in each store remembers size, change time and checksum of the originals, so that
 an unchanged file is not read again just to know its checksum.
 
-Formats: .pdf .docx .docm .xlsx .xlsm .xls .pptx .pptm .epub (markitdown), .msg (extract-msg),
+Formats: .pdf .docx .docm .xlsx .xlsm .xls .pptx .pptm .epub (markitdown), .msg (extract-msg), .eml,
 .rtf (striprtf), .odt .ods .odp (read directly), .doc (macOS only, through textutil). Text, data and
 code files are their own text: their path is printed unchanged. Scans (.tif .jpg .png .heic, and the
 pages of a PDF that hold only a picture) go through the text recognition of the plugin opencode-uebersetzungen
@@ -56,7 +56,8 @@ VERSION_RE = re.compile(r"^(?P<stem>.+)\.(?P<digest>[0-9a-f]{8})$")
 PICTURES = {".tif", ".tiff", ".jpg", ".jpeg", ".png", ".heic", ".bmp"}
 MAX_SCAN_PAGES = 150
 MARKITDOWN = {".pdf", ".docx", ".docm", ".xlsx", ".xlsm", ".xls", ".pptx", ".pptm", ".epub"}
-OWN = {".msg", ".rtf", ".odt", ".ods", ".odp", ".doc"}
+MAILS = {".msg", ".eml"}
+OWN = {".msg", ".eml", ".rtf", ".odt", ".ods", ".odp", ".doc"}
 CONVERTIBLE = MARKITDOWN | OWN | PICTURES
 UNSUPPORTED = {
     ".ppt": "the old binary PowerPoint format; save it as .pptx first",
@@ -393,8 +394,9 @@ def word97_text(path: Path) -> str:
 
 
 def outlook_text(path: Path, work: Path) -> str:
-    """Subject, sender, recipients and body; attachments go to `work` and are converted there."""
-    need("extract_msg")
+    """Subject, sender, recipients and body, attached mails below it; attachments go to `work` and are converted there."""
+    if path.suffix.lower() == ".msg":
+        need("extract_msg")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import msg_extract  # shipped beside this script, the wiki's extractor
 
@@ -404,20 +406,20 @@ def outlook_text(path: Path, work: Path) -> str:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = msg_extract.main(["msg_extract.py", str(path), str(work)])
         if code != 0:
-            raise Failure(f"extract-msg could not read {path.name}")
+            raise Failure(f"could not read the mail {path.name}")
         info = json.loads((work / "meta.json").read_text(encoding="utf-8"))
     except Failure:
         raise
     except Exception as error:
-        raise Failure(f"extract-msg could not read {path.name}: {str(error).splitlines()[0][:300]}")
+        raise Failure(f"could not read the mail {path.name}: {(str(error).splitlines() or [type(error).__name__])[0][:300]}")
     body = Path(info["body"]).read_text(encoding="utf-8", errors="replace")
     lines = []
     for name in info.get("attachments", []):
         attachment = work / "attachments" / name
         entry = f"- `{name}`"
         suffix = attachment.suffix.lower()
-        if suffix == ".msg":
-            entry += " - verschachtelte Mail, bitte separat umwandeln"
+        if suffix in MAILS:
+            entry += " - angehängte Mail, nicht lesbar"
         elif suffix in CONVERTIBLE:
             try:
                 text = to_markdown(attachment, attachment.with_suffix(""))
@@ -428,6 +430,8 @@ def outlook_text(path: Path, work: Path) -> str:
                 entry += f" - siehe [{target.name}]({work.name}/attachments/{target.name})"
             except Failure as error:
                 entry += f" - Umwandlung fehlgeschlagen: {error}"
+        else:
+            entry += f" - unverändert: [{name}]({work.name}/attachments/{name})"
         lines.append(entry)
     if lines:
         body += "\n## Anhänge\n\n" + "\n".join(lines) + "\n"
@@ -512,7 +516,7 @@ def to_markdown(source: Path, work: Path) -> str:
     suffix = source.suffix.lower()
     if suffix in PICTURES:
         return recognized(source)
-    if suffix == ".msg":
+    if suffix in MAILS:
         return outlook_text(source, work)
     if suffix == ".rtf":
         return need("striprtf.striprtf").rtf_to_text(source.read_text(encoding="utf-8", errors="replace"))
@@ -537,6 +541,18 @@ def to_markdown(source: Path, work: Path) -> str:
     text = markitdown_text(source)
     scans = recognized(source)                              # a contract with a scanned annex holds both
     return (text.rstrip() + "\n\n# Eingescannte Seiten\n\n" + scans) if text.strip() and scans else text if text.strip() else scans
+
+
+def current(version: Path, suffix: str) -> bool:
+    """A mail's version made before attached mails were read lacks them: it is made anew."""
+    if suffix not in MAILS:
+        return True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import msg_extract
+        return json.loads((version.with_suffix("") / "meta.json").read_text(encoding="utf-8")).get("reader", 1) >= msg_extract.READER
+    except (OSError, ValueError, ImportError, AttributeError):
+        return False
 
 
 def git_note(store: Path) -> str:
@@ -588,7 +604,7 @@ def version_of(source: Path, force: bool = False) -> dict:
     if not force:
         for store in indexes:
             candidate = store / name
-            if candidate.is_file() and candidate.stat().st_size > 0:
+            if candidate.is_file() and candidate.stat().st_size > 0 and current(candidate, suffix):
                 tidy()
                 return dict(result, markdown=str(candidate), cached=True,
                             where="files" if store == primary_store(folder) else "fallback")

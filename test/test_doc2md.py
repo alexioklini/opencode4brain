@@ -293,11 +293,79 @@ class Doc2mdTest(unittest.TestCase):
         self.assertIn("- `bild.png`", text)
         folder = self.store() / f"Vertrag Steiner.{digest}" / "attachments"
         self.assertIn("Georg Steiner", (folder / "Vertrag.docx.md").read_text(encoding="utf-8"))
+        # Made by a reader that left out attached mails: made anew. By the one of today: kept.
+        meta = self.store() / f"Vertrag Steiner.{digest}" / "meta.json"
+        version.write_text("alt", encoding="utf-8")
+        self.run_script(mail)
+        self.assertEqual(version.read_text(encoding="utf-8"), "alt")
+        meta.write_text("{}", encoding="utf-8")
+        self.run_script(mail)
+        self.assertIn("# Vertrag", version.read_text(encoding="utf-8"))
         # The mail goes: version and attachment folder go with it.
         mail.unlink()
         self.run_script(self.docx())
         self.assertFalse(version.exists() or folder.exists())
 
+
+    def test_outlook_mail_in_a_mail(self) -> None:
+        """A mail attached to the mail fell away without a word (operator, 25.12.2026)."""
+        Mail = type("Mail", (types.SimpleNamespace,), {"__enter__": lambda s: s, "__exit__": lambda s, *a: False})
+
+        def message(subject, body, *attachments):
+            return Mail(subject=subject, sender="anna@example.at", to="", cc="", date="2026-11-29", htmlBody=None,
+                                         body=body, attachments=list(attachments))
+
+        def attached(name, data):
+            return types.SimpleNamespace(longFilename=name, data=data, getFilename=lambda: name)
+
+        inner = message("Frist", "Bis 15. Jänner.", attached("a.txt", b"innen"), attached("tief", message("Dritte", "Ganz innen.")))
+        outer = message("Angebot", "Anbei.", attached("a.txt", b"aussen"), attached("weiter", inner), attached("web", None))
+        real = sys.modules.get("extract_msg")
+        sys.modules["extract_msg"] = types.SimpleNamespace(openMsg=lambda path: outer)
+        self.addCleanup(lambda: sys.modules.__setitem__("extract_msg", real) if real else sys.modules.pop("extract_msg", None))
+        mail = self.work / "angebot.msg"
+        mail.write_bytes(b"msg2")
+        code, lines, err = self.run_script(mail)
+        self.assertEqual((code, err), (0, ""))
+        text = Path(lines[0]).read_text(encoding="utf-8")
+        for want in ("## Angehängte Mail: Frist", "Bis 15. Jänner.", "- **Anhänge:** a-2.txt", "### Angehängte Mail: Dritte", "Ganz innen.",
+                     "- **Nicht lesbare Anhänge:** web", "- `a.txt` - unverändert: ["):
+            self.assertIn(want, text)
+        folder = Path(lines[0]).with_suffix("") / "attachments"
+        self.assertEqual([(folder / n).read_bytes() for n in ("a.txt", "a-2.txt")], [b"aussen", b"innen"])
+
+    def test_eml(self) -> None:
+        from email.message import EmailMessage
+        inner = EmailMessage()
+        inner["From"], inner["Subject"] = "Fritz", "Innen"
+        inner.set_content("Kern der Sache")
+        mail = EmailMessage()
+        mail["From"], mail["To"], mail["Subject"] = "Jörg <j@example.at>", "anna@example.at", "Zählerstand"
+        mail["Date"] = "Fri, 25 Dec 2026 10:00:00 +0100"
+        mail.set_content("Stand: 5521 kWh")
+        mail.add_alternative("<p>Stand: <b>5521</b> kWh</p>", subtype="html")
+        mail.add_attachment("Ort;Wert\n", subtype="csv", filename="werte.csv")
+        mail.add_attachment(inner)
+        file = self.work / "brief.eml"
+        file.write_bytes(mail.as_bytes())
+        code, lines, err = self.run_script(file)
+        self.assertEqual((code, err), (0, ""))
+        text = Path(lines[0]).read_text(encoding="utf-8")
+        for want in ("# Zählerstand", "- **Von:** Jörg <j@example.at>", "- **Datum:** 2026-12-25 10:00", "## Angehängte Mail: Innen",
+                     "Kern der Sache", "- `werte.csv` - unverändert: ["):
+            self.assertIn(want, text)
+        self.assertEqual(text.count("5521"), 1, "the same text as plain and as HTML: once")
+        # an old mail without a charset, a text after the attachment, and a file that is no mail
+        file.write_bytes(b"From: a@example.at\nSubject: Alt\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=x\n\n--x\n\nGr\xfc\xdfe oben\n"
+                         b"--x\nContent-Type: application/zip; name=p.zip\nContent-Transfer-Encoding: base64\n\nUEsF\n--x\nContent-Type: text/plain\n\nunten\n--x--\n")
+        text = Path(self.run_script(file)[1][0]).read_text(encoding="utf-8")
+        self.assertIn("Grüße oben", text)
+        self.assertIn("unten", text)
+        self.assertIn("`p.zip`", text)
+        file.write_bytes(b"nur Text")
+        code, lines, err = self.run_script(file)
+        self.assertEqual((code, lines), (2, []))
+        self.assertIn("could not read the mail brief.eml", err)
 
 
 class Scans(unittest.TestCase):

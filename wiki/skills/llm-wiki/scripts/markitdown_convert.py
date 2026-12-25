@@ -354,6 +354,16 @@ def convert_file(markitdown: list[str], source: Path, target: Path) -> str | Non
     return None
 
 
+def msg_current(work: Path) -> bool:
+    """Made by the reader of today? An older one left out mails attached to the mail."""
+    from msg_extract import READER
+
+    try:
+        return json.loads((work / "meta.json").read_text(encoding="utf-8")).get("reader", 1) >= READER
+    except (OSError, ValueError):
+        return False
+
+
 def convert_msg(source: Path, target: Path, work: Path, force: bool) -> tuple[str | None, dict]:
     """Extract an Outlook .msg into Markdown plus converted attachments."""
     runner = python_with("extract-msg")
@@ -363,10 +373,10 @@ def convert_msg(source: Path, target: Path, work: Path, force: bool) -> tuple[st
             "Install uv from https://docs.astral.sh/uv/",
             {},
         )
-    if target.is_file() and target.stat().st_size > 0 and not force:
+    if target.is_file() and target.stat().st_size > 0 and not force and msg_current(work):
         return None, {"cached": True}
 
-    if work.exists() and force:
+    if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True, exist_ok=True)
 
@@ -406,7 +416,7 @@ def convert_msg(source: Path, target: Path, work: Path, force: bool) -> tuple[st
             else:
                 entry += f" - Konvertierung fehlgeschlagen: {error.splitlines()[0]}"
         elif suffix == ".msg":
-            entry += " - verschachtelte Mail, bitte separat ingestieren"
+            entry += " - angehängte Mail, nicht lesbar"
         lines.append(entry)
 
     combined = body
@@ -456,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         work = cache_dir / f"{source.stem}.{digest[:8]}"
         if args.verbose:
             print(f"msg: {source} -> {target}", file=sys.stderr, flush=True)
-        cached = target.is_file() and target.stat().st_size > 0 and not args.force
+        cached = target.is_file() and target.stat().st_size > 0 and not args.force and msg_current(work)
         error, info = convert_msg(source, target, work, args.force)
         if error:
             return fail(error)

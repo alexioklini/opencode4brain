@@ -74,7 +74,7 @@ const BEL_ABBREV = new Set(["z", "b", "d", "h", "u", "a", "s", "ca", "bzw", "ggf
 const BEL_COURTESY = /^(die (gründliche )?prüfung ist (abgeschlossen|fertig)|gerne?|gern geschehen|soll ich|möchtest du|möchten sie|willst du|wenn du|wenn sie|lass mich|ich kann|ich habe|ich werde|hier (ist|sind)|zusammengefasst|kurz gesagt|fazit|bitte|danke|viel erfolg|sag (mir )?bescheid|melde dich)\b/i
 
 /** A line that only names files (»[a.svg](a.svg) · [PNG](a.png)«, Bank 23.12.2026) states nothing. */
-const BEL_FILE_NAMES = /[^\s\[\](){}·,;|]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|json|svg|png|jpe?g|gif|webp|html?|mp3|wav|m4a|mp4|zip)\b/gi
+const BEL_FILE_NAMES = /[^\s\[\](){}·,;|]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|json|svg|png|jpe?g|gif|webp|html?|mp3|wav|m4a|mp4|zip)\b/gi
 function belFileLine(line) {
   const t = String(line).replace(/\[([^\]]+)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "`$1`")
     // a whole name between marks may hold blanks and brackets: »bericht (geprüft).docx«
@@ -836,7 +836,7 @@ function belYearNote(claim, quote, sourceText) {
 function belCommandFile(command) {
   const words = [...String(command || "").matchAll(/"([^"]+)"|'([^']+)'|(\S+)/g)].map((x) => x[1] || x[2] || x[3])
   // the last document-like word: »python doc2md.py bericht.pdf« → bericht.pdf, not the script
-  const docs = words.filter((w) => /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg|md|txt|csv)$/i.test(w))
+  const docs = words.filter((w) => /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg|eml|md|txt|csv)$/i.test(w))
   return docs.length ? docs[docs.length - 1] : ""
 }
 
@@ -1096,7 +1096,7 @@ function belPageBreaks(text) {
   })
 }
 
-const BEL_DOC_FILE = /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg)$/i
+const BEL_DOC_FILE = /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg|eml)$/i
 
 /**
  * The document a helper file of the chat came from (Beta 257: Rhapsody wrote .opencode/work/<ses>/
