@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 127,
+  "serial": 128,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.17",
+    "version": "0.42.18",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.17-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-darwin-arm64",
-        "sha256": "94266021ad512328b87130774d86c2330143ba3f0b3b7f1abadb035e93ffb1de",
-        "size": 15307984
+        "file": "brain-setup-0.42.18-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-darwin-arm64",
+        "sha256": "e75e6a11549bcefc4b3a3b3ed2e42afb053db5239f7d4157adab0fc515a376cf",
+        "size": 15554224
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.17-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-darwin-x64",
-        "sha256": "d37c79575b90b919da2335bec79e6055ae227bc79b1f2d6ecdb94a0e844194ee",
-        "size": 16428064
+        "file": "brain-setup-0.42.18-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-darwin-x64",
+        "sha256": "0fc1c4c299dc757b2a37d866e1e8d3b989c358e70c87b781c0242a8bceadbb4b",
+        "size": 16675744
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.17-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-cli-windows-x64.zip",
-        "sha256": "deb8c0a710d49d48405fc6230ae4542bc2aec3507aabdaa40bce1d3a77652acf",
-        "size": 8009237
+        "file": "brain-setup-cli-0.42.18-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-cli-windows-x64.zip",
+        "sha256": "f642edc05ff0b5e20b9c02d68bdefb3f8291c0fb68d353e654639f8a2920286d",
+        "size": 8246640
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.17-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-cli-windows-arm64.zip",
-        "sha256": "f677671fd3671ca4e167afac1e282d4fd6a33dab1bdbbbe91134f44e92c15621",
-        "size": 7453236
+        "file": "brain-setup-cli-0.42.18-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-cli-windows-arm64.zip",
+        "sha256": "b4e802e580519d7a96cd9ca021ff3c54633dfee17ce3898e347e5579a277ee5d",
+        "size": 7689413
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.17-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-app-windows-x64.zip",
-        "sha256": "6fa663326f7ca751e63d762a4fea548f225a90e250878c0358cef6498f580c02",
-        "size": 8009202
+        "file": "brain-setup-app-0.42.18-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-app-windows-x64.zip",
+        "sha256": "d79b6ac1df97ca2b60fc5ab4b6d4a86a209311fb46de77c28120840a26b25ffb",
+        "size": 8246653
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.17-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-app-windows-arm64.zip",
-        "sha256": "6421a2eb0f5b2729f01b2f41a3882f85fff986c00ccd05de7779616890f58d27",
-        "size": 7453336
+        "file": "brain-setup-app-0.42.18-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-app-windows-arm64.zip",
+        "sha256": "8fc16be47c150f6eb49552819d41592a512eec2887f46350feb571bc1daaef81",
+        "size": 7688659
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.47",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.48",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.0::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.47": {
-        "file": "opencode4brain-0.36.47.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.47/opencode4brain-0.36.47.zip",
-        "sha256": "13106199fd80d71ba5363abb2d3fb5920cb953e8d0d7c96929b0bd5f46641b54",
-        "size": 1330880
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.48": {
+        "file": "opencode4brain-0.36.48.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.48/opencode4brain-0.36.48.zip",
+        "sha256": "0f16ab3a80afbcbdc660c309e7587ebb980ed6f5c1ce57c17e0b9ff756977a5f",
+        "size": 1332866
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -441,11 +441,11 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten": {
-        "file": "opencode-ansichten-1.1.8.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.8/opencode-ansichten-1.1.8.zip",
-        "sha256": "fbc6ef03192ad751a5145e1f88eedb86762228dedc470615d3577a5020068c81",
-        "size": 59865
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.0::path:ansichten": {
+        "file": "opencode-ansichten-1.2.0.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.0/opencode-ansichten-1.2.0.zip",
+        "sha256": "1792438d78abb0acc6656ea925143b8a29b4e9c3cc268d9a188521e5f3f256b0",
+        "size": 61664
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.4.zip",
@@ -593,13 +593,87 @@
   },
   "neuigkeiten": [
     {
+      "beta": 307,
+      "datum": "2026-12-25",
+      "titel": "Ansichten und Dokumente in neuem Look",
+      "punkte": [
+        {
+          "titel": "Ansichten in neuem Look",
+          "text": "Kennzahlen, Diagramme und Regler sind größer, klarer und farbig. Auch deine gespeicherten KI-Applikationen sehen sofort so aus.",
+          "art": "neu",
+          "bild": "ansicht-neu.webp",
+          "bildtext": "Links bisher, rechts neu: farbige Kennzahlen mit Skala, weiche Kurve, Ring in Abstufungen einer Farbe.",
+          "schritte": [
+            "Im Chat nach einer Übersicht oder einem Dashboard fragen.",
+            "Mit der Maus über Balken und Punkte fahren, um die Werte zu sehen."
+          ],
+          "beispiel": "Zeig mir das Kreditportfolio als Übersicht mit Kennzahlen und einem Diagramm je Branche."
+        },
+        {
+          "titel": "Diagramme in der Farbe deines Themes",
+          "text": "Wechselst du das Theme, wechseln Diagramme und Regler mit, hell und dunkel.",
+          "art": "neu",
+          "bild": "diagramm-farben.webp",
+          "bildtext": "Dasselbe Diagramm in vier Themes: Brain, Warm, Violett und Petrol im dunklen Modus.",
+          "schritte": [
+            "Unten links die Einstellungen öffnen.",
+            "Unter »Theme« eines anklicken; darüber wählst du Hell oder Dunkel."
+          ]
+        },
+        {
+          "titel": "Word, PDF, PowerPoint und Grafiken aus einem Guss",
+          "text": "Neue Dokumente und Infografiken nutzen dieselben Farben und Formen wie die Ansichten im Chat.",
+          "art": "neu",
+          "bild": "dokumente-neu.webp",
+          "bildtext": "Derselbe Bericht als PDF, Word und PowerPoint, daneben eine Infografik im gleichen Stil.",
+          "schritte": [
+            "Im Chat das Ergebnis beschreiben und das Format nennen.",
+            "Die fertige Datei unter der Antwort ansehen oder öffnen."
+          ],
+          "beispiel": "Mach aus diesen Zahlen einen kurzen Bericht als PDF und drei Folien dazu."
+        },
+        {
+          "titel": "Neuigkeiten mit mehr Bildern",
+          "text": "Zu Änderungen siehst du jetzt öfter ein Bild, eine Beschreibung und einen Satz zum Ausprobieren."
+        },
+        {
+          "titel": "Weniger falsche Sicherheitsfragen",
+          "text": "Bei harmlosen Rechnungen und eingescannten Belegen fragt der Chat nicht mehr, ob er Anweisungen daraus verwenden soll."
+        },
+        {
+          "titel": "Links zu Dateien",
+          "text": "Links in Antworten führen auch dann zur Datei, wenn ein Teil des Pfads für das Modell verdeckt war."
+        },
+        {
+          "titel": "Belege",
+          "text": "Eine Datei, die eine Antwort nur erwähnt, wird nicht mehr rot als ungelesene Quelle markiert."
+        },
+        {
+          "titel": "Quellen",
+          "text": "Unter »Quellen« stehen keine internen Arbeitsdateien von Tiefenrecherche und Expertengremium mehr."
+        },
+        {
+          "titel": "Prozentwerte in Dokumenten",
+          "text": "Ein niedriger Prozentwert in einer Tabelle ist nicht mehr automatisch rot."
+        }
+      ]
+    },
+    {
       "beta": 306,
       "datum": "2026-12-25",
       "titel": "Mails als Datei vollständig lesen",
       "punkte": [
         {
           "titel": "Mails als Datei vollständig lesen",
-          "text": "Hängt an einer Mail (.msg) eine weitere Mail, liest der Chat sie jetzt samt ihren Anhängen mit. Auch .eml-Dateien liest er."
+          "text": "Hängt an einer Mail (.msg) eine weitere Mail, liest der Chat sie jetzt samt ihren Anhängen mit. Auch .eml-Dateien liest er.",
+          "art": "neu",
+          "bild": "mail-datei.webp",
+          "bildtext": "Die Antwort nennt Absender, Anhänge mit Inhalt und die Mails, die an der Mail hängen.",
+          "schritte": [
+            "Die Mail als Datei speichern und in das Eingabefeld des Chats ziehen.",
+            "Nach Inhalt, Anhängen oder angehängten Mails fragen."
+          ],
+          "beispiel": "Lies Angebot.msg: Worum geht es, und was hängt daran?"
         },
         {
           "titel": "Bilder auswerten ohne falsche Sperre",
@@ -607,7 +681,10 @@
         },
         {
           "titel": "Diagramme mit Jahren als Spalten",
-          "text": "Vergleicht ein Diagramm in Word, PDF oder PowerPoint mehrere Jahre, stehen die Jahre jetzt in der Legende statt als Werte im Bild."
+          "text": "Vergleicht ein Diagramm in Word, PDF oder PowerPoint mehrere Jahre, stehen die Jahre jetzt in der Legende statt als Werte im Bild.",
+          "bild": "jahre-vergleich.webp",
+          "bildtext": "Eine Folie mit zwei Linien: Jede Linie ist ein Jahr, die Legende darüber nennt es.",
+          "beispiel": "Mach aus den Quartalszahlen eine Folie, die 2025 und 2026 vergleicht."
         },
         {
           "titel": "Tiefenrecherche ohne Lücken",
@@ -641,7 +718,9 @@
       "punkte": [
         {
           "titel": "Rückfrage vor dem Überschreiben",
-          "text": "Will der Assistent eine Datei, die schon da war, durch eine Kopie ersetzen, fragt er dich vorher."
+          "text": "Will der Assistent eine Datei, die schon da war, durch eine Kopie ersetzen, fragt er dich vorher.",
+          "bild": "ueberschreiben.webp",
+          "bildtext": "Die Rückfrage nennt die Datei. Du erlaubst es einmal, immer oder lehnst ab."
         },
         {
           "titel": "»Gründlich prüfen« bleibt beim Prüfer",
@@ -1493,36 +1572,20 @@
           "text": "Ein Vergleich zweier Dokumente, der die Abweichung richtig benennt, gilt als belegt."
         }
       ]
-    },
-    {
-      "beta": 263,
-      "datum": "2026-12-21",
-      "titel": "Belege ohne Nachklicken",
-      "punkte": [
-        {
-          "titel": "Lange Berichte ganz geprüft",
-          "text": "Nach den ersten 30 Aussagen prüft Brain Agent den Rest von selbst; »Alle prüfen« braucht es nur noch, wenn etwas offen bleibt."
-        },
-        {
-          "titel": "Termine belegt",
-          "text": "Termine aus dem eigenen Kalender gelten als belegt, wenn Tag und Uhrzeit stimmen."
-        },
-        {
-          "titel": "Überschriften",
-          "text": "Einleitende Zeilen wie »Was der Bericht sagt:« zählen nicht mehr als Aussage."
-        },
-        {
-          "titel": "Einstellungen",
-          "text": "Die Vorgabe für neue personenbezogene Daten zeigt immer den gespeicherten Stand."
-        },
-        {
-          "titel": "Ausgeschaltetes Wissen",
-          "text": "Eine ausgeschaltete Wissenssammlung bleibt auch direkt nach dem Start eines Chats gesperrt."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 307,
+      "highlights": [
+        "Ansichten, Diagramme und Regler in neuem Look, in der Farbe deines Themes.",
+        "Word, PDF, PowerPoint und Infografiken passen im Stil dazu.",
+        "Neuigkeiten mit mehr Bildern, Beschreibungen und Sätzen zum Ausprobieren."
+      ],
+      "version": 128,
+      "bis": 307,
+      "datum": "2026-12-25"
+    },
     {
       "von": 306,
       "highlights": [
@@ -1734,5 +1797,5 @@
       ]
     }
   ],
-  "beta": 306
+  "beta": 307
 }
