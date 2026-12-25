@@ -986,8 +986,18 @@ async function piiFileParts(request, convert, images) {
 
 // ---- placeholders back to values --------------------------------------------------
 
+// A placeholder inside a link, as a model writes it there: »…/Chats/%5B%5BDATE_OF_BIRTH_2%5D%5D%2015.48.22/…«
+// – left as it was, the link led nowhere (win-test, Beta 306). The value goes back percent-encoded.
+const PII_TOKEN_URL = /%5B%5B([A-Z][A-Z_]*?_\d+(?:v\d+)?)%5D%5D/gi
+
 function piiRestoreText(text, map, escape) {
-  if (typeof text !== "string" || !text.includes("[[")) return text
+  if (typeof text !== "string") return text
+  if (/%5B%5B/i.test(text)) text = text.replace(PII_TOKEN_URL, (written, name) => {
+    const token = "[[" + name + "]]"
+    if (!Object.prototype.hasOwnProperty.call(map, token)) return written
+    try { return encodeURIComponent(map[token]) } catch { return written }
+  })
+  if (!text.includes("[[")) return text
   return text.replace(PII_TOKEN, (token) => {
     if (!Object.prototype.hasOwnProperty.call(map, token)) return token
     return escape ? JSON.stringify(map[token]).slice(1, -1) : map[token]
@@ -1381,7 +1391,7 @@ function createPiiRestorer(map, escape) {
     push(piece) {
       const text = held + (piece || "")
       // The start of a possible placeholder at the very end waits for the next piece.
-      const cut = text.search(/\[(?:\[[A-Z_0-9v]*\]?)?$/)
+      const cut = text.search(/(?:\[(?:\[[A-Z_0-9v]*\]?)?|%(?:5(?:B(?:%(?:5(?:B(?:[A-Z_0-9v]*|[A-Z_0-9v]+%(?:5(?:D(?:%5?)?)?)?))?)?)?)?)?)$/i)
       held = cut >= 0 && text.length - cut <= 80 ? text.slice(cut) : ""
       return piiRestoreText(held ? text.slice(0, text.length - held.length) : text, map, escape)
     },
@@ -1527,7 +1537,7 @@ function piiRestoreMessage(message, map, platform) {
 
 // A response that is one JSON document (no stream).
 function piiRestoreBody(text, map, platform) {
-  if (!text.includes("[[")) return text
+  if (!text.includes("[[") && !/%5B%5B/i.test(text)) return text
   let body
   try {
     body = JSON.parse(text)

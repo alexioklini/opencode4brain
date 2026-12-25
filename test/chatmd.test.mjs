@@ -61,3 +61,22 @@ test("a link text with a bracketed tag (»[ABN-MK]«, »[EXTERN]«) stays a link
   assert.match(html, />Kreditausschuss Quartal \[ABN-MK\]<\/a>/)
   assert.match(html, /– Raum Kranich/)
 })
+
+test("under »Quellen« our own working files are left out, elsewhere they stand (Beta 306)", () => {
+  const own = "- [gremium.json](/w/Chats/2026-12-25 15.48.22/.opencode/work/tiefe/gremium.json)"
+  const said = "Einschätzung.\n\n## Quellen\n\n- Vertrag.pdf, S. 2\n" + own + "\n- Helper-Ergebnisse: `teil-1.json`\n- [EZB](https://ecb.europa.eu)\n\nEnde."
+  const html = md.render(said)
+  assert.ok(!html.includes("gremium.json") && !html.includes("teil-1.json"), html)
+  assert.ok(html.includes("Vertrag.pdf") && html.includes("EZB") && html.includes("Ende."))
+  // nothing else there: the heading goes as well, as a bold line too
+  for (const head of ["## Quellen", "**Quellen:**", "Quellen"]) {
+    const only = md.render("Text.\n\n" + head + "\n\n" + own + "\n\nEnde.")
+    assert.equal(only, "<p>Text.</p><p>Ende.</p>", head)
+  }
+  // a line with a real source beside it stays; so does the file outside »Quellen«
+  assert.ok(md.render("## Quellen\n- Bericht.pdf (über .opencode/work/tiefe/teil-1.json)").includes("teil-1.json"))
+  assert.ok(md.render("## Dateien\n" + own).includes("gremium.json"))
+  assert.ok(md.render("## Quellen\n- a.pdf\n\n## Dateien\n" + own).includes("gremium.json"))
+  assert.ok(md.render("## Quellen\n- kunden.json").includes("kunden.json"))
+  assert.ok(md.render("## Quellen\n- Abfrage H010DTA.WF").includes("H010DTA"))
+})

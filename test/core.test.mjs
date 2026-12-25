@@ -1568,3 +1568,17 @@ test("a question answered only with the model's own choices is not searched for 
   const out = req.messages[1].content[0].result.value
   assert.ok(out.includes('"Rot, [PERSON_1]"') && !out.includes("Ottokar"), out)
 })
+
+test("a placeholder the model wrote percent-encoded in a link goes back encoded, wherever the stream cuts it (win-test, Beta 306)", () => {
+  const map = { "[[DATE_OF_BIRTH_2]]": "2026-12-25", "[[PERSON_1v2]]": "Jörg Nagl" }
+  const text = "Datei: [angebot.msg](file:///C:/Chats/%5B%5BDATE_OF_BIRTH_2%5D%5D%2015.48.22/%5b%5bPERSON_1v2%5d%5d.msg), 100 % sicher, %5B%5BPERSON_9%5D%5D"
+  const want = "Datei: [angebot.msg](file:///C:/Chats/2026-12-25%2015.48.22/J%C3%B6rg%20Nagl.msg), 100 % sicher, %5B%5BPERSON_9%5D%5D"
+  assert.equal(core.piiRestoreText(text, map, false), want)
+  for (let size = 1; size <= 9; size++) {
+    const restorer = core.createPiiRestorer(map, false)
+    let out = ""
+    for (let i = 0; i < text.length; i += size) out += restorer.push(text.slice(i, i + size))
+    assert.equal(out + restorer.flush(), want, "pieces of " + size)
+  }
+  assert.ok(core.piiRestoreBody(JSON.stringify({ choices: [{ message: { content: "x/%5B%5BDATE_OF_BIRTH_2%5D%5D" } }] }), map).includes("x/2026-12-25"))
+})
