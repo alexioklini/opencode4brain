@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 308,
+  "serial": 309,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.19",
+    "version": "0.42.20",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.19-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-darwin-arm64",
-        "sha256": "348f3b989fd54e132c33385ee8a6624545fabe2f017260a296d5832e8c32ce96",
-        "size": 15603472
+        "file": "brain-setup-0.42.20-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-darwin-arm64",
+        "sha256": "6071862b623523118708a63d8f600159a771fbc3d6d5471cc8a859f004f607b1",
+        "size": 15652720
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.19-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-darwin-x64",
-        "sha256": "32615ad167e8cf1ffccd9fe6e3219794dc909fbd6f75aa59912d9148a096beae",
-        "size": 16729408
+        "file": "brain-setup-0.42.20-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-darwin-x64",
+        "sha256": "6436e7449b6044e879be605bc25122a157c621234f2b2a21a5002f2e5b358e68",
+        "size": 16766560
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.19-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-cli-windows-x64.zip",
-        "sha256": "4c35c8246ad7dea545691e6a9170a45ab865ea675446bfdff358f27db8decb77",
-        "size": 8295935
+        "file": "brain-setup-cli-0.42.20-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-cli-windows-x64.zip",
+        "sha256": "a0794185c815e7c1b9e980d8571f9b3140a60b5e363c53f56ee7c17486632461",
+        "size": 8329340
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.19-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-cli-windows-arm64.zip",
-        "sha256": "678ff93d0205dba6210f1f294499e3c83d8fe3626cbbbfaf038c1ca0abf8afa3",
-        "size": 7740481
+        "file": "brain-setup-cli-0.42.20-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-cli-windows-arm64.zip",
+        "sha256": "da0cc7b590bed6ebb6febaeafc065326d794bb18570dc1e16e06d18fac14c724",
+        "size": 7773466
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.19-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-app-windows-x64.zip",
-        "sha256": "a3fa9982b7026058757126c49f1d554e33868b41cec453abe0bf0d6d886bf6f5",
-        "size": 8295986
+        "file": "brain-setup-app-0.42.20-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-app-windows-x64.zip",
+        "sha256": "37b4b9f3a1b57aa621d80d0a6633e68b5f8a8b097b908c4d1e3f4b3bbc4608ce",
+        "size": 8329444
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.19-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-app-windows-arm64.zip",
-        "sha256": "70629ba5b9c8bbfad6c3760d20294e13a596623bb7f1521c637cbd9597f7b528",
-        "size": 7740467
+        "file": "brain-setup-app-0.42.20-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-app-windows-arm64.zip",
+        "sha256": "9d7dcc9af2b7c70048d1c7345c5e7991e1f3e3b44948a4005fadbe7d15c4041a",
+        "size": 7774082
       }
     }
   },
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.1::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.2::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -441,11 +441,11 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.1::path:ansichten": {
-        "file": "opencode-ansichten-1.2.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.1/opencode-ansichten-1.2.1.zip",
-        "sha256": "f5bba61c4476e71c6ce9245722530f0a72a3ef4dd7c086ad5adba7b7469f8ea0",
-        "size": 61893
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.2::path:ansichten": {
+        "file": "opencode-ansichten-1.2.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.2/opencode-ansichten-1.2.2.zip",
+        "sha256": "e06c456a7f70d4c98aeb25de690f37108f852aca58c6eac8dadd264a6ae5c769",
+        "size": 62095
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.4.zip",
@@ -592,6 +592,27 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 309,
+      "datum": "2026-12-25",
+      "titel": "Drucken auf dem Mac und Dateien öffnen",
+      "punkte": [
+        {
+          "titel": "Ansichten sauber drucken",
+          "text": "Auf dem Mac werden Karten beim Seitenwechsel nicht mehr durchgeschnitten. Regler und Flächen sehen auf dem Papier aus wie im Fenster.",
+          "bild": "drucken-mac.webp",
+          "bildtext": "Links bisher, rechts neu: Jede Karte steht ganz auf einer Seite, die Skala des Reglers ist zu erkennen.",
+          "schritte": [
+            "Eine KI-Applikation öffnen und unter »Herunterladen« auf »Als PDF« klicken.",
+            "Im Druckdialog drucken oder als PDF sichern."
+          ]
+        },
+        {
+          "titel": "Hinweis statt nichts",
+          "text": "Klickst du auf eine Datei, die es nicht mehr gibt oder für die auf dem Mac ein Programm fehlt, sagt dir Brain-Agent das."
+        }
+      ]
+    },
     {
       "beta": 308,
       "datum": "2026-12-25",
@@ -1571,35 +1592,26 @@
           "text": "Der Prüfer darf sich seine Hilfsdateien ansehen, ohne gesperrt zu werden."
         }
       ]
-    },
-    {
-      "beta": 265,
-      "datum": "2026-12-21",
-      "titel": "Immer erlauben",
-      "punkte": [
-        {
-          "titel": "Immer erlauben",
-          "text": "Ein Programm, das du immer erlaubt hast, fragt nicht mehr nach, wenn der Befehl seine Ausgabe umleitet (etwa »2>&1«)."
-        },
-        {
-          "titel": "Belege-Liste",
-          "text": "Dateinamen mit Klammern werden richtig angezeigt; reine Dateilisten zählen nicht als Aussage."
-        },
-        {
-          "titel": "Korrigieren lassen",
-          "text": "Ausgerechnete Angaben wie Wochentage oder Prozente rechnet Brain Agent beim Korrigieren nach, statt sie zu streichen."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 309,
+      "highlights": [
+        "Ausdrucke und PDFs auf dem Mac: jede Karte bleibt ganz auf einer Seite.",
+        "Lässt sich eine Datei nicht öffnen, sagt Brain-Agent warum."
+      ]
+    },
     {
       "von": 308,
       "highlights": [
         "Ausdrucke und PDFs ohne Adresszeile am Rand.",
         "Lange Beträge passen in Ringdiagramme und Kennzahlen.",
         "KI-Applikationen zeigen beim Zurückkommen immer die neuesten Daten."
-      ]
+      ],
+      "version": 129,
+      "bis": 308,
+      "datum": "2026-12-25"
     },
     {
       "von": 307,
