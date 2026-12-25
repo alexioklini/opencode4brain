@@ -102,16 +102,27 @@ test("a helper reads »fast erreicht« from 80 %, its tools are refused at the b
 })
 
 test("an order of the skill for opencode's own helper goes to the Rechercheur; every other order stays", async () => {
-  const t = lib.createTiefe({ session: async () => ({ id: "chat", agent: "Chat", cost: 0 }), messages: async () => [] })
+  const agents = { chat: "Chat", ses_p: "pruefer", ses_r: "rechercheur", ses_g: "general" }
+  const t = lib.createTiefe({ session: async (id) => { if (!agents[id]) throw new Error("unknown"); return { id, agent: agents[id], cost: 0 } }, messages: async () => [] })
   const order = "Budget: 0,25 €\nDatei: /tmp/x/.opencode/work/tiefe/teil-1.json\nWie hoch …"
   const agent = async (input, tool = "subagent") => { await t.before({ sessionID: "chat", tool, input }); return input.agent || input.subagent_type }
   assert.equal(await agent({ agent: "general", prompt: order }), "rechercheur")
   assert.equal(await agent({ agent: "explore", prompt: order.replaceAll("/", "\\") }), "rechercheur")
   assert.equal(await agent({ subagent_type: "general", prompt: order }, "task"), "rechercheur")
   assert.equal(await agent({ agent: "general", prompt: "Suche alle Verträge." }), "general")
+  assert.equal(await agent({ agent: "general", prompt: "Prüfauftrag msg_0aB-1\n/tmp/a.xlsx" }), "pruefer")
+  assert.equal(await agent({ agent: "explore", prompt: "Prüfauftrag letzte" }), "pruefer")
+  assert.equal(await agent({ agent: "general", prompt: "Lies C:\\x\\.opencode\\work\\belege\\pruefauftrag-msg_1.md und prüfe." }), "pruefer")
+  assert.equal(await agent({ agent: "general", prompt: "Fasse den Prüfauftrag der Bank zusammen." }), "general")
+  assert.equal(await agent({ agent: "general", prompt: "Prüfauftrag Kreditakte: lies alle Verträge" }), "general")
   assert.equal(await agent({ agent: "general", prompt: "Budget: 0,25 €\nBerate …" }), "general")
   assert.equal(await agent({ agent: "gremium-saga-3.5", prompt: order }), "gremium-saga-3.5")
-  assert.equal(await agent({ agent: "general", prompt: order, sessionID: "ses_x" }), "general", "a helper that already runs")
+  // a later message to a helper that already runs: ours stays what it is
+  const later = "Die Datei existiert jetzt; hier ist ihr vollständiger Inhalt."
+  assert.equal(await agent({ agent: "general", prompt: later, sessionID: "ses_p" }), "pruefer")
+  assert.equal(await agent({ prompt: later, sessionID: "ses_r" }), "rechercheur")
+  assert.equal(await agent({ agent: "general", prompt: later, sessionID: "ses_g" }), "general")
+  assert.equal(await agent({ agent: "general", prompt: order, sessionID: "ses_x" }), "general", "a session nobody knows")
 })
 
 const py = process.platform === "win32" ? "python" : "python3"
