@@ -1405,6 +1405,20 @@ test("source hint: every content a tool brought ends with the same reminder, onc
   assert.equal(input.messages[2].content[0].result.value, value)
 })
 
+test("source hint: not at the working files of Gremium, Tiefenrecherche and Prüfer, a text version of a document keeps it (Beta 304)", () => {
+  const value = (filePath) => {
+    const input = { sessionID: "s", messages: [
+      { role: "user", content: [{ type: "text", text: "Frag das Gremium." }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Laufzeit 5 Jahre" } }] },
+    ] }
+    lib.belSourceHint(input)
+    return input.messages[2].content[0].result.value
+  }
+  for (const own of [".opencode/work/tiefe/gremium.json", "/w/Chats/x/.opencode/work/tiefe/ergebnis.json", "C:\\w\\.opencode\\work\\belege\\befunde-1.json"]) assert.equal(value(own), "Laufzeit 5 Jahre", own)
+  for (const source of ["/w/.opencode/work/ses_abc/vertrag.pdf.md", "/w/tiefe/notiz.md"]) assert.ok(value(source).includes("»Quellen«"), source)
+})
+
 test("quick check: figures that stand in what the chat asked or read have their origin – rows, rounded sums, the query's year, database dates (Bank, 22.12.2026)", () => {
   const result = "WPBEZ;ISIN;ANZ;KAUF;VERK;STUECK;BETRAG;WHG\nOMV;AT0000743059;284;159;125;1316470;90372034.87;EUR\nPolytec Holding AG;AT0000A00XX9;500;253;247;3882036;17241974.93;EUR\n" +
     "Wr.Privatbk.Ausgew.;AT0000675798;783;48;735;139680;2068736.90;EUR\nWr.Privatb.Eur.Pr.A;AT0000500277;674;25;649;45431.6;291445.31;EUR\n" +

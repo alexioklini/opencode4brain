@@ -332,12 +332,15 @@ function belHelperSessions(stored) {
  *  »recherche« and seldom end with »Quellen« (mac/win-test, Beta 267–271); next to the data they do. */
 const BEL_SOURCE_HINT = "\n\n[Brain Agent: Nenne bei Werten hieraus die Herkunft (Datei/Seite, Stelle) und schließe die Antwort mit einer kurzen Liste »Quellen«.]"
 const belNoHint = (text) => String(text || "").split(BEL_SOURCE_HINT).join("")
+// what the Gremium, the Tiefenrecherche and the Prüfer keep for themselves is no source: read again, the
+// reminder made the model name »gremium.json« under »Quellen« (win-test, Beta 304)
+const BEL_OWN_WORK = /(^|\/)\.opencode\/work\/(tiefe|belege)\//i
 function belSourceHint(input) {
   let items = []
   try { items = inhItems(input, {}, null) } catch { items = [] }
   for (const it of items) {
     if (it.art !== "inhalt" || !it.plain || !it.text || !it.text.trim() || it.text.endsWith(BEL_SOURCE_HINT)) continue
-    if (BEL_MEDIA.test(it.text)) continue
+    if (BEL_MEDIA.test(it.text) || BEL_OWN_WORK.test(String(it.path || "").replace(/\\/g, "/"))) continue
     try { it.write(it.text + BEL_SOURCE_HINT) } catch {}
   }
 }
