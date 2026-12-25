@@ -2,6 +2,14 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen: ohne art; wo etwas zu sehen ist, ebenfalls mit bild und bildtext (eigene Karte), sonst ein kurzer Satz in der Liste darunter. bildtext steht unter dem Bild: beschreiben, was man sieht. Neben jedem Bild möglichst schritte (2–4, wo klicke ich) und beispiel (ein Satz zum Ausprobieren im Chat). build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 308,
+      "highlights": [
+        "Ausdrucke und PDFs ohne Adresszeile am Rand.",
+        "Lange Beträge passen in Ringdiagramme und Kennzahlen.",
+        "KI-Applikationen zeigen beim Zurückkommen immer die neuesten Daten."
+      ]
+    },
+    {
       "von": 307,
       "highlights": [
         "Ansichten, Diagramme und Regler in neuem Look, in der Farbe deines Themes.",
@@ -224,6 +232,47 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 308,
+      "datum": "2026-12-25",
+      "titel": "Drucken, Diagramme und KI-Applikationen",
+      "punkte": [
+        {
+          "titel": "Lange Beträge in Diagrammen",
+          "text": "Die Summe in einem Ring ragt nicht mehr über den Rand, und lange Beträge in Kennzahlen bleiben in einer Zeile.",
+          "bild": "lange-betraege.webp",
+          "bildtext": "Links bisher, rechts neu: Die Summe passt in die Mitte des Rings.",
+          "beispiel": "Zeig mir das Kreditvolumen je Branche als Ringdiagramm mit der Summe in der Mitte."
+        },
+        {
+          "titel": "Deine Frage bleibt, wie du sie schreibst",
+          "text": "Startest du eine Tiefenrecherche oder ein Expertengremium, steht im Chat genau das, was du eingegeben hast.",
+          "bild": "recherche-start.webp",
+          "bildtext": "Eine Tiefenrecherche, gestartet mit »/tiefenrecherche« und der Frage.",
+          "schritte": [
+            "Im Chat »/tiefenrecherche« oder »/gremium« und deine Frage eingeben.",
+            "Den Kostenrahmen wählen, dann geht es los."
+          ],
+          "beispiel": "/tiefenrecherche Wie entwickeln sich die Bauzinsen in Österreich?"
+        },
+        {
+          "titel": "Drucken und als PDF sichern",
+          "text": "Am Rand stehen keine Adresse und kein Datum des Fensters mehr."
+        },
+        {
+          "titel": "KI-Applikationen",
+          "text": "Wird eine Auswertung fertig, während du woanders bist, siehst du die neuen Daten beim Zurückkommen. »Neu laden« ist dafür nicht mehr nötig."
+        },
+        {
+          "titel": "Belege als Tabelle",
+          "text": "Nach »Als Tabelle speichern« ist der Link zur Datei sofort zu sehen, auch bei einer langen Liste."
+        },
+        {
+          "titel": "Liniendiagramme in PowerPoint",
+          "text": "Die Achse hat jetzt runde Werte."
+        }
+      ]
+    },
     {
       "beta": 307,
       "datum": "2026-12-25",

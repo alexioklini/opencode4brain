@@ -1006,6 +1006,9 @@ function go(view) {
   drawSide();
   drawFoot();
   drawPane();
+  // a run may have ended while another page was open: the page drawn from memory asks again
+  // (mac-test, Beta 307: »Noch keine Daten« until »Neu laden«)
+  if (view.kind === 'board' && state.bview && state.bview.key === view.id) loadBoard(view.id);
   // the open chat in sight, also below a project with many chats (mac-test, Beta 285)
   var on = view.kind === 'chat' && $('side-chats') && $('side-chats').querySelector('.chat-item.on');
   if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });

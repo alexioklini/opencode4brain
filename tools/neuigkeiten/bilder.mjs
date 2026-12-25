@@ -120,6 +120,14 @@ async function html(name, body, width, height) {
 }
 
 const pictures = {
+  // ---- 308
+  "lange-betraege": () => {
+    const board = { board: 1, title: "", data: { k: { columns: { branche: "text", betrag: "money" }, rows: [["Bau", 128450000], ["Energie", 96300000], ["Handel", 71250000], ["Tourismus", 48900000]].map(([branche, betrag]) => ({ branche, betrag })) } },
+      layout: [{ type: "chart", kind: "donut", title: "Volumen je Branche", x: "k.branche", y: "betrag", format: "money" }] }
+    return views("lange-betraege", [{ titel: "Bisher", ...lookOf("ansichten-v1.2.0"), board }, { titel: "Neu", ...lookNow(), board }], { width: 1100, height: 290 })
+  },
+  "recherche-start": () => chat("recherche-start", [said("<!-- opencode4brain: tiefe -->\nLade den Skill »tiefenrecherche« und folge ihm für diese Frage: Wie entwickeln sich die Bauzinsen in Österreich?"),
+    answered("Ich teile die Frage auf:\n\n1. Wie hoch sind die Zinsen heute?\n2. Was erwarten die Notenbank und der Markt?\n3. Was heißt das für neue Kredite?")]),
   // ---- 307
   "ansicht-neu": () => views("ansicht-neu", [{ titel: "Bisher", ...lookOf("ansichten-v1.1.8"), board: PORTFOLIO }, { titel: "Neu", ...lookNow(), board: PORTFOLIO }], { height: 765 }),
   "diagramm-farben": () => views("diagramm-farben", [["Brain", "brain"], ["Warm", "warm"], ["Violett", "violett"], ["Petrol, dunkel", "petrol", true]].map(([titel, theme, dark]) => ({ titel, theme, dark, ...lookNow(),

@@ -67,15 +67,19 @@ function loadBoards() {
     .then(function () { drawSide(); redrawPage(['boards']); centralAfterLoad(); });
 }
 function boardsShown() { var b = state.boards; return !!b && (b.installed || (b.boards || []).length > 0); }
-// loadBoard: one evaluation; drawn anew only when something it shows changed.
+// loadBoard: one evaluation; drawn anew only when something it shows changed. An answer that a newer
+// question has overtaken is dropped: it would put back the page from before the run's end.
+var boardAsk = 0;
 function loadBoard(key) {
-  var pick = (state.bsel || {})[key] || '';
+  var pick = (state.bsel || {})[key] || '', mine = ++boardAsk;
   return api('GET', 'board?key=' + encodeURIComponent(key) + (pick ? '&state=' + encodeURIComponent(pick) : '')).then(function (res) {
+    if (mine !== boardAsk) return;
     var sig = JSON.stringify([(res.states || []).map(function (s) { return s.id; }), res.running, res.error, pick]);
     var old = state.bview && state.bview.key === key ? state.bview : null;
     state.bview = { key: key, res: res, sig: sig, error: '' };
     if (isView('board', key) && (!old || old.sig !== sig)) redrawPage(['board']);
   }).catch(function (e) {
+    if (mine !== boardAsk) return;
     if (pick) { delete state.bsel[key]; return loadBoard(key); }
     state.bview = { key: key, res: null, error: e.message };
     if (isView('board', key)) redrawPage(['board']);

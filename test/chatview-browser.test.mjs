@@ -1028,3 +1028,36 @@ test("chat view: a command shows what the person typed, not the text written out
       ["/tiefenrecherche Wie stehen die Zinsen?", "/gremium Fix oder variabel?", "bericht.docx", "Was heißt <!-- opencode4brain: tiefe --> in dieser Datei?"])
   } finally { srv.close(); await b.close() }
 })
+
+test("a KI-Applikation whose run ended while another page was open shows its data on return; an overtaken answer changes nothing (mac-test, Beta 307)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const page = await b.newPage({ viewport: { width: 1400, height: 900 } })
+    const agent = { key: "local:abn", id: "abn", name: "Probe", board: { blocks: [] }, output: { type: "board" } }
+    const empty = { agent, states: [], running: false, installed: true }
+    const at = "2026-12-25T18:00:00Z", full = { ...empty, states: [{ id: "s1", at }], state: { id: "s1", at, data: {} } }
+    let answer = empty, hold = null
+    await page.route(/\/api\/board\?/, async (r) => { const mine = answer, wait = hold; if (wait) await wait; await r.fulfill({ json: mine }) })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    const says = (re) => page.waitForFunction((x) => new RegExp(x).test(document.querySelector("#main").textContent), re, { timeout: 5000 })
+    await page.evaluate(() => go({ kind: "board", id: "local:abn" }))
+    await says("Noch keine Daten")
+    await page.evaluate(() => go({ kind: "boards" }))
+    answer = full
+    await page.evaluate(() => go({ kind: "board", id: "local:abn" }))
+    await says("Stand 25\\.12\\.2026")
+    // asked before the end of the run, answered after the newer question
+    let release
+    hold = new Promise((ok) => { release = ok }); answer = empty
+    await page.evaluate(() => { window.late = loadBoard("local:abn") })
+    await page.waitForTimeout(100)
+    hold = null; answer = full
+    await page.evaluate(() => loadBoard("local:abn"))
+    release()
+    await page.evaluate(() => window.late)
+    assert.match(await page.textContent("#main"), /Stand 25\.12\.2026/)
+  } finally { srv.close(); await b.close() }
+})
