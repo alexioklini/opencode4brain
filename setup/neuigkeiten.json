@@ -7,7 +7,10 @@
         "Monate, Wochentage und Quartale stehen in Diagrammen und Tabellen in der richtigen Reihenfolge.",
         "Bei der Tiefenrecherche gilt der gewählte Kostenrahmen jetzt zuverlässig.",
         "Neue Excel-Dateien überschreiben nie die Vorlage, aus der sie entstehen."
-      ]
+      ],
+      "version": 124,
+      "bis": 303,
+      "datum": "2026-12-25"
     },
     {
       "von": 297,
