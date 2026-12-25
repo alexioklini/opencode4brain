@@ -81,8 +81,18 @@
     return blocks(String(text || '').replace(/\r\n?/g, '\n').split('\n'));
   }
 
+  // Under »Quellen« the working files of Tiefenrecherche, Gremium and Prüfer are no source for a reader (3 of 10
+  // runs, Beta 306): a line that names nothing else is left out, the heading too when nothing remains. Only the
+  // picture changes, not the text of the answer; everywhere else such a file is shown.
+  var SOURCES = /^[*_\s]*(?:quellen?|quellen(?:angaben|verzeichnis))[*_\s]*:?[*_\s]*$/i;
+  var OWN_FILE = /[^\s()\[\]<>`"»«]*\.opencode[\\/]work[\\/](?:tiefe|belege)[\\/][^\s()\[\]<>`"»«]*|\b(?:gremium|ergebnis|teil-\d+)\.json\b/gi;
+  function ownOnly(text) {
+    var rest = text.replace(/%20/g, ' ').replace(/\]\(<?[^)\n]*\.opencode[\\/]work[\\/](?:tiefe|belege)[\\/][^)\n]*\)/gi, ']').replace(OWN_FILE, '');
+    return rest !== text && !/https?:|www\.|\]\(|\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?|json|png|jpe?g|tiff?)\b/i.test(rest);
+  }
+
   function blocks(lines) {
-    var out = '', i = 0, n = lines.length, m;
+    var out = '', i = 0, n = lines.length, m, sources = -1; // where the heading »Quellen« of the next block starts in `out`
     while (i < n) {
       var line = lines[i];
       if (!line.trim()) { i++; continue; }
@@ -97,6 +107,7 @@
       }
       if ((m = HEADING.exec(line))) {
         var level = m[1].length;
+        sources = SOURCES.test(m[2]) ? out.length : -1;
         out += '<h' + level + '>' + inline(m[2]) + '</h' + level + '>';
         i++;
         continue;
@@ -108,7 +119,13 @@
         out += '<blockquote>' + blocks(quoted) + '</blockquote>';
         continue;
       }
-      if (ITEM.test(line)) { var list = listBlock(lines, i); out += list.html; i = list.end; continue; }
+      if (ITEM.test(line)) {
+        var list = listBlock(lines, i, sources >= 0);
+        out = !list.html && sources >= 0 ? out.slice(0, sources) : out + list.html;
+        sources = -1;
+        i = list.end;
+        continue;
+      }
       if (line.indexOf('|') >= 0 && i + 1 < n && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].indexOf('-') >= 0) {
         var t = tableBlock(lines, i); out += t.html; i = t.end; continue;
       }
@@ -118,6 +135,7 @@
         para.push(lines[i].replace(/^\s+/, ''));
         i++;
       }
+      sources = para.length === 1 && SOURCES.test(para[0]) ? out.length : -1;
       out += '<p>' + para.map(function (p) { return inline(p.replace(/(\s{2,}|\\)$/, '')); }).join('<br>') + '</p>';
     }
     return out;
@@ -136,7 +154,7 @@
   function indentOf(s) { var m = /^\s*/.exec(s)[0]; return m.replace(/\t/g, '    ').length; }
 
   // listBlock: items of one level; a deeper item or an indented line belongs to the item above.
-  function listBlock(lines, start) {
+  function listBlock(lines, start, sources) {
     var first = ITEM.exec(lines[start]), base = indentOf(lines[start]);
     var ordered = /\d/.test(first[2]), num = ordered ? parseInt(first[2], 10) : 1;
     var items = [], cur = null, i = start, n = lines.length, blank = false;
@@ -156,6 +174,8 @@
       break;
     }
     // a blank line at the end belongs to what follows
+    if (sources) items = items.filter(function (it) { return !ownOnly(it.lines.join('\n')); });
+    if (!items.length) return { html: '', end: i };
     var html = items.map(function (it) {
       var task = /^\[([ xX])\]\s+(.*)$/.exec(it.lines[0]), head = '';
       if (task) { it.lines[0] = task[2]; head = '<input type="checkbox" disabled' + (task[1] !== ' ' ? ' checked' : '') + '> '; }
