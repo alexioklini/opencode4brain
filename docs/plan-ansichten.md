@@ -405,7 +405,8 @@ weil es weiß, woher sie kamen. Danach läuft alles wie bei Nr. 1.
   Kacheln, Symbole einfarbig in dünner Linie. Farbe trägt nur Bedeutung: `tone` (Ampel, Kennzahl, Spalten
   vom Typ `tone`) und Verweise.
   - **Neues Aussehen (Betreiber, 25.12.2026, ersetzt »monochrom«):** Diagramme, Regler und gewählte Filter in der
-    Akzentfarbe des Themes (`--chart` in `setup/ui/themes.css`; Brain, Klar und Graphit nehmen dafür ihre Linkfarbe),
+    Akzentfarbe des Themes (`--chart` in `setup/ui/themes.css`; Brain nimmt das Petrol `#0f8b8d` der Dokumente und Grafiken, Klar und
+    Graphit ihre Linkfarbe),
     fünf Abstufungen davon; Flächen mit Verlauf, Kurven geglättet, ohne über die Werte hinauszuschwingen; Kennzahlen
     größer (sie folgen der Breite ihrer Karte), mit `tone` getönt, ein Anteil am Ganzen (`count(…) / count(…) * 100`)
     mit Strichskala; Diagramme wachsen beim ersten Anzeigen einmal (nicht beim Drucken und nicht bei »Bewegung

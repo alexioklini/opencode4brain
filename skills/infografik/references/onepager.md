@@ -33,7 +33,7 @@ Hinweisbox −130), darüber nichts verschieben, Höhe neu berechnen (`formate.m
 
 ## Komponenten (Hochformat)
 
-**Rollenkarte:** `w=385 h=130 rx=12`, x=45 und x=445 (Lücke 15). Icon-Kreis `r=40` bei cx=107
+**Rollenkarte:** `w=385 h=130 rx=16`, x=45 und x=445 (Lücke 15). Icon-Kreis `r=40` bei cx=107
 bzw. 507, Icon 34 px weiß (`x = cx−17`). Text ab x=167 bzw. 567 → 255 px nutzbar; Titel 19/700,
 höchstens 2 Zeilen Text.
 
@@ -42,14 +42,14 @@ höchstens 2 Zeilen Text.
 x = 241 / 437 / 634: `M x-5 679 L x+5 688 L x-5 697`. Höchstens 4 Schritte, höchstens 3 Zeilen
 Beschreibung.
 
-**Beleg (Hero):** `x=350 y=225 w=175 h=190 rx=12`, Kopfbalken 36 px (Verlauf), drei
+**Beleg (Hero):** `x=350 y=225 w=175 h=190 rx=16`, Kopfbalken 36 px (Verlauf), drei
 Platzhalterzeilen 8 px hoch, Feld `h=44`, Status-Chip `w=112 h=26 rx=13`. Siegel: weißer Kreis
 `r=27` auf der oberen rechten Ecke, Schild-Icon 30 px.
 
 **Person:** weißer Kreis `r=54`, Icon 56 px (Navy = Erfasser, Teal = Kontrolle), Check-Badge
 `r=14` Teal mit weißem Haken (16 px), Label 12,5/600 darunter (Baseline `cy+80`).
 
-**Hinweisbox:** `w=785 h=100 rx=12`, Akzentbalken `5 × 54` bei x=60, Icon-Kreis `r=27` weiß bei
+**Hinweisbox:** `w=785 h=100 rx=16`, Akzentbalken `5 × 54` bei x=60, Icon-Kreis `r=27` weiß bei
 cx=112, Text ab x=155.
 
 **Kernaussagen:** zwei Spalten bei x=45 und x=455.

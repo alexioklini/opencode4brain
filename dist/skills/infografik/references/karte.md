@@ -19,7 +19,7 @@ Nur Koordinaten verwenden, die sicher sind; sonst nach Region gruppiert als List
 
 ## Gestaltung
 
-- Hintergrund des Plots: Fläche `#eff7f7` `rx=12`, darauf optional ein dezentes Punktraster
+- Hintergrund des Plots: Fläche `#eff7f7` `rx=16`, darauf optional ein dezentes Punktraster
   (`circle r=1.5 fill="#d8e5ec"`, Abstand 24) als „Landfläche"-Andeutung.
 - Standort: Kreis `r=8` Teal mit 3-px-Rand weiß, Hauptsitz `r=12` Navy; Name 13/700 Navy rechts
   daneben (Kollision: links oder darüber), Zusatz 12,5 Meta.

@@ -447,7 +447,7 @@ def draw(d):
         y = row + 30
     if hint:
         h = 20 * len(hint) + 24
-        foot.append(f'<g id="hinweis"><rect x="{margin}" y="{y:.1f}" width="{wide:.1f}" height="{h}" rx="12" fill="#eff7f7" stroke="#dceceb"/><rect x="{margin + 15}" y="{y + 11:.1f}" width="5" height="{h - 22}" rx="2.5" fill="{TEAL}"/>'
+        foot.append(f'<g id="hinweis"><rect x="{margin}" y="{y:.1f}" width="{wide:.1f}" height="{h}" rx="16" fill="#eff7f7" stroke="#dceceb"/><rect x="{margin + 15}" y="{y + 11:.1f}" width="5" height="{h - 22}" rx="2.5" fill="{TEAL}"/>'
                     + text_block(margin + 36, y + 27, hint, 14, TEXT, 400, 20, "start") + "</g>")
         y += h + 20
     full_w, full_h = round(wide + 2 * margin), round(y + 14)

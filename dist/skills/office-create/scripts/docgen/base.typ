@@ -91,7 +91,7 @@
   grid(columns: items.len() * (w,), column-gutter: gutter, ..items.map(k => card(k, w, h)))
 }))
 
-#let kpis(items) = row-of-cards(items, (k, w, tall) => box(width: w, height: tall, inset: 12pt, radius: 9pt, fill: white, stroke: 0.8pt + c.line)[
+#let kpis(items) = row-of-cards(items, (k, w, tall) => box(width: w, height: tall, inset: 12pt, radius: 13pt, fill: white, stroke: 0.8pt + c.line)[
     #grid(columns: (auto, 1fr), align: (left + horizon, right + horizon),
       if k.icon != none { image(k.icon, width: 29pt) },
       if k.delta != "" { box(fill: c.accentl, radius: 8pt, inset: (x: 6pt, y: 3pt), text(7.5pt, weight: "bold", fill: c.accentd, k.delta)) })
@@ -101,7 +101,7 @@
     #text(8.5pt, fill: c.muted, k.label)
   ])
 
-#let cards(items) = row-of-cards(items, (k, w, tall) => box(width: w, height: tall, inset: 13pt, radius: 9pt, stroke: 0.8pt + c.line)[
+#let cards(items) = row-of-cards(items, (k, w, tall) => box(width: w, height: tall, inset: 13pt, radius: 13pt, stroke: 0.8pt + c.line)[
     #if k.icon != none [#image(k.icon, width: 29pt) #v(3pt)]
     #text(11pt, weight: "bold", fill: c.primary, k.title)
     #v(-5pt)
@@ -139,7 +139,7 @@
   }
 })
 
-#let callout(icon, fill, title, body) = block(width: 100%, fill: fill, radius: 9pt, inset: 13pt, breakable: false, below: 14pt,
+#let callout(icon, fill, title, body) = block(width: 100%, fill: fill, radius: 13pt, inset: 13pt, breakable: false, below: 14pt,
   grid(columns: (auto, 1fr), column-gutter: 11pt,
     image(icon, width: 29pt),
     [#if title != "" [#text(10.5pt, weight: "bold", fill: c.primary, title) \ ]#text(9.5pt, body)]))
@@ -164,13 +164,13 @@
     ])
 ]
 
-#let chart(file, title, width: 100%) = block(stroke: 0.8pt + c.line, radius: 9pt, inset: 12pt, width: 100%, breakable: false, below: 14pt)[
+#let chart(file, title, width: 100%) = block(stroke: 0.8pt + c.line, radius: 13pt, inset: 12pt, width: 100%, breakable: false, below: 14pt)[
   #if title != "" [#text(9pt, weight: "bold", fill: c.primary, title) #v(2pt)]
   #align(center, image(file, width: width))
 ]
 
 #let picture(file, caption) = block(breakable: false, below: 14pt, width: 100%)[
-  #block(radius: 9pt, clip: true, image(file, width: 100%))
+  #block(radius: 13pt, clip: true, image(file, width: 100%))
   #if caption != "" [#v(-6pt) #text(8pt, fill: c.muted, caption)]
 ]
 
@@ -178,7 +178,7 @@
   align(left, rect(width: 62pt * v / 100, height: 6pt, fill: col)))
 #let pill(body, fg, bg) = box(fill: bg, radius: 8pt, inset: (x: 7pt, y: 3pt), text(7.5pt, weight: "bold", fill: fg, body))
 
-#let tbl(head, aligns, widths, cells) = block(radius: 9pt, clip: true, stroke: 0.8pt + c.line, width: 100%, below: 14pt,
+#let tbl(head, aligns, widths, cells) = block(radius: 13pt, clip: true, stroke: 0.8pt + c.line, width: 100%, below: 14pt,
   table(
     columns: widths, stroke: none, inset: (x: 10pt, y: 8pt), align: (x, y) => aligns.at(x) + horizon,
     fill: (x, y) => if y == 0 { c.primary } else if calc.even(y) { c.paper } else { white },

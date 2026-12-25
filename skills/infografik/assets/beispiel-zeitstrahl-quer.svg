@@ -38,34 +38,34 @@
     <text x="175" y="266" font-size="16" font-weight="700" fill="#0d7a72" text-anchor="middle">Q1 2026</text>
     <circle cx="175" cy="300" r="15" fill="#0f8b8d"/>
     <use href="#i-check" xlink:href="#i-check" x="167" y="292" width="16" height="16" color="#ffffff"/>
-    <rect x="68" y="345" width="214" height="112" rx="12" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
+    <rect x="68" y="345" width="214" height="112" rx="16" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
     <text x="175" y="383" font-size="17" font-weight="700" fill="#123a54" text-anchor="middle">Planung</text>
     <text x="175" y="411" font-size="14" fill="#35617a" text-anchor="middle">Anforderungen und Rollen</text>
     <text x="175" y="431" font-size="14" fill="#35617a" text-anchor="middle">festgelegt.</text>
     <text x="407.5" y="266" font-size="16" font-weight="700" fill="#0d7a72" text-anchor="middle">Q2 2026</text>
     <circle cx="407.5" cy="300" r="15" fill="#0f8b8d"/>
     <use href="#i-check" xlink:href="#i-check" x="399.5" y="292" width="16" height="16" color="#ffffff"/>
-    <rect x="300.5" y="345" width="214" height="112" rx="12" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
+    <rect x="300.5" y="345" width="214" height="112" rx="16" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
     <text x="407.5" y="383" font-size="17" font-weight="700" fill="#123a54" text-anchor="middle">Pilot</text>
     <text x="407.5" y="411" font-size="14" fill="#35617a" text-anchor="middle">Zwei Teams geben Orders</text>
     <text x="407.5" y="431" font-size="14" fill="#35617a" text-anchor="middle">digital frei.</text>
     <text x="640" y="266" font-size="16" font-weight="700" fill="#0d7a72" text-anchor="middle">Q3 2026</text>
     <circle cx="640" cy="300" r="15" fill="#0f8b8d"/>
     <use href="#i-check" xlink:href="#i-check" x="632" y="292" width="16" height="16" color="#ffffff"/>
-    <rect x="533" y="345" width="214" height="112" rx="12" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
+    <rect x="533" y="345" width="214" height="112" rx="16" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
     <text x="640" y="383" font-size="17" font-weight="700" fill="#123a54" text-anchor="middle">Ausrollen</text>
     <text x="640" y="411" font-size="14" fill="#35617a" text-anchor="middle">Alle Teams arbeiten im</text>
     <text x="640" y="431" font-size="14" fill="#35617a" text-anchor="middle">neuen System.</text>
     <text x="872.5" y="266" font-size="16" font-weight="700" fill="#0d7a72" text-anchor="middle">Q4 2026</text>
     <circle cx="872.5" cy="300" r="24" fill="#d9f0ec"/>
     <circle cx="872.5" cy="300" r="13" fill="#ffffff" stroke="#0f8b8d" stroke-width="4"/>
-    <rect x="765.5" y="345" width="214" height="112" rx="12" fill="#ffffff" stroke="#0f8b8d" stroke-width="2" filter="url(#soft)"/>
+    <rect x="765.5" y="345" width="214" height="112" rx="16" fill="#ffffff" stroke="#0f8b8d" stroke-width="2" filter="url(#soft)"/>
     <text x="872.5" y="383" font-size="17" font-weight="700" fill="#123a54" text-anchor="middle">Prüfung</text>
     <text x="872.5" y="411" font-size="14" fill="#35617a" text-anchor="middle">Die Revision prüft die</text>
     <text x="872.5" y="431" font-size="14" fill="#35617a" text-anchor="middle">neuen Abläufe.</text>
     <text x="1105" y="266" font-size="16" font-weight="700" fill="#5c8398" text-anchor="middle">Q1 2027</text>
     <circle cx="1105" cy="300" r="13" fill="#ffffff" stroke="#9dbecb" stroke-width="3"/>
-    <rect x="998" y="345" width="214" height="112" rx="12" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
+    <rect x="998" y="345" width="214" height="112" rx="16" fill="#ffffff" stroke="#dbe8ef" filter="url(#soft)"/>
     <text x="1105" y="383" font-size="17" font-weight="700" fill="#123a54" text-anchor="middle">Regelbetrieb</text>
     <text x="1105" y="411" font-size="14" fill="#35617a" text-anchor="middle">Papierfreigaben entfallen</text>
     <text x="1105" y="431" font-size="14" fill="#35617a" text-anchor="middle">vollständig.</text>

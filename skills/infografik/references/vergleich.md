@@ -2,7 +2,7 @@
 
 ## Vergleich / Gegenüberstellung (2–4 Spalten)
 
-- Spalten nach `formate.md` (g = 20–30). Spaltenkopf: Box `h=64–80 rx=12`, Navy bzw. für die
+- Spalten nach `formate.md` (g = 20–30). Spaltenkopf: Box `h=64–80 rx=16`, Navy bzw. für die
   empfohlene Variante Teal, Titel 18/700 weiß, Unterzeile 13 `#d9f0ec`.
 - Darunter Zeilen gleicher Höhe (40–52) über alle Spalten; Zeilen abwechselnd weiß und `#f4f9fa`.
   Zeilenname links in einer eigenen schmalen Spalte (14/700 Navy) oder als Zwischenzeile.
@@ -25,9 +25,9 @@
 ## Kennzahlen-Kacheln
 
 - 2–4 Kacheln je Zeile, höchstens 2 Zeilen; Spalten nach `formate.md` (g = 20).
-- Kachel `h=140–170 rx=12`, weiß, Rand `#dbe8ef`, Schatten. Innen ab +24: Icon-Kreis `r=22`
+- Kachel `h=140–170 rx=16`, weiß, Rand `#dbe8ef`, Schatten. Innen ab +24: Icon-Kreis `r=22`
   (`#e2f1f3`, Icon Teal 24 px), Wert 40–44/800 Navy, Label 14 `#35617a`, darunter
-  Veränderung als Chip (`h=24 rx=12`, `#d9f0ec`, Text 12,5/700 Teal dunkel, z. B. „+ 12 %").
+  Veränderung als Chip (`h=24 rx=16`, `#d9f0ec`, Text 12,5/700 Teal dunkel, z. B. „+ 12 %").
 - Eine Hauptkennzahl darf als Kachel Teal mit weißer Schrift hervorgehoben sein, nie mehrere.
 - Werte so schreiben, wie der Leser sie liest (`14,1 Tsd.`, `92 %`, `1.840`); Wertbreite prüfen:
   Zeichen × 0,55 × Größe ≤ Kachelbreite − 48.

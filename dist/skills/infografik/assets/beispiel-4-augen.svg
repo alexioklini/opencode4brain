@@ -110,7 +110,7 @@
     <circle cx="730" cy="300" r="115" fill="#e4eef8" opacity="0.85"/>
 
     <!-- Transaktionsbeleg -->
-    <rect x="350" y="225" width="175" height="190" rx="12" fill="#ffffff"
+    <rect x="350" y="225" width="175" height="190" rx="16" fill="#ffffff"
           stroke="#dbe8ef" filter="url(#soft)"/>
     <path d="M350 237a12 12 0 0 1 12-12h151a12 12 0 0 1 12 12v26H350z" fill="url(#bar)"/>
     <text x="364" y="250" font-size="9.5" font-weight="700" letter-spacing="1.2"
@@ -162,7 +162,7 @@
 
   <!-- ================= Zwei Rollenkarten ================= -->
   <g id="rollen">
-    <rect x="45" y="455" width="385" height="130" rx="12" fill="#e4eef9" stroke="#cfe1f0"/>
+    <rect x="45" y="455" width="385" height="130" rx="16" fill="#e4eef9" stroke="#cfe1f0"/>
     <circle cx="107" cy="520" r="40" fill="#123a54"/>
     <use href="#i-user" xlink:href="#i-user" x="90" y="503" width="34" height="34"
          color="#ffffff"/>
@@ -170,7 +170,7 @@
     <text x="167" y="532" font-size="14" fill="#35617a">Legt die Transaktion an und prüft</text>
     <text x="167" y="554" font-size="14" fill="#35617a">die Angaben auf Vollständigkeit.</text>
 
-    <rect x="445" y="455" width="385" height="130" rx="12" fill="#d9f0ec" stroke="#c2e6df"/>
+    <rect x="445" y="455" width="385" height="130" rx="16" fill="#d9f0ec" stroke="#c2e6df"/>
     <circle cx="507" cy="520" r="40" fill="#0f8b8d"/>
     <use href="#i-shield" xlink:href="#i-shield" x="490" y="503" width="34" height="34"
          color="#ffffff"/>
@@ -246,7 +246,7 @@
 
   <!-- ================= Hinweisbox ================= -->
   <g id="hinweis">
-    <rect x="45" y="815" width="785" height="100" rx="12" fill="#eff7f7" stroke="#dceceb"/>
+    <rect x="45" y="815" width="785" height="100" rx="16" fill="#eff7f7" stroke="#dceceb"/>
     <rect x="60" y="838" width="5" height="54" rx="2.5" fill="#0f8b8d"/>
 
     <circle cx="112" cy="865" r="27" fill="#ffffff" stroke="#e0eeec"/>

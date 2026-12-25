@@ -5,6 +5,7 @@ from lxml import etree
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
+from pptx.enum.dml import MSO_LINE
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
@@ -296,7 +297,7 @@ def render(doc, out_file):
             for n, k in enumerate(items):
                 cx = x + n * (cw + GAP)
                 color, tint = doc.kpi_colors(n)
-                box(s, cx, y, cw, h, t.white, t.line, radius=0.14)
+                box(s, cx, y, cw, h, t.white, t.line, radius=0.2)
                 pad = 0.28 * z
                 top = y + (0.24 if icons else 0.06) * z
                 if k["icon"] and icons:
@@ -318,7 +319,7 @@ def render(doc, out_file):
             icons = h > natural(unit, w) - 0.25
             for n, k in enumerate(items):
                 cx = x + n * (cw + GAP)
-                box(s, cx, y, cw, h, t.white, t.line, radius=0.16)
+                box(s, cx, y, cw, h, t.white, t.line, radius=0.2)
                 box(s, cx, y, cw, 0.09, tops[n % 4], radius=0.04)
                 pad = 0.34
                 top = y + (0.38 if icons else 0.2)
@@ -378,7 +379,7 @@ def render(doc, out_file):
                 rule(s, x, ry + row - 0.006, w, t.line)
         elif kind == "callout":
             fill, strong, _, name = t.tone(b["tone"])
-            box(s, x, y, w, h, fill, radius=0.14)
+            box(s, x, y, w, h, fill, radius=0.2)
             d = min(0.62 * z, h - 0.3)
             badge(s, name, x + 0.28, y + (h - d) / 2, d, t.white, strong, True)
             paras = ([[(b["title"], {"bold": True, "color": t.primary, "size": 14 * z})]] if b["title"] else []) + [runs(b["runs"])]
@@ -391,7 +392,7 @@ def render(doc, out_file):
                 paras.append([(b["source"], {"color": t.muted, "size": 12})])
             text(s, x + 1.0, y, w - 1.0, h, paras, line=1.15, after=10, fit=True)
         elif kind == "banner":
-            box(s, x, y, w, h, t.primary, radius=0.16)
+            box(s, x, y, w, h, t.primary, radius=0.2)
             oval(s, x + w - 1.25, y + h * 0.18, min(0.8, h * 0.6), t.accent)
             oval(s, x + w - 0.72, y + h * 0.48, min(0.42, h * 0.32), t.highlight)
             d = min(0.78, h - 0.4)
@@ -420,7 +421,7 @@ def render(doc, out_file):
             table(s, b, x, y, w, h)
 
     def chart(s, b, x, y, w, h):
-        box(s, x, y, w, h, t.white, t.line, radius=0.16)
+        box(s, x, y, w, h, t.white, t.line, radius=0.2)
         top = y + 0.2
         if b["title"]:
             text(s, x + 0.3, top, w - 0.6, 0.3, b["title"], size=12.5, color=t.primary, bold=True, anchor="m")
@@ -480,7 +481,7 @@ def render(doc, out_file):
             if style == "line":
                 ser.format.line.color.rgb = rgb(colors[n])
                 ser.format.line.width = Pt(2.5)
-                ser.smooth = False
+                ser.smooth = False  # PowerPoint's own smoothing swings beyond the values
                 ser.marker.format.fill.solid()
                 ser.marker.format.fill.fore_color.rgb = rgb(t.white)
                 ser.marker.format.line.color.rgb = rgb(colors[n])
@@ -490,11 +491,6 @@ def render(doc, out_file):
                 ser.format.fill.fore_color.rgb = rgb(colors[n])
         if style != "line":
             plot.gap_width = 55 if style == "bar" else 70
-            if len(series) == 1 and style == "bar":
-                values = series[0][1]
-                best = plot.series[0].points[max(range(len(values)), key=lambda k: values[k])]
-                best.format.fill.solid()
-                best.format.fill.fore_color.rgb = rgb(t.primary)
             if style == "hbar":
                 ch.category_axis.reverse_order = True
         if len(series) == 1 and len(b["labels"]) <= 14:
@@ -508,6 +504,7 @@ def render(doc, out_file):
             labels.position = XL_LABEL_POSITION.ABOVE if style == "line" else XL_LABEL_POSITION.OUTSIDE_END
         value_axis, category_axis = ch.value_axis, ch.category_axis
         value_axis.major_gridlines.format.line.color.rgb = rgb(t.line)
+        value_axis.major_gridlines.format.line.dash_style = MSO_LINE.DASH
         value_axis.format.line.fill.background()
         value_axis.tick_labels.font.size = Pt(9.5)
         low, high = min(min(v) for _, v in series), max(max(v) for _, v in series)
@@ -521,7 +518,7 @@ def render(doc, out_file):
 
     def table(s, b, x, y, w, h):
         rows = b["rows"]
-        box(s, x, y, w, h, t.white, t.line, radius=0.16)
+        box(s, x, y, w, h, t.white, t.line, radius=0.2)
         pad = 0.2
         ix, iw = x + pad, w - 2 * pad
         head = 0.44

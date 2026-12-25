@@ -153,7 +153,7 @@
 
   <!-- ================= Rollenkarten ================= -->
   <g id="rollen">
-    <rect x="55" y="240" width="570" height="112" rx="12" fill="#e4eef9" stroke="#cfe1f0"/>
+    <rect x="55" y="240" width="570" height="112" rx="16" fill="#e4eef9" stroke="#cfe1f0"/>
     <circle cx="105" cy="296" r="34" fill="#123a54"/>
     <use href="#i-user" xlink:href="#i-user" x="90" y="281" width="30" height="30"
          color="#ffffff"/>
@@ -161,7 +161,7 @@
     <text x="155" y="313" font-size="13.5" fill="#35617a">Legt die Transaktion an und prüft die</text>
     <text x="155" y="333" font-size="13.5" fill="#35617a">Angaben auf Vollständigkeit.</text>
 
-    <rect x="655" y="240" width="570" height="112" rx="12" fill="#d9f0ec" stroke="#c2e6df"/>
+    <rect x="655" y="240" width="570" height="112" rx="16" fill="#d9f0ec" stroke="#c2e6df"/>
     <circle cx="705" cy="296" r="34" fill="#0f8b8d"/>
     <use href="#i-shield" xlink:href="#i-shield" x="690" y="281" width="30" height="30"
          color="#ffffff"/>
@@ -232,7 +232,7 @@
 
   <!-- ================= Hinweisbox ================= -->
   <g id="hinweis">
-    <rect x="55" y="536" width="1170" height="90" rx="12" fill="#eff7f7" stroke="#dceceb"/>
+    <rect x="55" y="536" width="1170" height="90" rx="16" fill="#eff7f7" stroke="#dceceb"/>
     <rect x="70" y="554" width="5" height="54" rx="2.5" fill="#0f8b8d"/>
 
     <circle cx="112" cy="581" r="24" fill="#ffffff" stroke="#e0eeec"/>

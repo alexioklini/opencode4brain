@@ -978,6 +978,10 @@ and without it no Office file could be read there:
   Word and PowerPoint use the theme's office font (Calibri by default), which has to exist
   where the file is opened. Tried with the smallest local model (canto-4): report and deck
   came out at the first run. See [`skills/office-create/SKILL.md`](skills/office-create/SKILL.md).
+  Views, documents and graphics share one look (operator, 25.12.2026): ink `#123a54`, petrol `#0f8b8d`, parts of a
+  whole in shades of the petrol, green/amber/red only as a judgement, round cards, dashed grid lines, curves that never
+  swing beyond the values. Views take the accent of the chosen theme (`--chart` in `setup/ui/themes.css`), files do not:
+  they look the same whoever made them. A low percentage in a table is no longer red by itself.
 - **The skill `infografik`** (since 0.22.0) for a graphic as a file: one-pager, process,
   timeline, org chart, comparison, KPI tiles, bar/line/donut charts, pyramid, map-like overviews,
   in portrait, 16:9, square or A4 landscape. The model writes an SVG from the design system in

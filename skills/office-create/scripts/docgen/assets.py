@@ -79,14 +79,15 @@ class Theme:
             return value.upper()
 
         self.name = data.get("name", name)
-        self.primary = color("primary", "#0F2742")
-        self.accent = color("accent", "#0E9AA7")
+        self.primary = color("primary", "#123A54")
+        self.accent = color("accent", "#0F8B8D")
         self.highlight = color("highlight", "#F2A541")
         self.ink = color("text", "#1F2A37")
         self.muted = color("muted", "#6B7785")
         self.line = color("line", "#DDE3EA")
         self.paper = color("paper", "#F4F6F8")
-        self.bad = color("bad", "#E4573D")
+        self.bad = color("bad", "#C4392D")
+        self.ok = color("ok", "#2E8A4F")
         self.white = "#FFFFFF"
         self.accent_l = mix(self.accent, "#FFFFFF", 0.85)
         self.accent_d = mix(self.accent, "#000000", 0.22)
@@ -98,8 +99,9 @@ class Theme:
         self.primary_3 = mix(self.primary, "#FFFFFF", 0.26)
         self.soft = mix(self.primary, "#FFFFFF", 0.78)       # text on the primary colour
         self.soft_2 = mix(self.primary, "#FFFFFF", 0.55)
-        self.palette = [self.primary, self.accent, mix(self.accent, "#FFFFFF", 0.45), self.highlight, mix(self.muted, "#FFFFFF", 0.55),
-                        mix(self.primary, "#FFFFFF", 0.45), self.bad, mix(self.highlight, "#FFFFFF", 0.45)]
+        # parts of a whole: shades of the accent, then greys – as the views of the chat draw them (board.css, --bb-c1 …)
+        self.palette = [self.accent, mix(self.accent, "#FFFFFF", 0.58), mix(self.accent, "#FFFFFF", 0.3), mix(self.ink, "#FFFFFF", 0.55),
+                        mix(self.ink, "#FFFFFF", 0.8), self.primary, mix(self.primary, "#FFFFFF", 0.45), self.highlight]
         fonts = data.get("fonts", {})
         self.font_office = fonts.get("office", "Calibri")
         self.font_pdf = fonts.get("pdf", "Inter")
@@ -116,7 +118,7 @@ class Theme:
         """(fill, strong colour, text colour, icon)"""
         return {"info": (self.primary_l, self.primary, self.primary, "info"),
                 "tip": (self.accent_l, self.accent, self.accent_d, "lightbulb"),
-                "ok": (self.accent_l, self.accent, self.accent_d, "circle-check"),
+                "ok": (mix(self.ok, "#FFFFFF", 0.86), self.ok, self.ok, "circle-check"),
                 "warn": (self.highlight_l, self.highlight, self.highlight_d, "triangle-alert"),
                 "bad": (self.bad_l, self.bad, self.bad, "circle-x")}[tone]
 
@@ -141,6 +143,21 @@ def ticks(top):
     power = 10 ** math.floor(math.log10(raw))
     step = next(s * power for s in (1, 2, 2.5, 5, 10) if s * power >= raw)
     return step * math.ceil(top / step - 1e-9), step
+
+
+def monotone(points):
+    """An SVG path through every point that never swings beyond them: no peak that is not in the data (as board.js)."""
+    n = len(points)
+    if n < 3:
+        return " ".join(f"{'M' if k == 0 else 'L'}{x:.1f} {y:.1f}" for k, (x, y) in enumerate(points))
+    dx = [points[k + 1][0] - points[k][0] for k in range(n - 1)]
+    m = [(points[k + 1][1] - points[k][1]) / dx[k] for k in range(n - 1)]
+    t = [m[0], *(0.0 if a * b <= 0 else 2 * a * b / (a + b) for a, b in zip(m, m[1:])), m[-1]]
+    out = [f"M{points[0][0]:.1f} {points[0][1]:.1f}"]
+    for k in range(n - 1):
+        (x0, y0), (x1, y1), d = points[k], points[k + 1], dx[k] / 3
+        out.append(f"C{x0 + d:.1f} {y0 + t[k] * d:.1f} {x1 - d:.1f} {y1 - t[k + 1] * d:.1f} {x1:.1f} {y1:.1f}")
+    return " ".join(out)
 
 
 class Pictures:
@@ -264,7 +281,7 @@ class Pictures:
         value = base
         while value <= top + 1e-9:
             y = ypos(value)
-            out.append(f'<line x1="{left}" x2="{width - right}" y1="{y:.1f}" y2="{y:.1f}" stroke="{t.line}" stroke-width="1"/>'
+            out.append(f'<line x1="{left}" x2="{width - right}" y1="{y:.1f}" y2="{y:.1f}" stroke="{t.line}" stroke-width="1" stroke-dasharray="3 5"/>'
                        f'<text x="{left - 8}" y="{y + 3.5:.1f}" text-anchor="end" font-size="10">{fmt(value)}</text>')
             value += step
         slot = plot_w / len(labels)
@@ -275,13 +292,14 @@ class Pictures:
         if lines:
             for s, (_, values) in enumerate(series):
                 points = [(left + slot * (k + 0.5), ypos(v)) for k, v in enumerate(values)]
-                path = " ".join(f"{'M' if k == 0 else 'L'}{x:.1f} {y:.1f}" for k, (x, y) in enumerate(points))
+                path = monotone(points)
                 if s == 0 and len(series) == 1:
                     area = path + f" L{points[-1][0]:.1f} {top_pad + plot_h} L{points[0][0]:.1f} {top_pad + plot_h} Z"
-                    out.append(f'<path d="{area}" fill="{colors[s]}" opacity="0.12"/>')
+                    out.append(f'<defs><linearGradient id="flaeche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{colors[s]}" stop-opacity="0.32"/>'
+                               f'<stop offset="1" stop-color="{colors[s]}" stop-opacity="0.03"/></linearGradient></defs><path d="{area}" fill="url(#flaeche)"/>')
                 out.append(f'<path d="{path}" fill="none" stroke="{colors[s]}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>')
                 if len(points) <= 16:
-                    out += [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.6" fill="#FFFFFF" stroke="{colors[s]}" stroke-width="2"/>' for x, y in points]
+                    out += [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{5.2 if k == len(points) - 1 else 3.6}" fill="#FFFFFF" stroke="{colors[s]}" stroke-width="2"/>' for k, (x, y) in enumerate(points)]
                 if len(series) == 1:
                     for k, (x, y) in enumerate(points):
                         if len(points) <= 8 or k == len(points) - 1:
@@ -289,14 +307,13 @@ class Pictures:
         else:
             group = min(slot * (0.62 if len(series) == 1 else 0.74), 52 * len(series))
             bar_w = group / len(series)
-            radius = min(4, bar_w / 3)
-            best = max(range(len(labels)), key=lambda k: series[0][1][k])
+            radius = min(6, bar_w / 3)
             for s, (_, values) in enumerate(series):
                 for k, v in enumerate(values):
                     h = plot_h * max(v, 0) / top
                     x = left + slot * k + (slot - group) / 2 + bar_w * s
                     y = top_pad + plot_h - h
-                    color = t.primary if len(series) == 1 and k == best else colors[s]
+                    color = colors[s]
                     gap = 0 if len(series) == 1 else 1.5
                     out.append(f'<path d="M{x + gap:.1f} {y + h:.1f} V{y + radius:.1f} Q{x + gap:.1f} {y:.1f} {x + gap + radius:.1f} {y:.1f} '
                                f'H{x + bar_w - gap - radius:.1f} Q{x + bar_w - gap:.1f} {y:.1f} {x + bar_w - gap:.1f} {y + radius:.1f} V{y + h:.1f} Z" fill="{color}"/>'
@@ -321,7 +338,7 @@ class Pictures:
         for k, (label, v) in enumerate(zip(labels, values)):
             y = 4 + row * k + row / 2
             w = (width - left - right) * max(v, 0) / scale
-            color = t.accent if not percent else (t.accent if v >= 80 else t.highlight if v >= 65 else t.bad)
+            color = t.accent  # a low share is not bad in itself: only a label ([ok], [bad]) judges
             out.append(f'<text x="{left - 12}" y="{y + 4:.1f}" text-anchor="end" font-size="11.5" fill="{t.ink}">{esc(label)}</text>'
                        f'<rect x="{left}" y="{y - 7:.1f}" width="{width - left - right}" height="14" rx="7" fill="{t.paper}"/>'
                        f'<rect x="{left}" y="{y - 7:.1f}" width="{max(w, 14):.1f}" height="14" rx="7" fill="{color}"/>'

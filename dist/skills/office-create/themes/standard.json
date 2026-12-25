@@ -4,6 +4,6 @@
   "icon": "",
   "logo": "",
   "footer": "",
-  "colors": { "primary": "#0F2742", "accent": "#0E9AA7", "highlight": "#F2A541" },
+  "colors": { "primary": "#123A54", "accent": "#0F8B8D", "highlight": "#F2A541" },
   "fonts": { "office": "Calibri", "pdf": "Inter" }
 }

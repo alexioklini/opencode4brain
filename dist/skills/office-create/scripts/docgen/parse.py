@@ -377,7 +377,10 @@ def fenced(kind, args, body, no, take_icon, icons, problems):
                 continue
             values = [number(c) for c in row[1:]]
             # the row of names, also when one holds a figure (»davon Rating 4/5«, Bericht 24.12.2026)
-            if not labels and not series_names and row[1:] and (all(v is None for v in values) or (len(row) > 2 and values[0] is None)):
+            # and years: »Monat | 2025 | 2026« are names unless the next row holds years as well
+            years = len(row) > 2 and all(re.fullmatch(r"(19|20)\d\d", plain(c).strip()) for c in row[1:]) and k + 1 < len(rows) \
+                and not all(re.fullmatch(r"(19|20)\d\d", plain(c).strip()) for c in rows[k + 1][1][1:])
+            if not labels and not series_names and row[1:] and (years or all(v is None for v in values) or (len(row) > 2 and values[0] is None)):
                 series_names = [plain(c) for c in row[1:]]
                 continue
             if len(row) < 2 or values[0] is None:

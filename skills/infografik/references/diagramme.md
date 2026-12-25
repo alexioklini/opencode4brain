@@ -31,7 +31,7 @@ x(i) = x0 + i · slot + 0,2 · slot
 höhe = v / max · (y0 − y1)  y = y0 − höhe
 ```
 
-`rect rx=8`; Wert 22/700 mittig über dem Balken (Baseline y−14), Kategorie 16/600 mittig
+`rect rx=10`; Wert 22/700 mittig über dem Balken (Baseline y−14), Kategorie 16/600 mittig
 unter der Nulllinie (Baseline y0+34). Nulllinie `#9dbecb` 2 px über alles.
 
 Beispiel (Quadrat): x0=150, x1=1020, y0=800, y1=270, max 2500, n=4 → slot 217,5, breite 130,5.
@@ -58,8 +58,9 @@ y(v) = y0 − (v − min) / (max − min) · (y0 − y1)      min meist 0
 ```
 
 `<polyline points="x,y x,y …" fill="none" stroke="#0f8b8d" stroke-width="3" stroke-linejoin="round"/>`;
-Punkte `r=6` weiß mit 3-px-Rand der Reihenfarbe; letzten Wert beschriften. Optionale Fläche:
-gleiche Punkte plus `x1,y0 x0,y0` als `polygon`, `fill="#0f8b8d" fill-opacity="0.10"`.
+Punkte `r=6` weiß mit 3-px-Rand der Reihenfarbe; der letzte `r=8` und mit seinem Wert beschriftet. Optionale Fläche:
+gleiche Punkte plus `x1,y0 x0,y0` als `polygon` mit einem senkrechten `linearGradient` der Reihenfarbe
+(`stop-opacity` oben 0.3, unten 0.03).
 
 Beispiel: x0=150, x1=1020, y0=800, y1=270, Werte 12/18/15/24, max 30 → x = 150/440/730/1020,
 y = 588/482/535/376.

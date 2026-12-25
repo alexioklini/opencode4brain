@@ -223,6 +223,23 @@ class Building(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("--to", err)
 
+    def test_years_as_names_of_the_series(self):
+        """»Monat | 2025 | 2026« is what the skill shows; the years were drawn as values of a month »Monat«."""
+        chart = lambda rows: next(b for b in read(f"# A\n\n::: chart line T\n{rows}\n:::\n")[1] if b["kind"] == "chart")
+        b = chart("Monat | 2025 | 2026\nQ1 | 28 | 32,4\nQ2 | 29 | 40,9")
+        self.assertEqual((b["labels"], [n for n, _ in b["series"]]), (["Q1", "Q2"], ["2025", "2026"]))
+        b = chart("Gründung | 1999 | 2004\nUmzug | 2010 | 2012")
+        self.assertEqual(b["labels"], ["Gründung", "Umzug"], "years as values stay values")
+
+    def test_a_curve_never_swings_beyond_the_values(self):
+        import re
+        from docgen.assets import monotone
+        ys = [10, 10, 80, 20, 20, 90, 5]
+        p = [(float(a), float(b)) for a, b in re.findall(r"(-?[\d.]+) (-?[\d.]+)", monotone([(k * 30, y) for k, y in enumerate(ys)]))]
+        for k in range(len(ys) - 1):
+            low, high = sorted(ys[k:k + 2])
+            self.assertTrue(all(low - 0.1 <= y <= high + 0.1 for _, y in p[3 * k:3 * k + 4]))
+
     def test_a_theme_colours_the_document(self):
         with tempfile.TemporaryDirectory() as folder:
             code, _, err = run(folder, SAMPLE.replace("organisation: Beispiel GmbH", "organisation: Beispiel GmbH\ntheme: bordeaux"), "--to", "docx")
@@ -230,7 +247,7 @@ class Building(unittest.TestCase):
             with zipfile.ZipFile(Path(folder) / "dokument.docx") as archive:
                 xml = archive.read("word/document.xml").decode("utf-8")
             self.assertIn("4A1528", xml)
-            self.assertNotIn("0F2742", xml)
+            self.assertNotIn("123A54", xml)
             code, _, err = run(folder, SAMPLE, "--to", "docx", "--theme", "gibtesnicht")
             self.assertEqual(code, 0)
             self.assertIn("No theme 'gibtesnicht'", err)

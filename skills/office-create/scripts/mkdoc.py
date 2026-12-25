@@ -57,8 +57,7 @@ class Document:
         return [(t.accent, t.accent_l), (t.highlight_d, t.highlight_l), (t.accent, t.accent_l), (t.primary, t.primary_l)][n % 4]
 
     def bar_color(self, value):
-        t = self.theme
-        return t.accent if value >= 80 else t.highlight if value >= 65 else t.bad
+        return self.theme.accent  # 48 % beside »in Ordnung« stood in red: only a label ([ok], [bad]) judges
 
 
 def report(problems, stream):

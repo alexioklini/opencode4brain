@@ -46,7 +46,7 @@ Nie unter 12,5 px. Textbreite schätzen: Zeichen × 0,50 × Größe (regular), �
 
 ## Formen
 
-- Radien: Karten 12, kleine Boxen 10, Chips/Pills halbe Höhe, Icon-Kreise rund.
+- Radien: Karten 16, kleine Boxen 10, Chips/Pills halbe Höhe, Icon-Kreise rund.
 - Schatten nur für schwebende Elemente (Karten, Siegel), nie für Text:
 
 ```svg
@@ -70,7 +70,7 @@ Nie unter 12,5 px. Textbreite schätzen: Zeichen × 0,50 × Größe (regular), �
 **Kopf** (`<g id="kopf">`): Pill `h=28 rx=14`, Text 21 px eingerückt, Baseline +19; darunter H1,
 Untertitel, optional Lead. Lage je Format in `formate.md`.
 
-**Karte:** `rx=12`, Fläche + 1-px-Rand aus der Palette. Icon-Kreis `r=24–40` links, Icon weiß
+**Karte:** `rx=16`, Fläche + 1-px-Rand aus der Palette. Icon-Kreis `r=24–40` links, Icon weiß
 zentriert, Text ab Kreisrand + 20. Innenabstand ≥ 16.
 
 **Hinweisbox:** Fläche hell, Akzentbalken `5 × 36–54 rx=2.5` 15 px vom linken Rand, optional weißer

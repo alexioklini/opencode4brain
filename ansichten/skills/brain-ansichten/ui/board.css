@@ -13,7 +13,7 @@
   --bb-bad: var(--err, #c4392d); --bb-bad-soft: var(--err-soft, #fbe9e6);
   --bb-shadow: var(--shadow, 0 1px 2px rgba(31, 30, 29, .05), 0 1px 3px rgba(31, 30, 29, .06));
   --bb-radius: calc(var(--radius, 12px) + 4px);
-  --bb-ac: var(--chart, var(--link, #2b6cc4)); --bb-ac-soft: color-mix(in srgb, var(--bb-ac) 13%, var(--bb-card));
+  --bb-ac: var(--chart, #0f8b8d); --bb-ac-soft: color-mix(in srgb, var(--bb-ac) 13%, var(--bb-card));
   --bb-c1: var(--bb-ac);
   --bb-c2: color-mix(in srgb, var(--bb-ac) 70%, var(--bb-card));
   --bb-c3: color-mix(in srgb, var(--bb-ac) 42%, var(--bb-card));
@@ -27,7 +27,7 @@ html[data-color-scheme="dark"] .bb {
   --bb-bg: var(--bg, #1f1e1d); --bb-card: var(--card, #2a2a28); --bb-line: var(--line, #383734);
   --bb-text: var(--text, #e9e7df); --bb-muted: var(--muted, #9d9b93); --bb-soft: var(--soft, #30302e);
   --bb-ink: var(--brand, #e9e7df); --bb-ink-soft: var(--brand-soft, #383835); --bb-on-ink: var(--on-brand, #1f1e1d);
-  --bb-link: var(--link, #6aa6ee); --bb-ac: var(--chart, var(--link, #6aa6ee));
+  --bb-link: var(--link, #6aa6ee); --bb-ac: var(--chart, #45b8ba);
   --bb-ok: var(--ok, #5cc27e); --bb-ok-soft: var(--ok-soft, #1e3326);
   --bb-warn: var(--warn, #e0a04a); --bb-warn-soft: var(--warn-soft, #3a2d18);
   --bb-bad: var(--err, #ec7a6c); --bb-bad-soft: var(--err-soft, #3d211d);

@@ -12,7 +12,7 @@ Beispiel: `assets/beispiel-zeitstrahl-quer.svg` (16:9, 5 Meilensteine, Legende).
   Kreis `r=13` weiß mit 4-px-Rand Teal, Karte mit 2-px-Rand Teal. Geplant: Kreis `r=13` weiß,
   3-px-Rand `#9dbecb`, Datum in Meta.
 - Datum 16/700 Teal dunkel mittig über dem Punkt (Baseline y_a − 34).
-- Karte darunter: Mitte = Punkt, Breite ≤ Punktabstand − 30, oben y_a + 45, `rx=12`, weiß,
+- Karte darunter: Mitte = Punkt, Breite ≤ Punktabstand − 30, oben y_a + 45, `rx=16`, weiß,
   Schatten. Titel 17/700 (Baseline +38), Text 14 mittig, höchstens 2 Zeilen à 20 px.
 - Legende (erledigt / läuft / geplant) links unter den Karten, Kreise r=7–8, Text 13,5.
 

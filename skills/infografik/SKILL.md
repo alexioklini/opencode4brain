@@ -72,7 +72,7 @@ Margins, head and footer per format and the column formula: `references/formate.
 ## Rules for every graphic
 
 - Two colour families: ink `#123a54` and accent `#0f8b8d` with their tints. No third colour, no red or yellow as decoration. Another scheme only completely: swap its hex values with `edit` (`replaceAll`), then search that no old value is left.
-- Background a very light gradient `#ffffff` → `#eef6f8`. Radii: cards 12, pills half their height, icon circles round.
+- Background a very light gradient `#ffffff` → `#eef6f8`. Radii: cards 16, pills half their height, icon circles round.
 - Root `<svg>` with `width`, `height`, `viewBox` and `font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif"`. Only presentation attributes (`fill`, `font-size`, `font-weight`): no `<style>`, no CSS classes, no external fonts or files, no `<foreignObject>`, no bitmaps, no filter except `feDropShadow`.
 - Text stays text, never paths. Umlauts and dashes as UTF-8 characters; `&` as `&amp;`.
 - Text width ≈ characters × 0.50 × font-size (bold × 0.55); it ends ≥ 15 px before its box edge. Too long: shorten the text.
