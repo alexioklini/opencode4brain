@@ -602,7 +602,28 @@ function newChatPlace() {
   var p = proById(state.defProject);
   return p ? p.name : state.dir && state.dir !== state.home ? lastPart(state.dir) : 'eigenem Ordner';
 }
+// A click is lost when its button is drawn anew between press and release (mac-test, Beta 309: »Stoppen« of a
+// recording did nothing, the page draws itself every 5 s). While the mouse is down inside a part, its drawing
+// waits: afterPress(part, draw) → true, and draw runs after the click. At most 1.5 s: the release over a
+// scroll bar is not reported everywhere.
+var press = { on: null, later: [], timer: 0 };
+function pressEnd() {
+  press.on = null;
+  setTimeout(function () { if (press.on) return; var l = press.later; press.later = []; l.forEach(function (draw) { draw(); }); }, 0);
+}
+document.addEventListener('pointerdown', function (ev) {
+  press.on = ev.target;
+  clearTimeout(press.timer); press.timer = setTimeout(pressEnd, 1500);
+}, true);
+['pointerup', 'pointercancel', 'dragend'].forEach(function (n) { document.addEventListener(n, function () { clearTimeout(press.timer); pressEnd(); }, true); });
+function afterPress(part, draw) {
+  if (!press.on || !part || !part.contains(press.on)) return false;
+  if (press.later.indexOf(draw) < 0) press.later.push(draw);
+  return true;
+}
+
 function drawSide() {
+  if (afterPress($('side-list'), drawSide)) return;
   var html = '', searching = !!state.q.trim();
   html += '<div class="item menu-item new-chat' + (isView('home') ? ' on' : '') + '" data-new role="button" tabindex="0">' + tile('plus', 'brand') +
     '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(newChatPlace()) + '</span></span>' +

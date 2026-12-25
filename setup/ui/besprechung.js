@@ -140,7 +140,7 @@ function meetingPage() {
 
 function drawMeetingPage() {
   var el = $('meeting-page');
-  if (!el) return;
+  if (!el || afterPress(el, drawMeetingPage)) return; // »Stoppen« stays while it is being clicked
   var m = state.meeting || {}, html;
   if (m.state === 'recording') {
     html = pageHead('<span class="rec-dot"></span> Aufnahme läuft', esc(m.title || ''), '<button class="btn btn-primary" id="meeting-page-stop">Stoppen</button>');

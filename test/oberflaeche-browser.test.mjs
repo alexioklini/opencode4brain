@@ -197,3 +197,36 @@ test("printed: the cards of a view stand in a block, not in a flex column that W
     }
   } finally { srv.close(); for (const b of all) await b.close() }
 })
+
+test("»Stoppen« of a recording: a redraw between press and release does not swallow the click (mac-test, Beta 309)", async (t) => {
+  const all = await browsers()
+  if (!all.length) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  srv.set({ besprechung: { available: true, ready: true, state: "recording", started: Date.now(), title: "Jour fixe", lines: [] } })
+  try {
+    for (const b of all) {
+      for (const [where, sel] of [["page", "#meeting-page-stop"], ["left list", "#meeting-stop"]]) {
+        const page = await b.newPage()
+        let stops = 0
+        await page.route("**/api/besprechung/stop", (r) => { stops++; return r.fulfill({ json: { available: true, ready: true, state: "saving" } }) })
+        await page.goto(`http://127.0.0.1:${srv.port}/`)
+        await page.waitForSelector("#meeting-stop")
+        if (where === "page") await page.evaluate(() => go({ kind: "besprechung" }))
+        await page.waitForSelector(sel)
+        await page.waitForTimeout(800) // the list's parts have come
+        const r = await page.locator(sel).boundingBox()
+        await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
+        await page.mouse.down()
+        await page.evaluate(() => { state.meeting.started -= 5000; state.meeting.lines = [{ who: "Ich", at: 3, text: "Guten Morgen" }]; drawSide(); if (state.view.kind === "besprechung") drawMeetingPage() })
+        await page.mouse.up()
+        await page.waitForTimeout(200)
+        assert.equal(stops, 1, `${where}: the recording is stopped`)
+        // a press held for long, or never released: the drawing does not wait for ever
+        await page.evaluate(() => { document.getElementById("side-list").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); state.meeting = { available: true, ready: true, state: "idle" }; drawSide() })
+        await page.waitForSelector("#meeting-item:not(:has(.spinner))", { timeout: 4000 })
+        await page.close()
+      }
+    }
+  } finally { srv.close(); for (const b of all) await b.close() }
+})

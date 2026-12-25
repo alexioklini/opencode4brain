@@ -124,7 +124,7 @@ export function start(ui, port = 0) {
     // »Belege automatisch prüfen« / »In diesem Chat prüfen« (belege_schalter.go); set({ belegeSchalter })
     "belege/schalter": () => st.belegeSchalter || { vorgabe: "recherche", on: true, eigen: false },
     // the areas that appear only on some devices (start page and left list); set({ areas: false }) hides them
-    besprechung: () => (st.areas ? { available: true, ready: true, state: "idle" } : { available: false }),
+    besprechung: () => st.besprechung || (st.areas ? { available: true, ready: true, state: "idle" } : { available: false }),
     uebersetzungen: () => (st.areas ? { installed: true, jobs: [], languages: [] } : { installed: false }),
     boards: () => ({ installed: st.areas, boards: [] }),
     look: () => ({ look: look(), preset: "brain", own: !!st.look, themes: JSON.parse(readFileSync(path.join(ui, "themes.json"), "utf8")) }),
@@ -295,6 +295,7 @@ export function start(ui, port = 0) {
     resolve({
       port: got,
       set: (o) => {
+        if (o.besprechung) st.besprechung = o.besprechung // the state of a recording (besprechung.go)
         if ("name" in o) st.name = o.name
         if (o.projekte) st.pro = { projekte: [], standard: "", chats: {}, ...structuredClone(o.projekte) }
         if ("ask" in o) st.ask = o.ask
