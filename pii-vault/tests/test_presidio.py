@@ -149,6 +149,19 @@ def test_everyday_prompts_raise_no_findings(detector):
         assert detector.analyze(text, "full") == [], text
 
 
+def test_a_command_at_the_start_of_a_sentence_is_no_name_a_surname_is(detector):
+    people = lambda text: [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"]
+    for word in ("Schreib", "Mach", "Zeig", "Such", "Lies", "Prüf", "Lösch", "Kürz", "Füg", "Verfass"):
+        for rest in ("direkt in die Antwort, in dieser Reihenfolge: eine Überschrift, eine Liste.", "mir eine kurze Mail an die Kollegen.",
+                     "den Bericht als Word-Datei.", "das bitte kürzer."):
+            assert people(word + " " + rest) == [], (word, rest)
+            assert people("Danke. " + word + " " + rest) == [], (word, rest)
+    assert people("Such in den Unterlagen nach dem Betrag.") == []
+    for text, name in (("Kontakt: Lösch, das Team Wien", "Lösch"), ("Zuständig ist Lösch. Mach das bitte.", "Lösch"), ("Lösch hat heute angerufen.", "Lösch"), ("Herr Lösch das ist wichtig.", "Lösch"), ("Schreib Anna Huber eine Mail.", "Huber"),
+                       ("Lies den Brief von Lukas Maier.", "Maier")):
+        assert any(name in p for p in people(text)), text
+
+
 def test_german_inside_english_boilerplate_and_greetings(detector):
     title = ("Here is the first message of the conversation:\n\n<message>\nAntworte mit genau einem Satz: Guten Tag, gefolgt "
              "vom vollen Namen der Person. Die Person ist Herr Mag. Lukas Maier.\n</message>\n\nReply with only the title.")

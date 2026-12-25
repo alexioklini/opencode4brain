@@ -477,6 +477,22 @@ ODD_WORD_RE = re.compile(r"(?<![^\W\d_])(?![a-zäöüß]+(?![^\W\d_]))(?![A-ZÄ�
 
 
 ADDRESS_WORDS = r"(?:herrn?|frau|dr|prof|mag|ing|dipl|mr|mrs|ms|miss)\.?"
+# »Schreib mir …«, »Lies den Bericht«, »Lösch das«: a short command at the start of a sentence, which the
+# German model takes for a surname (10 of 62 commands, 2026-12-25). Some are surnames as well (Lösch,
+# Mach, Such), so only a word of this list alone, at the start, and in front of a word that follows a
+# command: »Lösch hat angerufen«, »Frau Lösch« and »Mach, die Leiterin« stay names.
+COMMAND_WORDS = {"schreib", "mach", "zeig", "such", "lies", "prüf", "lösch", "kürz", "füg", "verfass", "gib", "nenn", "sag", "hol", "bau",
+                 "fass", "erklär", "erstell", "ergänz", "übersetz", "kopier", "formulier", "sortier", "analysier", "beschreib", "stell",
+                 "trag", "bring", "speicher", "verschieb", "vergleich", "rechne", "ordne", "schick", "schau", "nimm", "lass", "öffne"}
+COMMAND_START_RE = re.compile(r"(?:^|[.!?\n»„\"])[ \t]*$")   # not behind a colon or a list mark: »Kontakt: Lösch«
+COMMAND_NEXT_RE = re.compile(
+    r"[ \t]+(?:(?:mir|uns|ihm|ihnen|mich|es|das|dies|den|dem|die|der|ein|eine|einen|einem|einer|alle|alles|allen|bitte|direkt|kurz|nur|jetzt|"
+    r"nochmal|noch|mal|zuerst|dazu|daraus|dafür|damit|diese[nmrs]?|mein(?:e[nmrs]?)?|unser(?:e[nmrs]?)?|jede[nmrs]?)(?!\w))")
+# »Such in den Unterlagen«, but »Lösch in der Filiale« may be a person: only behind words that are hardly ever one
+COMMAND_PLACE_WORDS = {"schreib", "such", "lies", "schau", "füg", "trag"}
+COMMAND_PLACE_RE = re.compile(
+    r"[ \t]+(?:(?:in|im|aus|auf|nach|zu|für|an|von|mit|bei|über|unter)[ \t]+(?:der|den|dem|die|das|allen|alle|diese[nmrs]?|meine[nmrs]?|einer?|eine[nm]))(?!\w)")
+
 ADDRESS_WORD_RE = re.compile(r"(?i)" + ADDRESS_WORDS)
 ADDRESSED_RE = re.compile(r"(?i)(?<![^\W\d_])" + ADDRESS_WORDS + r"[ \t]+$")
 
@@ -978,6 +994,10 @@ class Detector:
                                  and not re.search(r"[^\w\s\-'.]", chunk[kept[0].idx:ent.end_char]))
                         if loose:
                             tokens, start = kept, kept[0].idx
+                    if (len(tokens) == 1 and lang == "de" and tokens[0].text.lower() in COMMAND_WORDS
+                            and COMMAND_START_RE.search(chunk[max(0, start - 8):start]) and (COMMAND_NEXT_RE.match(chunk, ent.end_char)
+                                 or tokens[0].text.lower() in COMMAND_PLACE_WORDS and COMMAND_PLACE_RE.match(chunk, ent.end_char))):
+                        continue
                     proper = [t for t in tokens if t.pos_ == "PROPN"]
                     if not loose:
                         if not proper or any(t.pos_ in ("VERB", "AUX", "PRON", "ADV", "SCONJ", "CCONJ", "INTJ") for t in tokens):
