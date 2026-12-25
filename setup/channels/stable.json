@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 124,
+  "serial": 125,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.14",
+    "version": "0.42.15",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.14-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-darwin-arm64",
-        "sha256": "366888d93b351efb85edd50cf788eac5d7545a01d137955416e5b00b9c377966",
+        "file": "brain-setup-0.42.15-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-darwin-arm64",
+        "sha256": "85f09aa6288a0a10ae7392f9d1fd6aa7b9aad8128ae78837a88900304e9ebdc4",
         "size": 15307984
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.14-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-darwin-x64",
-        "sha256": "0f1c708eed01c32824acacf846e5154e2218b0d0c54fd1e459d7024508fc1869",
+        "file": "brain-setup-0.42.15-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-darwin-x64",
+        "sha256": "39397fa69c975f441edbc40cdc965ad910f7850d7afb3980801a19a06fea6486",
         "size": 16415680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.14-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-cli-windows-x64.zip",
-        "sha256": "7ecf2c17cb7d99513a3f3aaf8a2febf77f43490115f04197b2bc70d21c51d21c",
-        "size": 8004829
+        "file": "brain-setup-cli-0.42.15-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-cli-windows-x64.zip",
+        "sha256": "c9cbf5ee85a0740add2ee3cb38e48cc3636f5549086f85506a328d8ee71bb46e",
+        "size": 8004824
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.14-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-cli-windows-arm64.zip",
-        "sha256": "cc9653d1772c45b1245bb9179e69c03f135c1ffa52ccb613ede629b90191affd",
-        "size": 7450667
+        "file": "brain-setup-cli-0.42.15-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-cli-windows-arm64.zip",
+        "sha256": "8588e97b8e7b35adf968b32375d7f62fcea0e35b512115c41aec076def6dbed5",
+        "size": 7450664
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.14-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-app-windows-x64.zip",
-        "sha256": "d64b90339444846aaf9a80b0a26292af495dd0f0570dee9dd35cbecb0c30ec30",
-        "size": 8005338
+        "file": "brain-setup-app-0.42.15-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-app-windows-x64.zip",
+        "sha256": "66f5f727d36de9a2ab1c5b6aabbe4acc9de34837283f25ce9f2b2894f55b3542",
+        "size": 8005339
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.14-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-app-windows-arm64.zip",
-        "sha256": "f0b91d69565f6db23600806d5b5fe1774e27c66fb0c729c61ced948ab57d1dab",
-        "size": 7450296
+        "file": "brain-setup-app-0.42.15-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-app-windows-arm64.zip",
+        "sha256": "115246f32cf3a16cd157c47c5446788614098abdfc9e66b6cfcfd6601dd28cfc",
+        "size": 7450294
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.45",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.7::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44": {
-        "file": "opencode4brain-0.36.44.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.44/opencode4brain-0.36.44.zip",
-        "sha256": "4c9c8a534b900405bedc83fcc9ec34cb1b5fbe9c7bb312eb974fea6797c6e087",
-        "size": 1324454
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.45": {
+        "file": "opencode4brain-0.36.45.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.45/opencode4brain-0.36.45.zip",
+        "sha256": "71dc6f394b96140dcb2073f2b327d79c021b110d5495ad59c98757fa6f4a69bc",
+        "size": 1327594
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki": {
         "file": "opencode-wiki-2.0.18.zip",
@@ -441,11 +441,11 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.7::path:ansichten": {
-        "file": "opencode-ansichten-1.1.7.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.7/opencode-ansichten-1.1.7.zip",
-        "sha256": "33f97019a73b3038293e74660873ae4947f075ef87717193cd3a83cc9499fa7f",
-        "size": 58938
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten": {
+        "file": "opencode-ansichten-1.1.8.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.8/opencode-ansichten-1.1.8.zip",
+        "sha256": "fbc6ef03192ad751a5145e1f88eedb86762228dedc470615d3577a5020068c81",
+        "size": 59865
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.4.zip",
@@ -592,6 +592,29 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 304,
+      "datum": "2026-12-25",
+      "titel": "Rückfrage vor dem Überschreiben",
+      "punkte": [
+        {
+          "titel": "Rückfrage vor dem Überschreiben",
+          "text": "Will der Assistent eine Datei, die schon da war, durch eine Kopie ersetzen, fragt er dich vorher."
+        },
+        {
+          "titel": "»Gründlich prüfen« bleibt beim Prüfer",
+          "text": "Schreibt der Chat dem Prüfer noch einmal, arbeitet dieser weiter und wird nicht mehr durch einen anderen Helfer ersetzt."
+        },
+        {
+          "titel": "Diagramme mit den richtigen Werten",
+          "text": "Ein Diagramm wie »Umsatz je Monat« zeigt den Umsatz auch dann, wenn die Wertspalte nicht eigens angegeben ist."
+        },
+        {
+          "titel": "Summenzeile auch bei »alle Blätter«",
+          "text": "Eine unveränderte Kopie behält ihre Summenzeile auch, wenn alle Blätter übernommen werden."
+        }
+      ]
+    },
     {
       "beta": 303,
       "datum": "2026-12-25",
@@ -1497,28 +1520,19 @@
           "text": "Die Erstinstallation unter Windows funktioniert jetzt auch auf Rechnern mit AppLocker."
         }
       ]
-    },
-    {
-      "beta": 260,
-      "datum": "2026-12-21",
-      "titel": "Vergleiche richtig belegt",
-      "punkte": [
-        {
-          "titel": "Vergleiche zweier Quellen",
-          "text": "Nennt eine Antwort zwei Quellen mit unterschiedlichen Werten, gilt sie als belegt, wenn jede Zahl in ihrer Quelle steht – kein falscher Widerspruch mehr."
-        },
-        {
-          "titel": "Ton und Video nur mit Zustimmung",
-          "text": "Angehängte Ton- und Videodateien gehen wie Bilder erst nach »Senden« an ein Cloud-Modell."
-        },
-        {
-          "titel": "Seitenangaben",
-          "text": "Auch einseitige PDFs werden mit »S. 1« belegt."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 304,
+      "highlights": [
+        "Der Chat fragt nach, bevor er eine vorhandene Datei durch eine Kopie ersetzt.",
+        "Schreibt der Chat bei »Gründlich prüfen« nach, arbeitet derselbe Prüfer weiter."
+      ],
+      "version": 125,
+      "bis": 304,
+      "datum": "2026-12-25"
+    },
     {
       "von": 302,
       "highlights": [
@@ -1699,5 +1713,5 @@
       ]
     }
   ],
-  "beta": 303
+  "beta": 304
 }

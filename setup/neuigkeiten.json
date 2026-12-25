@@ -6,7 +6,10 @@
       "highlights": [
         "Der Chat fragt nach, bevor er eine vorhandene Datei durch eine Kopie ersetzt.",
         "Schreibt der Chat bei »Gründlich prüfen« nach, arbeitet derselbe Prüfer weiter."
-      ]
+      ],
+      "version": 125,
+      "bis": 304,
+      "datum": "2026-12-25"
     },
     {
       "von": 302,
