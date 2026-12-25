@@ -256,4 +256,6 @@ html[data-color-scheme="dark"] .bb {
 @media print {
   .bb-range-in { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--bb-text) 28%, var(--bb-card)) 0 2px, var(--bb-card) 2px 5%); }
   .bb-area { fill: var(--bb-c) !important; fill-opacity: .16; }
+  /* the sum once, after the last row: at the foot of every page it read as that page's sum (win-test, Beta 309) */
+  .bb-t tfoot { display: table-row-group; }
 }

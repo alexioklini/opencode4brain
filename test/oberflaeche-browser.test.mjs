@@ -181,6 +181,17 @@ test("printed: the cards of a view stand in a block, not in a flex column that W
       assert.deepEqual([fill, see], ["rgb(1, 2, 3)", "0.16"])
       await page.emulateMedia({ media: "screen" })
       const [onScreen, grad] = await paint()
+      const foot = () => page.evaluate(() => {
+        const h = document.createElement("div")
+        h.innerHTML = '<div class="bb"><table class="bb-t"><tbody><tr><td>1</td></tr></tbody><tfoot><tr><td>Summe</td></tr></tfoot></table></div>'
+        document.body.append(h)
+        const out = getComputedStyle(h.querySelector("tfoot")).display
+        h.remove()
+        return out
+      })
+      assert.equal(await foot(), "table-footer-group")
+      await page.emulateMedia({ media: "print" })
+      assert.equal(await foot(), "table-row-group", "the sum stands once, not on every page")
       assert.match(onScreen, /transparent|rgba\(|\/ 0/)
       assert.match(grad, /url\(/, "the window keeps the soft gradient")
     }
