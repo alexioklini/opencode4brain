@@ -3,6 +3,7 @@
 // switch security off or destroy data – what the skills need stays allowed.
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
@@ -10,7 +11,7 @@ import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
 const lib = vm.runInNewContext(read("zugang.js") + "\n" + read("postfach.js") + "\n" + read("programme.js") +
-  "\n({ progReason, progInShell, progInScript, zugVariables, PROG_REFUSAL })", { Buffer })
+  "\n({ progReason, progInShell, progInScript, zugVariables, PROG_REFUSAL, createProgrammeLock })", { Buffer })
 
 const WIN_HOME = "C:\\Users\\anna"
 const winVars = lib.zugVariables({ USERPROFILE: WIN_HOME }, WIN_HOME)
@@ -122,4 +123,21 @@ test("the registry written from code is refused, read from code it runs (Bank, 2
   allowed(py("import winreg\nk = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall')\nprint(winreg.QueryInfoKey(k))\nprint(winreg.EnumKey(k, 0))"))
   allowed('start "" "C:/Program Files/TAMBAS+/TAMBAS+.exe"')
   assert.equal(lib.progInScript("import winreg\nwinreg.SetValueEx(k, 'x', 0, 1, 'y')"), true)
+})
+
+test("a picture or PDF a command names is no script, whatever its bytes spell; a script stays one (feedback 22, 25.12.2026)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "prog-bild-"))
+  const lock = lib.createProgrammeLock({ fs, env: {}, home: dir })
+  const run = (file) => lock.check("bash", { command: "python3 - <<'PY'\nfrom PIL import Image\nprint(Image.open('" + file + "').size)\nPY" }, dir)
+  const chance = " x\u0060 'a; nc -x y' "   // what stood in the photo by chance: a backtick and a quoted »nc«
+  const put = (name, ...parts) => fs.writeFileSync(path.join(dir, name), Buffer.concat(parts.map((p) => Buffer.from(p, "latin1"))))
+  put("foto.jpg", "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01", chance)
+  put("bild.png", "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", chance)
+  put("vertrag.pdf", "%PDF-1.7\n%\x93\x8c\x8b\x9e\n", chance)
+  for (const name of ["foto.jpg", "bild.png", "vertrag.pdf"]) assert.equal(run(name), null, name)
+  // the name says nothing: a script called foto.jpg, one that begins like a GIF, one with a NUL
+  put("skript.jpg", chance)
+  put("gif.gif", "GIF89a=1;\n", chance)
+  put("nul.txt", "\x00", chance)
+  for (const name of ["skript.jpg", "gif.gif", "nul.txt"]) assert.equal(run(name), lib.PROG_REFUSAL, name)
 })

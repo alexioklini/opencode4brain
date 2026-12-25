@@ -819,7 +819,9 @@ Where the model puts files, told to it with every request, also to a local model
   `msiexec`, `brew`, `Install-Module`), download and run (`curl … | sh`, `iex (iwr …)`,
   `DownloadString`, `certutil -urlcache`, `bitsadmin`, `mshta`, `regsvr32`, `rundll32`), switch
   security off (`Set-MpPreference`, `Set-ExecutionPolicy`, `spctl --master-disable`, `xattr -d`) or
-  destroy data and traces (`cipher /w`, `wevtutil cl`, `Clear-EventLog`, `shred`, `format`).
+  destroy data and traces (`cipher /w`, `wevtutil cl`, `Clear-EventLog`, `shred`, `format`). A file a command
+  names is looked at as a script too, but not pictures, PDF, Office and other archives (by their content,
+  not by their name; since 0.36.47): in a photo's bytes `nc` stood by chance and a harmless Python was refused.
   Every command of a shell line counts, also inside `powershell -Command`, `cmd /c`, `bash -c`,
   base64 (`-EncodedCommand`), escapes and `'sch'+'tasks'`; a script the model writes or a command
   runs counts when it starts processes (the strings and lists it hands on, without comments). Reading

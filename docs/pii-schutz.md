@@ -556,7 +556,8 @@ WinSCP, Remote Desktop, VNC, AnyDesk, TeamViewer …), Software
 installieren (auch `pip install` – die Skills bringen ihre Pakete mit), Herunterladen und Ausführen,
 Sicherheit abschalten, Daten und Protokolle vernichten; die Liste steht im README. Geprüft wird jeder
 Befehl einer Shell-Zeile, auch in `powershell -Command`, `cmd /c`, Base64 und Escapes, dazu ein Skript,
-das das Modell schreibt oder startet, sofern es Prozesse startet. Lesende Formen (`reg query`,
+das das Modell schreibt oder startet, sofern es Prozesse startet. Bilder, PDF und Office-Dateien, die ein
+Befehl nennt, zählen nicht als Skript (am Inhalt erkannt, nicht am Namen; ab Plugin 0.36.47). Lesende Formen (`reg query`,
 `sc query`) und alles, was die Skills brauchen, bleiben erlaubt; ein Test schickt jedes Skript unserer
 Skills durch die Sperre. Keine Mauer: Ein Skript kann sie umgehen – das deckt AppLocker ab.
 

@@ -85,6 +85,21 @@ const POST_STRONG = POST_SQUASHED.slice(0, 5)
 // notes.txt and run with `osascript notes.txt` or `iex (gc notes.txt)`).
 const POST_RUNNER_RE = /(^|[\s;|&(])(osascript|powershell|pwsh|cscript|wscript|mshta|python[0-9.]*|py|node|bun|deno|bash|sh|zsh|source|swift|ruby|perl|php|cmd|start|start-process|invoke-expression|iex|\.)(\.exe)?(\s|$)|(^|[\s;|(])&\s*["'(]?[./~$a-z]/i
 const POST_FILE_MAX = 256 * 1024
+// Pictures, PDF, Office and other archives named in a command are data, no script: in the bytes of a
+// photo a backtick and »nc« stood by chance, and the harmless Python that measured it was refused
+// (feedback 22, 25.12.2026). Their signature alone is not enough: a script may begin with »GIF89a«
+// as plain text, so there must be a NUL near the start as well (PDF: bytes that are no ASCII).
+const POST_MEDIA = /^(\xff\xd8\xff|\x89PNG\r\n\x1a\n|GIF8[79]a|RIFF[\s\S]{4}(WEBP|WAVE|AVI )|II\*\0|MM\0\*|BM|%PDF-|PK\x03\x04|\xd0\xcf\x11\xe0|[\s\S]{4}ftyp|ID3|OggS|fLaC|SQLite format 3\0)/
+
+/** A file a command names, as text for the checks; null: no regular file, too big, or data (above). */
+function postScriptFile(fs, file) {
+  const stat = fs.statSync(file)
+  if (!stat.isFile() || stat.size > POST_FILE_MAX) return null
+  const bytes = fs.readFileSync(file)
+  const head = bytes.subarray(0, 1024).toString("latin1")
+  if (POST_MEDIA.test(head) && (head.startsWith("%PDF-") ? /[\x80-\xff]/ : /\0/).test(head)) return null
+  return bytes.toString("utf8")
+}
 
 /** The text as matched: lower case, `\` as `/`, `\ ` as a space. */
 function postPlain(text) {
@@ -427,8 +442,7 @@ function createPostfachLock(deps) {
   // A file a shell command runs, read for the check: only a regular file of a script's size.
   const readFile = (file) => {
     const local = deps.windows && /^\/[a-z]\//.test(file) ? file[1] + ":" + file.slice(2) : file
-    const stat = fs.statSync(local)
-    return stat.isFile() && stat.size <= POST_FILE_MAX ? fs.readFileSync(local, "utf8") : null
+    return postScriptFile(fs, local)
   }
   // Does the skill take part in the chat? Asked from opencode each time (the user switches it).
   const skillOn = async (sessionID) => {

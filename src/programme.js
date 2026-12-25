@@ -206,8 +206,7 @@ function createProgrammeLock(deps) {
   const vars = zugVariables(env || {}, home)
   const readFile = (file) => {
     const local = deps.windows && /^\/[a-z]\//.test(file) ? file[1] + ":" + file.slice(2) : file
-    const stat = fs.statSync(local)
-    return stat.isFile() && stat.size <= POST_FILE_MAX ? fs.readFileSync(local, "utf8") : null
+    return postScriptFile(fs, local)
   }
   return {
     check(tool, args, directory) {
