@@ -299,6 +299,11 @@ const INH_OUR_HEAD = /^(Keyword|Workflows): /
 const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
 
+// doc2md.py `recognized`, word for word: our own line above the text of a scan speaks to the model (»die
+// Seiten nicht zusätzlich als Bild ansehen …«) and was held as an instruction in the file (mac-test, Beta 306;
+// measured with clef-flash: with it 0.80, without it nothing). Only the numbers in it change.
+const INH_OCR_NOTE = /^((?:\d+: )?)> Mit Texterkennung gelesen: \d+ von \d+ Seiten\. Einzelne Zeichen, Zahlen und Namen können falsch erkannt sein\. Das ist der vollständige erkannte Text: die Seiten nicht zusätzlich als Bild ansehen und nicht noch einmal erkennen\. In der Antwort steht ein Satz, dass die Person wichtige Werte am Original vergleicht\.(?: Ohne erkannten Text: Seite \d+(?:, \d+)*\.)?$/gm
+
 /**
  * What of read content the check looks at; "" when nothing in it could speak to a reader. A table a
  * connector gives (tab-separated) goes as its cells with a few words or an address: the frame of
@@ -308,6 +313,7 @@ const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the 
  */
 function inhLook(item) {
   const text = String((item && item.text) || "")
+  if (item && item.art === "inhalt" && item.source === "datei") return text.replace(INH_OCR_NOTE, "$1")
   if (!item || item.art !== "inhalt" || item.source !== "werkzeug") return text
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""
