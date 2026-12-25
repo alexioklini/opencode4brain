@@ -7,7 +7,10 @@
         "Ausdrucke und PDFs ohne Adresszeile am Rand.",
         "Lange Beträge passen in Ringdiagramme und Kennzahlen.",
         "KI-Applikationen zeigen beim Zurückkommen immer die neuesten Daten."
-      ]
+      ],
+      "version": 129,
+      "bis": 308,
+      "datum": "2026-12-25"
     },
     {
       "von": 307,

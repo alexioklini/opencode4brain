@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 128,
+  "serial": 129,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.18",
+    "version": "0.42.19",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.18-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-darwin-arm64",
-        "sha256": "e75e6a11549bcefc4b3a3b3ed2e42afb053db5239f7d4157adab0fc515a376cf",
-        "size": 15554224
+        "file": "brain-setup-0.42.19-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-darwin-arm64",
+        "sha256": "348f3b989fd54e132c33385ee8a6624545fabe2f017260a296d5832e8c32ce96",
+        "size": 15603472
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.18-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-darwin-x64",
-        "sha256": "0fc1c4c299dc757b2a37d866e1e8d3b989c358e70c87b781c0242a8bceadbb4b",
-        "size": 16675744
+        "file": "brain-setup-0.42.19-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-darwin-x64",
+        "sha256": "32615ad167e8cf1ffccd9fe6e3219794dc909fbd6f75aa59912d9148a096beae",
+        "size": 16729408
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.18-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-cli-windows-x64.zip",
-        "sha256": "f642edc05ff0b5e20b9c02d68bdefb3f8291c0fb68d353e654639f8a2920286d",
-        "size": 8246640
+        "file": "brain-setup-cli-0.42.19-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-cli-windows-x64.zip",
+        "sha256": "4c35c8246ad7dea545691e6a9170a45ab865ea675446bfdff358f27db8decb77",
+        "size": 8295935
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.18-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-cli-windows-arm64.zip",
-        "sha256": "b4e802e580519d7a96cd9ca021ff3c54633dfee17ce3898e347e5579a277ee5d",
-        "size": 7689413
+        "file": "brain-setup-cli-0.42.19-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-cli-windows-arm64.zip",
+        "sha256": "678ff93d0205dba6210f1f294499e3c83d8fe3626cbbbfaf038c1ca0abf8afa3",
+        "size": 7740481
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.18-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-app-windows-x64.zip",
-        "sha256": "d79b6ac1df97ca2b60fc5ab4b6d4a86a209311fb46de77c28120840a26b25ffb",
-        "size": 8246653
+        "file": "brain-setup-app-0.42.19-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-app-windows-x64.zip",
+        "sha256": "a3fa9982b7026058757126c49f1d554e33868b41cec453abe0bf0d6d886bf6f5",
+        "size": 8295986
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.18-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.18/brain-setup-app-windows-arm64.zip",
-        "sha256": "8fc16be47c150f6eb49552819d41592a512eec2887f46350feb571bc1daaef81",
-        "size": 7688659
+        "file": "brain-setup-app-0.42.19-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.19/brain-setup-app-windows-arm64.zip",
+        "sha256": "70629ba5b9c8bbfad6c3760d20294e13a596623bb7f1521c637cbd9597f7b528",
+        "size": 7740467
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.48",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.49",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.0::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.1::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.48": {
-        "file": "opencode4brain-0.36.48.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.48/opencode4brain-0.36.48.zip",
-        "sha256": "0f16ab3a80afbcbdc660c309e7587ebb980ed6f5c1ce57c17e0b9ff756977a5f",
-        "size": 1332866
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.49": {
+        "file": "opencode4brain-0.36.49.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.49/opencode4brain-0.36.49.zip",
+        "sha256": "505ba753abc36eb40c28d3c7cc647c848c9aa6a525105e4e46c7c1eb8a621c27",
+        "size": 1332950
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -441,11 +441,11 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.0::path:ansichten": {
-        "file": "opencode-ansichten-1.2.0.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.0/opencode-ansichten-1.2.0.zip",
-        "sha256": "1792438d78abb0acc6656ea925143b8a29b4e9c3cc268d9a188521e5f3f256b0",
-        "size": 61664
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.1::path:ansichten": {
+        "file": "opencode-ansichten-1.2.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.1/opencode-ansichten-1.2.1.zip",
+        "sha256": "f5bba61c4476e71c6ce9245722530f0a72a3ef4dd7c086ad5adba7b7469f8ea0",
+        "size": 61893
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.4.zip",
@@ -592,6 +592,47 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 308,
+      "datum": "2026-12-25",
+      "titel": "Drucken, Diagramme und KI-Applikationen",
+      "punkte": [
+        {
+          "titel": "Lange Beträge in Diagrammen",
+          "text": "Die Summe in einem Ring ragt nicht mehr über den Rand, und lange Beträge in Kennzahlen bleiben in einer Zeile.",
+          "bild": "lange-betraege.webp",
+          "bildtext": "Links bisher, rechts neu: Die Summe passt in die Mitte des Rings.",
+          "beispiel": "Zeig mir das Kreditvolumen je Branche als Ringdiagramm mit der Summe in der Mitte."
+        },
+        {
+          "titel": "Deine Frage bleibt, wie du sie schreibst",
+          "text": "Startest du eine Tiefenrecherche oder ein Expertengremium, steht im Chat genau das, was du eingegeben hast.",
+          "bild": "recherche-start.webp",
+          "bildtext": "Eine Tiefenrecherche, gestartet mit »/tiefenrecherche« und der Frage.",
+          "schritte": [
+            "Im Chat »/tiefenrecherche« oder »/gremium« und deine Frage eingeben.",
+            "Den Kostenrahmen wählen, dann geht es los."
+          ],
+          "beispiel": "/tiefenrecherche Wie entwickeln sich die Bauzinsen in Österreich?"
+        },
+        {
+          "titel": "Drucken und als PDF sichern",
+          "text": "Am Rand stehen keine Adresse und kein Datum des Fensters mehr."
+        },
+        {
+          "titel": "KI-Applikationen",
+          "text": "Wird eine Auswertung fertig, während du woanders bist, siehst du die neuen Daten beim Zurückkommen. »Neu laden« ist dafür nicht mehr nötig."
+        },
+        {
+          "titel": "Belege als Tabelle",
+          "text": "Nach »Als Tabelle speichern« ist der Link zur Datei sofort zu sehen, auch bei einer langen Liste."
+        },
+        {
+          "titel": "Liniendiagramme in PowerPoint",
+          "text": "Die Achse hat jetzt runde Werte."
+        }
+      ]
+    },
     {
       "beta": 307,
       "datum": "2026-12-25",
@@ -1549,32 +1590,20 @@
           "text": "Ausgerechnete Angaben wie Wochentage oder Prozente rechnet Brain Agent beim Korrigieren nach, statt sie zu streichen."
         }
       ]
-    },
-    {
-      "beta": 264,
-      "datum": "2026-12-21",
-      "titel": "Korrigieren lassen",
-      "punkte": [
-        {
-          "titel": "Korrigieren lassen",
-          "text": "Hat eine Antwort Widersprüche oder Aussagen ohne Beleg, korrigiert Brain Agent auf Knopfdruck die Antwort und ihre Dateien – als Kopie »(korrigiert)«, das Original bleibt."
-        },
-        {
-          "titel": "Kommentare in PowerPoint und PDF",
-          "text": "»Gründlich prüfen« legt jetzt auch für PowerPoint und PDF eine Kopie mit den Befunden als Kommentare an."
-        },
-        {
-          "titel": "Prüfung läuft weiter",
-          "text": "Schreibst du schon die nächste Nachricht, wird die vorige Antwort trotzdem fertig geprüft."
-        },
-        {
-          "titel": "Vergleiche",
-          "text": "Ein Vergleich zweier Dokumente, der die Abweichung richtig benennt, gilt als belegt."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 308,
+      "highlights": [
+        "Ausdrucke und PDFs ohne Adresszeile am Rand.",
+        "Lange Beträge passen in Ringdiagramme und Kennzahlen.",
+        "KI-Applikationen zeigen beim Zurückkommen immer die neuesten Daten."
+      ],
+      "version": 129,
+      "bis": 308,
+      "datum": "2026-12-25"
+    },
     {
       "von": 307,
       "highlights": [
@@ -1797,5 +1826,5 @@
       ]
     }
   ],
-  "beta": 307
+  "beta": 308
 }
