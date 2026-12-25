@@ -46,7 +46,8 @@ VIEW_TIEFE = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "max_s"
               {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Teilfragen", "max_s": 20}, {"screenshot": "teilfragen"},
               {"scrolle_zu": "Quellen", "max_s": 20}]
 # »Empfehlung« is also in the text between; »Einzelmeinungen« is only in the view
-VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
+# only where to click: win-test's text recognition left the heading »Quellen« out for 20 s (Beta 304)
+VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Stärkster Einwand"], "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
                 {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Einzelmeinungen", "max_s": 20}, {"screenshot": "ansicht-unten"}]
 # the button in the title bar shows once the chat has had an Unter-Agent (setup/ui/unteragenten.js)
 BUTTON = [{"warte_auf_text": "Unter-Agenten", "max_s": 30}]
