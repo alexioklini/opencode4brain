@@ -531,6 +531,7 @@ Betreiber: »mach alles«. Gebaut:
   als Zahl bis zum Chip; Befunde nach Quelldatei gruppiert, Aussagen eines geschriebenen Berichts
   unter dieser Datei mit Fundstelle; höchstens 60 gezeichnet, »Weitere anzeigen«; Klick bringt den
   Satz im Chat in Sicht. 500 Befunde: unter 150 ms.
+- **Nach dem Speichern** steht der Link zur Datei (oder der Grund, warum nicht) im Blick, auch bei langer Liste (seit Beta 308).
 - **Export:** »Als Tabelle speichern« → »Belege <Chat-Titel> <Datum>.xlsx« im Ordner des Chats (Go,
   ohne Python): Antwort, Zeit, Aussage, Status, Zitat, Quelle, Fundstelle, auch, Hinweis. Die Werte
   wie im Popover: das Belege-Protokoll hält Klartext, weil das Plugin die Platzhalter vor dem

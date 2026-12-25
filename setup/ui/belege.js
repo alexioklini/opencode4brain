@@ -564,7 +564,12 @@ function belPopDraw(again) {
       belState.exported[chatID] = { path: res.path, name: res.name };
     }).catch(function (e) {
       belState.exported[chatID] = { error: 'Nicht gespeichert: ' + e.message };
-    }).then(function () { belPopDraw(true); });
+    }).then(function () {
+      belPopDraw(true);
+      // the link (or why there is none) comes below the button: under the edge in a long list (win-test, Beta 307)
+      var done = belState.pop && belState.pop.chatID === chatID && document.querySelector('#popup.bel-pop .bel-export');
+      if (done && done.lastElementChild) done.lastElementChild.scrollIntoView({ block: 'nearest' });
+    });
   });
   Array.prototype.forEach.call(pop.querySelectorAll('[data-f]'), function (x) {
     x.onclick = function () {

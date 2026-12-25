@@ -128,7 +128,12 @@
     return f.data && f.mime ? 'data:' + f.mime + ';base64,' + f.data : '';
   }
   // the note on the saved attachments is for the model only (chat_anhaenge.go)
-  function userShown(text) { return String(text).replace(/\s*<brain-anhaenge>[\s\S]*?<\/brain-anhaenge>\s*$/, ''); }
+  // A command arrives written out for the model (src/tiefe.js, src/belege.js): shown is what the person typed.
+  function userShown(text) {
+    return String(text).replace(/\s*<brain-anhaenge>[\s\S]*?<\/brain-anhaenge>\s*$/, '')
+      .replace(/^\s*<!-- opencode4brain: tiefe -->\s*Lade den Skill »(tiefenrecherche|gremium)« und folge ihm für diese Frage:[ \t]*/, '/$1 ')
+      .replace(/^\s*<!-- opencode4brain: (?:tiefe|belege) -->\s*/, '');
+  }
   function isPicture(uri) { return /^data:image\/(png|jpe?g|gif|webp);/i.test(String(uri || '')); }
   function pictureHtml(uri, name) {
     return '<img class="cv-img" src="' + esc(uri) + '" alt="' + esc(base(name || 'Bild')) + '" title="' + esc(base(name || '')) + '">';

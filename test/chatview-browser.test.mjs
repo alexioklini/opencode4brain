@@ -496,6 +496,8 @@ test("window: popover with many findings – chips, problems open, belegt folded
     await page.click("#bel-export")
     await page.waitForSelector("#popup .bel-export a.bel-file", { timeout: 4000 })
     assert.equal(await page.$eval("#popup .bel-export a", (e) => e.textContent), "Belege Kreditportfolio 2026-12-21.xlsx")
+    // in sight without scrolling: it comes below the button (win-test, Beta 307)
+    await page.waitForFunction(() => { const a = document.querySelector("#popup .bel-export a").getBoundingClientRect(), p = document.querySelector("#popup").getBoundingClientRect(); return a.bottom <= p.bottom + 1 && a.top >= p.top }, null, { timeout: 4000 })
     // 500 findings: drawn fast, at most 60 at a time
     srv.windowEvent("belege", { sessionID: "ses_a1", entry: MANY(500, Date.now() + 9000) })
     await page.waitForFunction(() => /500 von|481 von/.test((document.querySelector("#popup .bel-cover") || {}).textContent || ""), null, { timeout: 4000 })
@@ -1003,5 +1005,26 @@ test("chat view: an unchecked content marks »Nicht verwenden«; stopping the ch
     await page.waitForFunction(() => !document.querySelector(".cv-frage"), null, { timeout: 4000 })
     const stopped = said.findIndex((x) => x.includes("/interrupt")), no = said.findIndex((x) => x.includes("inh-m1") && x.includes('"nein"'))
     assert.ok(stopped >= 0 && no > stopped, JSON.stringify(said).slice(0, 600))
+  } finally { srv.close(); await b.close() }
+})
+
+test("chat view: a command shows what the person typed, not the text written out for the model (win-test, Beta 307)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const user = (id, text) => ({ id, type: "user", text, time: { created: 1 } })
+    srv.set({ messages: [
+      user("msg_001", "<!-- opencode4brain: tiefe -->\nLade den Skill »tiefenrecherche« und folge ihm für diese Frage: Wie stehen die Zinsen?\n"),
+      user("msg_002", "<!-- opencode4brain: tiefe -->\nLade den Skill »gremium« und folge ihm für diese Frage: Fix oder variabel?"),
+      user("msg_003", "<!-- opencode4brain: belege -->\nbericht.docx"),
+      user("msg_004", "Was heißt <!-- opencode4brain: tiefe --> in dieser Datei?"),
+    ] })
+    const page = await b.newPage()
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_custom`)
+    await page.waitForFunction(() => document.querySelectorAll(".cv-user .cv-bubble").length === 4, null, { timeout: 8000 })
+    assert.deepEqual(await page.$$eval(".cv-user .cv-bubble", (l) => l.map((e) => e.textContent.trim())),
+      ["/tiefenrecherche Wie stehen die Zinsen?", "/gremium Fix oder variabel?", "bericht.docx", "Was heißt <!-- opencode4brain: tiefe --> in dieser Datei?"])
   } finally { srv.close(); await b.close() }
 })
