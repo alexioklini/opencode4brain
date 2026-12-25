@@ -223,6 +223,10 @@ func TestDeleteChatEmptiesItsOwnFolder(t *testing.T) {
 	_, made, changed, own := w.files(t)
 	os.Remove(changed)
 	os.Remove(own)
+	// Finder was here: its file is none of the user's
+	if err := os.WriteFile(filepath.Join(w.chatDir, ".DS_Store"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.srv.deleteChat("ses_chat", chatDeleteHow{Work: true, Results: true}); err != nil {
 		t.Fatal(err)
 	}

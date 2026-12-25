@@ -21,12 +21,15 @@ The ways (as the app itself does it):
   Automationen      app  GET automations · POST automations/delete (managed = IT: stays)
   Einreichungen     app  POST router GET /submissions/mine, POST /submissions/<id>/withdraw
   Chats             opencode service (service.json, as the app's oc()): GET/DELETE /api/session
+  Chat-Ordner       ~/Brain Agent/Chats/<date time>, once no chat is left: the app takes a chat's
+                    folder with it, the service does not (1519 folders on mac-test, Beta 304)
   PII               PII service with nutzer.key: /v1/review/pending + resolve, /v1/sessions +
                     DELETE /v1/sessions/<id>, /v1/decisions/reset-matching, /v1/column-rules
 """
 import base64
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -39,6 +42,8 @@ import wissen_listen
 
 USERS = {"mac": "abnahme-mac", "windows": "abnahme-win"}
 WRONG_USER = 3
+# the names the app gives (setup/basisordner.go, chatFolderName)
+CHAT_FOLDER = re.compile(r"^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d( \(\d+\))?$")
 
 
 class Unreachable(Exception):
@@ -136,11 +141,12 @@ class Kind:
 
 
 class Cleanup:
-    def __init__(self, app_factory, device, out, platform=None, sleep=time.sleep, guest=None, say=None, config=None):
+    def __init__(self, app_factory, device, out, platform=None, sleep=time.sleep, guest=None, say=None, config=None, chats_home=None):
         self.app_factory, self.dev, self.out = app_factory, device, out
         self.config = config if config is not None else runner.config_dir()
         self.platform = platform or runner.PLATFORM
         self.sleep = sleep
+        self.chats_home = chats_home or os.path.join(os.path.expanduser("~"), "Brain Agent", "Chats")
         self.guest = guest if guest is not None else runner.guest_folder()
         self.lines = []
         self.say = say or (lambda line: print(line, flush=True))
@@ -231,6 +237,7 @@ class Cleanup:
         self.pii_data(chats + ["uebersetzung-" + j for j in jobs])
         self.sleep(2)  # the app takes commands and automations off in the background
         self.verify()
+        self.chat_folders()
         left, errors = [], []
         for k in self.kinds.values():
             self._out(k.line())
@@ -484,6 +491,29 @@ class Cleanup:
             if k.errors:
                 break
         return ids
+
+    def chat_folders(self):
+        """The folders the app made for chats, only when the service says that no chat is left."""
+        chats = self.kind("Chats")
+        if chats.left or chats.errors:
+            return
+        k = self.kind("Chat-Ordner")
+        try:
+            names = sorted(os.listdir(self.chats_home))
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            k.errors.append("Liste: %s" % error)
+            return
+        for name in names:
+            path = os.path.join(self.chats_home, name)
+            if not CHAT_FOLDER.match(name) or os.path.islink(path) or not os.path.isdir(path):
+                continue
+            try:
+                self._remove(path)
+                k.deleted += 1
+            except OSError as error:
+                k.errors.append("%s: %s" % (name, error))
 
     # -- the PII service: everything of this user
     def _pii(self, k, what, method, path, body=None):

@@ -123,7 +123,8 @@ class World:
         path = url[len(OC_URL):]
         if method == "GET":
             return 200, {"data": [] if "archived=true" in path else list(self.sessions.values())}
-        self.sessions.pop(path.rsplit("/", 1)[1], None)
+        if path.rsplit("/", 1)[1] not in self.stuck:
+            self.sessions.pop(path.rsplit("/", 1)[1], None)
         return 200, {"data": True}
 
 
@@ -140,7 +141,8 @@ class Cleanup(unittest.TestCase):
         dev = aufraeumen.Device(http=world.http, pii_url=PII_URL, pii_key=USER_KEY, oc_url=OC_URL, oc_password=OC_PASSWORD)
         lines = []
         c = aufraeumen.Cleanup(lambda: world, dev, self.out, platform=platform, sleep=lambda s: None,
-                               guest=self.guest, say=lines.append, config=config or os.path.join(self.out, "config"))
+                               guest=self.guest, say=lines.append, config=config or os.path.join(self.out, "config"),
+                               chats_home=os.path.join(self.out, "Chats"))
         code = c.run()
         with open(os.path.join(self.out, "aufraeumen", "bericht.txt"), encoding="utf-8") as f:
             report = f.read()
@@ -199,6 +201,21 @@ class Cleanup(unittest.TestCase):
         for secret in (USER_KEY, OC_PASSWORD, "Erika Musterfrau"):
             self.assertNotIn(secret, report)
             self.assertNotIn(secret, "\n".join(lines))
+
+    def test_chat_folders_go_once_no_chat_is_left(self):
+        home = os.path.join(self.out, "Chats")
+        for name in ("2026-12-25 10.06.20", "2026-12-25 10.06.20 (2)", "Eigenes"):
+            os.makedirs(os.path.join(home, name, ".opencode"))
+        with open(os.path.join(home, "2026-12-25 10.06.20", "bericht.md"), "w") as f:
+            f.write("x")
+        world = World()
+        world.stuck.add("ses_1")
+        self.run_with(world)
+        self.assertEqual(len(os.listdir(home)), 3, "a chat is left: its folder may be one of these")
+        code, lines, _ = self.run_with(World())
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertEqual(os.listdir(home), ["Eigenes"])
+        self.assertTrue(any(l.startswith("Chat-Ordner: 2 gelöscht, 0 übrig") for l in lines))
 
     def test_busy_file_is_tried_again(self):
         # Windows: a file the app still holds cannot be deleted for a moment

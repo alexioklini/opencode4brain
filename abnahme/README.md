@@ -128,6 +128,7 @@ Dann geht alles dieses Nutzers (`lib/aufraeumen.py`):
 | Automationen | App `automations/delete` (die der IT bleiben) |
 | Einreichungen | App `router` → `/submissions/<id>/withdraw` (nur offene) |
 | Chats | opencode-Dienst (`service.json`) `DELETE /api/session/<id>`, auch archivierte |
+| Chat-Ordner | `~/Brain Agent/Chats/<Datum Uhrzeit>` samt Inhalt, erst wenn kein Chat mehr da ist (der Dienst lässt sie liegen, nur die App nimmt sie beim Löschen mit); anders benannte Ordner bleiben |
 | Reste abgebrochener Fälle | `aufraeumen_reste` eines Bereichs, vor allem anderen: erfundene Zugangsdaten (`tambas`), Testdaten in Outlook/Mail (`mail-kalender`), Testschalter »Chats aufräumen«, Liste »Behalten« und Papierkorb-Einträge (`loeschen`) |
 | PII | PII-Dienst mit `nutzer.key`: offene Prüfungen schließen, `DELETE /v1/sessions/<id>` (gelistete und jeder gelöschte Chat bzw. `uebersetzung-<Auftrag>`), `POST /v1/decisions/reset-matching`, eigene Spaltenregeln |
 

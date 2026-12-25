@@ -278,9 +278,24 @@ func countFiles(dir string) int {
 	return n
 }
 
-// removeIfEmpty removes dir when it holds no file (only empty folders, also .opencode).
+// folderLitter: what Finder and Explorer put into a folder somebody looked at – no file of the user.
+var folderLitter = map[string]bool{".ds_store": true, "desktop.ini": true, "thumbs.db": true}
+
+// removeIfEmpty removes dir when it holds no file (only empty folders, also .opencode, and what
+// Finder and Explorer leave: one .DS_Store kept the folder of a deleted chat, mac-test, Beta 304).
 func removeIfEmpty(dir string) {
-	if countFiles(dir) == 0 {
+	empty := true
+	err := filepath.Walk(dir, func(_ string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && !folderLitter[strings.ToLower(info.Name())] {
+			empty = false
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if err == nil && empty {
 		_ = os.RemoveAll(dir)
 	}
 }
