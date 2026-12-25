@@ -2963,9 +2963,9 @@ Chat nie, sie bleiben Links. Dem Modell wird dazu nichts gesagt (Betreiber, 24.1
 als Text ordnen Diagramm, Tabelle und Filter nach dem Kalender statt nach dem Alphabet – nur wenn alle Werte der Spalte von derselben Art sind, sonst wie
 bisher. Linien zeigen solche Achsen ganz (nicht nur die 14 größten Werte). Ein JSON-Fehler nennt neben Zeile und Spalte den Text davor.
 
-**Summenzeile der Vorlage (ab Plugin 0.36.42, `excel.py`).** Eine Tabelle `aus` einer Datei übernimmt deren Summenzeile nicht als Datensatz. Hat die neue
+**Summenzeile der Vorlage (ab Plugin 0.36.43, `excel.py`).** Eine Tabelle `aus` einer Datei übernimmt deren Summenzeile nicht als Datensatz. Hat die neue
 Tabelle keine eigene `summe`, steht in der Ausgabe »nicht übernommen aus …: die Summenzeile der Vorlage«.
 
-**Aufträge der Tiefenrecherche (ab Plugin 0.36.42, `src/tiefe.js`).** opencode nennt dem Modell nur seine eigenen Helfer (unsere sind `hidden`). Ein Auftrag mit
+**Aufträge der Tiefenrecherche (ab Plugin 0.36.43, `src/tiefe.js`).** opencode nennt dem Modell nur seine eigenen Helfer (unsere sind `hidden`). Ein Auftrag mit
 »Budget: …« und »Datei: …/tiefe/teil-1.json« an `general` oder `explore` geht deshalb an `rechercheur`; sonst galten weder Kostenrahmen noch Vorgaben
 (win-test, Beta 301). Andere Aufträge bleiben, wie sie sind.

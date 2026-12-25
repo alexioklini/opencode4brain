@@ -971,6 +971,7 @@ def load(folder, name, sheet=None):
 
 
 LOADED = {}
+LEFT_OUT = {}    # file → its total rows that were not taken over (report names them)
 
 
 def load_one(folder, name, sheet=None):
@@ -990,7 +991,7 @@ def read_table(path, sheet=None):
     head = [(k, str(v).strip()) for k, v in enumerate(rows[at]) if v not in (None, "")]
     body = [i for i in range(at + 1, len(rows)) if any(rows[i][k] not in (None, "") for k, _ in head if k < len(rows[i]))]
     while body and is_total(next((rows[body[-1]][k] for k, _ in head if k < len(rows[body[-1]]) and rows[body[-1]][k] not in (None, "")), None)):
-        body.pop()                                                          # a total row is no record
+        LEFT_OUT.setdefault(str(path), []).append(rows[body.pop()])           # a total row is no record
     cols, values, seen = [], {}, {}
     for k, title in head:
         seen[title.lower()] = seen.get(title.lower(), 0) + 1
@@ -1548,6 +1549,13 @@ def report(target, book, bad, done=()):
         side.parent.mkdir(parents=True, exist_ok=True)
         side.write_text("\n".join([f"# Werte aus {target.name}", ""] + long), encoding="utf-8")
         print(f"Werte der Tabellen zum Lesen mit read: {side}")
+    for t in book.tables:                                              # »unverändert übernommen« was said of a table without its total row
+        names = t.spec.get("aus")
+        for name in names if isinstance(names, list) else [names]:
+            if isinstance(name, str) and book.find(name) in (None, t) and not t.spec.get("summe"):
+                for row in LEFT_OUT.get(str(source(book.folder, name)), []):
+                    print(f"nicht übernommen aus {Path(name).name}: die Summenzeile der Vorlage (Tabelle {t.name} hat keine)")
+                    break
     for b in bad[:5]:
         print("warning: " + b)
     if len(bad) > 5:
