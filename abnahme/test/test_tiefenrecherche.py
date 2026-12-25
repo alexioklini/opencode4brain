@@ -249,6 +249,24 @@ class Checks(Base):
         self.assertIn("Liste nach »Beendete entfernen«", " ".join(self.judge("unteragenten-fenster").reasons))
 
 
+    def test_the_agent_that_ran_counts_not_the_name_the_model_wrote(self):
+        # plugin 0.36.43 sends an order of the skill for »general« to our helper; opencode keeps the model's
+        # name in the call (win-test, Beta 302). »Beendete entfernen« deletes the session before the check.
+        for ran, ok in (("rechercheur", True), ("general", False)):
+            self.research()
+            self.chats["c1"] = [turn(msg(SKILL_T, COST), msg(CARD_T), msg(task("general", "Budget: 0,05 €\nDatei: x", "läuft", sid="k1")),
+                                     msg(text=VIEW, final=True))]
+            self.kids, self.listed = [], []
+            os.makedirs(F.M.root(), exist_ok=True)
+            with open(F.helpers_file(), "w", encoding="utf-8") as f:
+                json.dump({"c1": {"k1": ran}}, f)
+            reasons = " ".join(self.judge("unteragenten-fenster").reasons)
+            self.assertEqual("Unter-Agent rechercheur" not in reasons, ok, ran)
+        # nothing written down: the name in the call, as before
+        os.remove(F.helpers_file())
+        self.assertIn("Unter-Agent rechercheur", " ".join(self.judge("unteragenten-fenster").reasons))
+
+
 class Background(Base):
     def test_after_results_needs_idle_after_the_last_result(self):
         saved = F.M.messages

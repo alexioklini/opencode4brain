@@ -83,10 +83,23 @@ def part_output(st):
     return out
 
 
+def helpers_file():
+    return os.path.join(M.root(), "helfer.json")
+
+
+def ran_as(chat):
+    """Session -> agent of the chat's helpers, as opencode runs them. Written down when their results
+    are in (gui_warte): »Beendete entfernen« deletes the sessions before the check."""
+    known = (read_json(helpers_file())[0] or {}).get(chat) or {}
+    return dict(known, **{s["id"]: s.get("agent") or "" for s in children(chat) if s.get("id")})
+
+
 def task_calls(chat):
     """Every task call of the chat: the agent, the prompt, the result, the helper's session and the
-    assistant message it came in (calls of one message ran together)."""
-    out = []
+    assistant message it came in (calls of one message ran together). The agent is the one the helper
+    really ran as: opencode keeps the name the model wrote (»genannt«), also when the plugin sent the
+    order to another one (»general« → »rechercheur«, plugin 0.36.43)."""
+    out, real = [], ran_as(chat)
     for nr, t in enumerate(M.turns(chat), 1):
         for i, m in enumerate(t["assistant"]):
             for p in M.parts(m):
@@ -97,9 +110,10 @@ def task_calls(chat):
                 st = p.get("state") if isinstance(p.get("state"), dict) else {}
                 inp = st.get("input") if isinstance(st.get("input"), dict) else {}
                 meta = st.get("metadata") if isinstance(st.get("metadata"), dict) else {}
-                out.append({"turn": nr, "message": "%d/%d" % (nr, i), "agent": str(inp.get("subagent_type") or inp.get("agent") or ""),
+                named, session = str(inp.get("subagent_type") or inp.get("agent") or ""), meta.get("sessionId") or meta.get("sessionID") or ""
+                out.append({"turn": nr, "message": "%d/%d" % (nr, i), "agent": real.get(session) or named, "genannt": named,
                             "prompt": str(inp.get("prompt") or ""), "output": part_output(st), "status": st.get("status"),
-                            "session": meta.get("sessionId") or meta.get("sessionID") or ""})
+                            "session": session})
     return out
 
 
@@ -165,8 +179,8 @@ def evidence(rep, chat):
 
 
 def show_calls(rep, calls):
-    lines = ["%s  %-24s %s  %s" % (c["message"], c["agent"] or "?", (c["prompt"].splitlines() or [""])[0][:60], c["status"] or "")
-             for c in calls]
+    lines = ["%s  %-24s %s  %s%s" % (c["message"], c["agent"] or "?", (c["prompt"].splitlines() or [""])[0][:60], c["status"] or "",
+                                     "" if c.get("genannt", c["agent"]) == c["agent"] else "  (das Modell nannte »%s«)" % c["genannt"]) for c in calls]
     rep.block("Unter-Agenten im Chat (task)", runner.mask("\n".join(lines) or "(keine)"))
 
 
@@ -237,6 +251,8 @@ def gui_warte(app, rep, fall, prev, n):
         ts = M.turns(chat)
         running = any(a.get("running") for a in agents)
         if not running and ts and M.turn_done(ts[-1]) and (not seen or after_results(chat)):
+            with open(helpers_file(), "w", encoding="utf-8") as f:
+                json.dump({chat: {s["id"]: s.get("agent") or "" for s in children(chat) if s.get("id")}}, f)
             if seen:
                 rep.step("Runde %d: Ergebnis der Helfer angekommen (%d Runden im Chat)" % (n, len(ts)))
             return
