@@ -2,6 +2,13 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 304,
+      "highlights": [
+        "Der Chat fragt nach, bevor er eine vorhandene Datei durch eine Kopie ersetzt.",
+        "Schreibt der Chat bei »Gründlich prüfen« nach, arbeitet derselbe Prüfer weiter."
+      ]
+    },
+    {
       "von": 302,
       "highlights": [
         "Monate, Wochentage und Quartale stehen in Diagrammen und Tabellen in der richtigen Reihenfolge.",
@@ -182,6 +189,29 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 304,
+      "datum": "2026-12-25",
+      "titel": "Rückfrage vor dem Überschreiben",
+      "punkte": [
+        {
+          "titel": "Rückfrage vor dem Überschreiben",
+          "text": "Will der Assistent eine Datei, die schon da war, durch eine Kopie ersetzen, fragt er dich vorher."
+        },
+        {
+          "titel": "»Gründlich prüfen« bleibt beim Prüfer",
+          "text": "Schreibt der Chat dem Prüfer noch einmal, arbeitet dieser weiter und wird nicht mehr durch einen anderen Helfer ersetzt."
+        },
+        {
+          "titel": "Diagramme mit den richtigen Werten",
+          "text": "Ein Diagramm wie »Umsatz je Monat« zeigt den Umsatz auch dann, wenn die Wertspalte nicht eigens angegeben ist."
+        },
+        {
+          "titel": "Summenzeile auch bei »alle Blätter«",
+          "text": "Eine unveränderte Kopie behält ihre Summenzeile auch, wenn alle Blätter übernommen werden."
+        }
+      ]
+    },
     {
       "beta": 303,
       "datum": "2026-12-25",

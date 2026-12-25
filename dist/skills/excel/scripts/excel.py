@@ -546,6 +546,10 @@ class Table:
                 values = {c["titel"]: [other.value(c, i) for i in range(other.n)] for c in other.cols}
                 count = other.n
             else:
+                # »all sheets« of a file with one sheet is that sheet, without a column naming it
+                if s.get("blatt") == "*" and isinstance(s["aus"], str) and "quelle" not in json.dumps(self.book.spec, ensure_ascii=False, default=str).lower() \
+                        and len(read_sheet(source(self.book.folder, s["aus"]))[3]) < 2:
+                    s["blatt"] = None
                 base, values, count = load(self.book.folder, s["aus"], s.get("blatt"))
                 self.take_total(base, values, count)
             if s.get("nur"):
@@ -1581,7 +1585,7 @@ def report(target, book, bad, done=()):
         names = t.spec.get("aus")
         for name in names if isinstance(names, list) else [names]:
             if isinstance(name, str) and book.find(name) in (None, t) and not t.spec.get("summe"):
-                if any(LEFT_OUT.get((str(source(book.folder, name)), sheet)) for sheet in (t.spec.get("blatt"), None)):
+                if any(path == str(source(book.folder, name)) and t.spec.get("blatt") in (sheet, "*") for path, sheet in LEFT_OUT):
                     print(f"nicht übernommen aus {Path(name).name}: die Summenzeile der Vorlage (Tabelle {t.name} hat keine)")
     for b in bad[:5]:
         print("warning: " + b)

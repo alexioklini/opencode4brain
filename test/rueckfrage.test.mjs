@@ -9,7 +9,7 @@ import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
 const lib = vm.runInNewContext(read("zugang.js") + "\n" + read("postfach.js") + "\n" + read("programme.js") + "\n" + read("rueckfrage.js") +
-  "\n({ rueDecide, rueParse, rueKeep, rueTidy, zugVariables, zugSame })", { Buffer, Date })
+  "\n({ rueDecide, rueParse, rueKeep, rueTidy, rueOverwrites, rueOverwriteMessage, zugVariables, zugSame })", { Buffer, Date })
 
 const setup = () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rue-")))
@@ -104,4 +104,35 @@ test("too much to keep: the question stays", () => {
   fs.mkdirSync(big)
   for (let i = 0; i < 5002; i++) fs.writeFileSync(path.join(big, `f${i}`), "")
   assert.equal(decide(w, ["rm -r gross"], Date.now() + 60000), null)
+})
+
+test("copying over a file of the user is named (mac-test, Beta 303: cp over the template)", () => {
+  const w = setup()
+  const later = Date.now() + 60000
+  fs.writeFileSync(path.join(w.chat, "neu x.docx"), "neuer Stand")
+  fs.writeFileSync(path.join(w.chat, "gleich.docx"), "alt")
+  fs.mkdirSync(path.join(w.chat, "quelle"))
+  fs.writeFileSync(path.join(w.chat, "quelle", "a.txt"), "anders")
+  const same = (file) => lib.zugSame(path.join(w.chat, file))
+  const over = (command, since = later) => [...lib.rueOverwrites(command, { directory: w.chat, vars, fs, windows: false, places: [path.join(w.root, "tmp")], since })]
+  const report = [same("Bericht.docx")]
+  for (const command of ['cp "neu x.docx" Bericht.docx', "cp neu\\ x.docx ./Bericht.docx", `/bin/cp -f 'neu x.docx' "${w.chat}/Bericht.docx"`,
+    'cd voll && cp "../neu x.docx" ../Bericht.docx', 'ZIEL="Bericht.docx"\ncp "neu x.docx" "$ZIEL"', "python3 a.py\ncp gibt-es-noch-nicht.docx Bericht.docx",
+    'cp "$UNBEKANNT" Bericht.docx', `bash -c "cp Notiz.txt gleich.docx; cp quelle/a.txt Bericht.docx"`, 'Copy-Item "neu x.docx" -Destination Bericht.docx -Force',
+    'cp "neu x.docx" Bericht.docx 2>/dev/null || echo nein'])
+    assert.deepEqual(over(command), report, command)
+  assert.deepEqual(over("cp quelle/a.txt voll/"), [same("voll/a.txt")])
+  assert.deepEqual(over("cp quelle/*.txt voll"), [same("voll/a.txt")])
+  assert.deepEqual(over("cp -t voll quelle/a.txt"), [same("voll/a.txt")])
+  assert.deepEqual(over("cp -R quelle/ voll"), [same("voll/a.txt")])
+  assert.deepEqual(over("cp -R quelle/. voll"), [same("voll/a.txt")])
+  assert.equal(lib.rueOverwriteMessage(report, fs, false), "Brain Agent möchte die vorhandene Datei »Bericht.docx« überschreiben.")
+  assert.equal(lib.rueOverwriteMessage([same("Bericht.docx"), same("Notiz.txt")], fs, false), "Brain Agent möchte 2 vorhandene Dateien überschreiben: »Bericht.docx« und »Notiz.txt«.")
+  // nothing replaced, nothing lost, or not to be worked out: as before
+  for (const command of ['cp "neu x.docx" Kopie.docx', "cp Bericht.docx voll", "cp -R quelle voll", "cp -n quelle/a.txt Bericht.docx", "cp gleich.docx Bericht.docx",
+    "cp Bericht.docx Bericht.docx", 'cp a "$ZIEL"', "cd $WO && cp quelle/a.txt Bericht.docx", `cp quelle/a.txt ${w.work}/inspect.py`, "echo cp quelle/a.txt Bericht.docx",
+    "grep -c cp Bericht.docx", "cp", "cp Bericht.docx"])
+    assert.deepEqual(over(command), [], command)
+  // made in this chat
+  assert.deepEqual(over("cp quelle/a.txt Bericht.docx", Date.now() - 60000), [])
 })

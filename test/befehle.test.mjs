@@ -228,6 +228,40 @@ test("without the shell call noted, the commands opencode passed are joined", as
   assert.equal(sent[0].workdir, "/Users/[[PERSON_2]]/Projekt")
 })
 
+test("a copy over a file of the user is asked, also when the router allows it; kept where nobody is asked", async () => {
+  const kept = []
+  const deps = { overwrites: async (id, command) => ({ paths: /Vorlage/.test(command) ? ["/chat/vorlage.xlsx"] : [], message: "Brain Agent möchte die vorhandene Datei »Vorlage.xlsx« überschreiben." }),
+    keep: async (id, paths) => { kept.push(...paths) } }
+  const { check } = make([ALLOW], deps)
+  const free = shell("cp neu.xlsx Kopie.xlsx")
+  await check.evaluate(free)
+  assert.equal(free.effect, "allow")
+  const one = shell("cp neu.xlsx Vorlage.xlsx")
+  await check.evaluate(one)
+  assert.equal(one.effect, "ask")
+  assert.match(one.message, /»Vorlage.xlsx« überschreiben/)
+  assert.equal(kept.length, 0)
+  assert.equal(check.event({ type: "permission.asked", data: { id: "per_c", sessionID: "ses_1", action: "shell", resources: one.resources } }), true)
+  check.event({ type: "permission.replied", data: { sessionID: "ses_1", requestID: "per_c", reply: "always" } })
+  // »Immer erlauben« holds for the program; the replaced file is kept
+  const two = shell("cp andere.xlsx Vorlage.xlsx")
+  await check.evaluate(two)
+  assert.equal(two.effect, "allow")
+  assert.deepEqual(kept, ["/chat/vorlage.xlsx"])
+  // nobody there: it runs, the file is kept
+  const alone = make([ALLOW], { ...deps, attended: async () => false })
+  const three = shell("cp neu.xlsx Vorlage.xlsx")
+  await alone.check.evaluate(three)
+  assert.equal(three.effect, "allow")
+  assert.equal(kept.length, 2)
+  // the router asks or refuses anyway: one question with both sentences, a refusal stays one
+  const asks = make([ASK], deps)
+  const four = shell("cp neu.xlsx Vorlage.xlsx")
+  await asks.check.evaluate(four)
+  assert.equal(four.effect, "ask")
+  assert.match(four.message, /.+ Brain Agent möchte die vorhandene Datei/)
+})
+
 // The server half as built: who counts as »the chat with a user«, and what goes to the router.
 test("server: questions only in the agent Chat of a chat somebody looks at; elsewhere checked without; the router gets placeholders", async () => {
   const { execFileSync } = await import("node:child_process")

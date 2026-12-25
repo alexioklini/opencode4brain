@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.45",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.7::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -423,7 +423,7 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44": {
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.45": {
         "file": "opencode4brain-0.36.44.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.44/opencode4brain-0.36.44.zip",
         "sha256": "4c9c8a534b900405bedc83fcc9ec34cb1b5fbe9c7bb312eb974fea6797c6e087",
@@ -441,7 +441,7 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.7::path:ansichten": {
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.8::path:ansichten": {
         "file": "opencode-ansichten-1.1.7.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.7/opencode-ansichten-1.1.7.zip",
         "sha256": "33f97019a73b3038293e74660873ae4947f075ef87717193cd3a83cc9499fa7f",

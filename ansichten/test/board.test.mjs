@@ -438,3 +438,15 @@ test('quiz, steps, tabs and edit tables keep their state', () => {
   assert.equal(byClass(e.el, 'bb-bad').length, 1);
   assert.equal(e.state.values.korrekturen[4].wert, '355,28');
 });
+
+test('a chart without y: one row per x and the title names the column of numbers → that column', () => {
+  const page = (title, rows, extra) => ({ board: 1, title: 'T', data: { d: { columns: { m: 'text', umsatz: 'money', kosten: 'money' }, rows } },
+    layout: [{ type: 'chart', kind: 'bar', title, x: 'd.m', ...extra }] });
+  const once = [{ m: 'A', umsatz: 1111, kosten: 5 }, { m: 'B', umsatz: 2222, kosten: 6 }];
+  const text = (p) => { const { el } = draw(p); return el.textContent; };
+  assert.match(text(page('Umsatz je Filiale', once)), /€/);
+  assert.doesNotMatch(text(page('Je Filiale', once)), /€/, 'no column named: counted as before');
+  assert.doesNotMatch(text(page('Umsatz und Kosten', once)), /€/, 'two named: counted');
+  assert.doesNotMatch(text(page('Umsatz je Filiale', once, { agg: 'count' })), /€/, 'counting asked for');
+  assert.doesNotMatch(text(page('Umsatz je Filiale', once.concat([{ m: 'A', umsatz: 3333, kosten: 1 }]))), /€/, 'several rows per x: counted');
+});

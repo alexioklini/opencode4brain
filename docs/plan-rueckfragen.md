@@ -41,6 +41,9 @@ Der Agent Chat fragt vor Löschen und Verschieben (Manifest, Beta 166). Der Hook
    5000 Dateien je Befehl; mehr, ein nicht auflösbares Muster oder eine Variable → Rückfrage bleibt.
    Der Papierkorb hält 30 Tage (das Plugin räumt beim Start auf).
 
+**Ergänzt am 25.12.2026 (Betreiber, Plugin 0.36.45):** Kopieren über eine vorhandene Datei des Nutzers wird
+gefragt (`rueOverwrites`); ohne Nutzer und nach »Immer erlauben« kommt die ersetzte Datei in den Papierkorb.
+
 Bleibt eine Rückfrage, dann nur noch für: Befehle, die opencode nicht zerlegen konnte, `cd` in derselben
 Zeile, Variablen und Muster über mehrere Ordner, sehr große Löschungen, `find … -delete`, `git clean`.
 

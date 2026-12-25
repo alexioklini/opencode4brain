@@ -1522,6 +1522,25 @@
   }
 
   // chartData: the rows grouped by x (and series), at most five series (the rest is »Weitere«).
+  // No y: the rows are counted. With one row per x every bar would be 1; when the title then names
+  // exactly one column of numbers (»Umsatz je Monat«, column umsatz), the chart shows that column
+  // (Canto, 2026-12-25). Judged on all rows, so that a filter never changes what is shown.
+  function titledNumbers(ctx, b, x, s) {
+    var rows = ctx.sets[x.ds].rows, seen = {}, all = ctx.sets[x.ds].columns;
+    var fold = function (t) { return String(t || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, ''); };
+    var title = fold(b.title);
+    if (rows.length < 2) return null;
+    for (var i = 0; i < rows.length; i++) {
+      var k = JSON.stringify([keyOf(rows[i][x.col]), s ? keyOf(rows[i][s.col]) : '']);
+      if (seen[k]) return null;
+      seen[k] = 1;
+    }
+    var cols = Object.keys(all).filter(function (c) {
+      return (all[c] === 'number' || all[c] === 'money' || all[c] === 'percent') && c !== x.col && !(s && c === s.col) && fold(c).length > 2 && title.indexOf(fold(c)) >= 0;
+    });
+    return cols.length === 1 ? resolve(ctx, x.ds + '.' + cols[0], x.ds) : null;
+  }
+
   function chartData(ctx, b) {
     var x = resolve(ctx, b.x, null);
     if (!x) throw new Error('x fehlt');
@@ -1529,6 +1548,7 @@
     if (b.y && !y) throw new Error('y fehlt');
     var s = b.series && b.kind !== 'donut' ? resolve(ctx, b.series, x.ds) : null;
     if (b.series && b.kind !== 'donut' && !s) throw new Error('series fehlt');
+    if (!y && !b.agg && !b.y) y = titledNumbers(ctx, b, x, s);
     var agg = b.agg || (y ? 'sum' : 'count');
     if (agg !== 'count' && !y) throw new Error('y fehlt');
     var col = y ? y.col : '';

@@ -511,6 +511,21 @@ const plugin = {
         // no change outside (mac-test, Beta 246: an openpyxl script in $TMPDIR/opencode was asked about)
         return list === null ? null : [...list, ...tempFolders.map((pfad) => ({ pfad, schreiben: true }))]
       },
+      // a copy command over a file of the user (rueckfrage.js); the folders released for writing
+      // are the user's too, only the model's own places are not
+      overwrites: async (sessionID, command, workdir) => {
+        const windows = process.platform === "win32"
+        const root = await chatFolder(sessionID)
+        if (!root) return null
+        const paths = rueOverwrites(command, { directory: workdir ? path.resolve(root, workdir) : root, root, vars: programVars, fs, windows, places: ownPlaces, since: await chatSince(sessionID) })
+        return { paths, message: paths.length ? rueOverwriteMessage(paths, fs, windows) : "" }
+      },
+      keep: async (sessionID, paths, command) => {
+        const windows = process.platform === "win32"
+        const size = { bytes: 0, files: 0 }
+        for (const one of paths) rueMeasure(one, fs, windows, size)
+        if (size.bytes <= RUE_MAX_BYTES && size.files <= RUE_MAX_FILES) rueKeep(paths, { fs, root: wastebasket, windows, sessionID, command })
+      },
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       log: (sessionID, entry) => {
         const { plain, ...rest } = entry
@@ -952,6 +967,8 @@ const plugin = {
         if (!decision) return
         if (decision.backup.length && !rueKeep(decision.backup, { fs, root: wastebasket, windows, sessionID: input.sessionID, command: (input.resources || []).join(" ; ") })) return
         input.effect = "allow"
+        // the same line may also copy over a file
+        await shellCheck.overwrite(input)
       })
     }
     async function lockCheck(input) {

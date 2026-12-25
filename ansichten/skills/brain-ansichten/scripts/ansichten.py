@@ -409,6 +409,7 @@ class Info:
     def __init__(self):
         self.datasets: dict[str, dict[str, str]] = {}
         self.inline: dict[str, bool] = {}
+        self.rows: dict[str, list] = {}  # the inline rows
         self.blocks = 0
         self.types: list[str] = []
 
@@ -481,7 +482,10 @@ class Checker:
             self.info.datasets[name] = types
             if "rows" in ds:
                 self.info.inline[name] = True
-                self.problems.extend(check_rows(name, types, ds["rows"], at + ".rows"))
+                found = check_rows(name, types, ds["rows"], at + ".rows")
+                self.problems.extend(found)
+                if not found:
+                    self.info.rows[name] = ds["rows"]
 
     # -- placeholders (not in Go)
 
@@ -582,6 +586,27 @@ class Checker:
             agg = b.get("agg") if isinstance(b.get("agg"), str) else ""
             if b.get("y") is None and agg != "" and agg != "count":
                 self.add("missing-required", at, "chart.y bei agg %s" % agg)
+            if b.get("y") is None and agg == "":
+                self.chart_of_ones(b, at)
+
+    def chart_of_ones(self, b, at):
+        """No y: the rows are counted. When every row has its own x, each bar is 1 and the numbers
+        beside it are not shown (Canto, 2026-12-25: turnover per month, all bars alike)."""
+        def split(ref):
+            if not isinstance(ref, str):
+                return "", ""
+            if "." not in ref:
+                having = [d for d, cols in self.info.datasets.items() if ref in cols]
+                return (having[0], ref) if len(having) == 1 else ("", "")
+            return tuple(ref.split(".", 1))
+        ds, x = split(b.get("x"))
+        series = b.get("series")
+        by = [x] if series is None else [x, series.split(".")[-1] if isinstance(series, str) else ""]
+        types, rows = self.info.datasets.get(ds, {}), self.info.rows.get(ds, [])
+        numbers = [c for c, t in types.items() if t in ("number", "money", "percent") and c not in by]
+        keys = {tuple(str(row.get(c)) for c in by) for row in rows}
+        if numbers and len(rows) > 1 and len(keys) == len(rows):
+            self.add("missing-required", at, "chart.y (Spalte mit Zahlen: %s); ohne y zählt chart die Zeilen, hier überall 1. Zählen gewollt: agg count" % ", ".join(numbers))
 
     def value(self, block, field, v, at, ds):
         fname, kind, _ = field

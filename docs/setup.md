@@ -896,6 +896,11 @@ Befehl; Dateinamen in ihrer Schreibweise) und lässt den Befehl dann zu – bis 
 je Befehl, 30 Tage aufbewahrt. Gefragt wird noch bei: Zeilen, die opencode nicht zerlegen konnte,
 `cd` in derselben Zeile, Variablen, Mustern über mehrere Ordner, mehr als den Grenzen, `find -delete`,
 `git clean`, mehreren Quellen in eine Datei.
+**Seit Beta 304 (Plugin 0.36.45)** fragt der Chat auch, bevor `cp`, `copy` oder `Copy-Item` eine Datei
+ersetzt, die schon vor dem Chat da war (Betreiber, 25.12.2026; Anlass: auf mac-test ersetzte Lyric eine
+Vorlage). Nicht gefragt wird bei eigenen Dateien des Chats, gleichem Inhalt und Zeilen, deren Ziel sich nicht
+bestimmen lässt (dann wie bisher). Nach »Immer erlauben« und wo niemand antworten kann, wird die ersetzte
+Datei zuerst in den Papierkorb kopiert.
 Ein Sicherheitsgurt gegen Versehen, keine Sperre: Ein Skript, das selbst löscht
 (`python -c "os.remove(…)"`), fragt nicht. Nur `Chat`: spezialisierte Agenten, KI-Applikationen
 und alles, was ohne Nutzer läuft (Zeitpläne, »Automatisch aktualisieren«, zentrale Ausführung),
@@ -2962,6 +2967,10 @@ Chat nie, sie bleiben Links. Dem Modell wird dazu nichts gesagt (Betreiber, 24.1
 **Reihenfolge nach dem Kalender (ab Beta 302, Ansichten 1.1.7, `comparer` in `board.js`).** Monate (»Jänner«, »Mär 2026«), Wochentage und Quartale (»Q1 2027«)
 als Text ordnen Diagramm, Tabelle und Filter nach dem Kalender statt nach dem Alphabet – nur wenn alle Werte der Spalte von derselben Art sind, sonst wie
 bisher. Linien zeigen solche Achsen ganz (nicht nur die 14 größten Werte). Ein JSON-Fehler nennt neben Zeile und Spalte den Text davor.
+
+**Diagramm ohne Wertspalte (ab Beta 304, Ansichten 1.1.8, `titledNumbers` in `board.js`).** Ohne `y` zählt ein Diagramm die Zeilen. Hat jede Zeile ihr
+eigenes `x`, wären alle Balken 1. Nennt der Titel dann genau eine Zahlenspalte (»Umsatz je Monat«, Spalte `umsatz`), zeigt das Diagramm diese. Die
+Prüfung (`ansichten.py check`) meldet ein solches Diagramm als Fehler; gewolltes Zählen sagt `agg: "count"`.
 
 **Vorlage und Summenzeile (ab Plugin 0.36.44, `excel.py`).** Eine neue Datei überschreibt nie eine Datei, aus der sie liest (`datei` mit dem Namen der
 Vorlage wird abgelehnt; bis Beta 302 war die Vorlage danach verloren, mac-test 25.12.2026). Eine Tabelle, die nur `aus` einer Datei übernimmt, behält

@@ -179,6 +179,20 @@ class CommandLine(unittest.TestCase):
         self.assertIn("unknown-column a.y (layout[0].value)", r.stdout.decode())
         self.assertEqual(json.loads(r.stdout)["ok"], False)
 
+    def test_chart_of_ones(self):
+        def check(chart, rows):
+            page = self.write("b.json", json.dumps({"board": 1, "title": "T", "data": {"a": {"columns": {"m": "text", "umsatz": "money"}, "rows": rows}},
+                                                    "layout": [{"type": "chart", "kind": "bar", "title": "Umsatz", **chart}]}))
+            return run("check", page)
+        once = [{"m": "Jan", "umsatz": 5}, {"m": "Feb", "umsatz": 7}]
+        for x in ("a.m", "m"):
+            r = check({"x": x}, once)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("chart.y (Spalte mit Zahlen: umsatz)", r.stdout.decode())
+        self.assertEqual(check({"x": "a.m", "y": "umsatz"}, once).returncode, 0)
+        self.assertEqual(check({"x": "a.m", "agg": "count"}, once).returncode, 0)
+        self.assertEqual(check({"x": "a.m"}, once + [{"m": "Jan", "umsatz": 1}]).returncode, 0)
+
     def test_data_file(self):
         page = self.write("b.json", '{"board":1,"title":"T","data":{"a":{"columns":{"x":"number"}}},"layout":[{"type":"kpi","label":"K","value":"sum(a.x)"}]}')
         data = self.write("d.json", '{"a":[{"x":"eins"}]}')

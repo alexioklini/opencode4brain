@@ -240,3 +240,153 @@ function rueTidy(fs, root, now) {
     }
   }
 }
+
+// ---- copying over a file that is there (operator, 2026-12-25) ----------------------------------
+// `cp neu.xlsx Vorlage.xlsx` replaced the user's file without a word (mac-test, Beta 303). befehle.js
+// asks before; rueOverwrites names the files. What cannot be worked out (an unknown variable) counts
+// as nothing: the copy runs as it always did.
+const RUE_COPY = /^(cp|copy|copy-item|cpi)$/
+const RUE_NESTED = /^(bash|sh|zsh|powershell|pwsh|cmd)$/
+const RUE_COPY_MAX = 2000
+
+/** The commands of a line as lists of words: quotes, `\ `, line breaks, variables set in the line itself. */
+function rueCommands(text, windows) {
+  const s = String(text || "")
+  const set = {}
+  const out = []
+  let words = [], word = "", has = false, quote = ""
+  const end = () => { if (has) words.push(word); word = ""; has = false }
+  const close = () => {
+    end()
+    while (words.length && /^[a-z_]\w*=/i.test(words[0])) {
+      const cut = words[0].indexOf("=")
+      set[words[0].slice(0, cut)] = words[0].slice(cut + 1)
+      words.shift()
+    }
+    if (words.length) out.push(words)
+    words = []
+  }
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], next = s[i + 1]
+    if (quote && c === quote) { quote = ""; continue }
+    if (quote === "'") { word += c; continue }
+    if (c === "\\" && next !== undefined) {
+      if (next === "\n") { i++; continue }
+      if (quote ? '"\\$`'.includes(next) : !(windows && /[\w.]/.test(next))) { word += next; has = true; i++; continue }
+    }
+    if (c === "$") {
+      const name = /^\$(?:\{(\w+)\}|(\w+))/.exec(s.slice(i))
+      const key = name && (name[1] || name[2])
+      if (key && Object.hasOwn(set, key)) { word += set[key]; has = true; i += name[0].length - 1; continue }
+    }
+    if (quote) { word += c; continue }
+    if (c === "'" || c === '"') { quote = c; has = true; continue }
+    if (/[;\n\r|&()]/.test(c)) { close(); continue }
+    if (c === " " || c === "\t") { end(); continue }
+    word += c
+    has = true
+  }
+  close()
+  return out
+}
+
+/** The same content already: then nothing is lost. */
+function rueSameFile(a, b, fs, windows) {
+  try {
+    const one = fs.statSync(rueNative(a, windows)), two = fs.statSync(rueNative(b, windows))
+    if (one.ino && one.ino === two.ino && one.dev === two.dev) return true
+    if (one.size !== two.size || one.size > 50 * 1024 * 1024) return false
+    return fs.readFileSync(rueNative(a, windows)).equals(fs.readFileSync(rueNative(b, windows)))
+  } catch { return false }
+}
+
+/**
+ * The files (zugSame form) the copy commands of `command` would replace: there before the chat, not
+ * among the model's own things. `o`: as for rueDecide.
+ */
+function rueOverwrites(command, o, depth) {
+  const { directory, vars, fs, windows } = o || {}
+  if (!directory || !fs || !/\b(cp|copy|copy-item|cpi)\b/i.test(String(command || ""))) return []
+  let here = zugSame(directory)
+  const places = [zugSame(o.root || directory) + "/.opencode", ...((o.places || []).map(zugSame))]
+  const since = Number(o.since) || 0
+  const stat = (path) => { try { return fs.statSync(rueNative(path, windows)) } catch { return null } }
+  const found = new Set()
+  let steps = 0
+  const landing = (source, target) => {
+    if (++steps > RUE_COPY_MAX || source === target) return
+    const there = stat(target)
+    if (!there) return
+    const from = stat(source)
+    if (from && from.isDirectory()) {
+      let names = []
+      try { names = fs.readdirSync(rueNative(source, windows)) } catch {}
+      for (const name of names) landing(source + "/" + name.toLowerCase(), target + "/" + name.toLowerCase())
+      return
+    }
+    if (!there.isFile() || places.some((place) => zugInside(target, place))) return
+    const born = there.birthtimeMs > 0 ? there.birthtimeMs : there.ctimeMs
+    if (since && born >= since) return
+    if (!rueSameFile(source, target, fs, windows)) found.add(target)
+  }
+  const resolve = (word) => {
+    const expanded = zugExpand(zugSame(word), vars || {})
+    return !expanded && word !== "/" || /[`$%]|^~[^/]/.test(expanded) ? null : zugResolve(expanded, here)
+  }
+  for (const words of rueCommands(command, windows)) {
+    const name = progName(words[0])
+    if (RUE_CHANGE_DIR.test(name)) {
+      const to = words.slice(1).find((one) => !/^-/.test(one))
+      here = to && /^(cd|set-location|sl|chdir)$/.test(name) ? resolve(to) : null
+      if (!here) break
+      continue
+    }
+    if (RUE_NESTED.test(name) && !(depth > 1)) {
+      const at = words.findIndex((one, i) => i > 0 && /^(-[a-z]*c|-command|\/{1,2}c)$/i.test(one))
+      const inner = at < 0 ? "" : /^(bash|sh|zsh)$/.test(name) ? words[at + 1] : words.slice(at + 1).join(" ")
+      for (const one of rueOverwrites(inner, { ...o, directory: here, root: o.root || directory }, (depth || 0) + 1)) found.add(one)
+      continue
+    }
+    if (!RUE_COPY.test(name)) continue
+    let target = null, skip = false
+    const given = []
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i]
+      if (/^\d*[<>]/.test(word)) { if (/^\d*[<>]+$/.test(word)) i++; continue }
+      if (/^(-n|--no-clobber|-[a-z]*n[a-z]*)$/.test(word) && name === "cp") { skip = true; break }
+      if (/^(-t|--target-directory|-destination|-dest)$/i.test(word)) { target = words[++i]; continue }
+      if (/^--target-directory=/.test(word)) { target = word.slice(word.indexOf("=") + 1); continue }
+      if (RUE_PS_VALUE.test(word)) { i++; continue }
+      if (/^-/.test(word) || (name === "copy" && /^\/{1,2}-?[a-z]$/i.test(word))) continue
+      given.push(word)
+    }
+    if (skip) continue
+    if (target === null) target = given.pop()
+    const to = target && given.length ? resolve(target) : null
+    if (!to) continue
+    const there = stat(to)
+    const folder = Boolean(there && there.isDirectory())
+    for (const word of given) {
+      const source = resolve(word)
+      const files = source === null ? null : rueExpand(source, fs, windows)
+      if (files === null) {
+        // the source is unknown, the file it lands on is not
+        if (!folder) landing("", to)
+        continue
+      }
+      // `cp -r a/ b` on macOS and `a/.` anywhere: what is in the folder, not the folder itself
+      const inside = /[\\/]\.$/.test(word) || (!windows && /\/$/.test(word))
+      for (const file of files) landing(file, folder && !(inside && (stat(file) || { isDirectory() {} }).isDirectory()) ? to + "/" + file.split("/").pop() : to)
+    }
+  }
+  return [...found]
+}
+
+/** The sentence of the question. */
+function rueOverwriteMessage(paths, fs, windows) {
+  const names = paths.slice(0, 3).map((path) => "»" + rueRealCase(path, fs, windows).split("/").pop() + "«")
+  if (paths.length === 1) return `Brain Agent möchte die vorhandene Datei ${names[0]} überschreiben.`
+  const more = paths.length - names.length
+  const list = more ? names.join(", ") + " und " + more + " weitere" : names.slice(0, -1).join(", ") + " und " + names[names.length - 1]
+  return `Brain Agent möchte ${paths.length} vorhandene Dateien überschreiben: ${list}.`
+}

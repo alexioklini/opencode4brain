@@ -470,6 +470,9 @@ function befKey(command, workdir, writable) {
  *                                           ohneUnterordner}] or null); those with `schreiben` go to
  *                                           the router masked as `released` and count locally
  *   timeoutMs (5000)
+ *   overwrites(sessionID, command, workdir) (optional) → {paths, message}   files of the user a copy
+ *                                           command replaces (rueckfrage.js); keep(sessionID, paths,
+ *                                           command): into the wastebasket
  *   log(sessionID, entry) (optional)        each outcome for the chat's »Sicherheit« (sicherheit.js):
  *                                           {kind: "pruefung", outcome: lokal | erlaubt | rueckfrage |
  *                                           fehler, command, plain, reasons, model, cached}; `plain`:
@@ -541,6 +544,132 @@ function createBefehlspruefung(deps) {
     }
   }
 
+  async function judge(input) {
+    if (!input || input.action !== "shell" || input.effect !== "allow" || !input.sessionID) return
+    const resources = Array.isArray(input.resources) ? input.resources : []
+    if (!resources.length) return
+    let attended = false
+    try { attended = await deps.attended(input) } catch { attended = false }
+    // checked at all (option, router): without `active` only the chat with a user
+    let on = attended
+    if (deps.active) { try { on = Boolean(await deps.active(input)) } catch { on = false } }
+    const sessionID = String(input.sessionID)
+    const call = input.source && input.source.id ? calls.get(String(input.source.id)) : null
+    // an application opened for the user: asked, whatever the router check (operator 2026-12-22)
+    const opens = befOpensApp(call ? call.command : resources.join(" ; "), deps.trusted)
+    if (opens) {
+      const appKey = "app:" + opens.toLowerCase()
+      const appCommand = call ? call.command : resources.join(" ; ")
+      if (!attended) {
+        log(sessionID, { kind: "sperre", lock: "befehl", tool: "bash", reason: BEF_APP_REFUSED, unattended: true, command: appCommand, plain: true })
+        input.effect = "deny"
+        input.message = BEF_APP_REFUSED
+        return
+      }
+      if (remembered().has(appKey) || (allowed.has(sessionID) && allowed.get(sessionID).has(appKey))) {
+        log(sessionID, { outcome: "erlaubt-immer", command: appCommand, plain: true })
+        return
+      }
+      log(sessionID, { outcome: "rueckfrage", command: appCommand, plain: true, reasons: ["öffnet " + opens] })
+      input.effect = "ask"
+      input.message = "Brain Agent möchte das Programm »" + opens + "« öffnen."
+      bounded(pending, 1000)
+      pending.set(resourcesKey(sessionID, resources), { key: appKey, always: [appKey], findingId: "", command: "" })
+      return
+    }
+    if (!on || now() < offUntil) return
+    const alone = !attended
+    let directory = ""
+    try { directory = String((await deps.directory(sessionID)) || "") } catch {}
+    const command = call ? call.command : resources.join(" ; ")
+    const workdir = call && call.workdir ? (/^([a-z]:)?[\\/]/i.test(call.workdir) || !directory ? call.workdir : directory.replace(/[\\/]+$/, "") + "/" + call.workdir) : directory
+    let released = null
+    try { released = deps.released ? await deps.released(sessionID) : null } catch {}
+    const writable = befWritable(released)
+    if (befHarmless(command, workdir, deps.exists, deps.trusted, released, deps.home)) {
+      log(sessionID, { outcome: "lokal", command, plain: true })
+      return
+    }
+    const key = befKey(command, workdir, writable)
+    if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
+    // every program of it allowed always before, in any chat: through, without the router
+    // (harmless helpers beside it – `head`, `echo` … – need no »Immer« of their own: Beta 249,
+    // `curl --version | head -1; curl …; echo "exit=$?"` asked again after »Immer erlauben« for curl)
+    const always = befAlwaysKeys(command)
+    const mine = remembered()
+    if (always.some((program) => mine.has(program)) &&
+        always.every((program) => mine.has(program) || BEF_SAFE.has(befProgram(program)))) {
+      log(sessionID, { outcome: "erlaubt-immer", command, plain: true })
+      return
+    }
+    const known = cache.get(sessionID)
+    let result = known && known.get(key)
+    const fromCache = Boolean(result)
+    if (!result) {
+      // the router takes at most 20 folders
+      result = await ask(sessionID, command, workdir, alone, writable.slice(0, 20).map((f) => f.pfad))
+      if (result.decision === "off") { offUntil = now() + BEF_OFF_MS; return }
+      if (!result.failed) {
+        const own = per(cache, sessionID, () => new Map())
+        bounded(own, 200)
+        own.set(key, result)
+      }
+    }
+    const sent = typeof result.sent === "string"
+    const found = result.failed ? {} : { reasons: result.reasons || [], model: result.model || "", cached: fromCache || result.cached === true }
+    if (result.decision === "block") {
+      // refused: the model reads why, the user reads it in Brain Agent (sicherheit.js `meldung`)
+      const reason = befBlocked(result.reasons)
+      log(sessionID, { kind: "sperre", lock: "befehl", tool: "bash", reason, ...(alone ? { unattended: true } : { meldung: reason }), command: sent ? result.sent : command, plain: !sent, ...found })
+      input.effect = "deny"
+      input.message = reason
+      return
+    }
+    if (result.decision !== "off") {
+      log(sessionID, {
+        outcome: result.failed ? "fehler" : result.decision === "allow" ? "erlaubt" : "rueckfrage",
+        command: sent ? result.sent : command, plain: !sent, ...found, ...(alone ? { unattended: true } : {}),
+      })
+    }
+    // nobody to ask: it runs, the router has recorded its finding
+    if (result.decision === "allow" || result.decision === "off" || alone) return
+    input.effect = "ask"
+    input.message = result.failed ? BEF_FAILED : result.message || BEF_UNSURE
+    bounded(pending, 1000)
+    pending.set(resourcesKey(sessionID, resources), { key, always, findingId: result.findingId || "", command: sent ? result.sent : "" })
+  }
+
+  // A copy command that replaces a file of the user: asked, whatever the check above said (operator,
+  // 2026-12-25). »Immer erlauben« holds for the copy program; then, and where nobody is there to ask,
+  // the replaced file goes into the wastebasket first and the command runs.
+  async function overwrite(input) {
+    if (!deps.overwrites || !input || input.action !== "shell" || !["allow", "ask"].includes(input.effect) || !input.sessionID) return
+    const sessionID = String(input.sessionID)
+    const resources = Array.isArray(input.resources) ? input.resources : []
+    const call = input.source && input.source.id ? calls.get(String(input.source.id)) : null
+    const command = call ? call.command : resources.join(" ; ")
+    let found = null
+    try { found = await deps.overwrites(sessionID, command, call ? call.workdir : "") } catch {}
+    if (!found || !found.paths.length) return
+    if (input.effect === "ask") {
+      input.message = [input.message, found.message].filter(Boolean).join(" ")
+      return
+    }
+    let attended = false
+    try { attended = await deps.attended(input) } catch {}
+    const copies = befAlwaysKeys(command).filter((one) => /^(cp|copy|copy-item|cpi)$/.test(befProgram(one)))
+    const key = "copy:" + command
+    if (!attended || (copies.length && copies.every((one) => remembered().has(one))) || (allowed.has(sessionID) && allowed.get(sessionID).has(key))) {
+      try { await deps.keep(sessionID, found.paths, command) } catch {}
+      return
+    }
+    log(sessionID, { outcome: "rueckfrage", command, plain: true, reasons: ["überschreibt vorhandene Dateien"] })
+    input.effect = "ask"
+    input.message = found.message
+    bounded(pending, 1000)
+    pending.set(resourcesKey(sessionID, resources), { key, always: copies, findingId: "", command: "" })
+  }
+
   return {
     remember(input) {
       if (!input || !BEF_SHELL_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) return
@@ -550,99 +679,10 @@ function createBefehlspruefung(deps) {
       calls.set(String(input.id), { command: args.command, workdir: typeof args.workdir === "string" ? args.workdir : "" })
     },
     async evaluate(input) {
-      if (!input || input.action !== "shell" || input.effect !== "allow" || !input.sessionID) return
-      const resources = Array.isArray(input.resources) ? input.resources : []
-      if (!resources.length) return
-      let attended = false
-      try { attended = await deps.attended(input) } catch { attended = false }
-      // checked at all (option, router): without `active` only the chat with a user
-      let on = attended
-      if (deps.active) { try { on = Boolean(await deps.active(input)) } catch { on = false } }
-      const sessionID = String(input.sessionID)
-      const call = input.source && input.source.id ? calls.get(String(input.source.id)) : null
-      // an application opened for the user: asked, whatever the router check (operator 2026-12-22)
-      const opens = befOpensApp(call ? call.command : resources.join(" ; "), deps.trusted)
-      if (opens) {
-        const appKey = "app:" + opens.toLowerCase()
-        const appCommand = call ? call.command : resources.join(" ; ")
-        if (!attended) {
-          log(sessionID, { kind: "sperre", lock: "befehl", tool: "bash", reason: BEF_APP_REFUSED, unattended: true, command: appCommand, plain: true })
-          input.effect = "deny"
-          input.message = BEF_APP_REFUSED
-          return
-        }
-        if (remembered().has(appKey) || (allowed.has(sessionID) && allowed.get(sessionID).has(appKey))) {
-          log(sessionID, { outcome: "erlaubt-immer", command: appCommand, plain: true })
-          return
-        }
-        log(sessionID, { outcome: "rueckfrage", command: appCommand, plain: true, reasons: ["öffnet " + opens] })
-        input.effect = "ask"
-        input.message = "Brain Agent möchte das Programm »" + opens + "« öffnen."
-        bounded(pending, 1000)
-        pending.set(resourcesKey(sessionID, resources), { key: appKey, always: [appKey], findingId: "", command: "" })
-        return
-      }
-      if (!on || now() < offUntil) return
-      const alone = !attended
-      let directory = ""
-      try { directory = String((await deps.directory(sessionID)) || "") } catch {}
-      const command = call ? call.command : resources.join(" ; ")
-      const workdir = call && call.workdir ? (/^([a-z]:)?[\\/]/i.test(call.workdir) || !directory ? call.workdir : directory.replace(/[\\/]+$/, "") + "/" + call.workdir) : directory
-      let released = null
-      try { released = deps.released ? await deps.released(sessionID) : null } catch {}
-      const writable = befWritable(released)
-      if (befHarmless(command, workdir, deps.exists, deps.trusted, released, deps.home)) {
-        log(sessionID, { outcome: "lokal", command, plain: true })
-        return
-      }
-      const key = befKey(command, workdir, writable)
-      if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
-      // every program of it allowed always before, in any chat: through, without the router
-      // (harmless helpers beside it – `head`, `echo` … – need no »Immer« of their own: Beta 249,
-      // `curl --version | head -1; curl …; echo "exit=$?"` asked again after »Immer erlauben« for curl)
-      const always = befAlwaysKeys(command)
-      const mine = remembered()
-      if (always.some((program) => mine.has(program)) &&
-          always.every((program) => mine.has(program) || BEF_SAFE.has(befProgram(program)))) {
-        log(sessionID, { outcome: "erlaubt-immer", command, plain: true })
-        return
-      }
-      const known = cache.get(sessionID)
-      let result = known && known.get(key)
-      const fromCache = Boolean(result)
-      if (!result) {
-        // the router takes at most 20 folders
-        result = await ask(sessionID, command, workdir, alone, writable.slice(0, 20).map((f) => f.pfad))
-        if (result.decision === "off") { offUntil = now() + BEF_OFF_MS; return }
-        if (!result.failed) {
-          const own = per(cache, sessionID, () => new Map())
-          bounded(own, 200)
-          own.set(key, result)
-        }
-      }
-      const sent = typeof result.sent === "string"
-      const found = result.failed ? {} : { reasons: result.reasons || [], model: result.model || "", cached: fromCache || result.cached === true }
-      if (result.decision === "block") {
-        // refused: the model reads why, the user reads it in Brain Agent (sicherheit.js `meldung`)
-        const reason = befBlocked(result.reasons)
-        log(sessionID, { kind: "sperre", lock: "befehl", tool: "bash", reason, ...(alone ? { unattended: true } : { meldung: reason }), command: sent ? result.sent : command, plain: !sent, ...found })
-        input.effect = "deny"
-        input.message = reason
-        return
-      }
-      if (result.decision !== "off") {
-        log(sessionID, {
-          outcome: result.failed ? "fehler" : result.decision === "allow" ? "erlaubt" : "rueckfrage",
-          command: sent ? result.sent : command, plain: !sent, ...found, ...(alone ? { unattended: true } : {}),
-        })
-      }
-      // nobody to ask: it runs, the router has recorded its finding
-      if (result.decision === "allow" || result.decision === "off" || alone) return
-      input.effect = "ask"
-      input.message = result.failed ? BEF_FAILED : result.message || BEF_UNSURE
-      bounded(pending, 1000)
-      pending.set(resourcesKey(sessionID, resources), { key, always, findingId: result.findingId || "", command: sent ? result.sent : "" })
+      await judge(input)
+      await overwrite(input)
     },
+    overwrite,
     event(e) {
       const data = e && e.data
       if (!data) return false
