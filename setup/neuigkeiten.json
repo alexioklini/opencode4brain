@@ -7,7 +7,10 @@
         "Der Chat liest Mails als Datei (.msg und .eml) vollständig, auch angehängte Mails.",
         "Harmlose Auswertungen von Bildern werden nicht mehr gesperrt.",
         "Diagramme mit Jahren als Spalten zeigen in Word, PDF und PowerPoint die richtigen Werte."
-      ]
+      ],
+      "version": 127,
+      "bis": 306,
+      "datum": "2026-12-25"
     },
     {
       "von": 305,
