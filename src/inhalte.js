@@ -313,7 +313,12 @@ const INH_OCR_NOTE = /^((?:\d+: )?)> Mit Texterkennung gelesen: \d+ von \d+ Seit
  */
 function inhLook(item) {
   const text = String((item && item.text) || "")
-  if (item && item.art === "inhalt" && item.source === "datei") return text.replace(INH_OCR_NOTE, "$1")
+  if (item && item.art === "inhalt" && item.source === "datei") {
+    // opencode's first line names the file with its folders. A masked date in the chat's own folder
+    // (»…/Chats/[[DATE_OF_BIRTH_2]] 15.48.22/…«) made an invoice of one line an instruction (win-test, Beta 306;
+    // clef-flash: 0.78, without the folders nothing). The file's name may come from outside and stays.
+    return text.replace(/^Read file [^\n]*[\\/]([^\\/\n]*, lines \d+-\d+(?:\n|$))/, "Read file $1").replace(INH_OCR_NOTE, "$1")
+  }
   if (!item || item.art !== "inhalt" || item.source !== "werkzeug") return text
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""

@@ -358,7 +358,19 @@ function belCiteStatus(claim, sources) {
     }
     const stem = (f) => base(f).replace(/\.[a-z0-9]{1,5}$/, "")
     const read = (f) => known.has(base(f)) || [...known].some((k) => k.replace(/\.[a-z0-9]{1,5}$/, "") === stem(f))
-    if (!c.files.some(read)) return "ungelesen"
+    if (!c.files.some(read)) {
+      // a file the sentence is about, not from: »eigener Anhang: Frist.xlsx« stood in red though the mail that
+      // was read names it (both VMs, Beta 306). Its name must stand in a source; »laut …« and »(…)« still cite.
+      const text = String(claim || "")
+      const about = (f) => {
+        const name = f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        if (new RegExp("(?:laut|lt\\.|gemäß|gem\\.|quellen?:|siehe|vgl\\.|steht in|aus)\\s[^.;()]{0,60}" + name, "iu").test(text)) return false
+        const inside = new RegExp("\\(([^()]*)" + name + "[^()]*\\)", "iu").exec(text)
+        if (inside && !/anh[aä]ng|anlagen?\b|beigefügt/iu.test(inside[1])) return false
+        return (sources || []).some((s) => typeof s.text === "string" && s.text.toLowerCase().includes(f.toLowerCase()))
+      }
+      return c.files.every(about) ? "zitiert" : "ungelesen"
+    }
   }
   return "zitiert"
 }

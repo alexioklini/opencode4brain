@@ -1212,6 +1212,15 @@ test("quick check: a claim names its origin – zitiert, ungelesen, ohne (Beta 2
   assert.equal(s("Die Sitzung ist am 15.12.2026."), "ohne")
 })
 
+test("quick check: a file the sentence is about is no unread source when what was read names it (Beta 306)", () => {
+  const src = [{ id: "q0", name: "body.md", path: "/w/body.md", text: "## Angehängte Mail: Rückfrage zur Frist\n- **Anhänge:** Frist.xlsx\nDie Frist endet am 15. Jänner." }]
+  const s = (t) => lib.belCiteStatus(t, src)
+  assert.equal(s("Rückfrage zur Frist: Die Frist endet am 15. Jänner, eigener Anhang: Frist.xlsx"), "zitiert")
+  assert.equal(s("Dora Test schreibt zur Frist (Anhang: Frist.xlsx)."), "zitiert")
+  for (const cites of ["Die Frist endet am 15. Jänner (Frist.xlsx).", "Laut Frist.xlsx endet die Frist am 15. Jänner.", "Die Frist steht in Frist.xlsx, Blatt 1.",
+    "Eigener Anhang: Vertrag.pdf"]) assert.equal(s(cites), "ungelesen", cites)
+})
+
 test("the Prüfer's model: the router's name for the key as opencode's llmrouter model, else Lyric 4", () => {
   const oc = { provider: { llmrouter: { models: { "lyric-4": { id: "Lyric", name: "Lyric" }, "rhapsody-4.1": { id: "Rhapsody", name: "Rhapsody" } } } } }
   assert.equal(lib.belPrueferModel({ model: "Rhapsody", name: "Rhapsody" }, oc), "llmrouter/rhapsody-4.1")
