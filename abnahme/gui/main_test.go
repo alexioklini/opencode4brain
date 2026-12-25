@@ -536,7 +536,9 @@ func TestTableLinkOfManyFigures(t *testing.T) {
 		}
 	}
 	at := slices.IndexFunc(steps, func(s map[string]any) bool { return str(s, "klicke") == "Als Tabelle speichern" })
-	if at < 1 || str(steps[at-1], "warte_bis_weg") != "Belege Jahresbericht" || str(steps[at+1], "warte_auf_text") != "xlsx" {
+	wait := slices.IndexFunc(steps, func(s map[string]any) bool { return str(s, "warte_auf_text") == "xlsx" })
+	// between them only the way to the link: saved, and the wheel down to it (win-test, Beta 307)
+	if at < 1 || wait <= at || wait > at+3 || str(steps[at-1], "warte_bis_weg") != "Belege Jahresbericht" {
 		t.Fatalf("the steps around the click: %v", steps)
 	}
 	line := func(text string, x, y int) textBox { return textBox{Text: text, X: x, Y: y, Width: 600, Height: 29} }
@@ -546,7 +548,7 @@ func TestTableLinkOfManyFigures(t *testing.T) {
 	link := append(slices.Clone(around), line("Belege Jahresbericht Kennzahlen abrufen 2026-12-", 1344, 883))
 	short := func(m map[string]any) map[string]any { c := maps.Clone(m); c["max_s"] = 1; return c }
 	run := func(start, after []textBox) (string, int) {
-		part, _ := json.Marshal([]map[string]any{short(steps[at-1]), short(steps[at]), short(steps[at+1])})
+		part, _ := json.Marshal([]map[string]any{short(steps[at-1]), short(steps[at]), short(steps[wait])})
 		st := fakeState{Screens: map[string][]textBox{"start": start, "danach": after}, On: map[string]string{"click:Als Tabelle speichern": "danach"}}
 		dir, _ := setup(t, st, oneCase(string(part)))
 		return drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
@@ -978,5 +980,18 @@ func TestTypePartsCutsBackslashN(t *testing.T) {
 	}
 	if got := typeParts("ohne"); len(got) != 1 || got[0] != "ohne" {
 		t.Fatalf("typeParts = %q", got)
+	}
+}
+
+// A chat that still shows another model after the choice: chosen again (mac-test, Beta 306 and 307).
+func TestOtherModel(t *testing.T) {
+	bar := func(name string) []textBox {
+		return []textBox{{Text: "Chat", X: 1300, Y: 1450, Width: 60, Height: 28}, {Text: name, X: 1400, Y: 1450, Width: 100, Height: 28}, {Text: "Denken: Standard", X: 1540, Y: 1450, Width: 200, Height: 28}}
+	}
+	if !otherModel(bar("Rhapsody"), "Lyric") {
+		t.Error("Rhapsody shows, Lyric was wanted")
+	}
+	if otherModel(bar("Lyric"), "Lyric") || otherModel(bar("Lyrlc"), "Lyric") {
+		t.Error("the right or an unreadable name is no other model")
 	}
 }

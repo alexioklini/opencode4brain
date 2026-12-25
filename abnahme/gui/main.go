@@ -1720,10 +1720,41 @@ func moreOnRow(els []element, y int) (hit, bool) {
 	return hit{}, false
 }
 
-// chooseModel: the model of the new chat, chosen at the model button under the input as a person
+// chooseModel chooses the chat's model and once more when the bar still shows another one: right after
+// the folder was chosen the chat is drawn anew, and the list just opened went with it (mac-test, Beta
+// 306 and 307: the chat ran with Rhapsody instead of Lyric).
+func (d *driver) chooseModel(name string) error {
+	for try := 1; ; try++ {
+		if err := d.chooseModelOnce(name); err != nil {
+			return err
+		}
+		boxes, err := d.o.text()
+		if err != nil || screenHas(boxes, name) || !otherModel(boxes, name) {
+			return nil // read, or not readable: the check in the guest names the model that answered
+		}
+		if try == 3 {
+			d.say("  %s nach drei Versuchen nicht gewählt – die Prüfung im Gast sieht das Modell", name)
+			return nil
+		}
+		d.say("  noch ein anderes Modell in der Leiste – %s wird noch einmal gewählt", name)
+		time.Sleep(2 * time.Second)
+	}
+}
+
+// otherModel: the screen shows a model that is not name.
+func otherModel(boxes []textBox, name string) bool {
+	for _, m := range models {
+		if m != name && screenHas(boxes, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// chooseModelOnce: the model of the new chat, chosen at the model button under the input as a person
 // does – the button shows the current one; clicked, a list with a search opens; the name typed and
 // taken with return; afterwards the button shows it.
-func (d *driver) chooseModel(name string) error {
+func (d *driver) chooseModelOnce(name string) error {
 	// Right after the folder was chosen the bar shows »Ordner: …« for a moment instead of the
 	// model, and the text recognition misreads a name now and then (»Rhapsgy 4.1«): the screen is
 	// read again for up to 10 s (beta 105, win-test). The bar is found by a model name or by
