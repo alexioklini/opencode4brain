@@ -555,6 +555,25 @@ const skipLine = "ERGEBNIS: ok – übersprungen: "
 // standLine: the guest's »Stand: beta 98« in --vorbereite (lib/runner.py prepare_gui).
 var standLine = regexp.MustCompile(`Stand: ([a-z]+) (\d+)\s*$`)
 
+// modelLine: the guest says which model runs instead of the case's (lib/modellwahl.py decides, once
+// per case, by the time of day): »Modellwechsel: rhapsody-4.1 Rhapsody -> lyric-4 Lyric«.
+var modelLine = regexp.MustCompile(`Modellwechsel: (\S+) (\S+) -> (\S+) (\S+)\s*$`)
+
+// withModel: the case with another model in its title, texts, args and steps; the ID stays
+// (lib/modellwahl.py mit does the same in the guest).
+func (c caseDef) withModel(id, name, newID, newName string) caseDef {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return c
+	}
+	var out caseDef
+	if json.Unmarshal([]byte(strings.NewReplacer(id, newID, name, newName).Replace(string(raw))), &out) != nil {
+		return c
+	}
+	out.ID = c.ID
+	return out
+}
+
 func (d *driver) say(format string, args ...any) {
 	line := fmt.Sprintf("%s  +%6.1f s  %s", time.Now().Format("15:04:05"), time.Since(d.t0).Seconds(), fmt.Sprintf(format, args...))
 	fmt.Fprintln(d.out, line)
@@ -1146,13 +1165,138 @@ func (d *driver) startState() error {
 		if open == "" {
 			return nil
 		}
-		if try == 2 {
-			return fmt.Errorf("„%s“ eines früheren Falls lässt sich nicht schließen (Escape)", open)
+		if try == 3 {
+			return fmt.Errorf("„%s“ eines früheren Falls lässt sich nicht schließen (Escape, »OK«, »Abbrechen«)", open)
 		}
-		d.say("  noch offen von einem früheren Fall: „%s“ – Escape", open)
-		_ = d.key("escape")
+		d.say("  noch offen von einem früheren Fall: „%s“", open)
+		if !d.closeDialogs() {
+			_ = d.key("escape")
+			time.Sleep(d.pause)
+		}
+	}
+}
+
+// inDialogs: the controls of the open dialogs only, not of the window behind them.
+func inDialogs(els []element) [][]element {
+	var out [][]element
+	in := false
+	for _, e := range els {
+		if e.Depth == 0 {
+			if in = strings.EqualFold(e.Role, "dialog") || strings.EqualFold(e.Role, "sheet"); in {
+				out = append(out, nil)
+			}
+			continue
+		}
+		if in {
+			out[len(out)-1] = append(out[len(out)-1], e)
+		}
+	}
+	return out
+}
+
+func buttonOf(els []element, names ...string) (hit, bool) {
+	for _, e := range els {
+		if e.Box == nil || e.Box.Width == 0 || !strings.EqualFold(e.Role, "button") || !slices.Contains(names, e.Name) {
+			continue
+		}
+		return hit{e.Box.X + e.Box.Width/2, e.Box.Y + e.Box.Height/2, "Element " + e.Role, e.Box.X}, true
+	}
+	return hit{}, false
+}
+
+// messageOK: the »OK« of a message that lies above the file dialog (»File not found«): a dialog with
+// this button and without »Cancel«.
+func messageOK(els []element) (hit, bool) {
+	for _, dlg := range inDialogs(els) {
+		if _, other := buttonOf(dlg, "Cancel", "Abbrechen"); other {
+			continue
+		}
+		if h, ok := buttonOf(dlg, "OK"); ok {
+			return h, true
+		}
+	}
+	return hit{}, false
+}
+
+// closeDialogs closes what a file dialog left open with the mouse: the message with »OK« first, then
+// the dialog with »Cancel«/»Abbrechen«. Escape alone does not reach them once the window behind has
+// the focus (win-test, Beta 301: fifteen cases stopped at it). True when it clicked something.
+func (d *driver) closeDialogs() bool {
+	clicked := false
+	for i := 0; i < 4; i++ {
+		els, err := d.o.elements()
+		if err != nil {
+			return clicked
+		}
+		h, ok := messageOK(els)
+		what := "OK"
+		if !ok {
+			for _, dlg := range inDialogs(els) {
+				if h, ok = buttonOf(dlg, "Cancel", "Abbrechen"); ok {
+					what = "Abbrechen"
+					break
+				}
+			}
+		}
+		if !ok {
+			return clicked
+		}
+		d.say("  offener Dialog: »%s«", what)
+		if d.click(h, 1) != nil {
+			return clicked
+		}
+		clicked = true
 		time.Sleep(d.pause)
 	}
+	return clicked
+}
+
+// pathField: what stands in the dialog's path field: the exact path when it is there, else the value
+// that begins like a path; "" when the dialog shows none.
+func pathField(els []element, path string) string {
+	found := ""
+	for _, dlg := range inDialogs(els) {
+		for _, e := range dlg {
+			if e.Value == path {
+				return path
+			}
+			if len(e.Value) > 3 && strings.HasPrefix(path, e.Value[:3]) && !strings.EqualFold(e.Role, "treeitem") {
+				found = e.Value
+			}
+		}
+	}
+	return found
+}
+
+// typePath types a path into the open file dialog and reads it back before it is taken: a key can get
+// lost (win-test, Beta 301: »Dalehensvertrag.docx«). Wrong, it is selected and typed again, three times
+// in all. A dialog whose field cannot be read is taken as typed, and the report says so.
+func (d *driver) typePath(path string) error {
+	got := ""
+	for try := 1; try <= 3; try++ {
+		if try > 1 {
+			if err := d.key(d.vars["alles"]); err != nil {
+				return err
+			}
+		}
+		if err := d.typeText(path); err != nil {
+			return err
+		}
+		time.Sleep(d.pause)
+		els, err := d.o.elements()
+		if err == nil {
+			got = pathField(els, path)
+		}
+		switch {
+		case err != nil || got == "":
+			d.say("  getippter Pfad nicht prüfbar (das Feld ist nicht lesbar)")
+			return nil
+		case got == path:
+			return nil
+		}
+		d.say("  im Dialog steht „%s“ statt „%s“", got, path)
+	}
+	return fmt.Errorf("der Dateidialog zeigt „%s“ statt „%s“, auch nach dreimal Tippen (nichts geöffnet)", got, path)
 }
 
 func (d *driver) do(s map[string]any) error {
@@ -1240,7 +1384,8 @@ func (d *driver) do(s map[string]any) error {
 			}
 			time.Sleep(d.pause)
 		}
-		if err := d.typeText(path); err != nil {
+		if err := d.typePath(path); err != nil {
+			d.closeDialogs()
 			return err
 		}
 		if err := d.key("return"); err != nil {
@@ -1275,6 +1420,17 @@ func (d *driver) do(s map[string]any) error {
 					}
 				}
 				return d.clickText(folderButtons[0], "knopf", map[string]any{})
+			}
+		}
+		// Windows says »File not found« in a box of its own above the dialog; left open it stopped
+		// every window case after it (win-test, Beta 301)
+		if k == "datei_waehlen" {
+			time.Sleep(d.pause)
+			if els, err := d.o.elements(); err == nil {
+				if _, open := messageOK(els); open {
+					d.closeDialogs()
+					return fmt.Errorf("der Dateidialog nahm „%s“ nicht an (Meldung mit »OK«; Dialog geschlossen)", path)
+				}
 			}
 		}
 		return nil
@@ -1707,6 +1863,9 @@ func (d *driver) guestRun(args ...string) error {
 				if m := standLine.FindStringSubmatch(line); m != nil {
 					d.channel, d.serial = m[1], m[2]
 				}
+				if m := modelLine.FindStringSubmatch(line); m != nil && args[0] == "--vorbereite" {
+					d.c = d.c.withModel(m[1], m[2], m[3], m[4])
+				}
 				if strings.HasPrefix(strings.TrimSpace(line), "ERGEBNIS:") {
 					last = strings.TrimSpace(line)
 				}
@@ -1763,6 +1922,7 @@ func (d *driver) run() int {
 	d.n = 1
 	d.say("Schritt %d/%d: im Gast vorbereiten (Einstellungen, PII-Entscheidungen, Dateien)", d.n, d.total)
 	err := d.guestRun("--vorbereite", d.area+"/"+d.id)
+	steps = d.c.Steps // the guest may have chosen another model
 	// the run on the router belongs to the serial the guest just named
 	d.rep.start(d.reportArea(), d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial, d.planned)
 	if err != nil {
@@ -1823,6 +1983,10 @@ func (d *driver) run() int {
 				d.say("  nicht nötig: %v", err)
 			}
 		}
+	}
+	// a file dialog the failed step left open goes at once: the next case finds the window as it should be
+	if d.failure != "" && done >= 0 && d.closeDialogs() {
+		d.say("  Dialog des gescheiterten Schritts geschlossen")
 	}
 	// the check in the guest also restores the settings and PII decisions: after a failure too
 	d.n = d.total

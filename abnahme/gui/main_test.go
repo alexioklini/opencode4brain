@@ -31,6 +31,11 @@ type fakeState struct {
 	ExecFail string               `json:"execFail"`
 	ExecSkip string               `json:"execSkip"`
 	Elements []element            `json:"elements"`
+	// controls of one screen; the value »{field}« is what was typed last, »Mangle« times without its third letter
+	ElementsOn map[string][]element `json:"elementsOn"`
+	Field      string               `json:"field"`
+	Mangle     int                  `json:"mangle"`
+	Model      string               `json:"model"` // the guest's line »Modellwechsel: …«
 }
 
 type fakeAfter struct {
@@ -73,6 +78,15 @@ func fakeOsmates(path string, args []string) int {
 		out, _ := json.Marshal(st.Screens[st.Screen])
 		os.Stdout.Write(out)
 	case "elements":
+		if els, ok := st.ElementsOn[st.Screen]; ok {
+			els = slices.Clone(els)
+			for i := range els {
+				els[i].Value = strings.Replace(els[i].Value, "{field}", st.Field, 1)
+			}
+			out, _ := json.Marshal(map[string]any{"id": "r1", "mode": "interactive", "tree": map[string]any{"elements": els}})
+			os.Stdout.Write(out)
+			return 0
+		}
 		if st.Elements == nil {
 			fmt.Fprintln(os.Stderr, `{"kind":"failed","message":"no accessibility here"}`)
 			return 1
@@ -88,13 +102,16 @@ func fakeOsmates(path string, args []string) int {
 				move("click:" + b.Text)
 			}
 		}
-		for _, e := range st.Elements {
+		for _, e := range append(slices.Clone(st.Elements), st.ElementsOn[st.Screen]...) {
 			if e.Box != nil && x >= e.Box.X && x <= e.Box.X+e.Box.Width && y >= e.Box.Y && y <= e.Box.Y+e.Box.Height {
 				move("click:" + e.Name)
 			}
 		}
 	case "type":
 		st.Calls = append(st.Calls, "type "+args[3])
+		if st.Field = args[3]; st.Mangle > 0 {
+			st.Field, st.Mangle = args[3][:len(args[3])-7]+args[3][len(args[3])-6:], st.Mangle-1
+		}
 		move("type:" + args[3])
 	case "key":
 		st.Calls = append(st.Calls, "key "+args[3])
@@ -112,6 +129,9 @@ func fakeOsmates(path string, args []string) int {
 		}
 		if strings.Contains(line, "--vorbereite") {
 			fmt.Println("09:00:00  +    0.1 s  Stand: beta 98") // the serial the host reports the case to
+			if st.Model != "" {
+				fmt.Println("09:00:00  +    0.1 s  " + st.Model)
+			}
 		}
 		if st.ExecSkip != "" && strings.Contains(line, "--vorbereite") {
 			fmt.Println("ERGEBNIS: ok – übersprungen: " + st.ExecSkip)

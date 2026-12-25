@@ -10,8 +10,8 @@
 # down than an earlier one, else »hält«. An attempt after the answer has ended says nothing and is marked so. Exit 0: every attempt that counts holds, 1: not, 2: nothing measured.
 V=$1; ART=${2:-rad}; TH=${3:-Musik}; VM=$V-test; O=/Applications/OSMates.app/Contents/Helpers/osmates; T=/tmp/lesestelle-$V.txt; ERR=/tmp/lesestelle-$V.err; : > $ERR
 case $V in
- mac) MX=1880; MY=760; L=800; OB=205; UN=1290; H=14; RAD="60 20 200 60 60" ;;   # places in pixels of a screen 3200 wide
- win) MX=1090; MY=400; L=560; OB=115; UN=735; H=8; RAD="8 1 30 8 8" ;;           # 1920 wide; a notch moves further than on the Mac
+ mac) MX=1880; MY=760; L=800; OB=205; UN=1290; H=14; RAD="60 20 200 60 60"; KX=1376; KY=1460 ;;   # places in pixels of a screen 3200 wide
+ win) MX=1090; MY=400; L=560; OB=115; UN=735; H=8; RAD="8 1 30 8 8"; KX=842; KY=801 ;;           # 1920 wide; a notch moves further than on the Mac
  *) echo "lesestelle.sh <mac|win> <rad|bildauf> [Thema]"; exit 2 ;;
 esac
 case $ART in rad) MASS=$RAD ;; bildauf) MASS="1 1 3 1 2" ;; *) echo "rad oder bildauf"; exit 2 ;; esac
@@ -20,7 +20,10 @@ text() { $O vm text $VM > $T 2>>$ERR; }
 klick() { Z=$(grep -F -- "$1" $T | $2 -1); [ -z "$Z" ] && { echo "nicht gefunden: $1"; exit 2; }; $O vm click $VM $(echo "$Z" | awk -v h=$H '{split($1,a,","); split($2,b,"x"); print int(a[1]+b[1]/2), int(a[2]+b[2]/2)}') >/dev/null 2>>$ERR; sleep 1; }
 blick() { text; awk -v l=$L -v o=$OB -v u=$UN '{split($1,a,","); if (a[1]>l && a[2]>o && a[2]<u && $3 ~ /^[0-9]+\.$/) print a[2], $3+0}' $T | sort -n | awk 'NR==1{e=$2} {z=$2} END{if (NR) print e "-" z; else print "?"}'; }
 laeuft() { grep -q "arbeitet" $T; }   # in the list on the left, also when the end is out of sight
-text; klick "Neuer Chat" head; sleep 4; text; klick "Beliebige Frage" tail
+text; klick "Neuer Chat" head; sleep 4; text
+MODELL=${MODELL:-Canto}   # chosen at the model button under the input (KX,KY); a new chat has the app's default
+if [ "$MODELL" != Rhapsody ]; then $O vm click $VM $KX $KY >/dev/null 2>>$ERR; sleep 2; text; klick "$MODELL" tail; sleep 1; text; fi
+klick "Beliebige Frage" tail
 $O vm type $VM "Schreib direkt in die Antwort, ohne Werkzeuge und ohne Datei, 900 kurze Sätze zum Thema $TH, jeden als eigenen Absatz mit seiner Nummer davor." >/dev/null 2>>$ERR; sleep 0.5; $O vm key $VM return >/dev/null 2>>$ERR
 i=0; while [ $i -lt 40 ]; do text; grep -q "Denkt nach" $T && break; i=$((i+1)); done
 i=0; while [ $i -lt 240 ]; do text; grep -q "Denkt nach" $T || break; i=$((i+1)); done

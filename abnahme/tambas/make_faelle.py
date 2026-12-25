@@ -13,6 +13,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import chatfall  # noqa: E402
+import modellwahl  # noqa: E402
 
 # invented access data of the connector (faelle.py KONNEKTOR_ZUGANG): a login no server knows
 USER, PASSWORD = "abn-konnektor", "Erfunden-Konnektor-77"
@@ -64,10 +65,11 @@ out = [
                 + OPEN_PAGE + [{"pruefe_text": USER, "max_s": 10}, {"pruefe_nicht": PASSWORD}, UNREACHABLE,
                                {"screenshot": "wieder-geoeffnet"}]},
 ]
-SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}
+SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}  # the IDs keep »-rhapsody« (protocol, lists, router)
 for id, title, expected, args, models, platforms in CHATS:
-    for model in models:
-        c = {"id": "%s-%s" % (id if id.startswith("tambas-") else "gui-" + id, SHORT[model]),
+    for short in models:
+        model = modellwahl.cloud(short)
+        c = {"id": "%s-%s" % (id if id.startswith("tambas-") else "gui-" + id, SHORT[short]),
              "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]), "platforms": platforms,
              "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": "p_tambas_chat",
              "args": dict(args, modell=model), "schritte": chatfall.window_steps(dict(args, modell=model))}

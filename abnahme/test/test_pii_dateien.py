@@ -82,7 +82,7 @@ class Cases(Base):
 
     def test_cases_fit_the_driver(self):
         for c in CASES:
-            self.assertEqual((c["code"], c["platforms"], c["args"]["modell"]), ("gui", "both", "rhapsody-4.1"), c["id"])
+            self.assertEqual((c["code"], c["platforms"], c["args"]["modell"]), ("gui", "both", "lyric-4"), c["id"])
             self.assertTrue(callable(getattr(F, c["pruefe"])), c["id"])
             steps = c["schritte"]
             self.assertIn({"ordner_waehlen": "{arbeit}"}, steps)

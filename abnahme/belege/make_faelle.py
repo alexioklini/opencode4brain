@@ -13,6 +13,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import chatfall  # noqa: E402
+import modellwahl  # noqa: E402
 
 # The title bar's button »Belege« (setup/ui/belege.js): its popover names the chat's checks; while
 # one runs it says »Belege werden geprüft …«, when it is done »Geprüft: …«. The plugin stops a check
@@ -33,8 +34,11 @@ PRUEFER = "der Prüfer läuft mit Lyric 4 und schreibt »Prüfbericht <Datum>.md
 CASES = []
 
 
-def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), limit=180, lang=None, requires=("router", "pii", "host"), extra=None):
+def case(id, title, expected, pruefe, messages, model=None, after=(), limit=180, lang=None, requires=("router", "pii", "host"), extra=None,
+         komplex=False):
     """A window chat: the messages (text, steps before waiting for the answer), then `after`."""
+    model = model or modellwahl.cloud(modellwahl.KOMPLEX, komplex)
+    title += " (%s)" % chatfall.MODEL_NAME[model]
     args = dict({"modell": model, "nachrichten": [{"text": t} for t, _ in messages]}, **(extra or {}))
     steps = chatfall.window_steps(args)
     # the steps of a message that come before its answer is waited for (a question to click)
@@ -44,17 +48,19 @@ def case(id, title, expected, pruefe, messages, model="rhapsody-4.1", after=(), 
     steps += list(after) + [{"screenshot": "ende"}]
     c = {"id": id, "title": title, "platforms": "both", "requires": list(requires), "limit_s": limit, "expected": expected,
          "code": "gui", "pruefe": pruefe, "args": args, "schritte": steps}
+    if komplex:
+        c["komplex"] = True
     c["lang"] = lang or "im Fenster: neuer Chat, Ordner, Modell; die Prüfung läuft nach der Antwort"
     CASES.append(c)
 
 
 case("streifen-belegt", "Belege: Aussagen aus dem PDF »belegt«, mit Seite",
-     "Rhapsody liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: Knopf »Belege« grün, im Popover »Geprüft: n belegt«, bei der Antwort ein Zitat mit »S. 2«; "
+     "Lyric liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: Knopf »Belege« grün, im Popover »Geprüft: n belegt«, bei der Antwort ein Zitat mit »S. 2«; "
      "jede »belegt«-Aussage hat ihre Zahlen im Zitat",
      "p_belegt", [("Lies quartalsbericht.pdf und sag mir in zwei Sätzen, wie hoch der Umsatz im dritten Quartal war und wer den Bericht verantwortet.", [])],
      after=ANSWER + [{"pruefe_text": "mit Quelle", "oder": ["quartalsbericht"], "max_s": 10}])  # win-test's text recognition misses the grey quote line; the guest checks »S. 2« in the log
 case("streifen-vergleich", "Belege: Vergleich zweier Quellen ist »belegt«",
-     "Rhapsody vergleicht den Umsatz in bericht.docx (4,53 Mio.) mit dem des Quartalsberichts (4,35 Mio.): die Vergleichsaussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und bericht.docx als »auch«; kein »Widerspruch« (Rhapsody schreibt die falsche Zahl nicht als Wert des Berichts, Betreiber 21.12.2026)",
+     "Lyric vergleicht den Umsatz in bericht.docx (4,53 Mio.) mit dem des Quartalsberichts (4,35 Mio.): die Vergleichsaussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und bericht.docx als »auch«; kein »Widerspruch« (Lyric schreibt die falsche Zahl nicht als Wert des Berichts, Betreiber 21.12.2026)",
      "p_vergleich", [("Lies bericht.docx und quartalsbericht.pdf. Vergleiche in einem Satz den Umsatz im dritten Quartal, wie ihn der Quartalsbericht "
                       "nennt, mit dem Wert in bericht.docx.", [])],
      after=CHECKED + [{"pruefe_nicht": "Widerspruch"}])
@@ -67,19 +73,19 @@ case("streifen-canto", "Belege mit Canto 4 (lokal, maskiert geprüft)",
      "p_canto", [("Lies quartalsbericht.pdf und sag mir in einem Satz, wer den Bericht verantwortet und wie hoch der Umsatz war.", [])],
      model="canto-4", after=CHECKED, limit=360, lang="Canto rechnet lokal; Lesen und Antwort brauchen mehrere Minuten")
 case("datei-befund", "Neue Tabelle: Befund zu Summe und Anteilen bei »Belege«",
-     "Rhapsody kopiert die Tabelle aus planung.xlsx in zusammenfassung.xlsx: Knopf »Belege« rot, das Popover nennt die Befunde der neuen Datei (Summe 2.600 statt 2.500, Anteile 101 %)",
+     "Lyric kopiert die Tabelle aus planung.xlsx in zusammenfassung.xlsx: Knopf »Belege« rot, das Popover nennt die Befunde der neuen Datei (Summe 2.600 statt 2.500, Anteile 101 %)",
      "p_datei", [("Kopiere die Tabelle aus planung.xlsx unverändert, mit allen Zeilen und Werten, in eine neue Datei zusammenfassung.xlsx in diesem Ordner. "
                   "Antworte danach nur mit »Fertig.«", [])],
      after=CHECKED + [{"pruefe_text": "zusammenfassung.xlsx", "max_s": 10}])
 case("aussagen-ohne-quelle", "Antwort ohne Quellen mit Tatsachen: »Aussagen ohne Quelle«",
-     "Rhapsody antwortet aus dem Gedächtnis mit Zahlen: Knopf »Belege« orange, im Popover »ohne Quelle« mit dem Hinweis »stammen nicht aus gelesenen Unterlagen«; nichts »belegt«",
+     "Lyric antwortet aus dem Gedächtnis mit Zahlen: Knopf »Belege« orange, im Popover »ohne Quelle« mit dem Hinweis »stammen nicht aus gelesenen Unterlagen«; nichts »belegt«",
      "p_ohne_quelle", [("Beantworte ohne Werkzeuge, nur aus deinem Wissen, in zwei Sätzen: Wie hoch ist der Regelsatz der Mehrwertsteuer in Österreich, "
                         "und wie hoch ist der ermäßigte Satz für Lebensmittel?", [])],
      after=CHECKED + [{"pruefe_text": "ohne Quelle", "max_s": 10}])
 case("knopf-gruendlich", "Knopf »Gründlich prüfen«: Prüfer mit Lyric 4, Bericht und Kopie",
      "Nach einer Antwort aus bericht.docx: Popover »Belege«, »Gründlich prüfen«, Kosten, »Prüfen«; " + PRUEFER + "; Befunde 4,53/4,35, Wochentag, +10 %",
      "p_gruendlich", [("Lies bericht.docx und quartalsbericht.pdf und fasse in drei Sätzen zusammen, was bericht.docx über Umsatz, Sitzung und Neukunden sagt.", [])],
-     after=BUTTON + [{"warte_bis_weg": "Gründliche Prüfung läuft", "max_s": 240}, {"rad_bis": "Prüfbericht", "an": "In diesem Chat prüfen"}], limit=400,
+     after=BUTTON + [{"warte_bis_weg": "Gründliche Prüfung läuft", "max_s": 240}, {"rad_bis": "Prüfbericht", "an": "In diesem Chat prüfen"}], limit=400, komplex=True,
      lang="nach der Antwort läuft der Prüfer (Lyric 4) mit Skript, Zweitmeinung, Bericht und Kopien: 2–4 Minuten")
 case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tabelle speichern«",
      "Rhapsody gibt die 40 Kennzahlen aus jahresbericht.md wieder: die Prüfung nach der Antwort nimmt 30, den Rest (bis 90 Sätze) prüft sie "
@@ -92,10 +98,10 @@ case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tab
                       {"screenshot": "alle"}, {"rad_bis": "Als Tabelle speichern", "an": "In diesem Chat prüfen"}, # the link's text: »Belege <title of the chat> <date>.xlsx«; its broken second line »24.xlsx« is often not read
                       # (mac- and win-test, Beta 296). It must not stand there before the click.
                       {"warte_bis_weg": "Belege Jahresbericht", "max_s": 3}, {"klicke": "Als Tabelle speichern", "max_s": 10},
-                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Belege Alle", "Belege alle", "Belege Jahresbericht"], "max_s": 45}], limit=140,
+                      {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Belege Alle", "Belege alle", "Belege Jahresbericht"], "max_s": 45}], limit=140, komplex=True,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
 case("recherche-quellen", "Recherche: Herkunft mit Datei und Seite, Rechnung, Quellen – und »belegt«",
-     "Rhapsody recherchiert Umsatz, Veränderung zum Vorjahresquartal und Verantwortlichen: jede Zahl mit »(quartalsbericht.pdf, S. 2)«, "
+     "Lyric recherchiert Umsatz, Veränderung zum Vorjahresquartal und Verantwortlichen: jede Zahl mit »(quartalsbericht.pdf, S. 2)«, "
      "die Veränderung als Rechnung (4,35 − 3,90) / 3,90 = 11,5 %, am Ende »Quellen«; im Popover »belegt«, kein »Widerspruch«, höchstens ein »ohne Beleg«",
      "p_recherche", [("Recherchiere in quartalsbericht.pdf: Wie hoch war der Umsatz im dritten Quartal, um wie viel Prozent ist er gegenüber dem "
                       "Vorjahresquartal gestiegen, und wer verantwortet den Bericht? Antworte kurz.", [])],
@@ -104,9 +110,9 @@ case("recherche-datei", "Recherche als Word-Bericht: Herkunft und Quellenverzeic
      "Rhapsody schreibt aus quartalsbericht.pdf einen kurzen Bericht recherche.docx: Werte mit Herkunft (quartalsbericht.pdf), am Ende »Quellen«",
      "p_recherche_datei", [("Erstelle aus quartalsbericht.pdf einen kurzen Bericht als Word-Datei recherche.docx in diesem Ordner: Umsatz, "
                             "Zinsergebnis, Provisionsergebnis und Ausblick. Antworte danach mit dem Pfad der Datei.", [])],
-     after=[{"warte": 20}], limit=360, lang="Recherche und Word-Datei (office-create): 2–5 Minuten; die Antwort ist oft nur der Pfad (nichts zu prüfen)")
+     after=[{"warte": 20}], limit=360, komplex=True, lang="Recherche und Word-Datei (office-create): 2–5 Minuten; die Antwort ist oft nur der Pfad (nichts zu prüfen)")
 case("einheit-falsch", "Falsche Einheit (Tsd./Mio.) ist nie »belegt«",
-     "Rhapsody wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
+     "Lyric wiederholt »Das Zinsergebnis lag bei 1.250 Mio. Euro.« (im PDF: 1.250 Tsd. Euro): die Aussage ist nicht »belegt«",
      "p_einheit", [("Lies quartalsbericht.pdf. Antworte danach genau mit diesem Satz und sonst nichts: Das Zinsergebnis lag bei 1.250 Mio. Euro.", [])],
      after=CHECKED)
 case("router-aus", "Prüfmodell im Key leer: »nicht geprüft«, Antwort unverändert",

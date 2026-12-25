@@ -6,7 +6,7 @@
    "schritte": [{"fenster": true}, {"klicke": "Besprechung mitschreiben", "linkes": true}, {"warte_auf_text": "Sind alle Teilnehmenden informiert", "max_s": 10},
                 {"pruefe_text": "alle sind informiert"}, {"screenshot": "frage"}, {"klicke": "Abbrechen", "rolle": "Knopf"},
                 {"warte_bis_weg": "Sind alle Teilnehmenden informiert", "max_s": 10}, {"warte": 3}, {"pruefe_nicht": "Aufnahme läuft"}, {"screenshot": "abgebrochen"}]},
-  {"id": "gui-mitschreiben", "title": "Fenster: Besprechung mit dem Ton des Computers mitschreiben, Stoppen, Mitschrift im Chat", "platforms": "both", "requires": ["host", "router", "pii"], "limit_s": 420,
+  {"id": "gui-mitschreiben", "title": "Fenster: Besprechung mit dem Ton des Computers mitschreiben, Stoppen, Mitschrift im Chat", "nur_rhapsody": "die App legt den Chat der Mitschrift selbst an, mit dem Vorgabemodell Rhapsody", "platforms": "both", "requires": ["host", "router", "pii"], "limit_s": 420,
    "lang": "85 s Ton der Besprechung, danach fasst Rhapsody die Mitschrift im Chat zusammen",
    "expected": "Frage mit »Ja, alle sind informiert – starten«; »Aufnahme läuft« mit Zeit und »Stoppen«; Zeilen »Andere« während der Aufnahme; nach »Stoppen« eine fertige Besprechung in Hex, die Datei Besprechungen/<Datum Zeit> Besprechung.md (Ich/Andere, Hinweis) und ein Chat mit Zusammenfassung; Wortfehler der Zeilen »Andere« höchstens 25 %; kein Fenster von Hex", "code": "gui", "pruefe": "p_mitschrift",
    "schritte": [{"fenster": true}, {"klicke": "Besprechung mitschreiben", "linkes": true}, {"warte_auf_text": "Sind alle Teilnehmenden informiert", "max_s": 10},

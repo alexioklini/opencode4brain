@@ -5,9 +5,13 @@ the guest judges the chat, p_chat). Change the cases here, then run it:
 
     python3 make_faelle.py
 """
-import os
-
 import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import modellwahl  # noqa: E402
+
 B = []  # (id, title, expected, args without modell, heavy, platforms)
 def case(id, title, expected, args, heavy=False, platforms="both"):
     B.append((id, title, expected, args, heavy, platforms))
@@ -189,12 +193,20 @@ def window_steps(args, model_name):
 out = [{"id": "vor-skills-wissen", "title": "Voraussetzung: beide Sammlungen (auf Anfrage) und die Skills da",
         "platforms": "both", "requires": ["router"], "limit_s": 150,
         "expected": "Abnahme Filialhandbuch und Abnahme Produkte auf Anfrage; Wissen, Erklären, Dokumente gestalten, Office-Dateien, Infografik (Windows: TAMBAS) nicht aus; auf dem Mac kein TAMBAS", "code": "c_vor"}]
-for model, short, name in M:
+# really complex: Rhapsody (operator, 2026-12-25; lib/modellwahl.py). Every other case »-rhapsody« runs
+# with Lyric; its ID stays (protocol, bereiche.json, router; »-lyric« is the comparison's own case).
+KOMPLEX = ("kombi-wissen-dokument-word", "kombi-wissen-excel-vergleich", "kombi-wissen-erklaeren-html")
+NAME = {m: name for m, _, name in M}
+for written, short, _ in M:
     for id, title, expected, args, heavy, platforms in B:
+        model = modellwahl.cloud(written, id in KOMPLEX)
+        name = NAME[model]
         turns = len(args["nachrichten"])
         c = {"id": "%s-%s" % (id, short), "title": "%s (%s)" % (title, name), "platforms": platforms, "requires": ["router", "pii", "host"],
              "expected": expected, "code": "gui", "pruefe": "p_chat", "args": dict(args, modell=model),
              "schritte": window_steps(args, name)}
+        if model == modellwahl.KOMPLEX:
+            c["komplex"] = True
         # the window adds about two minutes (folder, model, bar, typing, a screenshot after each step)
         if short == "canto":
             c["limit_s"] = (420 if heavy or turns > 1 else 300) + 120

@@ -18,6 +18,8 @@ import traceback
 import urllib.error
 import urllib.request
 
+import modellwahl
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLATFORM = "mac" if sys.platform == "darwin" else "windows" if os.name == "nt" else "linux"
 
@@ -544,6 +546,7 @@ def no_default_project(app, rep, area):
 
 def run_case(area, case, module, out, without=()):
     """Exactly one case: the area's set-up, the case, its clean-up, a screenshot, the result."""
+    written, case = case, modellwahl.jetzt(case)
     rep = Report(area, case, out)
     if case.get("code") != "gui":  # a GUI case is reported by the host's driver (abnahme-gui)
         rep.report_to_router()
@@ -559,6 +562,10 @@ def run_case(area, case, module, out, without=()):
     missing = [r for r in case.get("requires", []) if r in without]
     if missing:
         rep.skip("braucht %s" % ", ".join(missing))
+        return rep.finish()
+    modellwahl.melde(rep, case, written)
+    if modellwahl.gesperrt(case):
+        rep.fail(modellwahl.gesperrt(case), "model")
         return rep.finish()
     off = pii_types(rep, case)
     if off:
@@ -643,10 +650,15 @@ def _state_file(out, area, case_id):
 
 
 def prepare_gui(area, case, module, out):
+    written, case = case, modellwahl.jetzt(case)
     rep = Report(area, case, out, sub="vorbereitung")
     # the host's driver reads the beta serial from this line (the run it reports the case to)
     import bericht
     rep.step("Stand: %s %s" % bericht.stand())
+    modellwahl.melde(rep, case, written)
+    if modellwahl.gesperrt(case):
+        rep.fail(modellwahl.gesperrt(case), "model")
+        return rep.finish()
     off = pii_types(rep, case)
     if off:   # the host's driver reads »übersprungen« and does nothing in the window
         rep.skip(off)
@@ -668,13 +680,19 @@ def prepare_gui(area, case, module, out):
             rep.step("Datei bereit: %s" % os.path.join(folder, name))
         known = getattr(module, "gui_vorher", lambda *a: [])(app, rep, case)
         with open(_state_file(out, area, case["id"]), "w", encoding="utf-8") as f:
-            json.dump({"settings": before, "jobs": known, "t0": time.time()}, f)
+            json.dump({"settings": before, "jobs": known, "t0": time.time(), "modell": modellwahl.modell_von(case)}, f)
     except Exception as error:
         rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     return rep.finish()
 
 
+def _as_prepared(area, case, out):
+    """The case with the model --vorbereite chose for it (lib/modellwahl.py)."""
+    return modellwahl.mit(case, _json(_state_file(out, area, case["id"])).get("modell"))
+
+
 def check_gui(area, case, module, out):
+    case = _as_prepared(area, case, out)
     rep = Report(area, case, out, sub="pruefung")
     rep.report_to_router(anhang=True)  # with --bericht: the files under gast/ of the host's case
     try:
@@ -699,6 +717,7 @@ def check_gui(area, case, module, out):
             rep.fail("keine Prüfung „%s“ in %s/faelle.py" % (case.get("pruefe"), area), "app")
         else:
             check(app, rep, case, job)
+            modellwahl.pruefe_antworten(module, rep, case, job)
     except Exception as error:
         rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     finally:
@@ -721,6 +740,7 @@ def check_gui(area, case, module, out):
 def wait_gui(area, case, module, out, n):
     """A step of the host's driver (warte_antwort): waits in the guest until the answer of turn n of
     what the window started is done (the window cannot tell when a model has finished its tools)."""
+    case = _as_prepared(area, case, out)
     rep = Report(area, case, out, sub="warten-%d" % n)
     try:
         app = App()

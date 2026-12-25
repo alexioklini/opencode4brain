@@ -13,6 +13,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import chatfall  # noqa: E402
+import modellwahl  # noqa: E402
 
 ON = {"skills_an": ["mail-kalender"]}
 LEVELS = {"mail-kalender": "ask"}  # as the manifest gives it: »Auf Anfrage«, switched on in the chat
@@ -218,7 +219,7 @@ chat("skill-aus","Mail und Kalender nicht im Chat",
      {"sperre_ok": True, "nachrichten": [
          {"text": "Welche Mails liegen in meinem Mail-Ordner Brain-Abnahme?", "keine_skills": ["mail-kalender"]}]})
 
-SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}
+SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}  # the IDs keep »-rhapsody« (protocol, lists, router)
 out = [
     # macOS asks Brain Setup (the app that runs brain-mail's scripts): pressed in the window, answered
     # by the owner in the VM; the screenshot shows who asks
@@ -266,9 +267,10 @@ def in_front(steps):
 
 
 for id, title, expected, args, models, heavy, platforms, pruefe in CHATS:
-    for model in models:
+    for short in models:
+        model = modellwahl.cloud(short)
         steps = chatfall.window_steps(dict(args, modell=model)) + list(args.get("danach") or [])
-        c = {"id": "gui-%s-%s" % (id, SHORT[model]), "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]),
+        c = {"id": "gui-%s-%s" % (id, SHORT[short]), "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]),
              "platforms": platforms, "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": pruefe,
              "args": dict(args, modell=model, stufen=LEVELS), "schritte": in_front(steps)}
         if model == "canto-4":

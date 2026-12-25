@@ -13,9 +13,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 sys.path.insert(0, HERE)
 import chatfall  # noqa: E402
+import modellwahl  # noqa: E402
 import pruefung as P  # noqa: E402
 
-SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}
+SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}  # the IDs keep »-rhapsody« (protocol, lists, router)
+# really complex: Rhapsody (operator, 2026-12-25; lib/modellwahl.py)
+KOMPLEX = ("portfolio-dashboard", "csv-chaos", "python-zinsen")
 BOTH = ("rhapsody-4.1", "canto-4")
 CHATS = []  # (id, title, expected, args, models, schwer)
 
@@ -218,7 +221,7 @@ out = [
      "expected": "Ausführung mit Zeitplan zur übernächsten Minute: Automation mit genau diesem Zeitplan; zur Minute ein Lauf ohne Modell "
                  "(Auslöser Zeitplan), Stand mit genau den 5 Verletzungen, KI-Applikation als gemeldet; kein zweiter Lauf; nach dem Löschen ist die Automation weg",
      "code": "c_zeitplan", "args": {"vorbereitung": "covenants"}},
-    {"id": "app-ereignis-demo-bank", "title": "Automation über ein MCP-Ereignis: Portfolio neu laden bei jeder neuen Buchung der Demo-Bank",
+    {"id": "app-ereignis-demo-bank", "nur_rhapsody": "die App lässt die Automation von einem Chat mit dem Vorgabemodell Rhapsody anlegen", "title": "Automation über ein MCP-Ereignis: Portfolio neu laden bei jeder neuen Buchung der Demo-Bank",
      "platforms": "both", "requires": ["router"], "limit_s": 420, "lang": "die App lässt die Automation von einem Chat mit dem Modell anlegen; danach wartet der Fall auf die nächste Buchung des Simulators",
      "schaetzung_s": 300,
      "expected": "Ausführung »Wenn etwas passiert« (Demo-Bank, Neue Buchung): Automation bei diesem Ereignis; mindestens ein Lauf mit Auslöser "
@@ -249,7 +252,7 @@ out = [
                  "Seite; beim Router gelöscht verschwindet sie wieder", "code": "c_teilen_team"},
 ]
 
-for model in BOTH:
+for model in BOTH:  # komplex: stays with Rhapsody
     s = SHORT[model]
     out.append({"id": "gui-kundengespraech-%s" % s, "title": "KI-Applikation im Fenster: Kundengespräch vorbereiten (%s)" % chatfall.MODEL_NAME[model],
                 "platforms": "both", "requires": ["router", "pii", "host"], "limit_s": 420 if model == "rhapsody-4.1" else 600,
@@ -264,17 +267,22 @@ for model in BOTH:
                                                                   {"warte_auf_text": "Wird geladen", "max_s": 15, "optional": True},
                                                                   {"warte_bis_weg": "Wird geladen", "max_s": 540 if model == "canto-4" else 360},
                                                                   {"warte_auf_text": "Summe der Konten", "max_s": 20}, {"screenshot": "stand"}])})
+    if model == modellwahl.KOMPLEX:
+        out[-1]["komplex"] = True
 
 for id, title, expected, args, models, schwer, pruefe in CHATS:
-    for model in models:
+    for short in models:
+        model = modellwahl.cloud(short, id in KOMPLEX)
         steps = chatfall.window_steps(dict(args, modell=model))
         if args.get("pii") == "ask":
             # the review comes when the message is sent; »Schützen«: every row masked, for all chats
             at = next(i for i, st in enumerate(steps) if "nachricht" in st) + 1
             steps[at:at] = [{"warte_auf_text": "PII-Prüfung", "max_s": 60}, {"screenshot": "pii-pruefung"}, {"pii_antwort": "Schützen"}]
-        c = {"id": "chat-%s-%s" % (id, SHORT[model]), "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]),
+        c = {"id": "chat-%s-%s" % (id, SHORT[short]), "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]),
              "platforms": "both", "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": pruefe,
              "args": dict(args, modell=model), "schritte": steps}
+        if model == modellwahl.KOMPLEX:
+            c["komplex"] = True
         if args.get("pii_werte_arten"):
             # skipped when none of these types is masked: then no review comes (lib/pii_arten.py)
             c["pii_arten"] = list(dict.fromkeys(args["pii_werte_arten"]))

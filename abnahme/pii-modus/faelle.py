@@ -1,6 +1,6 @@
 """Acceptance cases of the PII mode per chat (»Ich entscheide« / »Automatisch schützen«, brain-setup
-0.22.0, plugin 0.21.0, PII service 1.7.0): real chats of the running app with the default model
-(Rhapsody, a cloud model, so every request goes through the PII service), the default for new
+0.22.0, plugin 0.21.0, PII service 1.7.0): real chats of the running app with Lyric
+(lib/modellwahl.py; a cloud model, so every request goes through the PII service), the default for new
 chats, the switch of one chat, the setting of Übersetzungen, and two cases in the window.
 
 Only made-up values (daten/bank.json). Each case sets the default for new chats itself and puts it
@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import aufraeumen  # noqa: E402
+import modellwahl  # noqa: E402
 import pii_arten  # noqa: E402
 
 DOCS = os.path.join(HERE, "daten")
@@ -70,7 +71,7 @@ def set_default(app, mode):
 def new_chat(app, rep, made):
     res = app.call("POST", "chat/new", {"dir": ""})
     made.append(res["id"])
-    rep.step("Neuer Chat %s" % res["id"])
+    rep.step("Neuer Chat %s, Modell %s" % (res["id"], modellwahl.setze(oc, res["id"])))
     return res["id"]
 
 

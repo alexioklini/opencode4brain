@@ -5,7 +5,7 @@ deletion by the update service with the test switch (minutes instead of days, on
 
 All GUI cases: the window is operated by the host's driver (abnahme/gui); the guest prepares the
 chats (vorher), waits where the window cannot tell (gui_warte) and checks (p_*). The chats with
-results ask Rhapsody for one turn through the PII service (made-up values, daten/bank.json), so
+results ask Lyric for one turn through the PII service (made-up values, daten/bank.json), so
 the PII service holds values of the chat that have to go with it.
 
 The automatic cases switch the update service's test mode on (~/.brain-setup/aufraeumen-test.json)
@@ -28,6 +28,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import aufraeumen  # noqa: E402
 import chatfall  # noqa: E402
+import modellwahl  # noqa: E402
 import runner  # noqa: E402
 
 M = chatfall.load("loeschen")
@@ -172,12 +173,13 @@ def name(app, chat, title):
 
 
 def make_chat(app, rep, title, text=None, results=0):
-    """A chat in a folder of its own (as »Neuer Chat«), with one turn of the default model when text
+    """A chat in a folder of its own (as »Neuer Chat«), with one turn of Lyric (lib/modellwahl.py) when text
     is given, the results the plugin noted, and a file in its work folder."""
     res = app.call("POST", "chat/new", {"dir": ""})
     chat = {"id": res["id"], "dir": res.get("directory") or "", "title": title, "results": [], "tokens": None}
     rep.step("Chat „%s“: %s in %s" % (title, chat["id"], chat["dir"]))
     if text:
+        rep.step("Modell des Chats: %s" % modellwahl.setze(M.oc, chat["id"]))
         M.oc("POST", "/api/session/" + urllib.parse.quote(chat["id"], safe="") + "/prompt", {"text": text})
         t = M.wait_turn(rep, chat["id"], 1)
         if not t or "haengt" in t:

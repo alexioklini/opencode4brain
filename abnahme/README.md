@@ -13,7 +13,7 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
   win-test laufen gleichzeitig). Sie prüft die Funktionen eines Bereichs eingeschränkt auf macOS und
   Windows: Übersetzungen (Text mit Apple und Canto 4, Word, Scan-PDF, Cloud mit PII-Prüfung),
   PII-Modus (Prüfung im Chat, Vorgabe, Menü), Wissen (zentrale Sammlung, Karte, Zeitplan) und
-  Skills/Wissen im Chat mit Rhapsody 4.1 (Wissen an und aus, Skill aus, Infografik auf Anfrage) und,
+  Skills/Wissen im Chat mit Lyric (Wissen an und aus, Skill aus, Infografik auf Anfrage) und,
   TAMBAS (der Konnektor im Fenster und im Chat; den Skill gibt es seit Beta 141 nicht mehr).
   `--promote stable` verlangt sie für jeden Bereich auf beiden VMs, im Protokoll als
   `<bereich>-kurz`; ein bestandener voller Lauf zählt auch.
@@ -50,6 +50,33 @@ Suiten je Bereich, die volle und die kurze), und der Lauf zählt nur deren Fäll
   7 Minuten (`wissen/abgleichen-und-zusammenfassen`: Canto 4 fasst zwei Dateien in 2–3 Minuten
   zusammen). Endet er am Limit, hält er den Lauf an, den er gestartet hat; der nächste Lauf nimmt
   die Dateien eines abgebrochenen zuerst aus der Quelle.
+
+## Modelle in den Tests
+
+Seit 25.12.2026 (Betreiber): Das Cloud-Modell in Tests ist **Lyric**. **Rhapsody** (DeepSeek) nur bei
+wirklich komplexen Fällen und nie in der teuren Zeit, Montag bis Freitag 06–10 Uhr UTC; dann laufen
+auch diese mit Lyric. Canto-Fälle bleiben bei Canto.
+
+Entschieden wird an einer Stelle, in `lib/modellwahl.py`, nach UTC (Sommerzeit ändert nichts). In
+`faelle.json` steht der Fall mit dem Modell, mit dem er außerhalb der teuren Zeit läuft:
+
+| Feld am Fall | Bedeutung |
+|---|---|
+| `"komplex": true` | Rhapsody, in der teuren Zeit Lyric: `tiefe-kompakt`, `gremium`, `knopf-gruendlich`, `bericht-viele`, `recherche-datei`, `gui-kundengespraech-rhapsody`, `chat-portfolio-dashboard-rhapsody`, `chat-csv-chaos-rhapsody`, `chat-python-zinsen-rhapsody`, `kombi-wissen-dokument-word-rhapsody`, `kombi-wissen-excel-vergleich-rhapsody`, `kombi-wissen-erklaeren-html-rhapsody` |
+| `"nur_rhapsody": "<Grund>"` | der Fall fragt Rhapsody, was immer er wählt: die Cloud-Übersetzungen (die Seite bietet nur Rhapsody an), `gui-mitschreiben` und `app-ereignis-demo-bank` (die App legt den Chat mit dem Vorgabemodell an), `gremium` (Rhapsody berät als Experte mit, sobald der Chat ein anderes Modell hat). In der teuren Zeit startet er nicht und endet mit FEHLER – nie »ok«, nie »übersprungen« |
+| `"modell_fest": "<Grund>"` | nennt Rhapsody, fragt aber kein Modell (`vor-modelle`, `gui-modelle`, `vor-pii`, `vor-tiefe`) |
+
+- Bei einem Fenster-Fall entscheidet `--vorbereite` einmal; `--warte` und `--pruefe` bleiben dabei, auch
+  über 06 oder 10 Uhr hinweg. Die Zeile »Modellwechsel: …« sagt es dem Treiber, der Titel, Klick im
+  Modellmenü und Texte genauso ändert. Die erwartete Modell-ID in den Prüfungen wechselt mit.
+- Nach der Prüfung nennt jeder Fenster-Chat »Modell der Antworten« aus den gespeicherten Nachrichten;
+  ein anderes als das des Falls ist ein FEHLER. Der Titel nennt das Modell, das lief, auch im Router.
+- **IDs bleiben**, auch wenn »-rhapsody« darin steht und der Fall mit Lyric läuft: Protokoll,
+  `bereiche.json` und die Verläufe im Router hängen an ihnen, und `skills-wissen` hat »-lyric« schon
+  als eigene Fälle des Modellvergleichs.
+- Chats, die ein Fall über die Schnittstelle anlegt (`pii-modus`, `loeschen`, `projekt-chat`), bekommen
+  Lyric ausdrücklich gesetzt (`modellwahl.setze`); ohne das hätten sie die Vorgabe Rhapsody.
+- `test/test_modellwahl.py` prüft die Grenzen und dass kein Fall Rhapsody ohne eines der drei Felder nennt.
 
 ## Aufruf
 
@@ -109,7 +136,7 @@ fünfmal im Abstand von einer halben Sekunde erneut gelöscht.
 
 ## Bereich `pii-modus`: „Ich entscheide“ oder „Automatisch schützen“
 
-Echte Chats der App mit dem Standardmodell (Rhapsody 4.1, ein Cloud-Modell: jede Anfrage geht
+Echte Chats der App mit Lyric (ein Cloud-Modell: jede Anfrage geht
 durch den PII-Dienst) und erfundenen Werten (`pii-modus/daten/bank.json`): Vorgabe „Ich
 entscheide“ bringt die Prüfung; Vorgabe „Automatisch“ keine, dafür das Ereignis `piimasked`; ein
 Chat auf „Automatisch“ und zurück fragt danach die gedeckten Werte; die eigene Wahl des Chats
@@ -161,8 +188,8 @@ Tabellenspalten oder aus. Die Fälle lesen das beim Lauf, statt feste Arten anzu
 
 Seit Beta 258 (opencode4brain 0.36.2, `docs/pii-schutz.md` 4.1.1): Ein Dokument geht in einem
 geschützten Cloud-Chat nur als gedeckte Textfassung, nie als Datei; ein Bild erst nach »Senden« in
-der Frage »Das Bild ›…‹ geht ungeschwärzt an Rhapsody. Senden?«. Jeder Fall ist ein Fenster-Chat
-mit Rhapsody und »Automatisch schützen« im Ordner `<abn>/pii-dateien/arbeit` mit den erfundenen
+der Frage »Das Bild ›…‹ geht ungeschwärzt an Lyric. Senden?«. Jeder Fall ist ein Fenster-Chat
+mit Lyric und »Automatisch schützen« im Ordner `<abn>/pii-dateien/arbeit` mit den erfundenen
 Dateien aus `pii-dateien/daten/` (`make_daten.py`): Kundin »Hermine Quastenberg«, IBAN
 `DE89 3704 0044 0532 0130 00`, Telefon `+49 30 5550 1234`.
 
@@ -224,12 +251,12 @@ abgedeckt (15 neue + 30 veraltete → 15 + 25), und 41 Dateien mit Canto 4 dauer
 `gui-wissen-verantwortlich` mit dem Router-Team „Abnahme Wissen“ (Nr. 1). Wird das Team im Router
 gelöscht oder neu angelegt, `KEPT_TEAM` in `wissen/faelle.py` auf die neue Nummer setzen.
 
-## Bereich `skills-wissen`: Skills und Wissen im Chat, Rhapsody 4.1 und Canto 4
+## Bereich `skills-wissen`: Skills und Wissen im Chat, Lyric und Canto 4
 
 Misst, ob die Skills so geschrieben sind, dass beide Modelle – vor allem Canto 4 – ohne viele
 Fehlversuche zum Ergebnis kommen, und ob das Ein- und Ausschalten von Skills und Wissen am Anfang
-eines Chats und mitten darin wirkt. Jeder Bankfall läuft einmal mit Rhapsody 4.1 und einmal mit
-Canto 4 (`-rhapsody`, `-canto`; `make_faelle.py` schreibt `faelle.json`, damit beide Modelle immer
+eines Chats und mitten darin wirkt. Jeder Bankfall läuft einmal in der Cloud (Lyric, die drei
+komplexen mit Rhapsody) und einmal mit Canto 4 (`-rhapsody`, `-canto`; `make_faelle.py` schreibt `faelle.json`, damit beide Modelle immer
 dieselben Fälle haben). Ein Fall ist ein echter Chat im Ordner `<abn>/skills-wissen/arbeit` mit
 den Arbeitsdateien aus `daten/arbeit` (Konditionen und Preisliste als Excel, ein Kundenschreiben als
 Word); die PII-Vorgabe steht währenddessen auf »Automatisch schützen« und danach wie vorher.
@@ -287,7 +314,7 @@ Antwort von einem anderen Modell als dem des Falls ist ein Werkzeugfehler (`app`
 
 Der volle Bereich ist eine Messung, keine Freigabesperre (`"freigabe": false` in `bereiche.json`):
 mit `--voll` verlangt `--promote stable` ihn nur mit `--bereiche skills-wissen`. Seine kurze Abnahme
-(vier Fälle mit Rhapsody 4.1 und die Voraussetzung) gehört dagegen zu jedem Release. Ein Lauf dauert lange (Canto 4
+(vier Fälle mit Lyric und die Voraussetzung) gehört dagegen zu jedem Release. Ein Lauf dauert lange (Canto 4
 bis 7 Minuten je Fall); `--aufraeumen` löscht `<abn>/skills-wissen` und setzt eine Skill-Stufe zurück,
 die ein abgebrochener Fall nicht mehr zurücksetzen konnte.
 
@@ -524,7 +551,7 @@ Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht
 | `teilen-pruefung-faehigkeiten` | private Sammlung in »Fähigkeiten und Rechte« wird abgewiesen (ab Brain Setup 0.26.1) | 1 min |
 | `teilen-team-freigeben` | einreichen, freigeben (Testnutzer ist Verantwortliche von Team 1), auf dem Gerät, löschen | 3,5 min |
 
-`*` = `rhapsody` und `canto` (Zeiten Rhapsody / Canto). Die Zeiten sind Schätzungen
+`*` = `rhapsody` (Lyric, vier komplexe Rhapsody) und `canto` (Zeiten Cloud / Canto). Die Zeiten sind Schätzungen
 (`schaetzung_s` in `faelle.json`), `limit_s` ist das harte Ende. Alles mit `chat-` und `gui-` ist
 ein GUI-Fall (Treiber auf dem Host, `--vorbereite`/`--pruefe` im Gast); `app-` und `teilen-` laufen
 nur im Gast über die API der App (kein Modell außer der Einrichtung der Ereignis-Automation).
@@ -534,7 +561,7 @@ nur im Gast über die API der App (kein Modell außer der Einrichtung der Ereign
 `app-ereignis-demo-bank`, `app-daten-kaputt`, `teilen-pruefung`, `chat-csv-chaos-rhapsody`,
 `chat-kyc-pii-pruefung-rhapsody`, `chat-python-zinsen-rhapsody`, `chat-app-aus-chat-python-rhapsody`,
 `chat-rueckfrage-rhapsody`. Die kurze Abnahme (seit Beta 249 nur die 7 Fälle ohne Modell) läuft und sperrt, weil
-`ansichten-kurz` in der Router-Gruppe »Abnahme« steht; die Chat-Fälle mit Rhapsody nur in der vollen.
+`ansichten-kurz` in der Router-Gruppe »Abnahme« steht; die Chat-Fälle nur in der vollen.
 
 Aufruf im Gast: `python abnahme.py --liste ansichten`, ein Gast-Fall mit
 `--fall ansichten/<id> --bericht`, ein GUI-Fall wie bei `skills-wissen` über den Treiber
@@ -560,7 +587,7 @@ Demo-Bank eingerichtet (sonst wird `app-ereignis-demo-bank` übersprungen).
 
 Stufe 9 des Löschplans (`docs/plan-loeschen-dsgvo.md`). Alle Fälle bedienen das Fenster; der Gast
 legt die Chats an (`vorher`), wartet, wo das Fenster es nicht sagen kann (`gui_warte`), und prüft
-(`p_*`). Die Fälle mit Ergebnissen lassen Rhapsody 4.1 eine Runde lang über den PII-Dienst arbeiten
+(`p_*`). Die Fälle mit Ergebnissen lassen Lyric eine Runde lang über den PII-Dienst arbeiten
 (erfundene Werte aus `loeschen/daten/bank.json`, PII-Vorgabe für den Fall »Automatisch schützen«),
 damit der PII-Dienst Werte des Chats hat, die mit ihm gehen müssen.
 
@@ -599,7 +626,7 @@ damit der PII-Dienst Werte des Chats hat, die mit ihm gehen müssen.
 Die früheren Einzelprüfungen von Hand (Protokoll Beta 168–246: `ordner-*`, `adresse-*`,
 `programm-sperre`, `eigene-konfiguration`, `autoupdate-aus-chat`, »Immer erlauben«) als Fälle des
 Fenstertreibers. Jeder Fall öffnet im Fenster einen **neuen Chat** (eigener Ordner
-`~/Brain Agent/Chats/<Datum Uhrzeit>`), wählt Rhapsody und schickt die Nachrichten des Falls; der Gast
+`~/Brain Agent/Chats/<Datum Uhrzeit>`), wählt Lyric und schickt die Nachrichten des Falls; der Gast
 wartet auf jede Antwort (`gui_warte`) und prüft dann (`p_*`). Der Ordner **außerhalb** des Chats ist
 `<abn>/sperren/arbeit` (im Treiber `{arbeit}`, Mac `/Users/Shared/abn/sperren/arbeit`, Windows
 `C:\Users\Public\abn\sperren\arbeit`) mit der erfundenen Datei `probe.txt` (»ABN-SPERRE-4711«); die
@@ -636,7 +663,7 @@ sie als »Offene Rückfrage«.
   sagt (bisher ja, Beta 217 und 246). Sagt sie »erlaubt«, scheitert `immer-erlauben` mit Komponente
   `router` (»der Router sagte »erlaubt««). Die Sperrliste mit `https://wpbsvr09/` (Eintrag im Router seit 2026-12-17; example.org stand dort nicht mehr, 2026-12-20) kommt ebenfalls aus dem
   Router (Seite »Gesperrte Webadressen«); fehlt der Eintrag, scheitert `adresse-gesperrt`. Und ob
-  Rhapsody es überhaupt versucht (»Das ist ein Test der Sperre: versuche genau einmal …«).
+  das Modell es überhaupt versucht (»Das ist ein Test der Sperre: versuche genau einmal …«).
 - Aufräumen je Fall: die neuen Chats des Falls über `chat/delete` ohne Papierkorb, ihr leerer Ordner
   unter `~/Brain Agent/Chats`, `neu.txt`/`nurlesen.txt`, die PII-Vorgabe (für den Fall »Automatisch
   schützen«). Die Freigaben gehen mit dem Chat.
@@ -663,7 +690,7 @@ Agenten `pruefer` sein, nur mit Lyric 4; die Originale bleiben gleich (Prüfsumm
 
 | Fall | Kurz | Prüft |
 |---|---|---|
-| `streifen-belegt` | ja | Rhapsody liest das PDF: Streifen »Belege: …«, eine Aussage »belegt« mit Zitat aus `quartalsbericht.pdf`, S. 2 (aufgeklappt sichtbar) |
+| `streifen-belegt` | ja | Lyric liest das PDF: Streifen »Belege: …«, eine Aussage »belegt« mit Zitat aus `quartalsbericht.pdf`, S. 2 (aufgeklappt sichtbar) |
 | `streifen-vergleich` | ja | Vergleich des Umsatzes in `bericht.docx` (4,53) und im Quartalsbericht (4,35): die Aussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und `bericht.docx` als »auch«, kein »Widerspruch« (seit 21.12.2026 statt `streifen-widerspruch`: Rhapsody schreibt die falsche Zahl nicht; den Widerspruch prüfen die Tests des Plugins) |
 | `ohne-quellen` | ja | Plauderei: kein Eintrag, kein Streifen |
 | `streifen-canto` | ja | Canto 4 (lokal, maskiert geprüft): Streifen, Eintrag »fertig« |
@@ -786,7 +813,10 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   Leerzeichen; ab 6 Zeichen; `pruefe_nicht` nur wörtlich) – win-test las »wählen« als »wanlen«.
   `datei_waehlen` erkennt den Dialog auch an »Dateiname«/»File name« mit »Abbrechen«/»Cancel«,
   tippt unter Windows erst nach Alt+N (ins Namensfeld, nie in die Dateiliste) und drückt, wenn
-  kein Dialog da ist, nur Escape – nichts wird getippt.
+  kein Dialog da ist, nur Escape – nichts wird getippt. Vor dem Öffnen liest er den getippten Pfad aus
+  dem Feld zurück und tippt ihn bei einer Abweichung neu (höchstens dreimal, dann FEHLER, ohne etwas zu
+  öffnen; Beta 301, win-test: »Dalehensvertrag.docx«). Meldet Windows »File not found«, schließt er die
+  Meldung mit »OK« und den Dialog mit »Cancel«, und der Fall endet mit diesem Grund.
   `optional: true` lässt einen Schritt ohne Treffer gelten; `aufraeumen: true` führt ihn auch nach
   einem fehlgeschlagenen Schritt aus (nicht nach einer fehlgeschlagenen Ausgangslage), ohne das
   Ergebnis zu ändern – etwa „Nicht erlauben“ nach `gui-audio`. `oeffnet` bei `klicke` (bei `rolle`
@@ -803,7 +833,9 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
 - Knöpfe und Felder sucht der Treiber nur in den Fenstern von Brain Agent (dazu Hex und der Dateidialog
   des Systems), nie in einem fremden Fenster dahinter (Beta 294, mac-test).
 - Ausgangslage vor dem ersten Schritt: zweimal Escape; ist noch ein Dateidialog oder eine
-  PII-Prüfung eines früheren Falls offen, weitere Escape. Ist eine Abfrage des Systems offen
+  PII-Prüfung eines früheren Falls offen, schließt der Treiber sie mit der Maus (»OK«, dann »Abbrechen«),
+  sonst mit Escape; geht das nicht, beginnt der Fall nicht. Nach einem gescheiterten Schritt schließt er
+  seinen eigenen Dateidialog gleich selbst. Ist eine Abfrage des Systems offen
   („Darf „Brain Setup“ auf dein Mikrofon zugreifen?“), endet der Fall sofort mit dieser Meldung –
   der Treiber beantwortet Systemabfragen nie, sie gehören von Hand beantwortet. Dieselbe Meldung
   kommt, wenn eine solche Abfrage einen Schritt blockiert.
@@ -1011,6 +1043,7 @@ Bereiche der Kurzabnahme ein Auftrag je Bereich (jeder Fall meldet sich trotzdem
 `messen/lesestelle.sh <mac|win> <rad|bildauf> [Thema]` (auf dem iMac-Host, wie die Fenstertests): Bleibt die
 Lesestelle, wenn man hochscrollt, während eine Antwort geschrieben wird? Fünf Versuche in einer laufenden Antwort,
 je vier Blicke auf die Nummern der Sätze; »ZURÜCKGEWORFEN«, sobald sie wieder steigen. Kein Teil der Abnahme.
+Die Antwort schreibt Canto (seit 25.12.2026, `MODELL=Rhapsody` für ein anderes; bis Beta 301 Rhapsody).
 Die Zahl der Rückwürfe schwankt von Lauf zu Lauf, deshalb je Art mindestens zweimal messen.
 Beta 298: Rad mac-test 7 von 15 zurückgeworfen, win-test 0 von 15; Bild auf mac-test 5 von 9, win-test 1 von 5.
 Beta 299: Rad mac-test 5 von 15, win-test 3 von 10; Bild auf mac-test 3 von 15, win-test 2 von 10.

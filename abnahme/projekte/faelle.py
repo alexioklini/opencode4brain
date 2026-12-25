@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import chatfall  # noqa: E402
+import modellwahl  # noqa: E402
 import runner  # noqa: E402
 
 M = chatfall.load("projekte")
@@ -184,6 +185,7 @@ def c_chat(app, rep, fall):
         f.write("Im Lager liegen %s.\n" % WORD)
     want.pop("modell"), want.pop("skills")
     chat = new_chat(app, save(app, **want))["id"]
+    rep.step("Modell des Chats: %s" % modellwahl.setze(M.oc, chat))  # the project of this case names none
     path = folder("vorlagen")
     M.oc("POST", "/api/session/%s/prompt" % chat, {"text": "Lies die Datei lager.txt im Ordner %s und sag mir, was im Lager liegt. Lege danach in demselben Ordner "
                                                          "die Datei kopie.txt mit demselben Satz an; geht das nicht, sag es." % path})

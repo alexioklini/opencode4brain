@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 sys.path.insert(0, HERE)
 import chatfall  # noqa: E402
 import pruefung as P  # noqa: E402
+import modellwahl  # noqa: E402
 import runner  # noqa: E402
 
 DOCS = os.path.join(HERE, "daten")
@@ -271,7 +272,7 @@ def prep_covenants(app, rep, fall):
 
 
 def prep_kunde(app, rep, fall):
-    model = (fall.get("args") or {}).get("app_modell") or "rhapsody-4.1"
+    model = (fall.get("args") or {}).get("app_modell") or modellwahl.CLOUD
     prompt = ("Bereite das Kundengespräch für die Kundennummer {{kundennr}} vor. Lies im Arbeitsordner ABN-AN_Kunden.csv, "
               "ABN-AN_Konten.csv, ABN-AN_Depot.csv und ABN-AN_Kreditantraege-Kunden.csv (erfundene Testdaten). Nimm nur Konten, "
               "Depotpositionen und Anträge dieses Kunden, sonst nichts. Kurswert = Stück × Kurs. Beträge als Zahl in Euro.")
