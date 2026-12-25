@@ -67,6 +67,17 @@ class TotalRow(Case):
         self.assertNotIn("nicht übernommen", self.run_spec(self.spec()))
         self.assertEqual(len(self.values("neu.xlsx")), 3)
 
+    def test_all_sheets_of_a_file(self):
+        self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["Summe", 35]])
+        self.run_spec(self.spec(blatt="*"))
+        self.assertEqual(self.values("neu.xlsx"), [["Posten", "Betrag"], ["A", 10], ["Summe", 35]])     # one sheet: a plain copy
+        wb = openpyxl.load_workbook(self.dir / "planung.xlsx")
+        for row in (["Posten", "Betrag"], ["B", 20], ["Summe", 20]):
+            (wb["Zwei"] if "Zwei" in wb.sheetnames else wb.create_sheet("Zwei")).append(row)
+        wb.save(self.dir / "planung.xlsx")
+        self.assertIn("nicht übernommen aus planung.xlsx", self.run_spec(self.spec(blatt="*")))
+        self.assertEqual([r[:2] for r in self.values("neu.xlsx")], [["Posten", "Betrag"], ["A", 10], ["B", 20]])
+
     def test_figures_beside_a_copy_do_not_count_its_total_row(self):
         self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20], ["Summe", 35]])
         s = self.spec()
