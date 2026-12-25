@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 302,
+  "serial": 303,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.13",
+    "version": "0.42.14",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.13-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.13/brain-setup-darwin-arm64",
-        "sha256": "2ecdb08c627bccf59434210a4ba1c378627542969503e949b7522da6f52adda4",
+        "file": "brain-setup-0.42.14-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-darwin-arm64",
+        "sha256": "366888d93b351efb85edd50cf788eac5d7545a01d137955416e5b00b9c377966",
         "size": 15307984
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.13-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.13/brain-setup-darwin-x64",
-        "sha256": "b1ef488d48f2594b8f1bc1947d146dc009b54dcdfe4372d62dcedcc88035f35d",
+        "file": "brain-setup-0.42.14-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-darwin-x64",
+        "sha256": "0f1c708eed01c32824acacf846e5154e2218b0d0c54fd1e459d7024508fc1869",
         "size": 16415680
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.13-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.13/brain-setup-cli-windows-x64.zip",
-        "sha256": "7e0d32e8eff20b408353974b84891c83b637b669b1e122d443764b6831f7540e",
-        "size": 8004831
+        "file": "brain-setup-cli-0.42.14-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-cli-windows-x64.zip",
+        "sha256": "7ecf2c17cb7d99513a3f3aaf8a2febf77f43490115f04197b2bc70d21c51d21c",
+        "size": 8004829
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.13-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.13/brain-setup-cli-windows-arm64.zip",
-        "sha256": "f6641e24591c3eb9f13a2e8fffeb8731c3b108f9716785f806a99bcf59d8789e",
-        "size": 7450663
+        "file": "brain-setup-cli-0.42.14-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-cli-windows-arm64.zip",
+        "sha256": "cc9653d1772c45b1245bb9179e69c03f135c1ffa52ccb613ede629b90191affd",
+        "size": 7450667
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.13-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.13/brain-setup-app-windows-x64.zip",
-        "sha256": "ae329f469fbb5a4c15c8c6261c22969b00c35dcf39dfb60c508711f0d5e98572",
-        "size": 8005339
+        "file": "brain-setup-app-0.42.14-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-app-windows-x64.zip",
+        "sha256": "d64b90339444846aaf9a80b0a26292af495dd0f0570dee9dd35cbecb0c30ec30",
+        "size": 8005338
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.13-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.13/brain-setup-app-windows-arm64.zip",
-        "sha256": "6e4498c1a9bb24c26f3994772c8d026db034f7b6709608447e41bede3d04ce67",
-        "size": 7450297
+        "file": "brain-setup-app-0.42.14-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.14/brain-setup-app-windows-arm64.zip",
+        "sha256": "f0b91d69565f6db23600806d5b5fe1774e27c66fb0c729c61ced948ab57d1dab",
+        "size": 7450296
       }
     }
   },
@@ -424,10 +424,10 @@
     ],
     "pluginFiles": {
       "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44": {
-        "file": "opencode4brain-0.36.43.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.43/opencode4brain-0.36.43.zip",
-        "sha256": "198953b5ad7652b2948be9e5a582f4b15dd4e986610a036179d345f501100b1f",
-        "size": 1323892
+        "file": "opencode4brain-0.36.44.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.44/opencode4brain-0.36.44.zip",
+        "sha256": "4c9c8a534b900405bedc83fcc9ec34cb1b5fbe9c7bb312eb974fea6797c6e087",
+        "size": 1324454
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki": {
         "file": "opencode-wiki-2.0.18.zip",
@@ -592,6 +592,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 303,
+      "datum": "2026-12-25",
+      "titel": "Excel: Vorlagen bleiben erhalten",
+      "punkte": [
+        {
+          "titel": "Excel: Vorlagen bleiben erhalten",
+          "text": "Eine neue Excel-Datei überschreibt nie mehr die Datei, aus der sie entsteht."
+        },
+        {
+          "titel": "Kopien mit Summenzeile",
+          "text": "Kopierst du eine Tabelle unverändert in eine neue Datei, kommt jetzt auch ihre Summenzeile mit."
+        }
+      ]
+    },
     {
       "beta": 302,
       "datum": "2026-12-25",
@@ -1501,25 +1516,6 @@
           "text": "Auch einseitige PDFs werden mit »S. 1« belegt."
         }
       ]
-    },
-    {
-      "beta": 259,
-      "datum": "2026-12-21",
-      "titel": "Anhänge geschützt",
-      "punkte": [
-        {
-          "titel": "Bilder nur nach Rückfrage",
-          "text": "Auch ein angehängtes Bild geht erst an ein Cloud-Modell, wenn du »Senden« wählst."
-        },
-        {
-          "titel": "Angehängte Dokumente geschwärzt",
-          "text": "Angehängte PDF-, Word-, Excel- und PowerPoint-Dateien gehen gleich als geschwärzter Text an das Modell."
-        },
-        {
-          "titel": "Belege mit dem richtigen Namen",
-          "text": "Belege nennen die Originaldatei mit Seite, auch wenn das Modell sie über eine Hilfsdatei gelesen hat."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
@@ -1527,7 +1523,8 @@
       "von": 302,
       "highlights": [
         "Monate, Wochentage und Quartale stehen in Diagrammen und Tabellen in der richtigen Reihenfolge.",
-        "Bei der Tiefenrecherche gilt der gewählte Kostenrahmen jetzt zuverlässig."
+        "Bei der Tiefenrecherche gilt der gewählte Kostenrahmen jetzt zuverlässig.",
+        "Neue Excel-Dateien überschreiben nie die Vorlage, aus der sie entstehen."
       ]
     },
     {
