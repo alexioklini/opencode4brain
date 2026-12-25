@@ -6,7 +6,10 @@
       "highlights": [
         "Ansichten mit einem kleinen Schreibfehler repariert die App selbst.",
         "Beim Löschen eines Chats bleibt kein leerer Ordner mehr zurück."
-      ]
+      ],
+      "version": 126,
+      "bis": 305,
+      "datum": "2026-12-25"
     },
     {
       "von": 304,
