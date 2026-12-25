@@ -2,6 +2,13 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen: ohne art; wo etwas zu sehen ist, ebenfalls mit bild und bildtext (eigene Karte), sonst ein kurzer Satz in der Liste darunter. bildtext steht unter dem Bild: beschreiben, was man sieht. Neben jedem Bild möglichst schritte (2–4, wo klicke ich) und beispiel (ein Satz zum Ausprobieren im Chat). build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 309,
+      "highlights": [
+        "Ausdrucke und PDFs auf dem Mac: jede Karte bleibt ganz auf einer Seite.",
+        "Lässt sich eine Datei nicht öffnen, sagt Brain-Agent warum."
+      ]
+    },
+    {
       "von": 308,
       "highlights": [
         "Ausdrucke und PDFs ohne Adresszeile am Rand.",
@@ -235,6 +242,27 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 309,
+      "datum": "2026-12-25",
+      "titel": "Drucken auf dem Mac und Dateien öffnen",
+      "punkte": [
+        {
+          "titel": "Ansichten sauber drucken",
+          "text": "Auf dem Mac werden Karten beim Seitenwechsel nicht mehr durchgeschnitten. Regler und Flächen sehen auf dem Papier aus wie im Fenster.",
+          "bild": "drucken-mac.webp",
+          "bildtext": "Links bisher, rechts neu: Jede Karte steht ganz auf einer Seite, die Skala des Reglers ist zu erkennen.",
+          "schritte": [
+            "Eine KI-Applikation öffnen und unter »Herunterladen« auf »Als PDF« klicken.",
+            "Im Druckdialog drucken oder als PDF sichern."
+          ]
+        },
+        {
+          "titel": "Hinweis statt nichts",
+          "text": "Klickst du auf eine Datei, die es nicht mehr gibt oder für die auf dem Mac ein Programm fehlt, sagt dir Brain-Agent das."
+        }
+      ]
+    },
     {
       "beta": 308,
       "datum": "2026-12-25",

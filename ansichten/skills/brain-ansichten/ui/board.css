@@ -250,3 +250,10 @@ html[data-color-scheme="dark"] .bb {
 .bb-letter p:last-child { margin-bottom: 0; }
 .bb-hl { background: #f8ecdb; border-radius: 3px; padding: 0 2px; }
 .bb-hl-empty { color: #75736c; }
+
+/* printed: a PDF made on the Mac knows no transparency inside a gradient – the slider's scale was a black bar,
+   an area hid the grid and the areas behind it (Beta 308). Plain colours, the area see-through as a whole. */
+@media print {
+  .bb-range-in { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--bb-text) 28%, var(--bb-card)) 0 2px, var(--bb-card) 2px 5%); }
+  .bb-area { fill: var(--bb-c) !important; fill-opacity: .16; }
+}

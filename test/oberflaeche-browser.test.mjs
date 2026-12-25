@@ -166,6 +166,23 @@ test("printed: the cards of a view stand in a block, not in a flex column that W
       assert.deepEqual(await look(), ["flex", "flex", "0px", "auto", "auto"])
       await page.emulateMedia({ media: "print" })
       assert.deepEqual(await look(), ["block", "block", "12px", "avoid", "auto"], "a row with a long table may break")
+      // no transparency inside a gradient: a PDF of the Mac showed the slider's scale as a black bar and an area as a solid one
+      const paint = () => page.evaluate(() => {
+        const h = document.createElement("div")
+        h.innerHTML = '<div class="bb"><input type="range" class="bb-range-in"><svg><path class="bb-area" d="M0,0L9,9L0,9Z" style="fill:url(#x);--bb-c:rgb(1, 2, 3)"></path></svg></div>'
+        document.body.append(h)
+        const p = getComputedStyle(h.querySelector("path")), out = [getComputedStyle(h.querySelector("input")).backgroundImage, p.fill, p.fillOpacity]
+        h.remove()
+        return out
+      })
+      const [scale, fill, see] = await paint()
+      assert.match(scale, /^repeating-linear-gradient/)
+      assert.doesNotMatch(scale, /transparent|rgba\(|\/ 0/, "opaque colours only")
+      assert.deepEqual([fill, see], ["rgb(1, 2, 3)", "0.16"])
+      await page.emulateMedia({ media: "screen" })
+      const [onScreen, grad] = await paint()
+      assert.match(onScreen, /transparent|rgba\(|\/ 0/)
+      assert.match(grad, /url\(/, "the window keeps the soft gradient")
     }
   } finally { srv.close(); for (const b of all) await b.close() }
 })

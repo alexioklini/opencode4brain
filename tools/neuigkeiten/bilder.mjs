@@ -119,7 +119,29 @@ async function html(name, body, width, height) {
   await page.close()
 }
 
+/** A view's pages as »Als PDF« on the Mac makes them (drucken.swift; macOS only); ref: a tag, "" = as it is now. */
+let printer = ""
+function printed(name, ref, board) {
+  if (!printer) execFileSync("swiftc", ["-O", at("drucken.swift"), "-o", (printer = path.join(tmp, "drucken"))])
+  const f = (p) => (ref ? execFileSync("git", ["show", ref + ":" + p], { cwd: at("../.."), encoding: "utf8", maxBuffer: 1e8 }) : fs.readFileSync(at("../../" + p), "utf8"))
+  const file = path.join(tmp, name + ".html"), style = ["setup/ui/themes.css", "setup/ui/app.css", LOOK + "board.css"].map((p) => `<style>${f(p)}</style>`).join("")
+  fs.writeFileSync(file, `<!DOCTYPE html><html data-theme="brain" data-print="board"><meta charset="utf-8">${style}<body><div class="shell"><div class="pane"><main id="main"><div class="board-host" id="h"></div></main></div></div><script>${f(LOOK + "board.js")}</script><script>window.drawBoard(document.getElementById("h"),${JSON.stringify(board)},null,{})</script></body></html>`)
+  execFileSync(printer, [file, path.join(tmp, name)])
+  return (n) => "data:image/png;base64," + fs.readFileSync(path.join(tmp, `${name}-${n}.png`)).toString("base64")
+}
+
 const pictures = {
+  // ---- 309
+  async "drucken-mac"() {
+    const q = [[32.4, 14], [40.9, 22], [47.6, 19], [55.5, 27]].flatMap(([all, fresh], i) => [{ quartal: "Q" + (i + 1), art: "Volumen", betrag: all * 1e6 }, { quartal: "Q" + (i + 1), art: "Davon neu", betrag: fresh * 1e6 }])
+    const br = [["Bau", 128450000], ["Energie", 96300000], ["Handel", 71250000], ["Tourismus", 48900000]].map(([branche, betrag]) => ({ branche, betrag }))
+    const board = { board: 1, title: "Kreditportfolio 2026", data: { k: { columns: { quartal: "text", art: "text", betrag: "money" }, rows: q }, b: { columns: { branche: "text", betrag: "money" }, rows: br } },
+      layout: [{ type: "input", kind: "slider", id: "z", label: "Zinssatz in %", min: 0, max: 10, step: 0.5, value: 4 }, { type: "chart", kind: "area", title: "Volumen je Quartal", x: "k.quartal", y: "betrag", series: "k.art" },
+        { type: "chart", kind: "bar", title: "Volumen je Branche", x: "b.branche", y: "betrag" }, { type: "chart", kind: "donut", title: "Anteile", x: "b.branche", y: "betrag" }] }
+    const old = printed("vorher", "setup-v0.42.19", board), neu = printed("nachher", "", board)
+    const page = (src, x) => `<img src="${src}" style="position:absolute;left:${x}px;top:52px;width:280px">`, head = (t, x) => `<div style="position:absolute;left:${x}px;top:20px">${t}</div>`
+    await html("drucken-mac", head("Bisher", 24) + page(old(1), 24) + page(old(2), 316) + head("Neu", 644) + page(neu(1), 644) + page(neu(2), 936), 1240, 470)
+  },
   // ---- 308
   "lange-betraege": () => {
     const board = { board: 1, title: "", data: { k: { columns: { branche: "text", betrag: "money" }, rows: [["Bau", 128450000], ["Energie", 96300000], ["Handel", 71250000], ["Tourismus", 48900000]].map(([branche, betrag]) => ({ branche, betrag })) } },

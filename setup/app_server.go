@@ -705,8 +705,12 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unbekannt")
 			return
 		}
+		if gone := linkGone(req.What); gone != nil {
+			fail(w, 404, gone.Error())
+			return
+		}
 		if err := openBrowser(a.base, req.What); err != nil {
-			fail(w, 500, err.Error())
+			fail(w, 500, notOpened(req.What))
 			return
 		}
 		answer(w, 200, map[string]bool{"ok": true})

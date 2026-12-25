@@ -1721,8 +1721,8 @@
         svg.appendChild(add(sv(ctx, 'linearGradient', { id: id, x1: 0, x2: 0, y1: 0, y2: 1 }),
           sv(ctx, 'stop', { offset: '0%' }, 'stop-color:' + color + ';stop-opacity:' + top),
           sv(ctx, 'stop', { offset: '100%' }, 'stop-color:' + color + ';stop-opacity:0.03')));
-        svg.appendChild(sv(ctx, 'path', { d: path + 'L' + px(n - 1).toFixed(1) + ',' + py(Math.max(lo, 0)).toFixed(1) + 'L' + px(0).toFixed(1) + ',' + py(Math.max(lo, 0)).toFixed(1) + 'Z' },
-          'fill:url(#' + id + ')'));
+        svg.appendChild(sv(ctx, 'path', { d: path + 'L' + px(n - 1).toFixed(1) + ',' + py(Math.max(lo, 0)).toFixed(1) + 'L' + px(0).toFixed(1) + ',' + py(Math.max(lo, 0)).toFixed(1) + 'Z', 'class': 'bb-area' },
+          'fill:url(#' + id + ');--bb-c:' + color));
       }
       svg.appendChild(sv(ctx, 'path', { d: path, 'class': 'bb-line' }, 'fill:none;stroke:' + color + ';stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round' +
         (DASHES[j % 5] ? ';stroke-dasharray:' + DASHES[j % 5] : '')));

@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -85,6 +90,51 @@ for (const p of process.argv.slice(1)) console.log(String(localFile(p)))`
 	for _, addr := range strings.Fields(strings.ReplaceAll(want, "null", "")) {
 		if !chatLink(addr) {
 			t.Errorf("%s must open", addr)
+		}
+	}
+}
+
+// A click that opens nothing says why: the file is gone, or the system has no program for it (a .msg
+// on a Mac without Outlook). A share is left to the system.
+func TestALinkThatDoesNotOpenSaysWhy(t *testing.T) {
+	d := newDevice(t)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mail := filepath.Join(t.TempDir(), "Angebot für März.msg")
+	if err := os.WriteFile(mail, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	before := openBrowser
+	openBrowser = func(*env, string) error { asked++; return errors.New("exit status 1") }
+	t.Cleanup(func() { openBrowser = before })
+	call := func(address string) (int, string) {
+		body, _ := json.Marshal(map[string]string{"what": address})
+		req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/link", srv.port), bytes.NewReader(body))
+		req.Header.Set("X-Token", srv.token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		text, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(text)
+	}
+	for _, c := range []struct {
+		address, says string
+		status, asked int
+	}{
+		{fileURI(mail), "Vielleicht fehlt ein Programm für .msg-Dateien.", 500, 1},
+		{fileURI(mail + "x"), "nicht gefunden", 404, 0},
+		{"file://server/ablage/x.msg", ".msg-Dateien", 500, 1},
+		{"https://www.oenb.at/", "Der Link ließ sich nicht öffnen.", 500, 1},
+	} {
+		asked = 0
+		status, text := call(c.address)
+		if status != c.status || asked != c.asked || !strings.Contains(text, c.says) || strings.Contains(text, "exit status") {
+			t.Errorf("%s: %d, asked %d, %s", c.address, status, asked, text)
 		}
 	}
 }

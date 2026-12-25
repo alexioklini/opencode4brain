@@ -1817,8 +1817,8 @@ window.addEventListener('message', function (ev) {
     closePopup();
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {
     // a link in the chat: to the system (the window itself opens no new windows); a mail or
-    // appointment (brain-mail:) opens in the mail program and says why when it cannot
-    api('POST', 'link', { what: ev.data.url }).catch(function (e) { if (/^brain-mail:/i.test(ev.data.url)) toast(e.message); });
+    // appointment (brain-mail:) opens in the mail program. What does not open says why.
+    api('POST', 'link', { what: ev.data.url }).catch(function (e) { toast(e.message, 6000); });
   } else if (ev.data.brain === 'gone') {
     // the open chat was deleted meanwhile: to the start page, the list without it
     if (isView('chat', ev.data.session)) { toast('Dieser Chat wurde gelöscht.'); go({ kind: 'home' }); }
