@@ -169,6 +169,28 @@ test("tiefe.py: cost card by the chat's model, the experts without it; views pas
   assert.match(run("ansicht", "recherche", at("e.json"), at("t1.json"), at("t2.json"), at("weg.json")), /T1.*T2/)
   const all = JSON.parse(fs.readFileSync(at("e.json"), "utf8"))
   assert.deepEqual([all.teilfragen.map((x) => x.frage), all.quellen.map((x) => x.titel), all.offen.length], [["T1", "T2"], ["A.pdf", "B.pdf", "C.pdf"], 1])
+  // called again: nothing twice
+  run("ansicht", "recherche", at("e.json"), at("t1.json"), at("t2.json"))
+  assert.deepEqual(JSON.parse(fs.readFileSync(at("e.json"), "utf8")).teilfragen.map((x) => x.frage), ["T1", "T2"])
+  // a helper with names of its own: said, not dropped, and the result stays as it was (win-test, Beta 305)
+  const before = fs.readFileSync(at("e.json"), "utf8")
+  for (const [content, says] of [
+    [{ befunde: [{ teilfrage: "T3", aussagen: ["x"] }] }, /t3\.json: keine »teilfragen«, stattdessen: befunde/],
+    [{ teilfragen: [{ frage: "T3", aussagen: ["x"] }] }, /Teilfragen ohne »befund«/],
+    [{ teilfragen: ["T3: x"] }, /falsch aufgebaut: teilfragen/],
+    [{}, /keine »teilfragen«/],
+  ]) {
+    fs.writeFileSync(at("t3.json"), JSON.stringify(content))
+    const res = spawnSync(py, [script, "ansicht", "recherche", at("e.json"), at("t1.json"), at("t3.json")], { encoding: "utf8" })
+    assert.equal(res.status, 2)
+    assert.match(res.stderr, says)
+    assert.match(res.stderr, /"befund"/, "the form is named")
+    assert.equal(res.stdout, "")
+    assert.equal(fs.readFileSync(at("e.json"), "utf8"), before)
+  }
+  // nothing found, said openly: no error
+  fs.writeFileSync(at("t3.json"), JSON.stringify({ teilfragen: [], quellen: [], offen: ["Dazu fand sich nichts."], status: "fertig" }))
+  assert.match(run("ansicht", "recherche", at("e.json"), at("t3.json")), /Dazu fand sich nichts/)
   for (const [kind, data] of Object.entries(cases)) {
     const src = path.join(dir, kind + ".json")
     fs.writeFileSync(src, JSON.stringify(data))

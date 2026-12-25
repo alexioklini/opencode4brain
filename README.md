@@ -925,6 +925,9 @@ gone (the plugin removes the old files from a device). Plan: [docs/plan-tiefenre
 | **`/tiefenrecherche <Frage>`** | The chat model splits the question into 3–6 Teilfragen and shows a **cost card** (`question`): »Kompakt« (~10 sources, ~3 min) or »Ausführlich« (~30 sources, ~10 min), each with »etwa … · höchstens …«, or »Abbrechen«. Then the hidden subagent **`rechercheur`** (the chat's model) reads files, knowledge, connectors and – for public facts – the web, and returns JSON; `tiefe.py ansicht recherche` turns it into a **view** (key figures, Kurzfassung, Teilfragen with Stand, Quellen), below it the core answer and »Quellen«. |
 | **`/gremium <Frage>`** | Cost card with the experts, then one `task` per expert **in parallel**: hidden subagents **`gremium-<model>`** (default Rhapsody, Epos, Saga without the chat's model; plugin option `gremium`), read-only. The **chat model writes the synthesis** and carries out what follows; `tiefe.py ansicht gremium` draws Empfehlung, Einig/Strittig, a position table (per Kernpunkt and expert, with »einig«) and the Einzelmeinungen as tabs. |
 
+- **A helper's file in another form** (own field names, findings without `befund`): `tiefe.py ansicht` names what would be
+  missing and the form it needs, and shows no view until it is right (since 0.36.47; before, the content fell away silently). A
+  second call adds nothing twice.
 - **Budget:** `tiefe.py kosten` estimates from the manifest prices (USD, rate 1,17) of the chat's
   model (the plugin adds `--modell`); »höchstens« becomes the helper's first line »Budget: x,xx €«.
   `src/tiefe.js` reads the helper session's cost before each of its tools: from 80 % the tool result
