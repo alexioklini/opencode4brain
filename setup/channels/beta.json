@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 305,
+  "serial": 306,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.16",
+    "version": "0.42.17",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.16-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-darwin-arm64",
-        "sha256": "71fd70f1b67ae72190f7611da1d21b8cb8a523690e3b935e06ff16468e32516c",
+        "file": "brain-setup-0.42.17-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-darwin-arm64",
+        "sha256": "94266021ad512328b87130774d86c2330143ba3f0b3b7f1abadb035e93ffb1de",
         "size": 15307984
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.16-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-darwin-x64",
-        "sha256": "457afdce4520324f5a4cc902084161833eed41b5a9f794183f039804e1443601",
+        "file": "brain-setup-0.42.17-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-darwin-x64",
+        "sha256": "d37c79575b90b919da2335bec79e6055ae227bc79b1f2d6ecdb94a0e844194ee",
         "size": 16428064
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.16-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-cli-windows-x64.zip",
-        "sha256": "6e98a21c51e6b7974600ad13ba1b2817f61241db5a4ee3c55930a02cefca3e07",
-        "size": 8009758
+        "file": "brain-setup-cli-0.42.17-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-cli-windows-x64.zip",
+        "sha256": "deb8c0a710d49d48405fc6230ae4542bc2aec3507aabdaa40bce1d3a77652acf",
+        "size": 8009237
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.16-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-cli-windows-arm64.zip",
-        "sha256": "1373498da47952146874a3697153d23994c626051a67ff63048347f0eec2cbda",
-        "size": 7453310
+        "file": "brain-setup-cli-0.42.17-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-cli-windows-arm64.zip",
+        "sha256": "f677671fd3671ca4e167afac1e282d4fd6a33dab1bdbbbe91134f44e92c15621",
+        "size": 7453236
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.16-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-app-windows-x64.zip",
-        "sha256": "c10d148ce1eecff43228a3cc4ad9a5155fb106cdd1970d2c02f0fa76ac1c291e",
-        "size": 8009334
+        "file": "brain-setup-app-0.42.17-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-app-windows-x64.zip",
+        "sha256": "6fa663326f7ca751e63d762a4fea548f225a90e250878c0358cef6498f580c02",
+        "size": 8009202
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.16-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-app-windows-arm64.zip",
-        "sha256": "0086d77f2065d2e691c6444da3ad0217706341ecc0ff42fc44049d5dd79c8a87",
-        "size": 7453320
+        "file": "brain-setup-app-0.42.17-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.17/brain-setup-app-windows-arm64.zip",
+        "sha256": "6421a2eb0f5b2729f01b2f41a3882f85fff986c00ccd05de7779616890f58d27",
+        "size": 7453336
       }
     }
   },
@@ -424,16 +424,16 @@
     ],
     "pluginFiles": {
       "git+https://github.com/alexioklini/opencode4brain.git#v0.36.47": {
-        "file": "opencode4brain-0.36.46.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.46/opencode4brain-0.36.46.zip",
-        "sha256": "4e9b4463a58ab8e788008d10b9ceb4c8a1cfe9956e528e296d081f8e993c5009",
-        "size": 1327810
+        "file": "opencode4brain-0.36.47.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.47/opencode4brain-0.36.47.zip",
+        "sha256": "13106199fd80d71ba5363abb2d3fb5920cb953e8d0d7c96929b0bd5f46641b54",
+        "size": 1330880
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
-        "file": "opencode-wiki-2.0.18.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.18/opencode-wiki-2.0.18.zip",
-        "sha256": "f9a4bd8bfeca679d08c62b0332907a7e4eedd55d0b4d78066adbedcaffc770aa",
-        "size": 104065
+        "file": "opencode-wiki-2.0.19.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.19/opencode-wiki-2.0.19.zip",
+        "sha256": "2c92d1d07e3126b1e4d205f29addff89a6ee49070a84cac43d938345f76b7069",
+        "size": 105850
       },
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click": {
         "file": "opencode-make-it-click-1.0.5.zip",
@@ -592,6 +592,29 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 306,
+      "datum": "2026-12-25",
+      "titel": "Mails als Datei vollständig lesen",
+      "punkte": [
+        {
+          "titel": "Mails als Datei vollständig lesen",
+          "text": "Hängt an einer Mail (.msg) eine weitere Mail, liest der Chat sie jetzt samt ihren Anhängen mit. Auch .eml-Dateien liest er."
+        },
+        {
+          "titel": "Bilder auswerten ohne falsche Sperre",
+          "text": "Nennt ein Befehl ein Foto oder PDF, wird er nicht mehr fälschlich als gefährlich abgelehnt."
+        },
+        {
+          "titel": "Diagramme mit Jahren als Spalten",
+          "text": "Vergleicht ein Diagramm in Word, PDF oder PowerPoint mehrere Jahre, stehen die Jahre jetzt in der Legende statt als Werte im Bild."
+        },
+        {
+          "titel": "Tiefenrecherche ohne Lücken",
+          "text": "Liefert ein Rechercheur sein Ergebnis in einer anderen Form, geht der Inhalt nicht mehr still verloren."
+        }
+      ]
+    },
     {
       "beta": 305,
       "datum": "2026-12-25",
@@ -1497,42 +1520,26 @@
           "text": "Eine ausgeschaltete Wissenssammlung bleibt auch direkt nach dem Start eines Chats gesperrt."
         }
       ]
-    },
-    {
-      "beta": 262,
-      "datum": "2026-12-21",
-      "titel": "Belege für große Berichte",
-      "punkte": [
-        {
-          "titel": "Mehr Aussagen geprüft",
-          "text": "Bis zu 30 Aussagen je Antwort; der Knopf »Belege« zeigt, wie viele davon geprüft sind, und »Alle prüfen« prüft den Rest."
-        },
-        {
-          "titel": "Markierungen im Text",
-          "text": "Sätze mit Widerspruch oder ohne Beleg sind im Chat unterstrichen; beim Zeigen erscheinen Quelle und Zitat."
-        },
-        {
-          "titel": "Geschriebene Dateien",
-          "text": "Aussagen in erstellten Word-, PowerPoint-, PDF-, Excel- und Textdateien werden mit Fundstelle mitgeprüft."
-        },
-        {
-          "titel": "Als Tabelle speichern",
-          "text": "Alle Belege eines Chats lassen sich als Excel-Tabelle in den Chat-Ordner speichern."
-        },
-        {
-          "titel": "Kalenderlinks",
-          "text": "Termine mit eckigen Klammern im Betreff, etwa »[EXTERN]«, erscheinen wieder als Link."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 306,
+      "highlights": [
+        "Der Chat liest Mails als Datei (.msg und .eml) vollständig, auch angehängte Mails.",
+        "Harmlose Auswertungen von Bildern werden nicht mehr gesperrt.",
+        "Diagramme mit Jahren als Spalten zeigen in Word, PDF und PowerPoint die richtigen Werte."
+      ]
+    },
     {
       "von": 305,
       "highlights": [
         "Ansichten mit einem kleinen Schreibfehler repariert die App selbst.",
         "Beim Löschen eines Chats bleibt kein leerer Ordner mehr zurück."
-      ]
+      ],
+      "version": 126,
+      "bis": 305,
+      "datum": "2026-12-25"
     },
     {
       "von": 304,
