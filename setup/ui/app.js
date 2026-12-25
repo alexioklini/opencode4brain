@@ -2119,11 +2119,19 @@ function newsUnseen() {
 }
 // Every new feature stands alone, with its picture; improvements and fixes come as a list below. A
 // picture this version does not have (the news of the next update) is left out.
+// An improvement with a picture stands on a card as well (owner's wish 2026-12-25): below the picture what
+// it shows, then how to get there and a sentence to try.
 function newsPoints(points) {
-  var big = points.filter(function (p) { return p.art === 'neu'; }), small = points.filter(function (p) { return p.art !== 'neu'; });
+  var shown = function (p) { return p.art === 'neu' || !!p.bild; };
+  var big = points.filter(function (p) { return p.art === 'neu'; }).concat(points.filter(function (p) { return p.art !== 'neu' && p.bild; }));
+  var small = points.filter(function (p) { return !shown(p); });
   return big.map(function (p) {
-    var pic = /^[a-z0-9-]+\.webp$/.test(p.bild || '') ? '<img class="news-pic" loading="lazy" src="/static/neuigkeiten/' + p.bild + '" alt="' + esc(p.bildtext || p.titel) + '" onerror="this.remove()">' : '';
-    return '<section class="card news-big"><span class="pill pill-info">Neu</span><h3>' + esc(p.titel) + '</h3><p>' + esc(p.text) + '</p>' + pic + '</section>';
+    var pic = /^[a-z0-9-]+\.webp$/.test(p.bild || '') ? '<figure class="news-fig"><img class="news-pic" loading="lazy" src="/static/neuigkeiten/' + p.bild + '" alt="' + esc(p.bildtext || p.titel) + '" onerror="this.parentNode.remove()">' +
+      (p.bildtext ? '<figcaption>' + esc(p.bildtext) + '</figcaption>' : '') + '</figure>' : '';
+    var steps = Array.isArray(p.schritte) && p.schritte.length ? '<div class="news-how"><b>So geht’s</b><ol>' + p.schritte.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>' : '';
+    var say = p.beispiel ? '<div class="news-try"><b>Zum Ausprobieren im Chat</b><blockquote>' + esc(p.beispiel) + '</blockquote></div>' : '';
+    return '<section class="card news-big">' + (p.art === 'neu' ? '<span class="pill pill-info">Neu</span>' : '<span class="pill">Verbessert</span>') +
+      '<h3>' + esc(p.titel) + '</h3><p>' + esc(p.text) + '</p>' + pic + steps + say + '</section>';
   }).join('') + (!small.length ? '' : '<section class="card news-small"><h3>Verbesserungen und Fehlerbehebungen</h3>' +
     '<ul class="news-list">' + small.map(function (p) { return '<li><b>' + esc(p.titel) + ':</b> ' + esc(p.text) + '</li>'; }).join('') + '</ul></section>');
 }

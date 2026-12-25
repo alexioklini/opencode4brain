@@ -83,8 +83,11 @@ func TestNewsFileReadsAndIsWrittenForPeople(t *testing.T) {
 		}
 		for _, p := range e.Points {
 			// what is new is shown: the picture is there, with a text for those who cannot see it
-			if (p.Art == "neu") != (p.Image != "") || (p.Image != "") != (p.Alt != "") || (p.Art != "" && p.Art != "neu") {
+			if (p.Art == "neu" && p.Image == "") || (p.Image != "") != (p.Alt != "") || (p.Art != "" && p.Art != "neu") {
 				t.Fatalf("entry %d, %s: art, bild and bildtext belong together", e.Beta, p.Title)
+			}
+			if (len(p.Steps) > 0 || p.Example != "") && p.Image == "" || len(p.Steps) == 1 || len(p.Steps) > 4 {
+				t.Fatalf("entry %d, %s: 2 to 4 steps, and only beside a picture", e.Beta, p.Title)
 			}
 			if p.Image != "" {
 				// one picture per feature, one feature per picture

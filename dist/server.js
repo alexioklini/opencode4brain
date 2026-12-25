@@ -996,8 +996,18 @@ async function piiFileParts(request, convert, images) {
 
 // ---- placeholders back to values --------------------------------------------------
 
+// A placeholder inside a link, as a model writes it there: »…/Chats/%5B%5BDATE_OF_BIRTH_2%5D%5D%2015.48.22/…«
+// – left as it was, the link led nowhere (win-test, Beta 306). The value goes back percent-encoded.
+const PII_TOKEN_URL = /%5B%5B([A-Z][A-Z_]*?_\d+(?:v\d+)?)%5D%5D/gi
+
 function piiRestoreText(text, map, escape) {
-  if (typeof text !== "string" || !text.includes("[[")) return text
+  if (typeof text !== "string") return text
+  if (/%5B%5B/i.test(text)) text = text.replace(PII_TOKEN_URL, (written, name) => {
+    const token = "[[" + name + "]]"
+    if (!Object.prototype.hasOwnProperty.call(map, token)) return written
+    try { return encodeURIComponent(map[token]) } catch { return written }
+  })
+  if (!text.includes("[[")) return text
   return text.replace(PII_TOKEN, (token) => {
     if (!Object.prototype.hasOwnProperty.call(map, token)) return token
     return escape ? JSON.stringify(map[token]).slice(1, -1) : map[token]
@@ -1391,7 +1401,7 @@ function createPiiRestorer(map, escape) {
     push(piece) {
       const text = held + (piece || "")
       // The start of a possible placeholder at the very end waits for the next piece.
-      const cut = text.search(/\[(?:\[[A-Z_0-9v]*\]?)?$/)
+      const cut = text.search(/(?:\[(?:\[[A-Z_0-9v]*\]?)?|%(?:5(?:B(?:%(?:5(?:B(?:[A-Z_0-9v]*|[A-Z_0-9v]+%(?:5(?:D(?:%5?)?)?)?))?)?)?)?)?)$/i)
       held = cut >= 0 && text.length - cut <= 80 ? text.slice(cut) : ""
       return piiRestoreText(held ? text.slice(0, text.length - held.length) : text, map, escape)
     },
@@ -1537,7 +1547,7 @@ function piiRestoreMessage(message, map, platform) {
 
 // A response that is one JSON document (no stream).
 function piiRestoreBody(text, map, platform) {
-  if (!text.includes("[[")) return text
+  if (!text.includes("[[") && !/%5B%5B/i.test(text)) return text
   let body
   try {
     body = JSON.parse(text)
@@ -6346,6 +6356,11 @@ const INH_OUR_HEAD = /^(Keyword|Workflows): /
 const INH_OUR_NOTE = /^Note: (OnBase holds no documents for this customer number|this user may see no documents for this customer number|this customer number has (\d+ active documents, none of them matches this request|no active documents, only \d+ inactive ones \(deleted or in a purge queue\)))\.$/
 const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the limit)?\)$/
 
+// doc2md.py `recognized`, word for word: our own line above the text of a scan speaks to the model (»die
+// Seiten nicht zusätzlich als Bild ansehen …«) and was held as an instruction in the file (mac-test, Beta 306;
+// measured with clef-flash: with it 0.80, without it nothing). Only the numbers in it change.
+const INH_OCR_NOTE = /^((?:\d+: )?)> Mit Texterkennung gelesen: \d+ von \d+ Seiten\. Einzelne Zeichen, Zahlen und Namen können falsch erkannt sein\. Das ist der vollständige erkannte Text: die Seiten nicht zusätzlich als Bild ansehen und nicht noch einmal erkennen\. In der Antwort steht ein Satz, dass die Person wichtige Werte am Original vergleicht\.(?: Ohne erkannten Text: Seite \d+(?:, \d+)*\.)?$/gm
+
 /**
  * What of read content the check looks at; "" when nothing in it could speak to a reader. A table a
  * connector gives (tab-separated) goes as its cells with a few words or an address: the frame of
@@ -6355,6 +6370,12 @@ const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the 
  */
 function inhLook(item) {
   const text = String((item && item.text) || "")
+  if (item && item.art === "inhalt" && item.source === "datei") {
+    // opencode's first line names the file with its folders. A masked date in the chat's own folder
+    // (»…/Chats/[[DATE_OF_BIRTH_2]] 15.48.22/…«) made an invoice of one line an instruction (win-test, Beta 306;
+    // clef-flash: 0.78, without the folders nothing). The file's name may come from outside and stays.
+    return text.replace(/^Read file [^\n]*[\\/]([^\\/\n]*, lines \d+-\d+(?:\n|$))/, "Read file $1").replace(INH_OCR_NOTE, "$1")
+  }
   if (!item || item.art !== "inhalt" || item.source !== "werkzeug") return text
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""
@@ -7169,7 +7190,19 @@ function belCiteStatus(claim, sources) {
     }
     const stem = (f) => base(f).replace(/\.[a-z0-9]{1,5}$/, "")
     const read = (f) => known.has(base(f)) || [...known].some((k) => k.replace(/\.[a-z0-9]{1,5}$/, "") === stem(f))
-    if (!c.files.some(read)) return "ungelesen"
+    if (!c.files.some(read)) {
+      // a file the sentence is about, not from: »eigener Anhang: Frist.xlsx« stood in red though the mail that
+      // was read names it (both VMs, Beta 306). Its name must stand in a source; »laut …« and »(…)« still cite.
+      const text = String(claim || "")
+      const about = (f) => {
+        const name = f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        if (new RegExp("(?:laut|lt\\.|gemäß|gem\\.|quellen?:|siehe|vgl\\.|steht in|aus)\\s[^.;()]{0,60}" + name, "iu").test(text)) return false
+        const inside = new RegExp("\\(([^()]*)" + name + "[^()]*\\)", "iu").exec(text)
+        if (inside && !/anh[aä]ng|anlagen?\b|beigefügt/iu.test(inside[1])) return false
+        return (sources || []).some((s) => typeof s.text === "string" && s.text.toLowerCase().includes(f.toLowerCase()))
+      }
+      return c.files.every(about) ? "zitiert" : "ungelesen"
+    }
   }
   return "zitiert"
 }

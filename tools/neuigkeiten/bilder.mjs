@@ -57,7 +57,95 @@ async function view(name, kind, input, height) {
   await page.close()
 }
 
+const PY = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")
+const now = Date.now()
+const said = (text) => ({ id: "msg_1", type: "user", text, time: { created: now - 9000 } })
+const answered = (text) => ({ id: "msg_2", type: "assistant", content: [{ type: "text", text }], time: { created: now - 8000, completed: now - 1000 } })
+/** The chat alone, down to its last paragraph, list or question. */
+async function chat(name, messages, { perms = [], set = {}, last = ".cv-text > *, .cv-card" } = {}) {
+  const w = await window_({ messages, ...set })
+  const page = await b.newPage({ viewport: { width: 780, height: 1300 }, deviceScaleFactor: 2 })
+  await page.route("**/api/session/*/permission*", (r) => r.fulfill({ json: perms }))
+  await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+  await page.waitForSelector(perms.length ? ".cv-card" : ".cv-text")
+  await settle(page)
+  const t = await page.evaluate((q) => Math.max(...[...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect().bottom)), last)
+  await save(name, page, { x: 0, y: 0, width: 780, height: Math.min(1300, t + 22) })
+  await page.close(); await w.end()
+}
+/** Views side by side: boards [{titel, css, js, board, theme}] in columns. */
+async function views(name, columns, { width = 1240, height = 900, head = true } = {}) {
+  const page = await b.newPage({ viewport: { width, height: 1600 }, deviceScaleFactor: 1.6 })
+  const css = fs.readFileSync(path.join(ui, "themes.css"), "utf8")
+  await page.setContent(`<style>${css}</style><style>body{margin:0;display:grid;grid-template-columns:repeat(${columns.length},minmax(0,1fr));font:15px -apple-system,sans-serif}.k{padding:18px 20px;background:var(--bg);color:var(--text)}.k>b{display:block;font-size:14px;color:var(--muted);margin-bottom:10px}</style>`)
+  for (const [i, c] of columns.entries()) {
+    // each column in a frame of its own: two versions of the program and its styles beside each other
+    const frame = `<!DOCTYPE html><html data-theme="${c.theme || "brain"}"${c.dark ? ' data-scheme="dark"' : ""}><style>${css}body{margin:0;padding:18px 20px;background:var(--bg);color:var(--text);font:15px -apple-system,sans-serif}h6{margin:0 0 10px;font-size:14px;font-weight:600;color:var(--muted)}</style><style>${c.css}</style>${head ? `<h6>${c.titel}</h6>` : ""}<div id="h"></div></html>`
+    await page.evaluate(([i, h]) => { const f = document.createElement("iframe"); f.id = "f" + i; f.style.cssText = "border:0;width:100%;height:" + h + "px;display:block"; document.body.append(f) }, [i, height])
+    const f = await (await page.$("#f" + i)).contentFrame()
+    await f.setContent(frame)
+    await f.addScriptTag({ content: c.js })
+    await f.evaluate((x) => window.drawBoard(document.getElementById("h"), x, null, {}), c.board)
+  }
+  await page.waitForTimeout(1200)
+  await save(name, page, { x: 0, y: 0, width, height })
+  await page.close()
+}
+const LOOK = "ansichten/skills/brain-ansichten/ui/"
+const lookNow = () => ({ css: fs.readFileSync(at("../../" + LOOK + "board.css"), "utf8"), js: fs.readFileSync(at("../../" + LOOK + "board.js"), "utf8") })
+const lookOf = (tag) => { const f = (n) => execFileSync("git", ["show", tag + ":" + LOOK + n], { cwd: at("../.."), encoding: "utf8" }); return { css: f("board.css"), js: f("board.js") } }
+const KREDITE = [["Alpenbau", "Bau", 8.4, "ok"], ["Seeblick Hotels", "Tourismus", 3.1, "warn"], ["Nordwind", "Energie", 6.2, "ok"], ["Karwendel", "Handel", 2.7, "ok"], ["Steinadler", "Bau", 9.3, "ok"], ["Talblick", "Tourismus", 2.2, "bad"], ["Falkner", "Industrie", 4.8, "ok"], ["Brunner", "Handel", 3.3, "ok"]]
+const PORTFOLIO = { board: 1, title: "Kreditportfolio 2026", data: {
+  k: { columns: { name: "text", branche: "text", betrag: "number", ampel: "tone" }, rows: KREDITE.map(([name, branche, betrag, ampel]) => ({ name, branche, betrag, ampel })) },
+  m: { columns: { monat: "month", volumen: "number" }, rows: [31.2, 33, 32.4, 36.8, 41.5, 40.9, 44, 47.6, 46.1, 51.9, 50.4, 55.5].map((volumen, i) => ({ monat: "2026-" + String(i + 1).padStart(2, "0"), volumen })) } },
+  layout: [
+    { type: "row", children: [{ type: "kpi", label: "Unauffällig", value: "count(k, ampel = 'ok') / count(k) * 100", format: "percent", tone: "ok" }, { type: "kpi", label: "Beobachten", value: "count(k, ampel = 'warn') / count(k) * 100", format: "percent", tone: "warn" }, { type: "kpi", label: "Kritisch", value: "count(k, ampel = 'bad') / count(k) * 100", format: "percent", tone: "bad" }] },
+    { type: "chart", kind: "area", title: "Volumen je Monat (Mio. €)", x: "m.monat", y: "volumen" },
+    { type: "chart", kind: "donut", title: "Volumen je Branche", x: "k.branche", y: "betrag" }] }
+/** The pages of a document made from Markdown, as pictures; kind: pdf | docx | pptx. */
+function pages(dir, name, kind, markdown, scale) {
+  const file = path.join(dir, name + ".md")
+  fs.writeFileSync(file, markdown)
+  execFileSync(PY, [at("../../skills/office-create/scripts/mkdoc.py"), file, "--to", kind, "--out", dir], { stdio: "ignore" })
+  if (kind !== "pdf") execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", dir, path.join(dir, name + "." + kind)], { stdio: "ignore" })
+  execFileSync(PY, ["-c", "import sys,pypdfium2 as p\nd=p.PdfDocument(sys.argv[1])\nfor i in range(len(d)): d[i].render(scale=float(sys.argv[3])).to_pil().save(sys.argv[2]+str(i+1)+'.png')", path.join(dir, name + ".pdf"), path.join(dir, name + "-"), String(scale)])
+  return (n) => "data:image/png;base64," + fs.readFileSync(path.join(dir, `${name}-${n}.png`)).toString("base64")
+}
+async function html(name, body, width, height) {
+  const page = await b.newPage({ viewport: { width, height }, deviceScaleFactor: 1.6 })
+  await page.setContent(`<style>body{margin:0;background:#f3f1ea;font:600 14px -apple-system,sans-serif;color:#5d5b55}figure{margin:0}img{display:block;border-radius:8px;box-shadow:0 8px 26px -10px rgba(20,20,20,.35)}figcaption{margin-top:10px;text-align:center}</style>${body}`)
+  await settle(page)
+  await save(name, page, { x: 0, y: 0, width, height })
+  await page.close()
+}
+
 const pictures = {
+  // ---- 307
+  "ansicht-neu": () => views("ansicht-neu", [{ titel: "Bisher", ...lookOf("ansichten-v1.1.8"), board: PORTFOLIO }, { titel: "Neu", ...lookNow(), board: PORTFOLIO }], { height: 765 }),
+  "diagramm-farben": () => views("diagramm-farben", [["Brain", "brain"], ["Warm", "warm"], ["Violett", "violett"], ["Petrol, dunkel", "petrol", true]].map(([titel, theme, dark]) => ({ titel, theme, dark, ...lookNow(),
+    board: { board: 1, title: "", data: { k: PORTFOLIO.data.k }, layout: [{ type: "chart", kind: "bar", title: "Volumen je Branche", x: "k.branche", y: "betrag" }] } })), { height: 330 }),
+  async "dokumente-neu"() {
+    const dir = fs.mkdtempSync(path.join(tmp, "dn-"))
+    const head = "---\ntitle: Kreditportfolio 2026\nsubtitle: Entwicklung und Risiko\nkicker: Quartalsbericht\norganisation: Musterbank\n---\n\n"
+    const kpi = "::: kpi\n55,5 Mio. € | Volumen | + 12 % | landmark\n75 % | Unauffällig | + 3 % | circle-check\n8,3 % | Kritisch | − 1 % | bell\n:::\n\n"
+    const bar = "::: chart bar Volumen je Branche (Mio. €)\nBau | 17,7\nEnergie | 6,2\nHandel | 6\nIndustrie | 4,8\nTourismus | 5,3\n:::\n\n", donut = "::: chart donut Anteile\nBau | 44\nEnergie | 16\nHandel | 15\nTourismus | 13\nIndustrie | 12\n:::\n\n"
+    const text = head + "# Das Portfolio wächst stabil\n\n> Drei Viertel der Kredite sind unauffällig.\n\n" + kpi + bar + donut
+    const pdf = pages(dir, "bericht", "pdf", text, 1.4), word = pages(dir, "word", "docx", text, 1.4), deck = pages(dir, "folien", "pptx", head + "# Das Portfolio wächst stabil\n\n" + kpi + bar, 1.4)
+    const svg = "data:image/svg+xml;base64," + fs.readFileSync(at("../../skills/infografik/assets/beispiel-4-augen.svg")).toString("base64")
+    const fig = (src, label, style) => `<figure style="position:absolute;${style}"><img src="${src}" style="width:100%"><figcaption>${label}</figcaption></figure>`
+    await html("dokumente-neu", fig(pdf(2), "PDF", "left:28px;top:28px;width:250px") + fig(word(2), "Word", "left:306px;top:28px;width:250px") + fig(deck(2), "PowerPoint", "left:584px;top:28px;width:346px") + fig(deck(1), "", "left:584px;top:262px;width:270px") + fig(svg, "Infografik", "left:958px;top:28px;width:254px"), 1240, 430)
+  },
+  // ---- 306
+  "mail-datei": () => chat("mail-datei", [said("Lies Angebot.msg: Worum geht es, und was hängt daran?"),
+    answered("**Anna Beispiel** schickt am 21.12.2026 das Angebot für Musterweg 5.\n\n**Anhänge**\n\n- Angebot.docx: Kaufpreis 480.000 €, Übergabe am 1. März 2027\n- Umsatz.xlsx: Umsätze je Monat\n- Beleg.png: eingescannter Beleg Nr. 8842\n\n**Angehängte Mails**\n\n- *Rückfrage zur Frist* von Dora Test: Die Frist endet am 15. Jänner.\n- *Zählerstand* von Emil Muster: 5.521 kWh, mit eigenem Anhang")]),
+  async "jahre-vergleich"() {
+    const dir = fs.mkdtempSync(path.join(tmp, "jv-"))
+    const deck = pages(dir, "jahre", "pptx", "---\ntitle: Vergleich\norganisation: Musterbank\n---\n\n# Jedes Quartal liegt über dem Vorjahr\n\n::: chart line Volumen je Quartal (Mio. €)\nQuartal | 2025 | 2026\nQ1 | 28 | 32,4\nQ2 | 29 | 40,9\nQ3 | 30 | 47,6\nQ4 | 31,2 | 55,5\n:::\n", 1.4)
+    await html("jahre-vergleich", `<img src="${deck(2)}" style="width:744px;margin:18px">`, 780, 455)
+  },
+  // ---- 304
+  ueberschreiben: () => chat("ueberschreiben", [said("Übernimm die Zahlen aus Planung_neu.xlsx in Planung.xlsx.")],
+    { perms: [{ id: "per_1", sessionID: "ses_custom", action: "shell", message: "Brain Agent möchte die vorhandene Datei »Planung.xlsx« überschreiben.", resources: ["cp Planung_neu.xlsx Planung.xlsx"], save: ["cp *"] }], last: ".cv-card" }),
   async projekte() {
     const w = await window_({}, { width: 1180, height: 900 })
     await w.page.route("**/api/session/*/message*", (r) => r.fulfill({ json: { data: [

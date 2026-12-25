@@ -1624,7 +1624,11 @@
 
   function xLabels(ctx, svg, cats, px) {
     var step = Math.max(1, Math.ceil(cats.length / 10));
+    // dates and years are left out rather than cut: »01.20…« says nothing
+    var longest = cats.reduce(function (n, c) { return Math.max(n, String(c.label).length); }, 0);
+    if (cats.length > 2 && cats.every(function (c) { return /^[\d.\/: -]+$/.test(String(c.label)); })) step = Math.max(step, Math.ceil(cats.length * (longest * 6.4 + 10) / (W - PL - PR)));
     var maxLen = Math.max(4, Math.floor((W - PL - PR) / Math.min(cats.length, 10) / 7));
+    if (step > 1) maxLen = Math.max(maxLen, Math.floor((W - PL - PR) / cats.length * step / 7));
     cats.forEach(function (c, i) {
       if (i % step) return;
       var t = sv(ctx, 'text', { x: px(i), y: H - 10, 'text-anchor': 'middle', 'class': 'bb-ax' });

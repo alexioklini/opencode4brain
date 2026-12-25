@@ -8,13 +8,16 @@ package main
 import "encoding/json"
 
 // A point with Art "neu" is a new feature or a change of the window: told with its picture. Every
-// other point is an improvement or a fix and goes into the list below them.
+// other point is an improvement or a fix: with a picture on a card of its own, else in the list below.
 type newsPoint struct {
 	Title string `json:"titel"`
 	Text  string `json:"text"`
 	Art   string `json:"art,omitempty"`
 	Image string `json:"bild,omitempty"` // a file in ui/neuigkeiten (made by tools/neuigkeiten/bilder.mjs)
-	Alt   string `json:"bildtext,omitempty"`
+	Alt   string `json:"bildtext,omitempty"` // what it shows: for those who cannot see it, and below it
+	// how to get there (2 to 4 short steps) and a sentence to try in a chat (owner's wish 2026-12-25)
+	Steps   []string `json:"schritte,omitempty"`
+	Example string   `json:"beispiel,omitempty"`
 }
 
 type newsEntry struct {

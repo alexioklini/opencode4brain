@@ -1,5 +1,5 @@
 {
-  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
+  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen: ohne art; wo etwas zu sehen ist, ebenfalls mit bild und bildtext (eigene Karte), sonst ein kurzer Satz in der Liste darunter. bildtext steht unter dem Bild: beschreiben, was man sieht. Neben jedem Bild möglichst schritte (2–4, wo klicke ich) und beispiel (ein Satz zum Ausprobieren im Chat). build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
       "von": 306,
@@ -211,13 +211,87 @@
   ],
   "eintraege": [
     {
+      "beta": 307,
+      "datum": "2026-12-25",
+      "titel": "Ansichten und Dokumente in neuem Look",
+      "punkte": [
+        {
+          "titel": "Ansichten in neuem Look",
+          "text": "Kennzahlen, Diagramme und Regler sind größer, klarer und farbig. Auch deine gespeicherten KI-Applikationen sehen sofort so aus.",
+          "art": "neu",
+          "bild": "ansicht-neu.webp",
+          "bildtext": "Links bisher, rechts neu: farbige Kennzahlen mit Skala, weiche Kurve, Ring in Abstufungen einer Farbe.",
+          "schritte": [
+            "Im Chat nach einer Übersicht oder einem Dashboard fragen.",
+            "Mit der Maus über Balken und Punkte fahren, um die Werte zu sehen."
+          ],
+          "beispiel": "Zeig mir das Kreditportfolio als Übersicht mit Kennzahlen und einem Diagramm je Branche."
+        },
+        {
+          "titel": "Diagramme in der Farbe deines Themes",
+          "text": "Wechselst du das Theme, wechseln Diagramme und Regler mit, hell und dunkel.",
+          "art": "neu",
+          "bild": "diagramm-farben.webp",
+          "bildtext": "Dasselbe Diagramm in vier Themes: Brain, Warm, Violett und Petrol im dunklen Modus.",
+          "schritte": [
+            "Unten links die Einstellungen öffnen.",
+            "Unter »Theme« eines anklicken; darüber wählst du Hell oder Dunkel."
+          ]
+        },
+        {
+          "titel": "Word, PDF, PowerPoint und Grafiken aus einem Guss",
+          "text": "Neue Dokumente und Infografiken nutzen dieselben Farben und Formen wie die Ansichten im Chat.",
+          "art": "neu",
+          "bild": "dokumente-neu.webp",
+          "bildtext": "Derselbe Bericht als PDF, Word und PowerPoint, daneben eine Infografik im gleichen Stil.",
+          "schritte": [
+            "Im Chat das Ergebnis beschreiben und das Format nennen.",
+            "Die fertige Datei unter der Antwort ansehen oder öffnen."
+          ],
+          "beispiel": "Mach aus diesen Zahlen einen kurzen Bericht als PDF und drei Folien dazu."
+        },
+        {
+          "titel": "Neuigkeiten mit mehr Bildern",
+          "text": "Zu Änderungen siehst du jetzt öfter ein Bild, eine Beschreibung und einen Satz zum Ausprobieren."
+        },
+        {
+          "titel": "Weniger falsche Sicherheitsfragen",
+          "text": "Bei harmlosen Rechnungen und eingescannten Belegen fragt der Chat nicht mehr, ob er Anweisungen daraus verwenden soll."
+        },
+        {
+          "titel": "Links zu Dateien",
+          "text": "Links in Antworten führen auch dann zur Datei, wenn ein Teil des Pfads für das Modell verdeckt war."
+        },
+        {
+          "titel": "Belege",
+          "text": "Eine Datei, die eine Antwort nur erwähnt, wird nicht mehr rot als ungelesene Quelle markiert."
+        },
+        {
+          "titel": "Quellen",
+          "text": "Unter »Quellen« stehen keine internen Arbeitsdateien von Tiefenrecherche und Expertengremium mehr."
+        },
+        {
+          "titel": "Prozentwerte in Dokumenten",
+          "text": "Ein niedriger Prozentwert in einer Tabelle ist nicht mehr automatisch rot."
+        }
+      ]
+    },
+    {
       "beta": 306,
       "datum": "2026-12-25",
       "titel": "Mails als Datei vollständig lesen",
       "punkte": [
         {
           "titel": "Mails als Datei vollständig lesen",
-          "text": "Hängt an einer Mail (.msg) eine weitere Mail, liest der Chat sie jetzt samt ihren Anhängen mit. Auch .eml-Dateien liest er."
+          "text": "Hängt an einer Mail (.msg) eine weitere Mail, liest der Chat sie jetzt samt ihren Anhängen mit. Auch .eml-Dateien liest er.",
+          "art": "neu",
+          "bild": "mail-datei.webp",
+          "bildtext": "Die Antwort nennt Absender, Anhänge mit Inhalt und die Mails, die an der Mail hängen.",
+          "schritte": [
+            "Die Mail als Datei speichern und in das Eingabefeld des Chats ziehen.",
+            "Nach Inhalt, Anhängen oder angehängten Mails fragen."
+          ],
+          "beispiel": "Lies Angebot.msg: Worum geht es, und was hängt daran?"
         },
         {
           "titel": "Bilder auswerten ohne falsche Sperre",
@@ -225,7 +299,10 @@
         },
         {
           "titel": "Diagramme mit Jahren als Spalten",
-          "text": "Vergleicht ein Diagramm in Word, PDF oder PowerPoint mehrere Jahre, stehen die Jahre jetzt in der Legende statt als Werte im Bild."
+          "text": "Vergleicht ein Diagramm in Word, PDF oder PowerPoint mehrere Jahre, stehen die Jahre jetzt in der Legende statt als Werte im Bild.",
+          "bild": "jahre-vergleich.webp",
+          "bildtext": "Eine Folie mit zwei Linien: Jede Linie ist ein Jahr, die Legende darüber nennt es.",
+          "beispiel": "Mach aus den Quartalszahlen eine Folie, die 2025 und 2026 vergleicht."
         },
         {
           "titel": "Tiefenrecherche ohne Lücken",
@@ -259,7 +336,9 @@
       "punkte": [
         {
           "titel": "Rückfrage vor dem Überschreiben",
-          "text": "Will der Assistent eine Datei, die schon da war, durch eine Kopie ersetzen, fragt er dich vorher."
+          "text": "Will der Assistent eine Datei, die schon da war, durch eine Kopie ersetzen, fragt er dich vorher.",
+          "bild": "ueberschreiben.webp",
+          "bildtext": "Die Rückfrage nennt die Datei. Du erlaubst es einmal, immer oder lehnst ab."
         },
         {
           "titel": "»Gründlich prüfen« bleibt beim Prüfer",

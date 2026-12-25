@@ -297,6 +297,13 @@ test('a curve passes through every value and never swings beyond its neighbours'
   }
 });
 
+test('dates below a chart are left out where they do not fit, never cut', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ m: '2026-' + String(i + 1).padStart(2, '0'), v: i + 1 }));
+  const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { m: 'month', v: 'number' }, rows } }, layout: [{ type: 'row', children: [{ type: 'chart', kind: 'line', title: 'C', x: 'd.m', y: 'v' }] }] });
+  const labels = byTag(el, 'text').map((n) => n.textContent).filter((t) => /20/.test(t) && /\./.test(t));
+  assert.ok(labels.length >= 2 && labels.every((t) => /^\d\d\.2026$/.test(t)), labels.join(' '));
+});
+
 test('a scale from 0 to 100 only for a part of a whole; the charts grow once', () => {
   const kpi = (value, format = 'percent') => {
     const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { s: 'text', z: 'percent', a: 'number' }, rows: [{ s: 'x', z: 3.5, a: 1 }, { s: 'y', z: 4.5, a: 3 }] } }, layout: [{ type: 'kpi', label: 'K', value, format }] });

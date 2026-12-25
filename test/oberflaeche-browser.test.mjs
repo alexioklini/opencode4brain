@@ -106,15 +106,19 @@ test("the page »Neuigkeiten«: what is new with its picture, fixes as a list; a
     const page = await b.newPage({ viewport: { width: 1180, height: 900 } })
     const neu = (titel, bild) => ({ titel, text: "Text", art: "neu", bild, bildtext: "Bild" })
     await page.route("**/api/neuigkeiten", (r) => r.fulfill({ json: { kommt: 0, bis: 2, eintraege: [], versionen: [{ version: 12, von: 2, bis: 2, datum: "2026-12-23", highlights: ["Projekte <i>sind</i> da"], eintraege: [
-      { beta: 2, datum: "2026-12-23", titel: "Neu", punkte: [neu("Projekte", "projekte.webp"), neu("Später", "gibt-es-nicht.webp"), neu("Fremd", "../app.js"), { titel: "Updates", text: "kommen <b>an</b>" }] }] },
+      { beta: 2, datum: "2026-12-23", titel: "Neu", punkte: [neu("Projekte", "projekte.webp"), neu("Später", "gibt-es-nicht.webp"), neu("Fremd", "../app.js"), { titel: "Updates", text: "kommen <b>an</b>" },
+        { titel: "Besser", text: "mit Bild", bild: "belege.webp", bildtext: "Was <i>man</i> sieht", schritte: ["Öffnen", "Klicken"], beispiel: "Zeig mir <b>das</b>" }] }] },
       { version: 11, von: 1, bis: 1, datum: "2026-12-22", highlights: ["Klein"], eintraege: [{ beta: 1, datum: "2026-12-22", titel: "Alt", punkte: [{ titel: "Kleines", text: "behoben" }] }] }] } }))
     await page.goto(`http://127.0.0.1:${srv.port}/`)
     await page.waitForSelector("[data-chat]")
     await page.evaluate(() => go({ kind: "neuigkeiten" }))
-    await page.waitForFunction(() => document.querySelectorAll(".news-pic").length === 1 && document.querySelector(".news-pic").naturalWidth > 0)
+    await page.waitForFunction(() => document.querySelectorAll(".news-pic").length === 2 && document.querySelector(".news-pic").naturalWidth > 0)
     assert.deepEqual(await page.$$eval(".news-list", (x) => x.map((e) => e.textContent)), ["Updates: kommen <b>an</b>", "Kleines: behoben"])
+    // an improvement with a picture: a card, what the picture shows, the steps and a sentence to try
+    assert.deepEqual(await page.$$eval(".news-big", (x) => { const e = x.at(-1); return [e.querySelector(".pill").textContent, e.querySelector("figcaption").textContent, [...e.querySelectorAll("li")].map((l) => l.textContent).join("|"), e.querySelector("blockquote").textContent] }),
+      ["Verbessert", "Was <i>man</i> sieht", "Öffnen|Klicken", "Zeig mir <b>das</b>"])
     // by version: highlights first, each feature on its own card, older versions folded
     assert.deepEqual(await page.$$eval(".news-version", (x) => x.map((e) => [e.querySelector("h2").textContent, e.querySelector(".news-high li").textContent, e.querySelectorAll(".news-big").length, e.querySelector("details").open])),
-      [["Version 12", "Projekte <i>sind</i> da", 3, true], ["Version 11", "Klein", 0, false]])
+      [["Version 12", "Projekte <i>sind</i> da", 4, true], ["Version 11", "Klein", 0, false]])
   } finally { srv.close(); await b.close() }
 })
