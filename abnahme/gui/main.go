@@ -140,8 +140,17 @@ func (o osm) text() ([]textBox, error) {
 	if err := json.Unmarshal([]byte(out), &boxes); err != nil {
 		return nil, fmt.Errorf("osmates vm text: %v", err)
 	}
+	for i := range boxes {
+		boxes[i].Text = readQ(boxes[i].Text)
+	}
 	return boxes, nil
 }
+
+// readQ: win-test's text recognition reads the bold heading »Quellen« as »Ouellen« (Beta 301 and 303:
+// gremium, tiefe-kompakt). No word begins with »Oue«, »Oua«, »Oui« or »Ouo«; »Outlook« stays.
+var ouRE = regexp.MustCompile(`(^|[^\p{L}])Ou([aeio])`)
+
+func readQ(line string) string { return ouRE.ReplaceAllString(line, "${1}Qu$2") }
 
 type element struct {
 	App   string `json:"app"`   // only on a window (depth 0): the program it belongs to

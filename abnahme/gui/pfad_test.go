@@ -149,3 +149,19 @@ func TestGUIModelTheGuestChose(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+func TestHeadingReadWithAnO(t *testing.T) {
+	for in, want := range map[string]string{"Ouellen": "Quellen", "• Ouellen:": "• Quellen:", "»Ouartal« und Ouote": "»Quartal« und Quote", "Outlook-Dateien": "Outlook-Dateien",
+		"ohne Quellen": "ohne Quellen", "Bouelle": "Bouelle"} {
+		if got := readQ(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	st := screens()
+	st.Screens["start"] = append(st.Screens["start"], textBox{Text: "Ouellen", X: 737, Y: 512, Width: 61, Height: 14})
+	cases := `{"faelle": [{"id": "x", "title": "X", "platforms": "both", "limit_s": 60, "expected": "", "code": "gui", "pruefe": "p", "schritte": [{"klicke": "Quellen", "letztes": true, "wort": true}]}]}`
+	dir, state := setup(t, st, cases)
+	if out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/x"); code != 0 || !strings.Contains(strings.Join(calls(t, state), "\n"), "click 767 519") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+}
