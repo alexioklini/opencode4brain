@@ -99,7 +99,7 @@ case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tab
                       # (mac- and win-test, Beta 296). It must not stand there before the click.
                       {"warte_bis_weg": "Belege Jahresbericht", "max_s": 3}, {"klicke": "Als Tabelle speichern", "max_s": 10},
                       # the link comes below the button: with four claims »ohne Quellenangabe« under the edge of the popover (win-test, Beta 307)
-                      {"warte_bis_weg": "Wird gespeichert", "max_s": 45}, {"rad_bis": "xlsx", "an": "Korrigieren lassen", "optional": True},
+                      {"warte_bis_weg": "Wird gespeichert", "max_s": 45}, {"screenshot": "gespeichert"}, {"rad_bis": "xlsx", "an": "Korrigieren lassen", "optional": True},
                       {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Belege Alle", "Belege alle", "Belege Jahresbericht"], "max_s": 45}], limit=140, komplex=True,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
 case("recherche-quellen", "Recherche: Herkunft mit Datei und Seite, Rechnung, Quellen – und »belegt«",

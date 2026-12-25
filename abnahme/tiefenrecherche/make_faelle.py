@@ -48,8 +48,22 @@ VIEW_TIEFE = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder":
               {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Teilfragen", "max_s": 20}, {"screenshot": "teilfragen"},
               {"scrolle_zu": "Quellen", "max_s": 20}]
 # »Empfehlung« is also in the text between; »Einzelmeinungen« is only in the view
-VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Stärkster Einwand", "Auf Wunsch"], "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
+# a click into a sentence »Belege« underlined opens its popover over the view (»Stärkster Einwand«, win-test, Beta 308):
+# that one last, first the plain lines of the sources
+VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Auf Wunsch", "Bericht an den Vorstand", "Stärkster Einwand"], "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
                 {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Einzelmeinungen", "max_s": 20}, {"screenshot": "ansicht-unten"}]
+
+
+def own_message(command):
+    """The person's own message at the top of the chat, then the chat left and opened again: it shows what
+    was typed, never the marker for the model (win-test, Beta 307: »<!-- opencode4brain: tiefe -->«). The
+    way there is optional (text recognition), the marker is not."""
+    look = [{"scrolle_zu": command, "max_s": 25, "optional": True}, {"pruefe_nicht": "opencode4brain"}]
+    return look + [{"screenshot": "eigene-nachricht"}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 5},
+                   {"klicke": "arbeit", "linkes": True, "wort": True, "max_s": 10}, {"warte": 5},
+                   {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Stärkster Einwand", "Auf Wunsch"], "max_s": 10, "optional": True}] + look + [{"screenshot": "eigene-nachricht-wieder-offen"}]
+
+
 # the button in the title bar shows once the chat has had an Unter-Agent (setup/ui/unteragenten.js)
 BUTTON = [{"warte_auf_text": "Unter-Agenten", "max_s": 30}]
 # as the manifest has them: »Auf Anfrage« (ask) – the window's /tiefenrecherche and /gremium switch the
@@ -91,7 +105,7 @@ case("tiefe-kompakt", "Tiefenrecherche Kompakt: Kostenkarte, Rechercheur mit Bud
      "»rechercheur« (Auftrag beginnt mit »Budget: x,xx €«), unter seinem Ergebnis »[Kosten des Unter-Agenten: …]«; .opencode/work/tiefe/ergebnis.json; "
      "die Antwort zeigt die Ansicht (Teilfragen, Kurzfassung, Quellen) und endet mit »Quellen«; Knopf »Unter-Agenten« in der Titelleiste",
      "p_kompakt", [("/tiefenrecherche " + TIEFE, KOMPAKT)],
-     after=VIEW_TIEFE + BUTTON, komplex=True)
+     after=VIEW_TIEFE + BUTTON + own_message("/tiefenrecherche"), limit=500, komplex=True)
 case("tiefe-abbrechen", "Tiefenrecherche: »Abbrechen« auf der Kostenkarte startet nichts",
      "Kostenkarte »Tiefenrecherche«, »Abbrechen«: kein Unter-Agent »rechercheur«, keine ergebnis.json, die Antwort ist eine kurze Zeile",
      "p_abbrechen", [("/tiefenrecherche " + TIEFE, card("Überspringen", "Abbrechen"))],
@@ -101,7 +115,7 @@ case("gremium", "Expertengremium: Kostenkarte, Experten parallel, Synthese als A
      "in einem Schritt (je Auftrag erste Zeile »Budget: …«), keiner mit dem Chatmodell (kein gremium-rhapsody-4.1), jeder mit seinem Modell; "
      ".opencode/work/tiefe/gremium.json; Ansicht mit Empfehlung, Einig, Strittig, Einzelmeinungen",
      "p_gremium", [("/gremium " + GREMIUM, card("Überspringen", "Starten"))],
-     after=VIEW_GREMIUM + BUTTON, komplex=True,
+     after=VIEW_GREMIUM + BUTTON + own_message("/gremium"), limit=500, komplex=True,
      # the plugin's panel is Rhapsody, Epos and Saga (src/tiefe.js TIEF_EXPERTS) without the chat's model:
      # a chat with Lyric would ask Rhapsody as an expert, in its expensive hours too
      nur_rhapsody="im Gremium berät Rhapsody als Experte mit, sobald der Chat ein anderes Modell hat")

@@ -538,7 +538,7 @@ func TestTableLinkOfManyFigures(t *testing.T) {
 	at := slices.IndexFunc(steps, func(s map[string]any) bool { return str(s, "klicke") == "Als Tabelle speichern" })
 	wait := slices.IndexFunc(steps, func(s map[string]any) bool { return str(s, "warte_auf_text") == "xlsx" })
 	// between them only the way to the link: saved, and the wheel down to it (win-test, Beta 307)
-	if at < 1 || wait <= at || wait > at+3 || str(steps[at-1], "warte_bis_weg") != "Belege Jahresbericht" {
+	if at < 1 || wait <= at || wait > at+4 || str(steps[at-1], "warte_bis_weg") != "Belege Jahresbericht" {
 		t.Fatalf("the steps around the click: %v", steps)
 	}
 	line := func(text string, x, y int) textBox { return textBox{Text: text, X: x, Y: y, Width: 600, Height: 29} }
