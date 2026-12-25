@@ -12,7 +12,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from .assets import fmt
+from .assets import fmt, ticks
 from .parse import chapters
 
 W, H, MX = 13.333, 7.5, 0.75
@@ -509,7 +509,11 @@ def render(doc, out_file):
         value_axis.tick_labels.font.size = Pt(9.5)
         low, high = min(min(v) for _, v in series), max(max(v) for _, v in series)
         if style == "line" and low > 0 and low >= 0.5 * high and high > low:
-            value_axis.minimum_scale = math.floor((low - (high - low) * 0.5) * 2) / 2 if high < 20 else math.floor(low * 0.9)
+            # round steps, as in Word and PDF (assets.py): the axis began at 746 (win-test, Beta 307)
+            _, step = ticks((high - low) * 1.4)
+            value_axis.minimum_scale = max(0.0, math.floor(low / step - 0.5) * step)
+            value_axis.maximum_scale = step * math.ceil(high / step + 0.2)
+            value_axis.major_unit = step
         else:
             value_axis.minimum_scale = 0
         category_axis.format.line.color.rgb = rgb(t.line)

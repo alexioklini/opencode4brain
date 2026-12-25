@@ -876,7 +876,9 @@
     add(card, h(ctx, 'div', 'bb-l', b.label));
     return live(ctx, card, function (node) {
       var v = evalExpr(b.value, envOf(ctx));
-      add(node, h(ctx, 'div', 'bb-l', b.label), h(ctx, 'div', 'bb-v', formatValue(v, type)));
+      var figure = h(ctx, 'div', 'bb-v', formatValue(v, type));
+      add(node, h(ctx, 'div', 'bb-l', b.label), figure);
+      figure.setAttribute('style', '--n:' + Math.max(6, figure.textContent.length)); // the longer, the smaller (board.css)
       var part = num(v);
       if (type === 'percent' && SHARE.test(String(b.value)) && part[1] && part[0] >= 0 && part[0] <= 100) {
         var ticks = h(ctx, 'div', 'bb-ticks');
@@ -1754,6 +1756,9 @@
     });
     var t = sv(ctx, 'text', { x: 85, y: 84, 'text-anchor': 'middle', 'class': 'bb-donut-v' });
     t.textContent = formatShort(tot, d.type);
+    // the sum stays inside the hole (110 wide): »1.214 Mio. €« lay on the ring (both VMs, Beta 307)
+    var size = Math.min(19, 98 / (t.textContent.length * 0.56));
+    if (size < 19) t.setAttribute('style', 'font-size:' + size.toFixed(1) + 'px');
     var t2 = sv(ctx, 'text', { x: 85, y: 102, 'text-anchor': 'middle', 'class': 'bb-ax' });
     t2.textContent = 'gesamt';
     add(svg, t, t2);

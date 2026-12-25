@@ -231,6 +231,16 @@ class Building(unittest.TestCase):
         b = chart("Gründung | 1999 | 2004\nUmzug | 2010 | 2012")
         self.assertEqual(b["labels"], ["Gründung", "Umzug"], "years as values stay values")
 
+    def test_the_axis_of_a_powerpoint_line_has_round_steps(self):
+        import pptx
+        with tempfile.TemporaryDirectory() as folder:
+            code, _, err = run(folder, "---\ntitle: T\n---\n\n# A\n\n::: chart line V\nQ1 | 829\nQ2 | 901\nQ3 | 954\nQ4 | 1214\n:::\n", "--to", "pptx")
+            self.assertEqual(code, 0, err)
+            chart = next(s.chart for s in pptx.Presentation(str(Path(folder) / "dokument.pptx")).slides[1].shapes if s.has_chart)
+            axis = chart.value_axis
+            self.assertEqual([axis.minimum_scale % axis.major_unit, axis.maximum_scale % axis.major_unit], [0, 0])
+            self.assertTrue(axis.minimum_scale <= 829 and axis.maximum_scale >= 1214 and axis.major_unit in (100, 200, 250), axis.major_unit)
+
     def test_a_curve_never_swings_beyond_the_values(self):
         import re
         from docgen.assets import monotone

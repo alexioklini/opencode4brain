@@ -67,7 +67,7 @@ html[data-color-scheme="dark"] .bb {
 .bb-l { color: var(--bb-muted); font-size: 12.5px; font-weight: 550; }
 /* the figure follows the width of its card: »55.500.000 €« stays on one line */
 .bb-kpi { container-type: inline-size; }
-.bb-v { font-size: clamp(18px, 13.5cqi, 28px); font-weight: 650; letter-spacing: -.02em; margin-top: 3px; line-height: 1.2; overflow-wrap: anywhere; }
+.bb-v { font-size: clamp(16px, calc(170cqi / var(--n, 12)), 28px); font-weight: 650; letter-spacing: -.02em; margin-top: 3px; line-height: 1.2; overflow-wrap: anywhere; }
 .bb-d { font-size: 12px; margin-top: 3px; color: var(--bb-muted); }
 .bb-kpi.bb-tone-ok .bb-v { color: var(--bb-ok); }
 .bb-kpi.bb-tone-warn .bb-v { color: var(--bb-warn); }
@@ -150,7 +150,7 @@ html[data-color-scheme="dark"] .bb {
 .bb-donut-box { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
 .bb-donut { flex: none; }
 .bb-legend { display: flex; gap: 6px 16px; font-size: 12px; color: var(--bb-muted); margin-top: 6px; flex-wrap: wrap; }
-.bb-legend-v { flex-direction: column; gap: 7px; margin: 0; flex: 1; min-width: 160px; }
+.bb-legend-v { flex-direction: column; gap: 7px; margin: 0; flex: 1 1 230px; min-width: 0; }
 .bb-leg { display: inline-flex; align-items: center; gap: 6px; }
 .bb-leg-v { margin-left: auto; padding-left: 12px; color: var(--bb-text); white-space: nowrap; }
 .bb-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }

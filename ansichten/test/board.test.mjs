@@ -297,6 +297,12 @@ test('a curve passes through every value and never swings beyond its neighbours'
   }
 });
 
+test('the sum in a ring gets smaller type when it is long', () => {
+  const size = (v) => { const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { a: 'text', v: 'money' }, rows: [{ a: 'x', v }, { a: 'y', v: 1 }] } }, layout: [{ type: 'chart', kind: 'donut', title: 'C', x: 'd.a', y: 'v' }] });
+    const t = byTag(el, 'text')[0]; return [t.textContent, parseFloat((/font-size:([\d.]+)/.exec(t.attributes.style || '') || [0, 19])[1])]; };
+  for (const v of [40, 55.5e6, 1214e6]) { const [text, px] = size(v); assert.ok(text.length * 0.56 * px <= 107 && px >= 11, text + ' ' + px); }
+});
+
 test('dates below a chart are left out where they do not fit, never cut', () => {
   const rows = Array.from({ length: 12 }, (_, i) => ({ m: '2026-' + String(i + 1).padStart(2, '0'), v: i + 1 }));
   const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { m: 'month', v: 'number' }, rows } }, layout: [{ type: 'row', children: [{ type: 'chart', kind: 'line', title: 'C', x: 'd.m', y: 'v' }] }] });
