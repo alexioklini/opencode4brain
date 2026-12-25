@@ -922,7 +922,10 @@ tr.w-r:hover td { background: var(--hover); }
 .page-actions .pill { align-self: center; }
 
 @media print {
-  @page { margin: 14mm; }
+  /* own (empty) margin boxes: the browser then leaves out its header and footer – on Windows the footer named
+     the window's address with its token, on every page of a PDF (win-test, Beta 307) */
+  @page { margin: 14mm; @top-left { content: ""; } @top-center { content: ""; } @top-right { content: ""; }
+    @bottom-left { content: ""; } @bottom-center { content: ""; } @bottom-right { content: ""; } }
   /* light (themes.css keeps the dark colours from print), on white, without shadows */
   :root[data-theme], :root { --bg: var(--card); --shadow: none; }
   html, body { height: auto !important; background: var(--card) !important; }

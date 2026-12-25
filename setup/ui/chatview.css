@@ -268,3 +268,7 @@ button { font: inherit; color: inherit; }
 .vs-tab[aria-pressed="true"] { background: var(--soft); font-weight: 600; }
 .vs-nav { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 10px; background: var(--card); font-size: 13px; }
 .vs-md { overflow-wrap: anywhere; line-height: 1.55; } .vs-md table { border-collapse: collapse; } .vs-md th, .vs-md td { border: 1px solid var(--line); padding: 4px 8px; }
+
+/* no header and footer of the browser with the address of the chat (app.css) */
+@page { margin: 14mm; @top-left { content: ""; } @top-center { content: ""; } @top-right { content: ""; }
+  @bottom-left { content: ""; } @bottom-center { content: ""; } @bottom-right { content: ""; } }

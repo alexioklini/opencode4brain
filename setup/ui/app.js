@@ -10,6 +10,13 @@
 'use strict';
 
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
+// While the page is printed its address goes without the token: a web view that does not know the empty margin
+// boxes of app.css prints the address below each page. Back afterwards, a reload of the window needs it.
+(function () {
+  var full = location.pathname + location.search;
+  window.addEventListener('beforeprint', function () { try { history.replaceState(history.state, '', '/'); } catch (e) { /* stays */ } });
+  window.addEventListener('afterprint', function () { try { history.replaceState(history.state, '', full); } catch (e) { /* stays */ } });
+})();
 var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   view: readView(), chats: null, chatsError: '', folders: [], home: '', dir: store('dir'), more: false,
   autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '', local: null, edit: null,

@@ -122,3 +122,22 @@ test("the page »Neuigkeiten«: what is new with its picture, fixes as a list; a
       [["Version 12", "Projekte <i>sind</i> da", 4, true], ["Version 11", "Klein", 0, false]])
   } finally { srv.close(); await b.close() }
 })
+
+test("printed: no header and footer of the browser, and no token in the address meanwhile (win-test, Beta 307)", async (t) => {
+  const [b, ...rest] = await browsers()
+  for (const x of rest) await x.close()
+  if (!b) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  try {
+    const page = await b.newPage({ viewport: { width: 1180, height: 900 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/?t=geheim0815`)
+    await page.waitForSelector("[data-chat]")
+    // what a web view does around its print
+    const seen = await page.evaluate(() => { const out = []; dispatchEvent(new Event("beforeprint")); out.push(location.search); dispatchEvent(new Event("afterprint")); out.push(location.search); return out })
+    assert.deepEqual(seen, ["", "?t=geheim0815"])
+    // the six margin boxes are what makes Chromium leave out its own
+    const css = await page.evaluate(() => [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => r.cssText) } catch { return [] } }).join("\n"))
+    for (const corner of ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]) assert.ok(css.includes("@" + corner), corner)
+  } finally { srv.close(); await b.close() }
+})

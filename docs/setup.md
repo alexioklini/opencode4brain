@@ -1959,7 +1959,7 @@ ein Stand gezeigt wird) und oben in der Leiste neben dem Chat (Symbol) öffnet �
   `MM.JJJJ` → Monat (`mm.yyyy`); „–“ bleibt leer; Text in Textspalten bleibt Text (Postleitzahlen mit 0 vorn).
   Danach „Gespeichert.“ mit „Öffnen“ (`POST board/excel-open` mit der Nummer der Datei; öffnet nur hier geschriebene
   Dateien, im Programm des Systems).
-- **„Als PDF“**: der Druckdialog des Fensters mit „Als PDF sichern“. WKWebView (macOS) tut bei `window.print()`
+- **„Als PDF“**: der Druckdialog des Fensters mit „Als PDF sichern“. WKWebView (macOS) tut bei `window.print()` Gedruckt wird ohne Kopf- und Fußzeile des Browsers: unter Windows stand dort die Adresse des Fensters samt Kennung (bis setup 0.42.18; leere Randfelder in `app.css`, und während des Druckens steht die Kennung nicht in der Adresse).
   nichts; das Fenster bindet darum `brainPrint` (`window_darwin.go`: `printOperationWithPrintInfo:` des Web-Views,
   als Blatt am Fenster, Breite auf die Seite eingepasst). Unter Windows druckt WebView2 mit `window.print()`
   (ungetestet), im Browser ebenso. Gedruckt wird nur die Ansicht: `html[data-print="board"|"bchat"]` und die
