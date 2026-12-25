@@ -48,6 +48,7 @@
 }
 /* old names, kept for the existing rules and the views (board.css) */
 :root, [data-theme] {
+  --chart: var(--accent); /* charts and sliders of views (board.css) */
   --brand: var(--accent); --on-brand: var(--on-accent); --brand-soft: var(--accent-soft); --radius: var(--r-card);
 }
 /* The context pill and the cost ring in the title bar (kontext.js): blue, orange, red in every theme,
@@ -306,3 +307,7 @@
     --input-shadow: 0 0 0 1px rgba(255,255,255,.06); --hello-color: #f4f4f6; --hello-1: #ff6363; --hello-2: #5f6366; --hello-glow: rgba(255, 99, 99, .10);
   }
 }
+
+/* Charts in views: an accent that is ink (Brain, Klar) or the red of »kritisch« (Graphit) says nothing in a
+   chart – there they take the theme's link colour. */
+:root:not([data-theme]), [data-theme="brain"], [data-theme="klar"], [data-theme="graphit"] { --chart: var(--link); }

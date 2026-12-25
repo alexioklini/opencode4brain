@@ -260,7 +260,7 @@ test('a block that cannot be drawn says so, the rest stays', () => {
   assert.equal(broken.el.textContent, B.FAIL);
 });
 
-test('charts: monochrome, at most five series, the rest as »Weitere«', () => {
+test('charts: shades of one colour, at most five series, the rest as »Weitere«', () => {
   const rows = [];
   for (const p of ['A', 'B', 'C', 'D', 'E', 'F', 'G']) for (const m of ['2026-01', '2026-02', '2026-03']) rows.push({ m, p, v: p.charCodeAt(0) });
   const board = {
@@ -276,9 +276,43 @@ test('charts: monochrome, at most five series, the rest as »Weitere«', () => {
     assert.match(l.textContent, /Weitere/);
   }
   const styles = all(el, (n) => n.attributes.style).map((n) => n.attributes.style).join(' ');
-  assert.doesNotMatch(styles, /#[0-9a-f]{3,6}|rgb|--bb-(ok|warn|bad|link)/i, 'charts use only the ink shades');
+  assert.doesNotMatch(styles, /#[0-9a-f]{3,6}|rgb|--bb-(ok|warn|bad|link)/i, 'charts use only the shades of the accent');
   assert.match(styles, /stroke-dasharray:6 4/);
   assert.match(el.textContent, /01\.2026/);
+});
+
+test('a curve passes through every value and never swings beyond its neighbours', () => {
+  const vals = [10, 10, 80, 20, 20, 90, 5];
+  const rows = vals.map((v, i) => ({ m: '2026-0' + (i + 1), v }));
+  const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { m: 'month', v: 'number' }, rows } }, layout: [{ type: 'chart', kind: 'area', title: 'C', x: 'd.m', y: 'v' }] });
+  const path = byTag(el, 'path').find((n) => n.attributes.class === 'bb-line').attributes.d;
+  const p = path.match(/-?[\d.]+,-?[\d.]+/g).map((q) => q.split(',').map(Number));
+  assert.equal(p.length, 1 + 3 * (vals.length - 1));
+  const dots = byTag(el, 'circle').map((c) => [Number(c.attributes.cx), Number(c.attributes.cy)]);
+  assert.deepEqual(p.filter((_, i) => i % 3 === 0), dots);
+  // the control points stay between the two values: so does the curve
+  for (let i = 0; i + 3 < p.length; i += 3) {
+    const lo = Math.min(p[i][1], p[i + 3][1]) - 0.11, hi = Math.max(p[i][1], p[i + 3][1]) + 0.11;
+    for (const q of [p[i + 1], p[i + 2]]) assert.ok(q[1] >= lo && q[1] <= hi, 'no peak that is not in the data');
+  }
+});
+
+test('a scale from 0 to 100 only for a part of a whole; the charts grow once', () => {
+  const kpi = (value, format = 'percent') => {
+    const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { s: 'text', z: 'percent', a: 'number' }, rows: [{ s: 'x', z: 3.5, a: 1 }, { s: 'y', z: 4.5, a: 3 }] } }, layout: [{ type: 'kpi', label: 'K', value, format }] });
+    assert.equal(byClass(el, 'bb-fail').length, 0, value);
+    return byClass(el, 'bb-ticks').length ? byClass(el, 'bb-ticks')[0].childNodes.filter((n) => n.className === 'on').length : -1;
+  };
+  assert.equal(kpi("count(d, s = 'x') / count(d) * 100"), 16);
+  assert.equal(kpi("round(sum(d.a, s = 'y') / sum(d.a) * 100, 1)"), 23);
+  assert.equal(kpi("count(d, s = 'z') / count(d) * 100"), 0);
+  assert.equal(kpi('avg(d.z)'), -1, 'an interest rate');
+  assert.equal(kpi('(sum(d.a) - 3) / 3 * 100'), -1, 'a growth');
+  assert.equal(kpi("count(d, s = 'x') / count(d) * 100", 'number'), -1);
+  const { el, api } = draw({ board: 1, title: 'T', data: {}, layout: [{ type: 'text', text: 'x' }] });
+  assert.equal(byClass(el, 'bb-first').length, 1);
+  api.redraw();
+  assert.equal(byClass(el, 'bb-first').length, 0);
 });
 
 test('months, weekdays and quarters as text stand in calendar order', () => {

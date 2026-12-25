@@ -404,7 +404,13 @@ weil es weiß, woher sie kamen. Danach läuft alles wie bei Nr. 1.
   `--ok`/`--warn`/`--err`, `--link`), Systemschrift, Überschriften ohne Großbuchstaben, keine farbigen
   Kacheln, Symbole einfarbig in dünner Linie. Farbe trägt nur Bedeutung: `tone` (Ampel, Kennzahl, Spalten
   vom Typ `tone`) und Verweise.
-  - **Diagramme monochrom** (entschieden 06.12.2026): eine Reihe in Tinte; mehrere Reihen, Ring-Segmente und
+  - **Neues Aussehen (Betreiber, 25.12.2026, ersetzt »monochrom«):** Diagramme, Regler und gewählte Filter in der
+    Akzentfarbe des Themes (`--chart` in `setup/ui/themes.css`; Brain, Klar und Graphit nehmen dafür ihre Linkfarbe),
+    fünf Abstufungen davon; Flächen mit Verlauf, Kurven geglättet, ohne über die Werte hinauszuschwingen; Kennzahlen
+    größer (sie folgen der Breite ihrer Karte), mit `tone` getönt, ein Anteil am Ganzen (`count(…) / count(…) * 100`)
+    mit Strichskala; Diagramme wachsen beim ersten Anzeigen einmal (nicht beim Drucken und nicht bei »Bewegung
+    reduzieren«). Tabellen bleiben dicht. Vorbild nur im Stil: Fluvy (GPL, kein Code übernommen).
+  - **Diagramme monochrom** (entschieden 06.12.2026, bis Ansichten 1.1.8): eine Reihe in Tinte; mehrere Reihen, Ring-Segmente und
     gestapelte Balken in fünf Abstufungen von Tinte bis Hellgrau (abwechselnd dunkel/hell, gestapelte Teile
     mit schmaler Trennlinie), Linien zusätzlich durchgezogen, gestrichelt, gepunktet. Höchstens fünf Reihen,
     der Rest als „Weitere“. Auch Diagramme nach Status bleiben monochrom; farbig sind nur Spalten vom Typ

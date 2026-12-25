@@ -1,7 +1,8 @@
 /* board.css: the building blocks of a view (board.js), in the window and in the chat. The colours
    come from the app's variables (app.css); in the chat, where only opencode's variables exist, the
-   fallbacks hold the same values. Charts are monochrome: five steps from ink to light grey. Colour
-   only for tone (ok, warn, bad) and links. */
+   fallbacks hold the same values. Charts, sliders and chosen chips take the accent of the theme
+   (--chart in themes.css; operator's decision 2026-12-25, before they were ink), further colour only
+   for tone (ok, warn, bad) and links. Tables stay dense: many rows must be seen at once. */
 .bb {
   --bb-bg: var(--bg, #faf9f5); --bb-card: var(--card, #ffffff); --bb-line: var(--line, #e6e3d9);
   --bb-text: var(--text, #1f1e1d); --bb-muted: var(--muted, #75736c); --bb-soft: var(--soft, #f0eee7);
@@ -11,12 +12,13 @@
   --bb-warn: var(--warn, #a8620d); --bb-warn-soft: var(--warn-soft, #f8ecdb);
   --bb-bad: var(--err, #c4392d); --bb-bad-soft: var(--err-soft, #fbe9e6);
   --bb-shadow: var(--shadow, 0 1px 2px rgba(31, 30, 29, .05), 0 1px 3px rgba(31, 30, 29, .06));
-  --bb-radius: var(--radius, 12px);
-  --bb-c1: var(--bb-ink);
-  --bb-c2: color-mix(in srgb, var(--bb-ink) 70%, var(--bb-card));
-  --bb-c3: color-mix(in srgb, var(--bb-ink) 50%, var(--bb-card));
-  --bb-c4: color-mix(in srgb, var(--bb-ink) 32%, var(--bb-card));
-  --bb-c5: color-mix(in srgb, var(--bb-ink) 18%, var(--bb-card));
+  --bb-radius: calc(var(--radius, 12px) + 4px);
+  --bb-ac: var(--chart, var(--link, #2b6cc4)); --bb-ac-soft: color-mix(in srgb, var(--bb-ac) 13%, var(--bb-card));
+  --bb-c1: var(--bb-ac);
+  --bb-c2: color-mix(in srgb, var(--bb-ac) 70%, var(--bb-card));
+  --bb-c3: color-mix(in srgb, var(--bb-ac) 42%, var(--bb-card));
+  --bb-c4: color-mix(in srgb, var(--bb-text) 45%, var(--bb-card));
+  --bb-c5: color-mix(in srgb, var(--bb-text) 20%, var(--bb-card));
   display: flex; flex-direction: column; gap: 12px; color: var(--bb-text);
   font: 14px/1.45 var(--font, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
   font-variant-numeric: tabular-nums; min-width: 0;
@@ -25,7 +27,7 @@ html[data-color-scheme="dark"] .bb {
   --bb-bg: var(--bg, #1f1e1d); --bb-card: var(--card, #2a2a28); --bb-line: var(--line, #383734);
   --bb-text: var(--text, #e9e7df); --bb-muted: var(--muted, #9d9b93); --bb-soft: var(--soft, #30302e);
   --bb-ink: var(--brand, #e9e7df); --bb-ink-soft: var(--brand-soft, #383835); --bb-on-ink: var(--on-brand, #1f1e1d);
-  --bb-link: var(--link, #6aa6ee);
+  --bb-link: var(--link, #6aa6ee); --bb-ac: var(--chart, var(--link, #6aa6ee));
   --bb-ok: var(--ok, #5cc27e); --bb-ok-soft: var(--ok-soft, #1e3326);
   --bb-warn: var(--warn, #e0a04a); --bb-warn-soft: var(--warn-soft, #3a2d18);
   --bb-bad: var(--err, #ec7a6c); --bb-bad-soft: var(--err-soft, #3d211d);
@@ -33,8 +35,8 @@ html[data-color-scheme="dark"] .bb {
 }
 .bb *, .bb *::before, .bb *::after { box-sizing: border-box; }
 :where(.bb) button, :where(.bb) input, :where(.bb) select, :where(.bb) textarea { font: inherit; color: inherit; }
-.bb-title { margin: 0 0 2px; font-size: 18px; font-weight: 600; }
-.bb-h { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.bb-title { margin: 0 0 2px; font-size: 21px; font-weight: 650; letter-spacing: -.015em; }
+.bb-h { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
 .bb-muted { color: var(--bb-muted); }
 .bb-small { font-size: 12.5px; }
 .bb-sp { flex: 1; }
@@ -63,14 +65,23 @@ html[data-color-scheme="dark"] .bb {
 
 /* key figures and traffic light */
 .bb-l { color: var(--bb-muted); font-size: 12.5px; font-weight: 550; }
-.bb-v { font-size: 24px; font-weight: 600; margin-top: 2px; line-height: 1.25; overflow-wrap: anywhere; }
+/* the figure follows the width of its card: »55.500.000 €« stays on one line */
+.bb-kpi { container-type: inline-size; }
+.bb-v { font-size: clamp(18px, 13.5cqi, 28px); font-weight: 650; letter-spacing: -.02em; margin-top: 3px; line-height: 1.2; overflow-wrap: anywhere; }
 .bb-d { font-size: 12px; margin-top: 3px; color: var(--bb-muted); }
 .bb-kpi.bb-tone-ok .bb-v { color: var(--bb-ok); }
 .bb-kpi.bb-tone-warn .bb-v { color: var(--bb-warn); }
 .bb-kpi.bb-tone-bad .bb-v { color: var(--bb-bad); }
-.bb-kpi.bb-tone-ok { border-color: color-mix(in srgb, var(--bb-ok) 40%, var(--bb-line)); }
-.bb-kpi.bb-tone-warn { border-color: color-mix(in srgb, var(--bb-warn) 40%, var(--bb-line)); }
-.bb-kpi.bb-tone-bad { border-color: color-mix(in srgb, var(--bb-bad) 40%, var(--bb-line)); }
+.bb .bb-kpi.bb-tone-ok { background: var(--bb-ok-soft); border-color: transparent; }
+.bb .bb-kpi.bb-tone-warn { background: var(--bb-warn-soft); border-color: transparent; }
+.bb .bb-kpi.bb-tone-bad { background: var(--bb-bad-soft); border-color: transparent; }
+.bb-ticks { display: flex; justify-content: space-between; align-items: flex-end; height: 14px; margin-top: 8px; color: var(--bb-ac); }
+.bb-tone-ok .bb-ticks { color: var(--bb-ok); }
+.bb-tone-warn .bb-ticks { color: var(--bb-warn); }
+.bb-tone-bad .bb-ticks { color: var(--bb-bad); }
+.bb-ticks i { width: 2px; height: 9px; border-radius: 1px; background: currentColor; opacity: .25; }
+.bb-ticks i:nth-child(5n+1) { height: 14px; }
+.bb-ticks i.on { opacity: 1; }
 .bb-light { display: flex; gap: 12px; align-items: center; }
 .bb-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--bb-warn); box-shadow: 0 0 0 4px var(--bb-warn-soft); margin: 0 2px; }
 .bb-tone-ok .bb-dot { background: var(--bb-ok); box-shadow: 0 0 0 4px var(--bb-ok-soft); }
@@ -90,6 +101,7 @@ html[data-color-scheme="dark"] .bb {
 .bb-t tbody tr:last-child td { border-bottom: 0; }
 .bb-t .bb-n { text-align: right; white-space: nowrap; }
 .bb-t tfoot td { font-weight: 650; border-top: 1px solid var(--bb-line); border-bottom: 0; }
+.bb-t tbody tr:hover td { background: color-mix(in srgb, var(--bb-ac) 6%, transparent); }
 .bb-t tr.bb-ask { cursor: pointer; }
 .bb-t tr.bb-ask:hover td { background: var(--bb-soft); }
 .bb-foot { display: flex; justify-content: center; padding-top: 10px; }
@@ -123,6 +135,15 @@ html[data-color-scheme="dark"] .bb {
 
 /* charts */
 .bb-chart-b { min-width: 0; }
+.bb-bar { transition: opacity .15s; }
+.bb-svg:has(.bb-bar:hover) .bb-bar:not(:hover) { opacity: .5; }
+/* on paper and for »Bewegung reduzieren« everything stands at once */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .bb-first .bb-bar { transform-box: fill-box; transform-origin: bottom; animation: bb-grow .5s cubic-bezier(.2, .8, .2, 1); }
+  .bb-first .bb-line { animation: bb-appear .6s ease-out; }
+}
+@keyframes bb-grow { from { transform: scaleY(0); } }
+@keyframes bb-appear { from { opacity: 0; } }
 .bb-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .bb-ax { fill: var(--bb-muted); font-size: 11px; }
 .bb-donut-v { fill: var(--bb-text); font-size: 19px; font-weight: 700; }
@@ -152,13 +173,17 @@ html[data-color-scheme="dark"] .bb {
 .bb .bb-range .bb-in { width: 150px; }
 .bb-unit { display: flex; align-items: center; gap: 6px; }
 .bb-unit-t { color: var(--bb-muted); font-size: 13px; }
-.bb-range-in { width: 100%; accent-color: var(--bb-ink); margin: 6px 0 0; }
+.bb-range-in { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 2px 0 0; cursor: pointer; border-radius: 13px;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--bb-text) 28%, transparent) 0 2px, transparent 2px 5%) 12px center / calc(100% - 24px) 10px no-repeat; }
+.bb-range-in::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--bb-ac);
+  background: radial-gradient(circle, var(--bb-ac) 0 3.5px, var(--bb-card) 4px); box-shadow: 0 0 0 3px var(--bb-card); }
+.bb-range-in:focus-visible { outline: 2px solid var(--bb-ac); outline-offset: 2px; }
 .bb-hint { font-size: 12px; color: var(--bb-muted); }
 .bb-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.bb .bb-chip { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--bb-line); background: var(--bb-card);
+.bb .bb-chip { height: 32px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--bb-line); background: var(--bb-card);
   cursor: pointer; font-size: 12.5px; color: var(--bb-text); }
 .bb .bb-chip:hover { background: var(--bb-soft); }
-.bb .bb-chip.on { background: var(--bb-ink-soft); border-color: var(--bb-ink); font-weight: 600; }
+.bb .bb-chip.on { background: var(--bb-ac-soft); border-color: var(--bb-ac); font-weight: 600; }
 .bb-check { display: flex; gap: 10px; align-items: center; padding: 8px 0; cursor: pointer; }
 .bb-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--bb-ink); flex: none; }
 .bb-checklist .bb-check { border-bottom: 1px solid var(--bb-line); padding: 10px 0; }

@@ -865,6 +865,10 @@
     return drawChildren(ctx, b.children, path + '.children');
   };
 
+  // a part of a whole (count(…) / count(…) * 100) gets a scale from 0 to 100; an interest rate or a growth
+  // is a percentage too, but no part of anything
+  var SHARE = /^\s*(round\()?\s*(count|sum)\([^/\-]*\)\s*\/\s*(count|sum)\([^/\-]*\)\s*\*\s*100\b/;
+
   BLOCKS.kpi = function (ctx, b) {
     var tone = b.tone === 'ok' || b.tone === 'warn' || b.tone === 'bad' ? b.tone : '';
     var card = h(ctx, 'div', 'bb-card bb-kpi' + (tone ? ' bb-tone-' + tone : ''));
@@ -873,6 +877,13 @@
     return live(ctx, card, function (node) {
       var v = evalExpr(b.value, envOf(ctx));
       add(node, h(ctx, 'div', 'bb-l', b.label), h(ctx, 'div', 'bb-v', formatValue(v, type)));
+      var part = num(v);
+      if (type === 'percent' && SHARE.test(String(b.value)) && part[1] && part[0] >= 0 && part[0] <= 100) {
+        var ticks = h(ctx, 'div', 'bb-ticks');
+        ticks.setAttribute('aria-hidden', 'true'); // the figure above says it
+        for (var i = 0; i <= 30; i++) ticks.appendChild(h(ctx, 'i', part[0] > 0 && i / 30 * 100 <= part[0] ? 'on' : ''));
+        node.appendChild(ticks);
+      }
       var pe = b.compare === true ? previousEnv(ctx) : null;
       if (pe && typeof b.value === 'string' && datasetsIn(parseExpr(b.value)).every(function (n) { return pe.rows[n]; })) {
         var p = num(evalExpr(b.value, pe)), c = num(v);
@@ -1604,7 +1615,7 @@
     var n = Math.round((hi - lo) / step);
     for (var i = 0; i <= n; i++) {
       var v = lo + step * i, y = PT + (H - PT - PB) * (1 - i / n);
-      svg.appendChild(sv(ctx, 'line', { x1: PL, x2: W - PR, y1: y, y2: y }, 'stroke:var(--bb-line)'));
+      svg.appendChild(sv(ctx, 'line', { x1: PL, x2: W - PR, y1: y, y2: y }, 'stroke:var(--bb-line);stroke-dasharray:3 5'));
       var t = sv(ctx, 'text', { x: PL - 8, y: y + 4, 'text-anchor': 'end', 'class': 'bb-ax' });
       t.textContent = formatShort(v, type);
       svg.appendChild(t);
@@ -1660,7 +1671,7 @@
         var top, bottom;
         if (stacked) { var p = Math.max(0, v); top = py(acc + p); bottom = py(acc); acc += p; } else { top = py(Math.max(0, v)); bottom = py(Math.min(0, v)); }
         var rect = sv(ctx, 'rect', { x: (x0 + (stacked ? 0 : j * bw)).toFixed(1), y: top.toFixed(1), width: Math.max(1, bw - (stacked || n === 1 ? 0 : 2)).toFixed(1),
-          height: Math.max(0, bottom - top).toFixed(1), rx: stacked ? 0 : 3 },
+          height: Math.max(0, bottom - top).toFixed(1), rx: stacked ? 0 : Math.min(6, bw / 3).toFixed(1), 'class': 'bb-bar' },
           'fill:' + SHADES[j % 5] + (stacked ? ';stroke:var(--bb-card);stroke-width:1' : ''));
         tip(ctx, rect, c.label + (d.series.length > 1 ? ' · ' + s.label : '') + ': ' + formatValue(v, d.type));
         svg.appendChild(rect);
@@ -1671,6 +1682,25 @@
     return svg;
   }
 
+  // monotone: a curve through every value that never swings beyond them – no peak that is not in the data
+  // (Fritsch–Carlson with harmonic slopes).
+  function monotone(p) {
+    var n = p.length, dx = [], m = [], t = [], i;
+    function at(x, y) { return x.toFixed(1) + ',' + y.toFixed(1); }
+    if (n < 3) return p.map(function (q, k) { return (k ? 'L' : 'M') + at(q[0], q[1]); }).join('');
+    for (i = 0; i < n - 1; i++) { dx[i] = p[i + 1][0] - p[i][0]; m[i] = (p[i + 1][1] - p[i][1]) / dx[i]; }
+    t[0] = m[0];
+    t[n - 1] = m[n - 2];
+    for (i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 2 * m[i - 1] * m[i] / (m[i - 1] + m[i]);
+    var s = 'M' + at(p[0][0], p[0][1]);
+    for (i = 0; i < n - 1; i++) {
+      s += 'C' + at(p[i][0] + dx[i] / 3, p[i][1] + t[i] * dx[i] / 3) + ' ' + at(p[i + 1][0] - dx[i] / 3, p[i + 1][1] - t[i + 1] * dx[i] / 3) +
+        ' ' + at(p[i + 1][0], p[i + 1][1]);
+    }
+    return s;
+  }
+  var gradients = 0; // an id of its own for each: several views stand in one document
+
   function lineChart(ctx, d, area) {
     var svg = newSvg(ctx), r = scale(d.values, false), lo = r[0], hi = r[1];
     axes(ctx, svg, lo, hi, r[2], d.type);
@@ -1678,17 +1708,21 @@
     function px(i) { return PL + 24 + (W - PL - PR - 40) * (n === 1 ? 0.5 : i / (n - 1)); }
     function py(v) { return PT + (H - PT - PB) * (hi - v) / (hi - lo); }
     d.series.forEach(function (s, j) {
-      var path = d.cats.map(function (c, i) { return (i ? 'L' : 'M') + px(i).toFixed(1) + ',' + py(d.values[i][j]).toFixed(1); }).join('');
+      var path = monotone(d.cats.map(function (c, i) { return [px(i), py(d.values[i][j])]; }));
       var color = SHADES[j % 5];
       if (area) {
+        var id = 'bb-grad-' + (++gradients), top = d.series.length > 1 ? 0.18 : 0.32;
+        svg.appendChild(add(sv(ctx, 'linearGradient', { id: id, x1: 0, x2: 0, y1: 0, y2: 1 }),
+          sv(ctx, 'stop', { offset: '0%' }, 'stop-color:' + color + ';stop-opacity:' + top),
+          sv(ctx, 'stop', { offset: '100%' }, 'stop-color:' + color + ';stop-opacity:0.03')));
         svg.appendChild(sv(ctx, 'path', { d: path + 'L' + px(n - 1).toFixed(1) + ',' + py(Math.max(lo, 0)).toFixed(1) + 'L' + px(0).toFixed(1) + ',' + py(Math.max(lo, 0)).toFixed(1) + 'Z' },
-          'fill:' + color + ';opacity:' + (d.series.length > 1 ? 0.1 : 0.14)));
+          'fill:url(#' + id + ')'));
       }
-      svg.appendChild(sv(ctx, 'path', { d: path }, 'fill:none;stroke:' + color + ';stroke-width:2;stroke-linejoin:round;stroke-linecap:round' +
+      svg.appendChild(sv(ctx, 'path', { d: path, 'class': 'bb-line' }, 'fill:none;stroke:' + color + ';stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round' +
         (DASHES[j % 5] ? ';stroke-dasharray:' + DASHES[j % 5] : '')));
       if (n <= 40) {
         d.cats.forEach(function (c, i) {
-          var dot = sv(ctx, 'circle', { cx: px(i).toFixed(1), cy: py(d.values[i][j]).toFixed(1), r: 3.5 }, 'fill:var(--bb-card);stroke:' + color + ';stroke-width:2');
+          var dot = sv(ctx, 'circle', { cx: px(i).toFixed(1), cy: py(d.values[i][j]).toFixed(1), r: i === n - 1 ? 5.5 : 3.5 }, 'fill:var(--bb-card);stroke:' + color + ';stroke-width:2');
           tip(ctx, dot, c.label + (d.series.length > 1 ? ' · ' + s.label : '') + ': ' + formatValue(d.values[i][j], d.type));
           svg.appendChild(dot);
         });
@@ -1703,11 +1737,11 @@
     var tot = parts.reduce(function (a, p) { return a + p.value; }, 0);
     var R = 64, C = 2 * Math.PI * R, off = 0;
     var svg = sv(ctx, 'svg', { viewBox: '0 0 170 170', width: 170, height: 170, 'class': 'bb-donut', role: 'img' });
-    svg.appendChild(sv(ctx, 'circle', { cx: 85, cy: 85, r: R, fill: 'none', 'stroke-width': 22 }, 'stroke:var(--bb-soft)'));
+    svg.appendChild(sv(ctx, 'circle', { cx: 85, cy: 85, r: R, fill: 'none', 'stroke-width': 18 }, 'stroke:var(--bb-soft)'));
     parts.forEach(function (p, i) {
       if (!tot || !p.value) return;
       var len = C * p.value / tot;
-      var c = sv(ctx, 'circle', { cx: 85, cy: 85, r: R, fill: 'none', 'stroke-width': 22,
+      var c = sv(ctx, 'circle', { cx: 85, cy: 85, r: R, fill: 'none', 'stroke-width': 18,
         'stroke-dasharray': Math.max(0, len - (parts.length > 1 ? 2 : 0)).toFixed(2) + ' ' + C.toFixed(2), 'stroke-dashoffset': (-off).toFixed(2), transform: 'rotate(-90 85 85)' },
         'stroke:' + SHADES[i % 5]);
       tip(ctx, c, p.label + ': ' + formatValue(p.value, d.type) + ' (' + formatNumber(p.value / tot * 100, 0) + ' %)');
@@ -1796,7 +1830,8 @@
     ctx.redraw = function () {
       ctx.updaters = [];
       ctx.cache = {};
-      var page = h(ctx, 'div', 'bb');
+      // the charts grow once, when the view appears – not at every filter
+      var page = h(ctx, 'div', state.drawn ? 'bb' : 'bb bb-first');
       try {
         if (typeof board === 'string') board = JSON.parse(board);
         if (!board || typeof board !== 'object' || !Array.isArray(board.layout)) throw new Error('keine Seite');
@@ -1830,6 +1865,7 @@
         page.replaceChildren(fail(ctx));
       }
       el.replaceChildren(page);
+      state.drawn = true;
     };
     ctx.redraw();
     return { state: state, refresh: ctx.refresh, redraw: ctx.redraw };
