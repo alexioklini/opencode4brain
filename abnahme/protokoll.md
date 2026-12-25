@@ -1780,3 +1780,31 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-25 | 308 | win-test | tambas-kurz | 3/3 ok | c666b220-5d93-4c89-a716-da07de4e4a65 | ohne Wiederholung; Lyric 4 |
 | 2026-12-25 | 308 | win-test | mail-kalender-kurz | 3/3 ok | c666b220-5d93-4c89-a716-da07de4e4a65 | ohne Wiederholung; Lyric 4 |
 | 2026-12-25 | 308 | win-test | skills-wissen-kurz | 5/5 ok | c666b220-5d93-4c89-a716-da07de4e4a65 | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | beide | Gegenproben | ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e / 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | Plan 151, Unit-Lauf 1564 (2178 Tests). Drucken: eigene Applikation mit Regler, Flächen in zwei Reihen, Balken, Ring, Kennzahlen, Tabelle mit 64 Zeilen, je 4 Seiten; mit Apples PDFKit gezeichnet (nicht in Vorschau.app geöffnet): keine Karte zerschnitten, Regler als Striche, Flächen durchscheinend, zweite Reihe sichtbar, keine Adresse, kein Token; Druckdateien gelöscht. win-test: »Summe« (Gesamtsumme) am Fuß jeder Tabellenseite; mac-test: Tabellenkopf auf Folgeseiten nicht wiederholt. Fenster danach hell und dunkel unverändert. Links: gelöschte Datei »Diese Datei wurde nicht gefunden.« (beide), .msg ohne Programm mit Hinweis (mac-test) bzw. Programmauswahl (win-test), Umlaut-Datei und https öffnen ohne Hinweis; https auf mac-test erst beim zweiten Klick, der erste kam direkt nach dem Beenden von TextEdit. Neuigkeiten 309 mit Bild und Schritten |
+| 2026-12-25 | 309 | mac-test | uebersetzungen-kurz | 8/8 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-25 | 309 | mac-test | besprechung-kurz | 2/3, 1 Fehler | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | Lauf 1: gui-mitschreiben: Klick auf »Stoppen« ohne Wirkung, die Aufnahme lief weiter, kein Chat; Ursache nicht belegt, möglich: die Seite baut den Knopf alle 5 s neu auf, ein Klick genau dann geht verloren (besprechung.js, in 309 nicht geändert) |
+| 2026-12-25 | 309 | mac-test | besprechung-kurz | 3/3 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | gui-mitschreiben nach einer Wiederholung, ohne Änderung am Fall; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-25 | 309 | mac-test | tiefenrecherche-kurz | 4/4 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-25 | 309 | mac-test | belege-kurz | 8/8 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-25 | 309 | mac-test | pii-modus-kurz | 4/4 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | mac-test | sperren-kurz | 10/10 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | mac-test | wissen-kurz | 4/4 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | mac-test | loeschen-kurz | 4/4 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; vor-aufbewahrung danach mit der geänderten Stelle fürs Mausrad noch einmal ok; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | mac-test | ansichten-kurz | 7/7 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | mac-test | tambas-kurz | 3/3 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | mac-test | mail-kalender-kurz | 3/3 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | mac-test | skills-wissen-kurz | 5/5 ok | b8b27813-2b66-4cb8-80b2-3beb156b8a1e | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | win-test | uebersetzungen-kurz | 8/8 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-25 | 309 | win-test | besprechung-kurz | 3/3 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-25 | 309 | win-test | tiefenrecherche-kurz | 4/4 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-25 | 309 | win-test | belege-kurz | 8/8 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-25 | 309 | win-test | pii-modus-kurz | 4/4 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | win-test | sperren-kurz | 10/10 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | win-test | wissen-kurz | 4/4 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | win-test | loeschen-kurz | 3/4, 1 Fehler | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | Lauf 1: vor-aufbewahrung: Testfehler – der Mauszeiger lag auf »Meine Kosten«, die Texterkennung las »Kogten«, der Fall fand die Stelle fürs Mausrad nicht; Prüfungen im Gast ok |
+| 2026-12-25 | 309 | win-test | loeschen-kurz | 3/4, 1 Fehler | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | Lauf 2: vor-aufbewahrung: derselbe Fehler an derselben Stelle |
+| 2026-12-25 | 309 | win-test | loeschen-kurz | 4/4 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | vor-aufbewahrung nach zwei Wiederholungen; vor der zweiten die Stelle fürs Mausrad im Fall geändert (»Ist alles richtig eingerichtet«), Prüfungen gleich; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | win-test | ansichten-kurz | 7/7 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-25 | 309 | win-test | tambas-kurz | 3/3 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | win-test | mail-kalender-kurz | 3/3 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Lyric 4 |
+| 2026-12-25 | 309 | win-test | skills-wissen-kurz | 5/5 ok | 2a143922-c5f7-468e-b0ad-9ddfbbec04c8 | ohne Wiederholung; Lyric 4 |
