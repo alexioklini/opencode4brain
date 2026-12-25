@@ -77,6 +77,7 @@ type boardChatView struct {
 	order   int64
 	hash    string
 	issues  []boardIssue
+	mended  int  // how its brackets were put right (board_mend.go)
 	gone    bool // replaced by a repair that checks
 }
 
@@ -114,6 +115,8 @@ type boardChatResult struct {
 	title  string
 	issues []boardIssue
 	kind   string
+	board  string // the page as it is shown (its brackets put right, board_mend.go)
+	mended int    // how
 }
 
 type boardChatKey struct {
@@ -788,7 +791,7 @@ func (c *boardChats) find(session, message string, msg *boardChatMsg) {
 					issues: []boardIssue{{Code: "too-large", Detail: "over 200 KB – show fewer rows"}}})
 			}
 			if r, ok := c.cache[hash]; ok {
-				changed = c.setView(key, hash, r, block) || changed
+				changed = c.setView(key, hash, r) || changed
 				continue
 			}
 			if waiting, ok := c.inflight[hash]; ok {
@@ -807,10 +810,22 @@ func viewKey(message string, index int) string { return message + "#" + strconv.
 // checkBlock checks one version of a block and passes the result to every view waiting for it.
 func (c *boardChats) checkBlock(hash, block string) {
 	defer c.pending.Done()
+	mended := 0
 	c.sem <- struct{}{}
 	ok, issues, info, err := c.check([]byte(block))
+	if !ok && err == nil {
+		// only its brackets wrong: put right here instead of having the model write it again
+		for _, reading := range []int{boardMendMissing, boardMendExtra} {
+			if text, can := boardMend(block, reading); can {
+				if ok2, _, info2, err2 := c.check([]byte(text)); ok2 && err2 == nil {
+					ok, issues, info, block, mended = true, nil, info2, text, reading
+					break
+				}
+			}
+		}
+	}
 	<-c.sem
-	r := boardChatResult{ok: ok && err == nil && json.Valid([]byte(block)), title: boardTitle(block), issues: issues, kind: boardKind(info)}
+	r := boardChatResult{ok: ok && err == nil && json.Valid([]byte(block)), title: boardTitle(block), issues: issues, kind: boardKind(info), board: block, mended: mended}
 	if !r.ok && err == nil && len(r.issues) == 0 {
 		r.issues = []boardIssue{{Code: "invalid-json"}}
 	}
@@ -826,7 +841,7 @@ func (c *boardChats) checkBlock(hash, block string) {
 	}
 	var told []string
 	for _, k := range keys {
-		if c.setView(k, hash, r, block) && !contains(told, k.session) {
+		if c.setView(k, hash, r) && !contains(told, k.session) {
 			told = append(told, k.session)
 		}
 	}
@@ -867,16 +882,16 @@ func (c *boardChats) cacheResult(hash string, r boardChatResult) {
 
 // setView keeps the result for one view of a followed chat (c.mu held); false if the chat is not
 // followed any more.
-func (c *boardChats) setView(k boardChatKey, hash string, r boardChatResult, block string) bool {
+func (c *boardChats) setView(k boardChatKey, hash string, r boardChatResult) bool {
 	s := c.followed(k.session)
 	if s == nil {
 		return false
 	}
 	v := &boardChatView{Message: k.message, Index: k.index, Title: r.title, OK: r.ok, order: k.order, hash: hash,
-		issues: r.issues}
+		issues: r.issues, mended: r.mended}
 	if r.ok {
 		v.Kind = r.kind
-		v.Board = json.RawMessage(block)
+		v.Board = json.RawMessage(r.board)
 	}
 	s.views[viewKey(k.message, k.index)] = v
 	if len(s.views) > boardChatPerChat {

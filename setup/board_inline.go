@@ -58,17 +58,28 @@ func (a *appServer) inlineView(session, text string) boardInline {
 	}
 	// The same block with other values (the stream has placeholders where the page shows the
 	// protected values, or the other way round): by its title, if it is unique and the block complete.
-	if title := boardTitle(text); title != "" && json.Valid([]byte(text)) {
+	for reading := 0; reading <= boardMendExtra; reading++ {
+		page := text
+		if reading > 0 {
+			var can bool
+			if page, can = boardMend(text, reading); !can {
+				continue
+			}
+		}
+		title := boardTitle(page)
+		if title == "" || !json.Valid([]byte(page)) {
+			continue
+		}
 		var found []boardChatView
 		for _, v := range views {
-			if v.Title == title {
+			if v.Title == title && (!v.OK || v.mended == reading) {
 				found = append(found, v)
 			}
 		}
 		if len(found) == 1 {
 			r := pick(found[0], true)
 			if r.State == "ok" {
-				r.Board = json.RawMessage(strings.TrimSpace(text))
+				r.Board = json.RawMessage(strings.TrimSpace(page))
 			}
 			return r
 		}

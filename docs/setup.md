@@ -2968,6 +2968,10 @@ Chat nie, sie bleiben Links. Dem Modell wird dazu nichts gesagt (Betreiber, 24.1
 als Text ordnen Diagramm, Tabelle und Filter nach dem Kalender statt nach dem Alphabet – nur wenn alle Werte der Spalte von derselben Art sind, sonst wie
 bisher. Linien zeigen solche Achsen ganz (nicht nur die 14 größten Werte). Ein JSON-Fehler nennt neben Zeile und Spalte den Text davor.
 
+**Klammern einer Ansicht (ab setup 0.42.16, `board_mend.go`).** Beim Abschreiben langer Ansichten (Tiefenrecherche, 4.000–6.000 Zeichen) lässt Lyric
+manchmal eine Klammer weg. Die App setzt bis zu vier Klammern selbst richtig und zeigt die Ansicht, wenn sie danach die Prüfung besteht; Werte ändert sie
+nie. Sonst schreibt das Modell sie wie bisher neu (»Wird korrigiert …«).
+
 **Diagramm ohne Wertspalte (ab Beta 304, Ansichten 1.1.8, `titledNumbers` in `board.js`).** Ohne `y` zählt ein Diagramm die Zeilen. Hat jede Zeile ihr
 eigenes `x`, wären alle Balken 1. Nennt der Titel dann genau eine Zahlenspalte (»Umsatz je Monat«, Spalte `umsatz`), zeigt das Diagramm diese. Die
 Prüfung (`ansichten.py check`) meldet ein solches Diagramm als Fehler; gewolltes Zählen sagt `agg: "count"`.
