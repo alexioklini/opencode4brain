@@ -49,15 +49,41 @@ class Case(unittest.TestCase):
 
 
 class TotalRow(Case):
+    def spec(self, **k):
+        return {"datei": "neu.xlsx", "blaetter": [{"name": "Neu", "tabelle": {"aus": "planung.xlsx", **k}}]}
+
+    def test_a_copy_keeps_the_total_row_of_its_file(self):
+        self.make("planung.xlsx", [["Posten", "Betrag", "Anzahl", "Anteil"], ["A", 10, 1, 0.5], ["B", 20, 2, 0.51], ["Gesamt", 35, 3, 1]])
+        self.assertNotIn("nicht übernommen", self.run_spec(self.spec()))
+        self.assertEqual(self.values("neu.xlsx")[-1], ["Gesamt", 35, 3, 1])
+        self.assertEqual(self.formulas("neu.xlsx")[-1], ["Gesamt", 35, "=SUM($C$2:$C$3)", 1])     # a wrong sum stays as it is
+
     def test_a_total_row_that_was_left_out_is_named(self):
         self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20], ["Summe", 30]])
-        copy = lambda **k: {"datei": "neu.xlsx", "blaetter": [{"name": "Neu", "tabelle": {"aus": "planung.xlsx", **k}}]}
-        out = self.run_spec(copy())
-        self.assertIn("nicht übernommen aus planung.xlsx: die Summenzeile der Vorlage (Tabelle Neu hat keine)", out)
-        self.assertEqual(len(self.values("neu.xlsx")), 3)
-        self.assertNotIn("nicht übernommen", self.run_spec(copy(summe=["Betrag"])))
+        self.assertIn("nicht übernommen aus planung.xlsx: die Summenzeile der Vorlage (Tabelle Neu hat keine)", self.run_spec(self.spec(wenn="[Betrag]>10")))
+        self.assertEqual(len(self.values("neu.xlsx")), 2)
+        self.assertNotIn("nicht übernommen", self.run_spec(self.spec(wenn="[Betrag]>10", summe=["Betrag"])))
         self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20]])
-        self.assertNotIn("nicht übernommen", self.run_spec(copy()))
+        self.assertNotIn("nicht übernommen", self.run_spec(self.spec()))
+        self.assertEqual(len(self.values("neu.xlsx")), 3)
+
+    def test_figures_beside_a_copy_do_not_count_its_total_row(self):
+        self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20], ["Summe", 35]])
+        s = self.spec()
+        s["blaetter"].append({"name": "Aus", "ergebnisse": [["Alles", "=SUM(Neu[Betrag])"], ["Zahl", "=COUNT(Neu[Betrag])"]]})
+        out = self.run_spec(s)
+        self.assertIn("Alles = 30", out)
+        self.assertIn("Zahl = 2", out)
+
+    def test_the_file_it_reads_is_never_written_over(self):
+        self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20]])
+        before = (self.dir / "planung.xlsx").read_bytes()
+        for name in ("planung.xlsx", "planung", "./planung.xlsx"):
+            self.assertIn("ist die Vorlage", self.run_spec({**self.spec(), "datei": name}, ok=False))
+            self.assertEqual((self.dir / "planung.xlsx").read_bytes(), before)
+        self.assertEqual([f.name for f in self.dir.glob(".*.neu")], [])
+        self.run_spec(self.spec())
+        self.run_spec(self.spec())                                       # its own result again: fine
 
 
 class Values(unittest.TestCase):

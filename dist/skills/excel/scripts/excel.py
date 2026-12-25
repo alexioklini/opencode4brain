@@ -17,6 +17,7 @@ import difflib
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 import zipfile
@@ -546,6 +547,7 @@ class Table:
                 count = other.n
             else:
                 base, values, count = load(self.book.folder, s["aus"], s.get("blatt"))
+                self.take_total(base, values, count)
             if s.get("nur"):
                 self.cols = base
                 base = [self.column(str(t)) for t in s["nur"]]
@@ -596,6 +598,26 @@ class Table:
             self.keep(list(range(min(self.n, int(s["hoechstens"])))))
         self.busy = False
         return self
+
+    def take_total(self, base, values, count):
+        """A table taken over as it is (nothing chosen, sorted or added) keeps the total row of its file:
+        a right sum as a formula, any other figure as it stands there (»unverändert« was said of a copy
+        that had lost the row)."""
+        s = self.spec
+        if not isinstance(s["aus"], str) or s.get("blatt") == "*" or any(s.get(k) for k in ("nur", "wenn", "spalten", "sortiert", "hoechstens", "summe", "quer")):
+            return
+        rows = LEFT_OUT.get((str(source(self.book.folder, s["aus"])), s.get("blatt")), [])
+        if len(rows) != 1 or len(rows[0]) != len(base):
+            return
+        out = []
+        for c, v in zip(base, rows[0]):
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                numbers = [x for x in values[c["titel"]] if isinstance(x, (int, float)) and not isinstance(x, bool)]
+                right = numbers and abs(math.fsum(numbers) - v) < 0.005 and "%" not in c["format"]
+                out.append((c, ("fn", "SUM", [("ref", "", c["titel"], None)]) if right else ("num", v)))
+        if out:
+            s["summe"], s["_summe"] = [c["titel"] for c, _ in out], out
+            s["_fuss"] = {id(c): v for c, v in zip(base, rows[0]) if isinstance(v, str)}
 
     def cross(self, k):
         """A cross table: one row and one column per different value, with SUMIFS and a sum on the right."""
@@ -898,6 +920,11 @@ def totals(t):
     return t.spec["_summe"]
 
 
+def foot(t, c, k):
+    """The text of the total row in a column without a sum."""
+    return t.spec["_fuss"].get(id(c)) if "_fuss" in t.spec else "Summe" if k == 0 else None
+
+
 # ---------- reading files ----------
 
 def source(folder, name):
@@ -971,7 +998,7 @@ def load(folder, name, sheet=None):
 
 
 LOADED = {}
-LEFT_OUT = {}    # file → its total rows that were not taken over (report names them)
+LEFT_OUT = {}    # (file, sheet) → its total rows, which are no records
 
 
 def load_one(folder, name, sheet=None):
@@ -991,7 +1018,8 @@ def read_table(path, sheet=None):
     head = [(k, str(v).strip()) for k, v in enumerate(rows[at]) if v not in (None, "")]
     body = [i for i in range(at + 1, len(rows)) if any(rows[i][k] not in (None, "") for k, _ in head if k < len(rows[i]))]
     while body and is_total(next((rows[body[-1]][k] for k, _ in head if k < len(rows[body[-1]]) and rows[body[-1]][k] not in (None, "")), None)):
-        LEFT_OUT.setdefault(str(path), []).append(rows[body.pop()])           # a total row is no record
+        row = rows[body.pop()]                                              # a total row is no record
+        LEFT_OUT.setdefault((str(path), sheet), []).append([row[k] if k < len(row) else None for k, _ in head])
     cols, values, seen = [], {}, {}
     for k, title in head:
         seen[title.lower()] = seen.get(title.lower(), 0) + 1
@@ -1186,9 +1214,9 @@ def write(book, path):
                     line = {"bold": True, **({"left": 1} if t.quer else {"top": 1}), "bg_color": "#EEF3F7"}
                     if id(c) in have:
                         v = book.compute(have[id(c)], t, None)
-                        put(*place(k, t.n), v, "=" + book.text(have[id(c)], t, None, name), num_format=fmt_code(c["format"]), **line)
+                        put(*place(k, t.n), v, None if have[id(c)][0] == "num" else "=" + book.text(have[id(c)], t, None, name), num_format=fmt_code(c["format"]), **line)
                     else:
-                        put(*place(k, t.n), "Summe" if k == 0 else None, **line)
+                        put(*place(k, t.n), foot(t, c, k), **line)
             for h in t.spec.get("hervorheben") or []:
                 check_keys("hervorheben", h, ("wenn", "farbe", "spalte"))
                 if h.get("farbe", "rot") not in COLOURS:
@@ -1517,7 +1545,7 @@ def table_lines(book, t, most=40):
     if t.n > most:
         lines.append(f"| … {t.n - most} weitere Zeilen |")
     if sums:
-        lines.append("| " + " | ".join(show(book.compute(sums[id(c)], t, None), c["format"]) if id(c) in sums else "Summe" if k == 0 else "" for k, c in enumerate(t.cols)) + " |")
+        lines.append("| " + " | ".join(show(book.compute(sums[id(c)], t, None), c["format"]) if id(c) in sums else foot(t, c, k) or "" for k, c in enumerate(t.cols)) + " |")
     return lines
 
 
@@ -1553,9 +1581,8 @@ def report(target, book, bad, done=()):
         names = t.spec.get("aus")
         for name in names if isinstance(names, list) else [names]:
             if isinstance(name, str) and book.find(name) in (None, t) and not t.spec.get("summe"):
-                for row in LEFT_OUT.get(str(source(book.folder, name)), []):
+                if any(LEFT_OUT.get((str(source(book.folder, name)), sheet)) for sheet in (t.spec.get("blatt"), None)):
                     print(f"nicht übernommen aus {Path(name).name}: die Summenzeile der Vorlage (Tabelle {t.name} hat keine)")
-                    break
     for b in bad[:5]:
         print("warning: " + b)
     if len(bad) > 5:
@@ -1776,6 +1803,10 @@ def main():
         part = target.with_name("." + target.name + ".neu")
         try:
             bad = write(book, part)
+            # the user's own file under the name of the result (mac-test, Beta 302): never written over
+            for path, _ in LOADED:
+                if target.exists() and os.path.samefile(path, target):
+                    raise Problem(f'"{target.name}" ist die Vorlage, aus der die neue Datei liest, und bleibt, wie sie ist: datei braucht einen anderen Namen')
             part.replace(target)
         finally:
             part.unlink(missing_ok=True)

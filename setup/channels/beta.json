@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.43",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,7 +423,7 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.43": {
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.44": {
         "file": "opencode4brain-0.36.43.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.43/opencode4brain-0.36.43.zip",
         "sha256": "198953b5ad7652b2948be9e5a582f4b15dd4e986610a036179d345f501100b1f",

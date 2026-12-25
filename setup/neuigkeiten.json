@@ -5,7 +5,8 @@
       "von": 302,
       "highlights": [
         "Monate, Wochentage und Quartale stehen in Diagrammen und Tabellen in der richtigen Reihenfolge.",
-        "Bei der Tiefenrecherche gilt der gewählte Kostenrahmen jetzt zuverlässig."
+        "Bei der Tiefenrecherche gilt der gewählte Kostenrahmen jetzt zuverlässig.",
+        "Neue Excel-Dateien überschreiben nie die Vorlage, aus der sie entstehen."
       ]
     },
     {
@@ -178,6 +179,21 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 303,
+      "datum": "2026-12-25",
+      "titel": "Excel: Vorlagen bleiben erhalten",
+      "punkte": [
+        {
+          "titel": "Excel: Vorlagen bleiben erhalten",
+          "text": "Eine neue Excel-Datei überschreibt nie mehr die Datei, aus der sie entsteht."
+        },
+        {
+          "titel": "Kopien mit Summenzeile",
+          "text": "Kopierst du eine Tabelle unverändert in eine neue Datei, kommt jetzt auch ihre Summenzeile mit."
+        }
+      ]
+    },
     {
       "beta": 302,
       "datum": "2026-12-25",
