@@ -411,7 +411,7 @@ weil es weiß, woher sie kamen. Danach läuft alles wie bei Nr. 1.
     größer (sie folgen der Breite ihrer Karte), mit `tone` getönt, ein Anteil am Ganzen (`count(…) / count(…) * 100`)
     mit Strichskala; Diagramme wachsen beim ersten Anzeigen einmal (nicht beim Drucken und nicht bei »Bewegung
     reduzieren«). Tabellen bleiben dicht. Vorbild nur im Stil: Fluvy (GPL, kein Code übernommen).
-  - **Diagramme monochrom** (entschieden 06.12.2026, bis Ansichten 1.1.8): eine Reihe in Tinte; mehrere Reihen, Ring-Segmente und
+  - **Diagramme monochrom** (entschieden 06.12.2026, bis Ansichten 1.1.8, neu ab 1.2.0): eine Reihe in Tinte; mehrere Reihen, Ring-Segmente und
     gestapelte Balken in fünf Abstufungen von Tinte bis Hellgrau (abwechselnd dunkel/hell, gestapelte Teile
     mit schmaler Trennlinie), Linien zusätzlich durchgezogen, gestrichelt, gepunktet. Höchstens fünf Reihen,
     der Rest als „Weitere“. Auch Diagramme nach Status bleiben monochrom; farbig sind nur Spalten vom Typ
