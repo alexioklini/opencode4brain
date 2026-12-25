@@ -42,12 +42,13 @@ KOMPAKT = card("Überspringen", "Kompakt")
 # the model may go on writing after its answer (it mends its view): the page moves then, and the click met the
 # link »bericht.docx« instead, Word opened and kept the file (win-test, Beta 304)
 IDLE = {"warte_bis_weg": "Arbeitet", "max_s": 120}
-VIEW_TIEFE = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Kurzfassung", "max_s": 20},
+# only where to click: win-test's text recognition left the heading »Quellen« out for 20 s (Beta 304, 305); the
+# answer's last line is the offer »Auf Wunsch …« (skill)
+VIEW_TIEFE = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Auf Wunsch"], "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Kurzfassung", "max_s": 20},
               {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Teilfragen", "max_s": 20}, {"screenshot": "teilfragen"},
               {"scrolle_zu": "Quellen", "max_s": 20}]
 # »Empfehlung« is also in the text between; »Einzelmeinungen« is only in the view
-# only where to click: win-test's text recognition left the heading »Quellen« out for 20 s (Beta 304)
-VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Stärkster Einwand"], "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
+VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "oder": ["Stärkster Einwand", "Auf Wunsch"], "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
                 {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Einzelmeinungen", "max_s": 20}, {"screenshot": "ansicht-unten"}]
 # the button in the title bar shows once the chat has had an Unter-Agent (setup/ui/unteragenten.js)
 BUTTON = [{"warte_auf_text": "Unter-Agenten", "max_s": 30}]
@@ -111,7 +112,19 @@ case("unteragenten-fenster", "Fenster: »Unter-Agenten« in der Titelleiste – 
      after=[IDLE] + BUTTON + [{"klicke": "Unter-Agenten", "max_s": 20}, {"warte_auf_text": "Rechercheur", "max_s": 20}, {"pruefe_text": "fertig", "max_s": 10},
                      {"screenshot": "liste"}, {"klicke": "Beendete entfernen", "max_s": 10},
                      {"warte_auf_text": "keine Unter-Agenten", "max_s": 20}, {"screenshot": "leer"}, {"taste": "escape"}, {"warte": 1},
-                     {"pruefe_text": "Quellen", "max_s": 10}])
+                     # the answer still stands: its »Quellen«, or its last line (the short bold heading is what win-test's
+                     # text recognition leaves out, picture of Beta 305)
+                     {"pruefe_text": "Quellen", "oder": ["Auf Wunsch"], "max_s": 10}])
+
+# not in the short list: a chat with Lyric, which copies the page tiefe.py printed and gets a bracket wrong
+# now and then (win-test, Beta 304: 2 of 4); then the chat is left and opened again by its folder in the list
+case("tiefe-ansicht", "Tiefenrecherche: die Ansicht steht auch bei falscher Klammer da, ohne Nachbesserung, auch nach dem Wiederöffnen",
+     "Die Rohantwort liegt bei den Beweisen; die App zeigt die Ansicht mit allen Texten und Zahlen der Rohantwort, das Modell schreibt sie nicht noch einmal; "
+     "nach »Neuer Chat« und zurück steht sie noch da",
+     "p_ansicht", [("/tiefenrecherche " + TIEFE, KOMPAKT)],
+     after=VIEW_TIEFE + [{"klicke": "Neuer Chat", "linkes": True}, {"warte": 5}, {"screenshot": "anderer-chat"},
+                         {"klicke": "arbeit", "linkes": True, "wort": True, "max_s": 10}, {"warte": 5}, {"screenshot": "wieder-offen"}] + VIEW_TIEFE[1:5],
+     limit=480)
 
 if __name__ == "__main__":
     chatfall.write_cases(os.path.join(HERE, "faelle.json"), CASES)

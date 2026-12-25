@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
         os.environ.update({"XDG_CONFIG_HOME": os.path.join(self.tmp, "cfg"), "ABNAHME_GAST_ORDNER": os.path.join(self.tmp, "abn"), "ABNAHME_OHNE_BILD": "1"})
         os.makedirs(F.M.work())
         self.saved = {k: getattr(F, k) for k in ("children", "models", "evidence")}
-        self.saved_m = {k: getattr(F.M, k) for k in ("turns",)}
+        self.saved_m = {k: getattr(F.M, k) for k in ("turns", "messages")}
         self.chats, self.kids, self.used, self.listed = {}, [], {}, []
         F.M.turns = lambda chat: self.chats.get(chat, [])
         F.children = lambda chat: self.kids
@@ -123,6 +123,33 @@ class Cases(Base):
         steps = BY_ID["unteragenten-fenster"]["schritte"]
         order = [i for i, s in enumerate(steps) if s.get("klicke") in ("Unter-Agenten", "Beendete entfernen")]
         self.assertTrue(steps.index({"warte_antwort": 1}) < order[0] < order[1])
+
+    def test_mended_view_is_judged_by_its_values(self):
+        rows = [{"a": "1,5", "n": 2}, {"a": 'x "]} y', "n": 3}]
+        page = {"board": 1, "data": {"d": {"rows": rows}}, "layout": [{"type": "text", "text": "Kern"}]}
+        good = json.dumps(page, ensure_ascii=False)
+        bad = good.replace('}]}}, "layout"', '}]}, "layout"')
+        self.assertNotEqual(bad, good)
+        F.M.messages = lambda chat: self.raw
+        home = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
+        os.environ.update({k: self.tmp for k in home})
+        shown = [{"ok": True, "board": page}]
+        self.app.call = lambda method, path, body=None, timeout=60: {"boards": shown} if path.endswith("/boards") else {"agents": []}
+        tool_out = tool("bash", {"command": "tiefe.py ansicht"}, "```brain-ansicht\n%s\n```" % good)
+        self.chats["c1"] = [turn(msg(tool_out), msg(text="```brain-ansicht\n%s\n```\n\nKern." % bad, final=True))]
+        try:
+            self.raw = []
+            self.assertEqual(self.judge("tiefe-ansicht").reasons, [])
+            self.raw = [{"type": "synthetic", "text": F.ASKED_AGAIN + ". Fix"}]
+            self.assertIn("Nachbesserung", " ".join(self.judge("tiefe-ansicht").reasons))
+            self.raw, rows[1]["n"] = [], 4
+            self.assertIn("Texte und Zahlen", " ".join(self.judge("tiefe-ansicht").reasons))
+            rows[1]["n"] = 3
+            page["layout"].insert(0, rows.pop())  # the same values, one of them elsewhere
+            self.assertIn("Aufbau", " ".join(self.judge("tiefe-ansicht").reasons))
+        finally:
+            for k, v in home.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
     def test_invented_files_are_there(self):
         for name in F.FILES:

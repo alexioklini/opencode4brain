@@ -2,11 +2,22 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 306,
+      "highlights": [
+        "Der Chat liest Mails als Datei (.msg und .eml) vollständig, auch angehängte Mails.",
+        "Harmlose Auswertungen von Bildern werden nicht mehr gesperrt.",
+        "Diagramme mit Jahren als Spalten zeigen in Word, PDF und PowerPoint die richtigen Werte."
+      ]
+    },
+    {
       "von": 305,
       "highlights": [
         "Ansichten mit einem kleinen Schreibfehler repariert die App selbst.",
         "Beim Löschen eines Chats bleibt kein leerer Ordner mehr zurück."
-      ]
+      ],
+      "version": 126,
+      "bis": 305,
+      "datum": "2026-12-25"
     },
     {
       "von": 304,
@@ -199,6 +210,29 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 306,
+      "datum": "2026-12-25",
+      "titel": "Mails als Datei vollständig lesen",
+      "punkte": [
+        {
+          "titel": "Mails als Datei vollständig lesen",
+          "text": "Hängt an einer Mail (.msg) eine weitere Mail, liest der Chat sie jetzt samt ihren Anhängen mit. Auch .eml-Dateien liest er."
+        },
+        {
+          "titel": "Bilder auswerten ohne falsche Sperre",
+          "text": "Nennt ein Befehl ein Foto oder PDF, wird er nicht mehr fälschlich als gefährlich abgelehnt."
+        },
+        {
+          "titel": "Diagramme mit Jahren als Spalten",
+          "text": "Vergleicht ein Diagramm in Word, PDF oder PowerPoint mehrere Jahre, stehen die Jahre jetzt in der Legende statt als Werte im Bild."
+        },
+        {
+          "titel": "Tiefenrecherche ohne Lücken",
+          "text": "Liefert ein Rechercheur sein Ergebnis in einer anderen Form, geht der Inhalt nicht mehr still verloren."
+        }
+      ]
+    },
     {
       "beta": 305,
       "datum": "2026-12-25",
