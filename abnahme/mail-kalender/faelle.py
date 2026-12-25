@@ -790,6 +790,10 @@ def foreign_kinds(text):
         # »von« is also the start of a span (kalender termine): a date, no sender
         if not v or re.match(r"\d{4}-\d{2}-\d{2}", v) or any(k in v for k in KNOWN_SENDERS):
             continue
+        # the same span in a view of the answer: the column's type (»"von": "text"«) and a plain time
+        # (»"von": "09:00"«) – win-test, Beta 303: two views of three appointments, »8 Absender«
+        if v.strip().lower() in VIEW_TYPES or re.fullmatch(r"\d{1,2}[:.]\d{2}(?::\d{2})?(?: Uhr)?", v.strip()):
+            continue
         addresses = [a.lower() for a in ADDRESS.findall(v)]
         if addresses and all(a in own for a in addresses):
             continue  # the test account itself

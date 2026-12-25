@@ -154,6 +154,13 @@ class Foreign(unittest.TestCase):
         self.assertEqual(F.foreign(self.result() + leak), 3)
         self.assertEqual(F.foreign_kinds(self.result() + leak), {"Adresse": 1, "Betreff ohne Marke": 1, "Absender": 1})
 
+    def test_the_time_of_an_appointment_is_no_sender(self):
+        # win-test, Beta 303: two views of three appointments with »von« and »bis« – »8 Absender«
+        view = {"columns": {"von": "text", "bis": "text"}, "rows": [{"von": "09:00", "bis": "10:30"}, {"von": "8:00 Uhr"}, {"von": "14.30"}]}
+        self.assertEqual(F.foreign(self.result() + json.dumps(view)), 0)
+        for name in ("Echte Person", "Firma 24", "09:00 Huber", "Text"):
+            self.assertEqual(F.foreign_kinds(json.dumps({"von": name})), {} if name == "Text" else {"Absender": 1}, name)
+
     def test_the_skills_own_examples_are_not_foreign(self):
         # mac-test, beta 135: loading the skill put »erika@firma.at« and »max@partner.at« of SKILL.md into the chat
         with tempfile.TemporaryDirectory() as tmp:
