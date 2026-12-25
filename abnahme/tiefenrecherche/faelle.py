@@ -167,7 +167,8 @@ def evidence(rep, chat):
             msgs = M.oc("GET", "/api/session/" + urllib.parse.quote(sid, safe="") + "/message")
             with open(os.path.join(out, "messages-%s.json" % sid), "w", encoding="utf-8") as f:
                 f.write(runner.mask(json.dumps(msgs, ensure_ascii=False, indent=1)))
-        for path in (result_file(), panel_file()):
+        parts = [os.path.join(tiefe_dir(), n) for n in sorted(os.listdir(tiefe_dir())) if n.startswith("teil-")] if os.path.isdir(tiefe_dir()) else []
+        for path in [result_file(), panel_file()] + parts:
             if os.path.exists(path):
                 with open(path, encoding="utf-8", errors="replace") as f:
                     text = f.read()
@@ -254,6 +255,7 @@ def gui_warte(app, rep, fall, prev, n):
             with open(helpers_file(), "w", encoding="utf-8") as f:
                 json.dump({chat: {s["id"]: s.get("agent") or "" for s in children(chat) if s.get("id")}}, f)
             if seen:
+                evidence(rep, chat)  # »Beendete entfernen« deletes the helper's session before the check
                 rep.step("Runde %d: Ergebnis der Helfer angekommen (%d Runden im Chat)" % (n, len(ts)))
             return
         time.sleep(3)
@@ -409,6 +411,7 @@ def p_kompakt(app, rep, fall, job):
         return
     text = answered(rep, chat)
     evidence(rep, chat)
+    notes(rep, chat)
     skill_loaded(rep, chat, "tiefenrecherche")
     cost_card(rep, chat, "Tiefenrecherche", ("Umfang wählen", "Kompakt", "Ausführlich", "Abbrechen"))
     calls = task_calls(chat)
@@ -434,6 +437,24 @@ def p_kompakt(app, rep, fall, job):
     rep.check("Liste »Unter-Agenten«", "»Rechercheur« fertig", ", ".join(names) or "leer",
               any(s.get("name") == "Rechercheur" and s.get("state") == "done" for s in listed), component="app")
     return {"chat": chat, "unteragenten": names, "ergebnis": bool(data)}
+
+
+REFUSED = re.compile(r"^\s*Fehler: .*Diese Inhalte würden in der Ansicht fehlen", re.S)  # tiefe.py part_problem, plugin 0.36.47
+INTERNAL = re.compile(r"(?:teil-\d+|ergebnis|gremium)\.json|\.opencode[/\\]+work", re.I)
+
+
+def notes(rep, chat):
+    """Noted, never judged: whether tiefe.py refused a helper's file of another form and what the model did
+    then, how full the view is, and a working file among the »Quellen« (win-test, Beta 304 and 305)."""
+    outs = [part_output(p.get("state") or {}) for t in M.turns(chat) for m in t["assistant"] for p in M.parts(m)
+            if p.get("type") == "tool" and "tiefe.py" in json.dumps((p.get("state") or {}).get("input") or {}, ensure_ascii=False)]
+    refused = [re.sub(r"\s+", " ", o)[:300] for o in outs if REFUSED.search(o)]
+    views = [valid(b.strip())[0] for b in BLOCK.findall(all_answers(chat))]
+    full = [", ".join("%s %d" % (n, len(d.get("rows") or [])) for n, d in (v.get("data") or {}).items() if isinstance(d, dict)) if v else "kein gültiges JSON" for v in views]
+    text = re.sub(r"```.*?```", "", all_answers(chat), flags=re.S)
+    listed = INTERNAL.findall(text[text.rfind("Quellen"):]) if "Quellen" in text else []
+    rep.step("TEIL: von tiefe.py zurückgewiesen %s · Ansichten: %s · interne Datei unter »Quellen«: %s" % (
+        "%d Mal: %s" % (len(refused), runner.mask(refused[0])) if refused else "nein", " | ".join(full) or "keine", ", ".join(listed) or "nein"))
 
 
 BLOCK = re.compile(r"```[ \t]*brain-ansicht[^\n]*\n(.*?)```", re.S)
@@ -482,6 +503,7 @@ def p_ansicht(app, rep, fall, job):
         return
     answered(rep, chat)
     evidence(rep, chat)
+    notes(rep, chat)
     texts = [p.get("text", "") for t in M.turns(chat) for m in t["assistant"] for p in M.parts(m) if p.get("type") == "text"]
     raw = [b.strip() for x in texts for b in BLOCK.findall(x)]
     out = os.path.join(os.path.expanduser("~"), "abnahme-beweise", re.sub(r"[^A-Za-z0-9_-]", "_", str(chat)))
@@ -547,6 +569,7 @@ def p_gremium(app, rep, fall, job):
         return
     text = answered(rep, chat)
     evidence(rep, chat)
+    notes(rep, chat)
     skill_loaded(rep, chat, "gremium")
     cost_card(rep, chat, "Expertengremium", ("Starten", "Abbrechen"))
     calls = task_calls(chat)
@@ -592,6 +615,7 @@ def p_fenster(app, rep, fall, job):
         return
     text = answered(rep, chat)
     evidence(rep, chat)
+    notes(rep, chat)
     calls = [c for c in task_calls(chat) if c["agent"] == AGENT]
     show_calls(rep, calls)
     rep.check("Unter-Agent rechercheur", "lief", "%d" % len(calls), bool(calls), component="model")
