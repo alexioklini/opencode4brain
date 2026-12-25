@@ -1,6 +1,6 @@
 """Check an SVG and render it to PNG (and on request PDF).
 
-Usage: render.py <file.svg> [--out <file.png>] [--scale 2] [--pdf]
+Usage: render.py <file.svg> [--out <file.png or folder>] [--scale 2] [--pdf]
 
 Prints "ok: <path>" per written file. On an error it prints one line
 "error: ..." and exits with 1. Messages are ASCII; a character the console
@@ -137,7 +137,7 @@ def render_pdf(svg_file, out, w, h):
 def main():
     p = argparse.ArgumentParser(description="Check an SVG and render it to PNG (and PDF).")
     p.add_argument("svg")
-    p.add_argument("--out", help="PNG file (default: beside the SVG)")
+    p.add_argument("--out", help="PNG file or folder (default: beside the SVG)")
     p.add_argument("--scale", type=float, default=2.0, help="PNG zoom, 1 to 4 (default 2)")
     p.add_argument("--like", help=argparse.SUPPRESS)  # the plugin: at the zoom of this PNG, to compare both
     p.add_argument("--pdf", action="store_true", help="also write a PDF beside the PNG")
@@ -149,6 +149,8 @@ def main():
     if not 1 <= a.scale <= 4:
         fail("--scale must be between 1 and 4")
     out = Path(a.out).resolve() if a.out else svg_file.with_suffix(".png")
+    if a.out and (out.is_dir() or a.out.endswith(("/", "\\")) or not out.suffix):  # a folder, as diagramm.py takes it
+        out = out / (svg_file.stem + ".png")
     out.parent.mkdir(parents=True, exist_ok=True)
 
     w, h = svg_size(svg_file)

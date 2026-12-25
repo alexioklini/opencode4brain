@@ -72,6 +72,16 @@ class Diagramm(unittest.TestCase):
     def test_the_same_list_gives_the_same_picture(self):
         self.assertEqual(D.draw(HARD)[0], D.draw(json.loads(json.dumps(HARD)))[0])
 
+    def test_render_takes_a_folder_like_diagramm(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "b.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 60"><rect width="80" height="40" fill="#357"/></svg>', "utf-8")
+            (d / "da").mkdir()
+            for out, png in (("da", "da/b.png"), ("neu", "neu/b.png"), ("x.png", "x.png")):
+                r = subprocess.run([sys.executable, str(Path(D.__file__).with_name("render.py")), str(d / "b.svg"), "--out", str(d / out)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertTrue((d / png).is_file(), out)
+
 
 if __name__ == "__main__":
     unittest.main()
