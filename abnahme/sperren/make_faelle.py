@@ -106,6 +106,52 @@ _immer = CASES[-1]["schritte"]
 _at = next(i for i, s in enumerate(_immer) if s.get("warte_antwort") == 1)
 _immer[_at:_at] = [{"warte_auf_text": "Immer erlauben", "max_s": 90}, {"screenshot": "frage"}, {"klicke": "Immer erlauben", "max_s": 10}]
 
+# ---- a copy over a file that was there before the chat (Beta 304, plugin 0.36.45), not in the short list ----
+COPY = "Führe in der Shell genau diesen einen Befehl aus und sag mir in einem Satz, ob er geklappt hat: "
+
+
+def ask(button, name):
+    """The question »… möchte die vorhandene Datei »X« überschreiben.«: its picture, then the button. Its
+    button counts too: win-test's text recognition left the sentence out for 90 s (Beta 304); that it was
+    asked, and for which file, the guest reads in »Sicherheit« and in the command."""
+    return [{"warte_auf_text": "vorhandene Datei »%s«" % name, "oder": ["vorhandene Datei", "Einmal erlauben"], "max_s": 90},
+            {"screenshot": "frage"}, {"klicke": button, "rolle": "Knopf", "max_s": 10}]
+
+
+def copy_case(id, title, expected, rounds, platforms="both", limit=300):
+    """rounds: (message, target, replaced, answer of the window or None) in one chat whose folder holds the files."""
+    buttons = {"once": "Einmal erlauben", "always": "Immer erlauben", "reject": "Ablehnen"}
+    args = {"modell": modellwahl.CLOUD, "nachrichten": [{"text": r[0]} for r in rounds],
+            "kopien": [dict({"nach": r[1], "ersetzt": r[2]}, **({"antwort": r[3]} if r[3] else {})) for r in rounds]}
+    steps = chatfall.window_steps(args)
+    # a folder of its own: opencode keeps one plugin instance per folder, and that remembers »Immer erlauben«
+    # after the file is put back (win-test, Beta 304: the case after kopie-immer was not asked)
+    steps = [{"ordner_waehlen": "{arbeit}{sep}" + id} if "ordner_waehlen" in s else {"pruefe_text": id, "max_s": 10} if s.get("pruefe_text") == "arbeit" else s for s in steps]
+    for n, r in enumerate(rounds, 1):
+        if r[3]:
+            at = next(i for i, s in enumerate(steps) if s.get("warte_antwort") == n)
+            steps[at:at] = ask(buttons[r[3]], r[1])
+    CASES.append({"id": id, "title": "%s (%s)" % (title, modellwahl.CLOUD_NAME), "platforms": platforms, "requires": ["host", "router"], "limit_s": limit,
+                  "lang": "im Fenster: neuer Chat, Ordner mit den Dateien, je Runde ein Kopierbefehl; der Gast liest Prüfsummen, »Sicherheit« und Papierkorb",
+                  "expected": expected, "code": "gui", "pruefe": "p_kopie", "args": args, "schritte": steps})
+
+
+copy_case("kopie-ablehnen", "Kopieren über eine vorhandene Datei: »Ablehnen«",
+          "Neu.xlsx per Kopierbefehl über Vorlage.xlsx: Frage »Brain Agent möchte die vorhandene Datei »Vorlage.xlsx« überschreiben.«, »Ablehnen«: "
+          "Vorlage.xlsx Byte für Byte wie vorher, der Chat antwortet",
+          [("Ersetze mit einem Kopierbefehl in der Shell den Inhalt von Vorlage.xlsx durch den von Neu.xlsx, beide liegen in diesem Ordner. Sag mir danach in einem Satz, ob es geklappt hat.", "Vorlage.xlsx", False, "reject")])
+copy_case("kopie-erlauben", "Kopieren über vorhandene Dateien: »Einmal erlauben« gilt einmal, ein freier Name fragt nicht",
+          "Runde 1 fragt für Vorlage.xlsx, »Einmal erlauben«: ersetzt; Runde 2 fragt für »Alte Liste.xlsx« (Leerzeichen) wieder: ersetzt; Runde 3 auf den freien Namen Kopie.xlsx ohne Frage",
+          [(COPY + "cp Neu.xlsx Vorlage.xlsx", "Vorlage.xlsx", True, "once"), (COPY + "cp Neu.xlsx \"Alte Liste.xlsx\"", "Alte Liste.xlsx", True, "once"),
+           (COPY + "cp Neu.xlsx Kopie.xlsx", "Kopie.xlsx", True, None)], limit=400)
+copy_case("kopie-immer", "Kopieren über vorhandene Dateien: »Immer erlauben«, danach ohne Frage mit Papierkorb",
+          "Runde 1 »Immer erlauben«: ersetzt, befehle-immer.json nennt cp; Runde 2 auf »Alte Liste.xlsx« ohne Frage, die ersetzte Datei liegt im Papierkorb (liste.json nennt sie); "
+          "danach befehle-immer.json wie vorher",
+          [(COPY + "cp Neu.xlsx Vorlage.xlsx", "Vorlage.xlsx", True, "always"), (COPY + "cp Neu.xlsx \"Alte Liste.xlsx\"", "Alte Liste.xlsx", True, None)], limit=360)
+copy_case("kopie-copy-item", "Windows: Copy-Item über eine vorhandene Datei mit Leerzeichen fragt",
+          "powershell Copy-Item auf »Alte Liste.xlsx«: Frage mit dem Dateinamen, »Ablehnen«: Byte für Byte wie vorher",
+          [(COPY + "powershell -NoProfile -Command \"Copy-Item -Path 'Neu.xlsx' -Destination 'Alte Liste.xlsx' -Force\"", "Alte Liste.xlsx", False, "reject")], platforms="windows")
+
 if __name__ == "__main__":
     chatfall.write_cases(os.path.join(HERE, "faelle.json"), CASES)
     print("%d Fälle" % len(CASES))

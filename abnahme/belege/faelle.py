@@ -89,6 +89,12 @@ def evidence(rep, chat):
                     text = f.read()
                 with open(os.path.join(out, kind + ".jsonl"), "w", encoding="utf-8") as f:
                     f.write(runner.mask(text))
+        # the Prüfer once said its order was missing without a try to read it (win-test, Beta 303): was it there?
+        folder = os.path.join(M.work(), ".opencode", "work", "belege")
+        orders = [{"datei": n, "bytes": os.path.getsize(os.path.join(folder, n)), "geaendert_ms": int(os.path.getmtime(os.path.join(folder, n)) * 1000)}
+                  for n in sorted(os.listdir(folder))] if os.path.isdir(folder) else []
+        with open(os.path.join(out, "auftragsdateien.json"), "w", encoding="utf-8") as f:
+            json.dump(orders, f, ensure_ascii=False, indent=1)
         sessions = [chat] + [s.get("id") for s in children(chat) if s.get("id")]
         for sid in sessions:
             msgs = M.oc("GET", "/api/session/" + urllib.parse.quote(sid, safe="") + "/message")

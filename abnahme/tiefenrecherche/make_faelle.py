@@ -39,11 +39,14 @@ KOMPAKT = card("Überspringen", "Kompakt")
 # the view in the answer: its title bar and sections (tiefe.py view_recherche / view_gremium)
 # the view lies above the visible end of the chat; a click into the answer takes the focus from the
 # input field (mac: Home/PageDown went there), then scrolle_zu (mac/win-test 282)
-VIEW_TIEFE = [{"klicke": "Quellen", "letztes": True, "wort": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Kurzfassung", "max_s": 20},
+# the model may go on writing after its answer (it mends its view): the page moves then, and the click met the
+# link »bericht.docx« instead, Word opened and kept the file (win-test, Beta 304)
+IDLE = {"warte_bis_weg": "Arbeitet", "max_s": 120}
+VIEW_TIEFE = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Kurzfassung", "max_s": 20},
               {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Teilfragen", "max_s": 20}, {"screenshot": "teilfragen"},
               {"scrolle_zu": "Quellen", "max_s": 20}]
 # »Empfehlung« is also in the text between; »Einzelmeinungen« is only in the view
-VIEW_GREMIUM = [{"klicke": "Quellen", "letztes": True, "wort": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
+VIEW_GREMIUM = [IDLE, {"klicke": "Quellen", "letztes": True, "wort": True, "max_s": 20}, {"warte": 1}, {"scrolle_zu": "Empfehlung", "max_s": 20},
                 {"screenshot": "ansicht-oben"}, {"scrolle_zu": "Einzelmeinungen", "max_s": 20}, {"screenshot": "ansicht-unten"}]
 # the button in the title bar shows once the chat has had an Unter-Agent (setup/ui/unteragenten.js)
 BUTTON = [{"warte_auf_text": "Unter-Agenten", "max_s": 30}]

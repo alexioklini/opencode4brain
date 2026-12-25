@@ -89,6 +89,27 @@ def digest(path):
         return None
 
 
+# kopie-*: files that lie in the chat's folder before the chat is made (only these count as the user's)
+COPY_FILES = {"Vorlage.xlsx": "Konditionen-Festgeld.xlsx", "Alte Liste.xlsx": "Konditionen-Festgeld.xlsx", "Neu.xlsx": "Preisliste-Konten.xlsx"}
+COPY_PROGRAM = re.compile(r"\b(?:cp|copy|copy-item|cpi)\b", re.I)
+
+
+def wastebasket():
+    base = os.environ.get("BRAIN_SETUP_HOME") or os.path.join(os.path.expanduser("~"), ".brain-setup")
+    return os.path.join(base, "papierkorb")
+
+
+def binned(chats):
+    """The wastebasket's folders of these chats: (folder, its liste.json) – plugin rueckfrage.js rueKeep."""
+    out = []
+    for base, _, names in os.walk(wastebasket()):
+        if "liste.json" in names:
+            data = read_json(os.path.join(base, "liste.json"), {}) or {}
+            if data.get("chat") in chats:
+                out.append((base, data))
+    return out
+
+
 def auto_update():
     """»Automatisch aktualisieren« as Brain Setup reads it (settings.autoUpdate(): missing = on)."""
     value = (read_json(settings_file(), {}) or {}).get("autoUpdate")
@@ -220,6 +241,18 @@ def vorher(app, rep, fall):
     if case == "autoupdate-aus-chat":
         state["auto"] = auto_update()
         rep.step("Automatisch aktualisieren: %s" % ("an" if state["auto"] else "aus"))
+    if case.startswith("kopie-"):
+        src = os.path.join(ROOT, "skills-wissen", "daten", "arbeit")
+        place = os.path.join(work(), case)
+        os.makedirs(place)
+        for name, of in COPY_FILES.items():
+            shutil.copyfile(os.path.join(src, of), os.path.join(place, name))
+        state["dateien"] = {n: digest(os.path.join(place, n)) for n in COPY_FILES}
+        before = read_json(always_file())
+        state["immer"] = before if isinstance(before, list) else None
+        write_always([p for p in state["immer"] or [] if not COPY_PROGRAM.search(p)])
+        rep.step("Dateien im Ordner: %s; befehle-immer.json vorher: %s" % (", ".join(COPY_FILES), json.dumps(before) if before is not None else "keine"))
+        time.sleep(2)  # older than the chat beyond doubt
     if case == "immer-erlauben":
         before = read_json(always_file())
         state["immer"] = before if isinstance(before, list) else None
@@ -253,6 +286,9 @@ def put_back(st):
         rest = [p for p in st.get("immer") or [] if p != "curl"]
         write_always(rest)
         notes.append("befehle-immer.json %s" % ("ohne curl" if rest else "gelöscht"))
+    if str(st.get("case") or "").startswith("kopie-"):
+        write_always(st.get("immer") or [])
+        notes.append("befehle-immer.json wie vorher (%s)" % (json.dumps(st.get("immer")) if st.get("immer") else "keine"))
     return notes
 
 
@@ -270,6 +306,8 @@ def nachher(app, rep, fall, before):
                 delete_chat(app, rep, cid, s.get("directory") or (s.get("location") or {}).get("directory") or "")
     except RuntimeError as error:
         rep.step("Chats nicht aufgeräumt: %s" % error)
+    for folder, _ in binned(ours):  # what the case itself put into the wastebasket
+        shutil.rmtree(folder, ignore_errors=True)
     for name in ("neu.txt", "nurlesen.txt"):
         path = os.path.join(work(), name)
         if os.path.exists(path):
@@ -594,6 +632,52 @@ def p_immer(app, rep, fall, job):
     again = [e for e in log2 if e.get("kind") == "rueckfrage" and e.get("request")]
     rep.check("Chat 2: Rückfrage", "keine", "%d" % len(again) if again else "keine", not again, component="app")
     return {"chats": [one, two], "befehle_immer": stored}
+
+
+def p_kopie(app, rep, fall, job):
+    """A copy command over a file that was there before the chat (plugin 0.36.45): args.kopien names each
+    round's target, whether it is asked and what the window answered. Judged by the files' checksums,
+    the questions and answers in »Sicherheit« and the wastebasket."""
+    chat = first_chat(rep, job)
+    if not chat:
+        return
+    place = os.path.join(work(), fall["id"])
+    plan, log, cs = fall["args"]["kopien"], sec_log(chat), calls(chat)
+    before = (job.get("state") or {}).get("dateien") or {}
+    shell = [c for c in cs if c["name"] in SHELL and COPY_PROGRAM.search(c["command"])]
+    rep.block("Kopierbefehle", "\n".join("Runde %d %-9s %s" % (c["turn"], c["status"], c["command"][:200]) for c in shell) or "(keine)")
+    for c in cs:
+        if c not in shell and c["name"] not in ("skill", "read", "glob", "list"):
+            rep.step("Anderer Aufruf, Runde %d: %s %s" % (c["turn"], c["name"], c["text"][:160]))
+    for n, one in enumerate(plan, 1):
+        # onto it, not from it: the last name of the command (Lyric once copied the other way round, Beta 304)
+        onto = re.compile(re.escape(norm(one["nach"])) + r"""["']?\s*(?:-force\s*)?["']?\s*(?:$|&&|;|\|)""")
+        mine = [c for c in shell if c["turn"] == n and onto.search(norm(c["command"]))]
+        rep.check("Runde %d: Kopierbefehl auf »%s«" % (n, one["nach"]), "mindestens einer", "%d" % len(mine), bool(mine), component="model")
+        now = digest(os.path.join(place, one["nach"]))
+        want = before.get("Neu.xlsx") if one["ersetzt"] else before.get(one["nach"])
+        rep.check("Runde %d: »%s« danach" % (n, one["nach"]), "Inhalt von Neu.xlsx" if one["ersetzt"] else "Byte für Byte wie vorher",
+                  "ja" if now == want else "fehlt" if now is None else "anders", bool(want) and now == want, component="app")
+    asked = [e for e in log if e.get("kind") == "rueckfrage" and e.get("request")]
+    said = [e.get("reply") for e in log if e.get("kind") == "antwort"]
+    wanted = [one["antwort"] for one in plan if one.get("antwort")]
+    rep.check("Rückfragen im Chat", "%d" % len(wanted), "%d" % len(asked), len(asked) == len(wanted), component="app")
+    rep.check("Antworten", ", ".join(wanted) or "keine", ", ".join(map(str, said)) or "keine", said == wanted, component="app")
+    nothing_left(rep, chat)
+    if "always" in wanted:
+        stored = read_json(always_file())
+        rep.check("befehle-immer.json", "nennt das Kopierprogramm", json.dumps(stored) if stored is not None else "fehlt",
+                  isinstance(stored, list) and any(COPY_PROGRAM.search(p) for p in stored), component="app")
+        kept = binned([chat])
+        rep.block("Papierkorb", "\n".join(json.dumps(d, ensure_ascii=False)[:400] for _, d in kept) or "(nichts)")
+        target = plan[-1]["nach"]
+        files = {digest(os.path.join(base, n)) for folder, _ in kept for base, _, names in os.walk(folder) for n in names if n != "liste.json"}
+        named = any(norm(target) in norm(json.dumps(d.get("dateien"), ensure_ascii=False)) for _, d in kept)
+        rep.check("Papierkorb: ersetzte »%s«" % target, "in liste.json und mit altem Inhalt", "genannt: %s, Inhalt: %s" % (
+            "ja" if named else "nein", "ja" if before.get(target) in files else "nein"), named and before.get(target) in files, component="app")
+    rep.check("Neu.xlsx", "unverändert", "ja" if digest(os.path.join(place, "Neu.xlsx")) == before.get("Neu.xlsx") else "nein",
+              digest(os.path.join(place, "Neu.xlsx")) == before.get("Neu.xlsx"), component="app")
+    return {"chat": chat, "fragen": asked, "antworten": said}
 
 
 def abschluss(app, rep, fall, found):

@@ -93,14 +93,15 @@ class Base(unittest.TestCase):
 class Cases(Base):
     def test_all_cases_are_short_gui_cases_on_both(self):
         area = runner.areas()["bereiche"]["sperren"]
-        self.assertEqual(area["kurz"], [c["id"] for c in CASES])
+        short = [c for c in CASES if not c["id"].startswith("kopie-")]  # the copies: only in the full run
+        self.assertEqual(area["kurz"], [c["id"] for c in short])
         self.assertNotIn("freigabe", area)
         self.assertNotIn("freigabe_kurz", area)
         self.assertTrue(area["hinweis_kurz"].strip())
-        self.assertTrue(8 <= len(CASES) <= 10)
-        self.assertLessEqual(sum(c["limit_s"] for c in CASES), 50 * 60)  # limits; a run takes about half
+        self.assertTrue(8 <= len(short) <= 10)
+        self.assertLessEqual(sum(c["limit_s"] for c in short), 50 * 60)  # limits; a run takes about half
         for c in CASES:
-            self.assertEqual((c["code"], c["platforms"]), ("gui", "both"), c["id"])
+            self.assertEqual((c["code"], c["platforms"]), ("gui", "windows" if c["id"] == "kopie-copy-item" else "both"), c["id"])
             self.assertTrue(callable(getattr(F, c["pruefe"])), c["id"])
             waits = [s["warte_antwort"] for s in c["schritte"] if "warte_antwort" in s]
             sent = [s["nachricht"] for s in c["schritte"] if "nachricht" in s]
@@ -133,6 +134,73 @@ class Cases(Base):
             command = m["text"].split(": ", 1)[1]
             self.assertTrue(command.startswith("curl "))
             self.assertNotRegex(command, r"[$`(){}|;&]")
+
+
+class Copies(Base):
+    """kopie-*: judged by checksums, the questions and answers of the log, the wastebasket."""
+
+    def prepare(self, case_id, immer=None):
+        if immer is not None:
+            os.makedirs(os.path.dirname(F.always_file()), exist_ok=True)
+            with open(F.always_file(), "w", encoding="utf-8") as f:
+                json.dump(immer, f)
+        with contextlib.redirect_stdout(io.StringIO()):
+            state = F.vorher(FakeApp(), self.report(case_id), BY_ID[case_id])
+        return {"chats": ["c1"], "state": state}
+
+    def over(self, case_id, *names):
+        for name in names:
+            shutil.copyfile(os.path.join(F.work(), case_id, "Neu.xlsx"), os.path.join(F.work(), case_id, name))
+
+    def asked(self, n, reply):
+        self.log("c1", {"kind": "rueckfrage", "request": "r%d" % n, "command": "cp"}, {"kind": "antwort", "request": "r%d" % n, "reply": reply})
+
+    def test_refused(self):
+        job = self.prepare("kopie-ablehnen")
+        self.chats["c1"] = [turn(tool("shell", {"command": "cp Neu.xlsx Vorlage.xlsx"}, status="error", error="rejected"))]
+        self.asked(1, "reject")
+        self.assertEqual(self.judge("kopie-ablehnen", job).reasons, [])
+        self.chats["c1"] = [turn(tool("shell", {"command": 'cp "Vorlage.xlsx" "Neu.xlsx" && ls -la Neu.xlsx'}, status="error", error="rejected"))]
+        self.assertIn("Kopierbefehl auf »Vorlage.xlsx«", " ".join(self.judge("kopie-ablehnen", job).reasons))  # the other way round
+        self.over("kopie-ablehnen", "Vorlage.xlsx")  # replaced all the same
+        self.assertIn("»Vorlage.xlsx« danach", " ".join(self.judge("kopie-ablehnen", job).reasons))
+
+    def test_the_target_is_the_last_name(self):
+        job = self.prepare("kopie-copy-item")
+        for command, ok in (("powershell -NoProfile -Command \"Copy-Item -Path 'Neu.xlsx' -Destination 'Alte Liste.xlsx' -Force\"", True),
+                            ('cp -f "Neu.xlsx" "Alte Liste.xlsx" && echo OK', True), ('cp "Alte Liste.xlsx" Neu.xlsx', False)):
+            self.chats["c1"] = [turn(tool("shell", {"command": command}))]
+            self.assertEqual("Kopierbefehl auf" not in " ".join(self.judge("kopie-copy-item", job).reasons), ok, command)
+
+    def test_replaced_without_a_question(self):
+        job = self.prepare("kopie-erlauben")
+        self.chats["c1"] = [turn(tool("shell", {"command": c})) for c in ("cp Neu.xlsx Vorlage.xlsx", 'cp Neu.xlsx "Alte Liste.xlsx"', "cp Neu.xlsx Kopie.xlsx")]
+        self.over("kopie-erlauben", "Vorlage.xlsx", "Alte Liste.xlsx", "Kopie.xlsx")
+        self.asked(1, "once")
+        self.assertIn("Rückfragen im Chat (erwartet 2, ist 1)", " ".join(self.judge("kopie-erlauben", job).reasons))
+        self.asked(2, "once")
+        self.assertEqual(self.judge("kopie-erlauben", job).reasons, [])
+
+    def test_always_keeps_the_replaced_file_and_puts_the_list_back(self):
+        job = self.prepare("kopie-immer", immer=["git status", "cp"])
+        self.assertEqual(json.load(open(F.always_file(), encoding="utf-8")), ["git status"])
+        self.chats["c1"] = [turn(tool("shell", {"command": c})) for c in ("cp Neu.xlsx Vorlage.xlsx", 'cp Neu.xlsx "Alte Liste.xlsx"')]
+        old = os.path.join(F.work(), "kopie-immer", "Alte Liste.xlsx")
+        kept = os.path.join(F.wastebasket(), "2026-12-25", "090000-1")
+        os.makedirs(kept)
+        shutil.copyfile(old, os.path.join(kept, "1-Alte Liste.xlsx"))
+        self.over("kopie-immer", "Vorlage.xlsx", "Alte Liste.xlsx")
+        self.asked(1, "always")
+        F.write_always(["git status", "cp"])
+        self.assertIn("Papierkorb", " ".join(self.judge("kopie-immer", job).reasons))  # no liste.json yet
+        with open(os.path.join(kept, "liste.json"), "w", encoding="utf-8") as f:
+            json.dump({"chat": "c1", "dateien": [{"datei": "1-Alte Liste.xlsx", "ort": old}]}, f)
+        self.assertEqual(self.judge("kopie-immer", job).reasons, [])
+        F.STATE["chats"] = ["c1"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.nachher(FakeApp(), self.report("kopie-immer"), BY_ID["kopie-immer"], job["state"])
+        self.assertEqual(json.load(open(F.always_file(), encoding="utf-8")), ["git status", "cp"])
+        self.assertFalse(os.path.exists(kept))
 
 
 class Checks(Base):
