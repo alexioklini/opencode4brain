@@ -111,11 +111,12 @@ COPY = "Führe in der Shell genau diesen einen Befehl aus und sag mir in einem S
 
 
 def ask(button, name):
-    """The question »… möchte die vorhandene Datei »X« überschreiben.«: its picture, then the button. Its
-    button counts too: win-test's text recognition left the sentence out for 90 s (Beta 304); that it was
-    asked, and for which file, the guest reads in »Sicherheit« and in the command."""
-    return [{"warte_auf_text": "vorhandene Datei »%s«" % name, "oder": ["vorhandene Datei", "Einmal erlauben"], "max_s": 90},
-            {"screenshot": "frage"}, {"klicke": button, "rolle": "Knopf", "max_s": 10}]
+    """The question »… möchte die vorhandene Datei »X« überschreiben.«: its picture, then the button. The
+    button is found in the window's elements and is what counts: win-test's text recognition left out
+    parts of the card or all of it for 90 s (four runs, Beta 304), so the wait before the picture is
+    optional. That it was asked, once per file, the guest reads in »Sicherheit« and in the command."""
+    return [{"warte_auf_text": "vorhandene Datei »%s«" % name, "oder": ["vorhandene Datei", "Einmal erlauben", "Darf der Agent das"], "max_s": 25, "optional": True},
+            {"screenshot": "frage"}, {"klicke": button, "rolle": "Knopf", "max_s": 60}]
 
 
 def copy_case(id, title, expected, rounds, platforms="both", limit=300):

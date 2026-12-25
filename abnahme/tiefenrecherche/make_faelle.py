@@ -107,7 +107,7 @@ case("unteragenten-fenster", "Fenster: »Unter-Agenten« in der Titelleiste – 
      "Nach einer Tiefenrecherche (Kompakt): Knopf »Unter-Agenten«, die Liste nennt »Rechercheur« mit »fertig« und Dauer; »Beendete entfernen (n)« – danach "
      "»Dieser Chat hat keine Unter-Agenten.«, die Sitzung des Rechercheurs ist weg, die Antwort im Chat bleibt",
      "p_fenster", [("/tiefenrecherche " + TIEFE, KOMPAKT)],
-     after=BUTTON + [{"klicke": "Unter-Agenten", "max_s": 20}, {"warte_auf_text": "Rechercheur", "max_s": 20}, {"pruefe_text": "fertig", "max_s": 10},
+     after=[IDLE] + BUTTON + [{"klicke": "Unter-Agenten", "max_s": 20}, {"warte_auf_text": "Rechercheur", "max_s": 20}, {"pruefe_text": "fertig", "max_s": 10},
                      {"screenshot": "liste"}, {"klicke": "Beendete entfernen", "max_s": 10},
                      {"warte_auf_text": "keine Unter-Agenten", "max_s": 20}, {"screenshot": "leer"}, {"taste": "escape"}, {"warte": 1},
                      {"pruefe_text": "Quellen", "max_s": 10}])
