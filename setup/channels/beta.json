@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 304,
+  "serial": 305,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-25",
   "setup": {
-    "version": "0.42.15",
+    "version": "0.42.16",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.15-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-darwin-arm64",
-        "sha256": "85f09aa6288a0a10ae7392f9d1fd6aa7b9aad8128ae78837a88900304e9ebdc4",
+        "file": "brain-setup-0.42.16-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-darwin-arm64",
+        "sha256": "71fd70f1b67ae72190f7611da1d21b8cb8a523690e3b935e06ff16468e32516c",
         "size": 15307984
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.15-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-darwin-x64",
-        "sha256": "39397fa69c975f441edbc40cdc965ad910f7850d7afb3980801a19a06fea6486",
-        "size": 16415680
+        "file": "brain-setup-0.42.16-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-darwin-x64",
+        "sha256": "457afdce4520324f5a4cc902084161833eed41b5a9f794183f039804e1443601",
+        "size": 16428064
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-cli-windows-x64.zip",
-        "sha256": "c9cbf5ee85a0740add2ee3cb38e48cc3636f5549086f85506a328d8ee71bb46e",
-        "size": 8004824
+        "file": "brain-setup-cli-0.42.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-cli-windows-x64.zip",
+        "sha256": "6e98a21c51e6b7974600ad13ba1b2817f61241db5a4ee3c55930a02cefca3e07",
+        "size": 8009758
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-cli-windows-arm64.zip",
-        "sha256": "8588e97b8e7b35adf968b32375d7f62fcea0e35b512115c41aec076def6dbed5",
-        "size": 7450664
+        "file": "brain-setup-cli-0.42.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-cli-windows-arm64.zip",
+        "sha256": "1373498da47952146874a3697153d23994c626051a67ff63048347f0eec2cbda",
+        "size": 7453310
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-app-windows-x64.zip",
-        "sha256": "66f5f727d36de9a2ab1c5b6aabbe4acc9de34837283f25ce9f2b2894f55b3542",
-        "size": 8005339
+        "file": "brain-setup-app-0.42.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-app-windows-x64.zip",
+        "sha256": "c10d148ce1eecff43228a3cc4ad9a5155fb106cdd1970d2c02f0fa76ac1c291e",
+        "size": 8009334
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.15/brain-setup-app-windows-arm64.zip",
-        "sha256": "115246f32cf3a16cd157c47c5446788614098abdfc9e66b6cfcfd6601dd28cfc",
-        "size": 7450294
+        "file": "brain-setup-app-0.42.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.16/brain-setup-app-windows-arm64.zip",
+        "sha256": "0086d77f2065d2e691c6444da3ad0217706341ecc0ff42fc44049d5dd79c8a87",
+        "size": 7453320
       }
     }
   },
@@ -424,10 +424,10 @@
     ],
     "pluginFiles": {
       "git+https://github.com/alexioklini/opencode4brain.git#v0.36.46": {
-        "file": "opencode4brain-0.36.45.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.45/opencode4brain-0.36.45.zip",
-        "sha256": "71dc6f394b96140dcb2073f2b327d79c021b110d5495ad59c98757fa6f4a69bc",
-        "size": 1327594
+        "file": "opencode4brain-0.36.46.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.46/opencode4brain-0.36.46.zip",
+        "sha256": "4e9b4463a58ab8e788008d10b9ceb4c8a1cfe9956e528e296d081f8e993c5009",
+        "size": 1327810
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki": {
         "file": "opencode-wiki-2.0.18.zip",
@@ -592,6 +592,25 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 305,
+      "datum": "2026-12-25",
+      "titel": "Ansichten erscheinen zuverlässiger",
+      "punkte": [
+        {
+          "titel": "Ansichten erscheinen zuverlässiger",
+          "text": "Fehlt in einer Ansicht eine Klammer oder ist eine zu viel, setzt die App sie selbst richtig, statt den Chat noch einmal schreiben zu lassen."
+        },
+        {
+          "titel": "Kein leerer Ordner nach dem Löschen",
+          "text": "Der Ordner eines gelöschten Chats verschwindet auch dann, wenn nur noch eine unsichtbare Datei des Systems darin liegt."
+        },
+        {
+          "titel": "Quellen ohne Arbeitsdateien",
+          "text": "Expertengremium und Tiefenrecherche nennen unter »Quellen« seltener ihre eigenen Arbeitsdateien."
+        }
+      ]
+    },
     {
       "beta": 304,
       "datum": "2026-12-25",
@@ -1505,30 +1524,25 @@
           "text": "Termine mit eckigen Klammern im Betreff, etwa »[EXTERN]«, erscheinen wieder als Link."
         }
       ]
-    },
-    {
-      "beta": 261,
-      "datum": "2026-12-21",
-      "titel": "Belege bei Vergleichen",
-      "punkte": [
-        {
-          "titel": "Vergleiche richtig belegt",
-          "text": "Vergleicht eine Antwort zwei Dokumente und rechnet die Differenz aus, gilt der Satz als belegt, wenn beide Werte in ihren Quellen stehen."
-        },
-        {
-          "titel": "Installation unter AppLocker",
-          "text": "Die Erstinstallation unter Windows funktioniert jetzt auch auf Rechnern mit AppLocker."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 305,
+      "highlights": [
+        "Ansichten mit einem kleinen Schreibfehler repariert die App selbst.",
+        "Beim Löschen eines Chats bleibt kein leerer Ordner mehr zurück."
+      ]
+    },
     {
       "von": 304,
       "highlights": [
         "Der Chat fragt nach, bevor er eine vorhandene Datei durch eine Kopie ersetzt.",
         "Schreibt der Chat bei »Gründlich prüfen« nach, arbeitet derselbe Prüfer weiter."
-      ]
+      ],
+      "version": 125,
+      "bis": 304,
+      "datum": "2026-12-25"
     },
     {
       "von": 302,
