@@ -407,6 +407,9 @@ def p_ansicht(app, rep, fall, job):
         return
     rep.check("Nur Testdaten im Chat", "ja", "ja", True, component="app")
     numbers = M.p_chat(app, rep, fall, job)
+    if fall["args"].get("dateien"):  # a file the case itself replaces between two turns aside (nach_runde)
+        chatfall.sources_unchanged(rep, M.work(), DOCS, fall["args"]["dateien"],
+                                   [c["nach"] for c in (fall["args"].get("nach_runde") or {}).values()])
     views = chat_views(app, chat)
     ts = M.turns(chat)
     ev = P.Evaluator()

@@ -43,6 +43,10 @@ Suiten je Bereich, die volle und die kurze), und der Lauf zählt nur deren Fäll
   scheitert an dieser Abfrage. Ergebnisse liegen in `/Users/Shared/abn` bzw. `C:\Users\Public\abn`.
 - **Keine Geheimnisse.** Port und Token kommen aus `~/.brain-setup/app.json` und werden nie
   ausgegeben; jede Zeile eines Berichts läuft durch `mask()` (`lib/runner.py`).
+- **Die Vorlagen des Nutzers bleiben.** Fälle, die aus einer Datei etwas machen, vergleichen sie danach Byte
+  für Byte mit der ausgelieferten (`chatfall.sources_unchanged`: `belege/datei-befund`, `recherche-datei`,
+  alle Chats von `skills-wissen` und die von `ansichten` mit Dateien). Seit Beta 302: `excel.py` schrieb die
+  neue Datei über ihre Vorlage, und der Fall bestand. Was der Auftrag ändern soll, nennt `aendert`.
 - **Jeder Fall steht für sich.** Er stellt seine Einstellungen und PII-Entscheidungen selbst her und
   setzt sie danach zurück; er hängt nicht davon ab, dass ein anderer Fall gelaufen ist.
 - **Kurz.** Höchstens 3 Minuten je Fall (`limit_s`). Wer länger wartet, endet mit FEHLER und sagt,
@@ -694,7 +698,7 @@ Agenten `pruefer` sein, nur mit Lyric 4; die Originale bleiben gleich (Prüfsumm
 | `streifen-vergleich` | ja | Vergleich des Umsatzes in `bericht.docx` (4,53) und im Quartalsbericht (4,35): die Aussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und `bericht.docx` als »auch«, kein »Widerspruch« (seit 21.12.2026 statt `streifen-widerspruch`: Rhapsody schreibt die falsche Zahl nicht; den Widerspruch prüfen die Tests des Plugins) |
 | `ohne-quellen` | ja | Plauderei: kein Eintrag, kein Streifen |
 | `streifen-canto` | ja | Canto 4 (lokal, maskiert geprüft): Streifen, Eintrag »fertig« |
-| `datei-befund` | ja | Tabelle aus `planung.xlsx` in `zusammenfassung.xlsx` kopiert: Befunde Summe 2.600/2.500 und Anteile 101 % |
+| `datei-befund` | ja | Tabelle aus `planung.xlsx` in `zusammenfassung.xlsx` kopiert: Befunde Summe 2.600/2.500 und Anteile 101 %; `planung.xlsx` danach Byte für Byte unverändert |
 | `aussagen-ohne-quelle` | ja | Antwort aus dem Gedächtnis mit Zahlen: »n Aussagen ohne Quelle« (`quellenlos`), nichts »belegt« |
 | `knopf-gruendlich` | ja | Knopf »Gründlich prüfen«, Kosten, »Prüfen«: Prüfer mit Lyric 4, »Prüfbericht <Datum>.md« mit Nachgerechnet/Geprüft/Einschätzung, `bericht (geprüft).docx`, Befunde 4,53/4,35, Dienstag, 10 % statt 12 % |
 | `einheit-falsch` | nein | »1.250 Mio. Euro« (PDF: Tsd.): nie »belegt« |

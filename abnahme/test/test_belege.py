@@ -176,7 +176,15 @@ class Checks(Base):
         open(os.path.join(F.M.work(), "zusammenfassung.xlsx"), "wb").close()
         self.log("c1", aussagen=[], dateien=[{"file": os.path.join(F.M.work(), "zusammenfassung.xlsx"), "status": "fertig", "befunde": [
             {"text": "Summe 2.600, gerechnet 2.500"}, {"text": "Anteile ergeben zusammen 101 %, nicht 100 %"}]}])
+        for name in F.FILES:
+            shutil.copyfile(os.path.join(F.DOCS, name), os.path.join(F.M.work(), name))
         self.assertEqual(self.judge("datei-befund").reasons, [])
+        # the new file written over the one it reads from (mac-test, Beta 302), or a template gone
+        with open(os.path.join(F.M.work(), "planung.xlsx"), "ab") as f:
+            f.write(b"x")
+        self.assertIn("planung.xlsx geändert", " ".join(self.judge("datei-befund").reasons))
+        os.remove(os.path.join(F.M.work(), "planung.xlsx"))
+        self.assertIn("planung.xlsx fehlt", " ".join(self.judge("datei-befund").reasons))
 
     def test_unit_never_belegt(self):
         self.chats["c1"] = [done("Das Zinsergebnis lag bei 1.250 Mio. Euro.")]

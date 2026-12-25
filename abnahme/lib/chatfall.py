@@ -87,6 +87,23 @@ def all_text(m, chat):
     return "\n".join(x for x in out if x)
 
 
+def sources_unchanged(rep, work, shipped, names, changes=()):
+    """The user's own files after the chat: byte for byte as the case laid them there. `changes`: those
+    the case asks to change. A program that writes the new file over the one it reads from left the
+    folder with half the data, and the case passed (mac-test, Beta 302: planung.xlsx)."""
+    bad = []
+    for name in names:
+        if name in changes:
+            continue
+        try:
+            with open(os.path.join(shipped, name), "rb") as a, open(os.path.join(work, name), "rb") as b:
+                if a.read() != b.read():
+                    bad.append(name + " geändert")
+        except OSError:
+            bad.append(name + " fehlt")
+    rep.check("Vorlagen des Nutzers", "Byte für Byte unverändert", ", ".join(bad) or "unverändert", not bad, component="model")
+
+
 def shell_commands(m, chat):
     """Every shell command of the chat, in order."""
     return [c["command"] for c in shell_calls(m, chat)]

@@ -144,6 +144,20 @@ class ApiChat(unittest.TestCase):
             W.setze(lambda *a, **k: {"data": {"model": {"id": "rhapsody-4.1"}}}, "ses_1")
 
 
+class Sources(unittest.TestCase):
+    def test_only_what_the_case_asks_to_change_may_change(self):
+        import chatfall
+        with tempfile.TemporaryDirectory() as tmp:
+            for folder, text in (("vorlage", "a"), ("arbeit", "b")):
+                os.makedirs(os.path.join(tmp, folder))
+                with open(os.path.join(tmp, folder, "x.docx"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            for changes, ok in (((), False), (["x.docx"], True)):
+                rep = mock.Mock()
+                chatfall.sources_unchanged(rep, os.path.join(tmp, "arbeit"), os.path.join(tmp, "vorlage"), ["x.docx"], changes)
+                self.assertEqual(rep.check.call_args[0][3], ok)
+
+
 class Shipped(unittest.TestCase):
     KOMPLEX = {"tiefe-kompakt", "gremium", "knopf-gruendlich", "bericht-viele", "recherche-datei", "gui-kundengespraech-rhapsody",
                "chat-portfolio-dashboard-rhapsody", "chat-csv-chaos-rhapsody", "chat-python-zinsen-rhapsody",

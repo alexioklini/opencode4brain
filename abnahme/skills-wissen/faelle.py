@@ -950,6 +950,9 @@ def p_chat(app, rep, fall, job):
             continue  # the window sent the next turn anyway: it is judged too
         if not judge_turn(rep, i, msg, t, took, numbers, seen):
             break
+    if os.path.basename(root()) == "skills-wissen":  # the areas that borrow this check have files of their own
+        import chatfall
+        chatfall.sources_unchanged(rep, work(), os.path.join(DOCS, "arbeit"), sorted(os.listdir(os.path.join(DOCS, "arbeit"))), args.get("aendert") or [])
     judge_end(rep, numbers, bool(args.get("sperre_ok")))
     job["found"] = numbers  # abschluss lists each failed call and detour (beta 105: only their number)
     return numbers

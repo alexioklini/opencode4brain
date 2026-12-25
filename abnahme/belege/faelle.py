@@ -382,6 +382,7 @@ def p_datei(app, rep, fall, job):
         return
     answered(rep, chat)
     made = os.path.join(M.work(), "zusammenfassung.xlsx")
+    chatfall.sources_unchanged(rep, M.work(), DOCS, FILES)
     rep.check("zusammenfassung.xlsx", "angelegt", "da" if os.path.exists(made) else "fehlt", os.path.exists(made), component="model")
     e = entry(rep, chat)
     show(rep, e)
@@ -602,6 +603,7 @@ def p_recherche_datei(app, rep, fall, job):
         return
     answered(rep, chat)
     made = os.path.join(M.work(), "recherche.docx")
+    chatfall.sources_unchanged(rep, M.work(), DOCS, FILES)
     rep.check("recherche.docx", "angelegt", "da" if os.path.exists(made) else "fehlt", os.path.exists(made), component="model")
     if not os.path.exists(made):
         return {"chat": chat}

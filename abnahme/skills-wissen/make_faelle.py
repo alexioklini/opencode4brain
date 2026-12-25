@@ -40,7 +40,8 @@ case("office-word-termin-aendern", "Office-Dateien: Termin im Kundenschreiben ä
      "Kundenschreiben-Termin.docx nennt danach 19. März 2027, nicht mehr den 12. März",
      {"nachrichten": [
         {"text": "Verschiebe im Kundenschreiben-Termin.docx den Beratungstermin auf den 19. März 2027, Uhrzeit bleibt. Ändere sonst nichts.",
-         "skills": ["office-files"], "datei": {"muster": "Kundenschreiben-Termin*.docx", "enthaelt": ["19. März 2027", "10:00"], "fehlt": ["12. März 2027"]}}]})
+         "skills": ["office-files"], "datei": {"muster": "Kundenschreiben-Termin*.docx", "enthaelt": ["19. März 2027", "10:00"], "fehlt": ["12. März 2027"]}}],
+      "aendert": ["Kundenschreiben-Termin.docx"]})
 # ---- Dokumente gestalten
 case("dokument-merkblatt-word", "Dokumente gestalten: Merkblatt »Sicher online banken« als Word",
      "Ein neues Word-Dokument im Chat-Ordner mit Tipps zu Online-Banking; Skill Dokumente gestalten geladen",
