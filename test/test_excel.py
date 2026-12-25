@@ -48,6 +48,18 @@ class Case(unittest.TestCase):
         wb.save(self.dir / name)
 
 
+class TotalRow(Case):
+    def test_a_total_row_that_was_left_out_is_named(self):
+        self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20], ["Summe", 30]])
+        copy = lambda **k: {"datei": "neu.xlsx", "blaetter": [{"name": "Neu", "tabelle": {"aus": "planung.xlsx", **k}}]}
+        out = self.run_spec(copy())
+        self.assertIn("nicht übernommen aus planung.xlsx: die Summenzeile der Vorlage (Tabelle Neu hat keine)", out)
+        self.assertEqual(len(self.values("neu.xlsx")), 3)
+        self.assertNotIn("nicht übernommen", self.run_spec(copy(summe=["Betrag"])))
+        self.make("planung.xlsx", [["Posten", "Betrag"], ["A", 10], ["B", 20]])
+        self.assertNotIn("nicht übernommen", self.run_spec(copy()))
+
+
 class Values(unittest.TestCase):
     def test_functions_give_what_excel_gives(self):
         book = excel.Book({}, Path("."))

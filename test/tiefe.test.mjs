@@ -101,6 +101,19 @@ test("a helper reads »fast erreicht« from 80 %, its tools are refused at the b
   assert.equal(call.input.command, '"/py" "/s/tiefe.py" kosten recherche --modell llmrouter/saga-3.5 --zeichen 100')
 })
 
+test("an order of the skill for opencode's own helper goes to the Rechercheur; every other order stays", async () => {
+  const t = lib.createTiefe({ session: async () => ({ id: "chat", agent: "Chat", cost: 0 }), messages: async () => [] })
+  const order = "Budget: 0,25 €\nDatei: /tmp/x/.opencode/work/tiefe/teil-1.json\nWie hoch …"
+  const agent = async (input, tool = "subagent") => { await t.before({ sessionID: "chat", tool, input }); return input.agent || input.subagent_type }
+  assert.equal(await agent({ agent: "general", prompt: order }), "rechercheur")
+  assert.equal(await agent({ agent: "explore", prompt: order.replaceAll("/", "\\") }), "rechercheur")
+  assert.equal(await agent({ subagent_type: "general", prompt: order }, "task"), "rechercheur")
+  assert.equal(await agent({ agent: "general", prompt: "Suche alle Verträge." }), "general")
+  assert.equal(await agent({ agent: "general", prompt: "Budget: 0,25 €\nBerate …" }), "general")
+  assert.equal(await agent({ agent: "gremium-saga-3.5", prompt: order }), "gremium-saga-3.5")
+  assert.equal(await agent({ agent: "general", prompt: order, sessionID: "ses_x" }), "general", "a helper that already runs")
+})
+
 const py = process.platform === "win32" ? "python" : "python3"
 const script = path.join(root, "skills", "tiefenrecherche", "scripts", "tiefe.py")
 const check = path.join(root, "ansichten", "skills", "brain-ansichten", "scripts", "ansichten.py")

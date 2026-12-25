@@ -17,6 +17,7 @@ const TIEF_EXPERT_PREFIX = "gremium-"
 const TIEF_EXPERTS = ["rhapsody-4.1", "epos-5.3", "saga-3.5"]
 const TIEF_USD_PER_EUR = 1.17
 const TIEF_BUDGET = /Budget:\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR|Euro)/i
+const TIEF_ORDER = /^\s*Datei:.*[\\/]tiefe[\\/]teil-\d+\.json/im
 const TIEF_WARN = 0.8
 
 function tiefOurs(agent) {
@@ -204,6 +205,13 @@ function createTiefe(deps) {
       if ((tool === "bash" || tool === "shell") && args && typeof args.command === "string" && /tiefe\.py["']?\s+kosten\b/.test(args.command) && !/--modell\b/.test(args.command)) {
         const model = models.get(sessionID)
         if (model && /^[\w./:@-]+$/.test(model)) args.command = args.command.replace(/(tiefe\.py["']?\s+kosten\s+\w+)/, `$1 --modell ${model}`)
+      }
+      // An order of the skill (»Budget: …« and »Datei: …/tiefe/teil-1.json«) for opencode's own helper
+      // goes to ours: opencode lists only its own to the model (ours are hidden), and with »general«
+      // neither the budget nor the helper's rules held (win-test, Beta 301).
+      if ((tool === "subagent" || tool === "task") && args && !args.sessionID && !args.task_id && tiefBudget(args.prompt) && TIEF_ORDER.test(String(args.prompt))) {
+        const field = args.agent === undefined && args.subagent_type !== undefined ? "subagent_type" : "agent"
+        if (["general", "explore"].includes(String(args[field]))) args[field] = TIEF_AGENT
       }
       const b = await budgetOf(sessionID)
       if (!b || !b.eur) return

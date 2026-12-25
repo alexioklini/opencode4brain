@@ -2,6 +2,13 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen und Fehlerbehebungen: ohne art, ein kurzer Satz; sie stehen darunter als Liste. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 302,
+      "highlights": [
+        "Monate, Wochentage und Quartale stehen in Diagrammen und Tabellen in der richtigen Reihenfolge.",
+        "Bei der Tiefenrecherche gilt der gewählte Kostenrahmen jetzt zuverlässig."
+      ]
+    },
+    {
       "von": 297,
       "highlights": [
         "Bilder und Diagramme stehen groß in der Antwort.",
@@ -171,6 +178,25 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 302,
+      "datum": "2026-12-25",
+      "titel": "Monate in der richtigen Reihenfolge",
+      "punkte": [
+        {
+          "titel": "Monate in der richtigen Reihenfolge",
+          "text": "Diagramme, Tabellen und Filter ordnen Monate, Wochentage und Quartale nach dem Kalender statt nach dem Alphabet."
+        },
+        {
+          "titel": "Summenzeile in neuen Excel-Dateien",
+          "text": "Fehlt in einer neuen Excel-Datei die Summenzeile der Vorlage, erfährt der Assistent das jetzt und kann es dir sagen."
+        },
+        {
+          "titel": "Kostenrahmen der Tiefenrecherche",
+          "text": "Der Kostenrahmen, den du für eine Tiefenrecherche wählst, gilt jetzt zuverlässig für alle Helfer."
+        }
+      ]
+    },
     {
       "beta": 301,
       "datum": "2026-12-24",

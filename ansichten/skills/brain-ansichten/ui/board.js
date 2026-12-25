@@ -532,6 +532,41 @@
     return String(a).localeCompare(String(b), 'de', { numeric: true });
   }
 
+  // Months, weekdays and quarters written as text (»Jänner«, »Mär 2026«, »Mo«, »Q1 2027«): their place
+  // in the calendar, else null. The kind keeps »So« (Sunday) from being compared with a month.
+  var MONTHS = [/^(j[aä]n(ner|uar)?|january)$/, /^(feb(ruar|er|ruary)?)$/, /^(m[aä]r(z|ch)?|mrz|maerz)$/, /^(apr(il)?)$/, /^(mai|may)$/, /^(jun[ie]?)$/,
+    /^(jul[iy]?)$/, /^(aug(ust)?)$/, /^(sept?(ember)?)$/, /^(o[ck]t(ober)?)$/, /^(nov(ember)?)$/, /^(de[zc](ember)?)$/];
+  var DAYS = [/^(mo(ntag|n|nday)?)$/, /^(di(enstag)?|tue(sday)?)$/, /^(mi(ttwoch)?|wed(nesday)?)$/, /^(do(nnerstag)?|thu(rsday)?)$/, /^(fr(eitag|i|iday)?)$/,
+    /^(sa(mstag|t|turday)?|sonnabend)$/, /^(so(nntag)?|sun(day)?)$/];
+  function calendar(v) {
+    var m = /^([a-zäöü]+)\.?(?:[\s\-\/]*'?(\d{4}|\d{2}))?$/.exec(String(v).trim().toLowerCase()), i;
+    if (m) {
+      var year = m[2] ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : 0;
+      for (i = 0; i < 12; i++) if (MONTHS[i].test(m[1])) return { kind: 'month' + (year ? 'y' : ''), at: year * 12 + i };
+      if (!year) for (i = 0; i < 7; i++) if (DAYS[i].test(m[1])) return { kind: 'day', at: i };
+      return null;
+    }
+    m = /^(?:q([1-4])|([1-4])\.?\s*(?:q|quartal))(?:[\s\-\/]*(\d{4}))?$/.exec(String(v).trim().toLowerCase());
+    return m ? { kind: 'quarter' + (m[3] ? 'y' : ''), at: Number(m[3] || 0) * 4 + Number(m[1] || m[2]) } : null;
+  }
+  // The comparison for these values: by the calendar only when every one of them (empty ones aside)
+  // is of the same kind, else as always.
+  function comparer(values) {
+    var kind = '', all = values.every(function (v) {
+      v = val(v);
+      if (v === null || v === '') return true;
+      var c = typeof v === 'string' ? calendar(v) : null;
+      if (!c || (kind && c.kind !== kind)) return false;
+      kind = c.kind;
+      return true;
+    });
+    if (!all || !kind) return cmpValues;
+    return function (a, b) {
+      var x = calendar(val(a)), y = calendar(val(b));
+      return x && y ? x.at - y.at : cmpValues(a, b);
+    };
+  }
+
   // ------------------------------------------------------------ tooltip
 
   function tip(ctx, node, txt) {
@@ -918,7 +953,10 @@
     return live(ctx, card, function (node) {
       var rows = rowsOf(ctx, b.data).slice();
       var s = ctx.state.sort[path];
-      if (s) rows.sort(function (x, y) { return cmpValues(x[s.col], y[s.col]) * s.dir; });
+      if (s) {
+        var by = comparer(rows.map(function (r) { return r[s.col]; }));
+        rows.sort(function (x, y) { return by(x[s.col], y[s.col]) * s.dir; });
+      }
       var limit = ctx.state.limit[path] || 200;
       var table = h(ctx, 'table', 'bb-t');
       var tr = h(ctx, 'tr');
@@ -1056,7 +1094,7 @@
         var k = keyOf(r[ref.col]);
         if (k !== '' && !seen[k]) { seen[k] = 1; opts.push(r[ref.col]); }
       });
-      opts.sort(cmpValues);
+      opts.sort(comparer(opts));
       if (!Array.isArray(st[id])) st[id] = [];
       var total = opts.reduce(function (n, o) { return n + formatValue(o, ref.type).length; }, 0);
       if (opts.length && opts.length <= 6 && total <= 60) {
@@ -1516,9 +1554,10 @@
     }
 
     var cats = groups(x.col);
-    if (b.kind === 'donut' && !ORDERED[x.type]) cats.sort(function (a, c) { return value(c.rows) - value(a.rows); });
-    else cats.sort(function (a, c) { return cmpValues(a.raw, c.raw); });
-    var maxCats = b.kind === 'donut' ? 5 : (b.kind === 'line' || b.kind === 'area') && ORDERED[x.type] ? 400 : 14;
+    var by = comparer(cats.map(function (g) { return g.raw; })), dated = by !== cmpValues;
+    if (b.kind === 'donut' && !ORDERED[x.type] && !dated) cats.sort(function (a, c) { return value(c.rows) - value(a.rows); });
+    else cats.sort(function (a, c) { return by(a.raw, c.raw); });
+    var maxCats = b.kind === 'donut' ? 5 : (b.kind === 'line' || b.kind === 'area') && (ORDERED[x.type] || dated) ? 400 : 14;
     cats = limit(cats, maxCats);
     cats.forEach(function (g) { if (!g.label) g.label = g.key === '' ? '–' : formatValue(g.raw, x.type); });
 

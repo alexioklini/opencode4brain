@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.41",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.42",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.18::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.6::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.7::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -423,7 +423,7 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.41": {
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.42": {
         "file": "opencode4brain-0.36.41.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.41/opencode4brain-0.36.41.zip",
         "sha256": "81cf19d747e7b8299389d4d5e5d955423863d5184d751e4f20fe82db3269d7b2",
@@ -441,9 +441,9 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.6::path:ansichten": {
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.7::path:ansichten": {
         "file": "opencode-ansichten-1.1.6.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.6/opencode-ansichten-1.1.6.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.1.7/opencode-ansichten-1.1.6.zip",
         "sha256": "329da3d3189518d8edeb3c285cb22e39f3fff220580a91a4325b5f8377b910f8",
         "size": 57964
       },

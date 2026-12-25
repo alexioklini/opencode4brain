@@ -72,7 +72,9 @@ def decode_board_json(raw: bytes):
     try:
         value, end = _decoder.raw_decode(text, i)
     except json.JSONDecodeError as err:
-        raise BoardJSONError("%s (Zeile %d, Spalte %d)" % (err.msg, err.lineno, err.colno)) from None
+        # the text in front of the place too: a column of one long line is not to be counted by hand
+        before = " ".join(text[max(0, err.pos - 40):err.pos].split())
+        raise BoardJSONError("%s (Zeile %d, Spalte %d%s)" % (err.msg, err.lineno, err.colno, ", hinter »%s«" % before if before else "")) from None
     except (ValueError, RecursionError) as err:
         raise BoardJSONError(str(err)) from None
     rest = go_trim_space(text[end:])

@@ -281,6 +281,27 @@ test('charts: monochrome, at most five series, the rest as »Weitere«', () => {
   assert.match(el.textContent, /01\.2026/);
 });
 
+test('months, weekdays and quarters as text stand in calendar order', () => {
+  const cats = (values, kind = 'bar') => {
+    const rows = values.map((m, i) => ({ m, v: i + 1 }));
+    const { el } = draw({ board: 1, title: 'T', data: { d: { columns: { m: 'text', v: 'number' }, rows } }, layout: [
+      { type: 'chart', kind, title: 'C', x: 'd.m', y: 'v' }, { type: 'table', data: 'd', columns: ['m'], sort: 'm' }] });
+    assert.equal(byClass(el, 'bb-fail').length, 0);
+    const cells = byTag(el, 'td').map((n) => n.textContent);
+    const text = byClass(el, 'bb-card')[0].textContent;
+    const at = cells.map((c) => text.indexOf(c));
+    assert.ok(at.every((p) => p >= 0), 'every category stands in the chart: ' + text);
+    assert.deepEqual(at, at.slice().sort((a, b) => a - b), 'chart and table in the same order: ' + text);
+    return cells;
+  };
+  assert.deepEqual(cats(['März', 'April', 'Jänner', 'Februar', 'Mai']), ['Jänner', 'Februar', 'März', 'April', 'Mai']);
+  assert.deepEqual(cats(['Feb 2027', 'Dez 2026', 'Jän 2027']), ['Dez 2026', 'Jän 2027', 'Feb 2027']);
+  assert.deepEqual(cats(['Mi', 'Mo', 'So', 'Di']), ['Mo', 'Di', 'Mi', 'So']);
+  assert.deepEqual(cats(['Q2 2026', 'Q1 2027', 'Q1 2026']), ['Q1 2026', 'Q2 2026', 'Q1 2027']);
+  // one word that is no month: names, sorted as always
+  assert.deepEqual(cats(['Mai', 'April', 'Huber']), ['April', 'Huber', 'Mai']);
+});
+
 test('inputs recompute kpis and letters; state stays for the next drawing', () => {
   const rechner = JSON.parse(readFileSync(join(boards, 'valid', 'a08-rhapsody.json'), 'utf8'));
   let changes = 0;
