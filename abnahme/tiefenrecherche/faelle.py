@@ -436,6 +436,93 @@ def p_kompakt(app, rep, fall, job):
     return {"chat": chat, "unteragenten": names, "ergebnis": bool(data)}
 
 
+BLOCK = re.compile(r"```[ \t]*brain-ansicht[^\n]*\n(.*?)```", re.S)
+ASKED_AGAIN = "The view (brain-ansicht) in your last answer cannot be shown"  # setup/board_chat.go, the repair round
+TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b')
+
+
+def tokens(text):
+    """Every text, number and key of a page in its order, without the brackets."""
+    return [json.loads(t) for t in TOKEN.findall(text)]
+
+
+def shape(value):
+    """The nesting alone: the keys and how many entries each list has."""
+    if isinstance(value, dict):
+        return {k: shape(v) for k, v in value.items()}
+    return [shape(v) for v in value] if isinstance(value, list) else None
+
+
+def boards_of(app, chat):
+    """The views of the chat as the app shows them (ok, board), waited for while it checks them."""
+    end, got = time.time() + 25, []
+    while True:
+        try:
+            got = (app.call("GET", "chat/%s/boards" % urllib.parse.quote(chat, safe="")) or {}).get("boards") or []
+        except RuntimeError:
+            got = []
+        if got and got[-1].get("ok") or time.time() > end:
+            return got
+        time.sleep(2)
+
+
+def valid(text):
+    try:
+        return json.loads(text), ""
+    except ValueError as error:
+        return None, str(error)
+
+
+def p_ansicht(app, rep, fall, job):
+    """The view of a Tiefenrecherche as the model wrote it and as the app shows it (setup/board_mend.go,
+    setup 0.42.16): wrong brackets are put right by the app, without a round of the model, and nothing
+    but brackets changes. Without a wrong bracket the run says so; it then proves only the plain way."""
+    chat = chat_of(rep, job)
+    if not chat:
+        return
+    answered(rep, chat)
+    evidence(rep, chat)
+    texts = [p.get("text", "") for t in M.turns(chat) for m in t["assistant"] for p in M.parts(m) if p.get("type") == "text"]
+    raw = [b.strip() for x in texts for b in BLOCK.findall(x)]
+    out = os.path.join(os.path.expanduser("~"), "abnahme-beweise", re.sub(r"[^A-Za-z0-9_-]", "_", str(chat)))
+    os.makedirs(out, exist_ok=True)
+    for n, block in enumerate(raw, 1):
+        with open(os.path.join(out, "ansicht-roh-%d.txt" % n), "w", encoding="utf-8") as f:
+            f.write(block)
+    rep.check("Ansicht in der Antwort", "```brain-ansicht", "%d" % len(raw), bool(raw), component="model")
+    if not raw:
+        return {"chat": chat}
+    page, why = valid(raw[0])
+    again = sum(1 for m in M.messages(chat) if isinstance(m, dict) and ASKED_AGAIN in json.dumps(m, ensure_ascii=False))
+    views = boards_of(app, chat)
+    with open(os.path.join(out, "ansicht-app.json"), "w", encoding="utf-8") as f:
+        json.dump(views, f, ensure_ascii=False, indent=1)
+    rep.step("KLAMMER: Rohantwort %s (%d Zeichen) · Ansicht in der App %s · vom Modell nachgebessert %s" % (
+        "gültiges JSON" if page is not None else "KEIN gültiges JSON: " + why, len(raw[0]),
+        "sichtbar" if views and views[-1].get("ok") else "fehlt", "%d Mal" % again if again else "nein"))
+    shown = views[0].get("board") if views and views[0].get("ok") else None
+    rep.check("Ansicht in der App", "wird gezeigt", "ja" if shown else (views[0].get("fixing") and "wird korrigiert" or "nein") if views else "keine", bool(shown), component="app")
+    rep.check("Nachbesserung durch das Modell", "keine", "%d" % again, again == 0, component="app")
+    if not shown:
+        return {"chat": chat, "roh": page is not None}
+    rep.check("Texte und Zahlen der Ansicht", "alle wie in der Rohantwort, gleiche Folge", "%d von %d" % (
+        len(tokens(json.dumps(shown, ensure_ascii=False))), len(tokens(raw[0]))),
+        tokens(json.dumps(shown, ensure_ascii=False)) == tokens(raw[0]), component="app")
+    # where a value belongs: the program printed the page the model copied
+    printed = [valid(b.strip())[0] for t in M.turns(chat) for m in t["assistant"] for p in M.parts(m) if p.get("type") == "tool"
+               for b in BLOCK.findall(part_output(p.get("state") or {}))]
+    source = next((p for p in reversed(printed) if p), None)
+    if page is not None:
+        rep.check("Aufbau der Ansicht", "wie die Rohantwort", "gleich" if shape(shown) == shape(page) else "anders", shape(shown) == shape(page), component="app")
+    elif source is not None:
+        rep.check("Aufbau der Ansicht", "wie tiefe.py sie ausgab", "gleich" if shape(shown) == shape(source) else "anders", shape(shown) == shape(source), component="app")
+    else:
+        rep.step("Aufbau nicht vergleichbar: keine Ausgabe von tiefe.py im Chat")
+    if source is not None:
+        rep.step("Ansicht der App gegen die Ausgabe von tiefe.py: %s" % ("gleich" if shown == source else "Texte vom Modell geändert"))
+    return {"chat": chat, "roh": page is not None, "nachgebessert": again}
+
+
 def p_abbrechen(app, rep, fall, job):
     chat = chat_of(rep, job)
     if not chat:

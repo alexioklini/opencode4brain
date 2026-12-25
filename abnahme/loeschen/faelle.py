@@ -42,6 +42,7 @@ TITLES = {
     "gui-chat-loeschen": ["Abnahme Loeschprobe"],
     "gui-chat-loeschen-ergebnisse": ["Abnahme Ergebnisprobe"],
     "papierkorb-wiederherstellen": ["Abnahme Rueckholprobe"],
+    "gui-chat-ordner": ["Abnahme Leerordner", "Abnahme Eigendatei"],
     "auto-frist": ["Abnahme Ruhechat", "Abnahme Offenchat"],
     "auto-behalten": ["Abnahme Behaltchat", "Abnahme Faelligchat"],
 }
@@ -285,6 +286,23 @@ def prepare(app, rep, fall, state):
             rep.step("Chat gelöscht in den Papierkorb (%d Arbeitsdatei(en), %d Ergebnis(se)), Eintrag %s" % (
                 done.get("arbeitsdateien", 0), done.get("ergebnisse", 0), chat["bin"]))
         return
+    if case == "gui-chat-ordner":
+        # two chats of the window without a turn: in both what Finder or Explorer leaves, in the second a file of the user too
+        if not state["rule"].get("arbeitsdateien"):
+            app.call("POST", "cleanup", {"aufraeumen": {"arbeitsdateien": True}})
+            state["work"] = False
+        for title in titles:
+            chat = make_chat(app, rep, title)
+            state["chats"].append(chat)
+            litter = os.path.join(chat["dir"], "desktop.ini" if runner.PLATFORM == "windows" else ".DS_Store")
+            open(litter, "a").close()
+            if title == titles[1]:
+                chat["own"] = os.path.join(chat["dir"], "eigene-notiz.txt")
+                with open(chat["own"], "w", encoding="utf-8") as f:
+                    f.write("Eigene Datei der Abnahme\n")
+            rep.step("Ordner von „%s“: %s" % (title, ", ".join(sorted(os.listdir(chat["dir"])))))
+            save_backup(state)
+        return
     # the automatic cases: every other chat of the device kept for the case, then the case's chats,
     # the switch last (the update service takes it within a minute)
     others = [s["id"] for s in all_chats()]
@@ -339,6 +357,10 @@ def nachher(app, rep, fall, before):
             if path and os.path.exists(path):
                 shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else os.remove(path)
         folder = chat.get("dir")
+        if chat.get("own") and os.path.isfile(chat["own"]):
+            for name_ in (chat["own"], os.path.join(folder, "desktop.ini")):
+                if os.path.isfile(name_):
+                    os.remove(name_)
         if folder and os.path.isdir(folder) and os.path.basename(os.path.dirname(folder)) == "Chats":
             # the chat's own folder (~/Brain Agent/Chats/<date time>) when only opencode's own is left
             if all(n.startswith(".") for n in os.listdir(folder)):
@@ -469,6 +491,20 @@ def p_chat_loeschen(app, rep, fall, job):
     check_pii(rep, chat)
     rep.check("Vermerk des Chats", "gelöscht", "noch da" if os.path.exists(note_file(chat["id"])) else "gelöscht", not os.path.exists(note_file(chat["id"])), component="app")
     return {"chat": chat["id"]}
+
+
+def p_ordner(app, rep, fall, job):
+    """The folder of a deleted chat goes when only .DS_Store or desktop.ini is in it (setup 0.42.16) and
+    stays with a file of the user."""
+    for chat in job["chats"]:
+        check_gone(app, rep, chat)
+        there = os.path.isdir(chat["dir"])
+        names = ", ".join(sorted(os.listdir(chat["dir"]))) if there else ""
+        if chat.get("own"):
+            rep.check("Ordner mit eigener Datei", "bleibt, Datei da", "da: %s" % names if there else "weg", os.path.isfile(chat["own"]), component="app")
+        else:
+            rep.check("Ordner nur mit Systemdatei", "gelöscht", "noch da: %s" % names if there else "gelöscht", not there, component="app")
+    return {"chats": [c["id"] for c in job["chats"]]}
 
 
 def p_ergebnisse(app, rep, fall, job):
