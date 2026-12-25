@@ -5,8 +5,12 @@
       "von": 297,
       "highlights": [
         "Bilder und Diagramme stehen groß in der Antwort.",
+        "Der Chat bleibt an deiner Leseposition, auch während die Antwort noch geschrieben wird.",
         "Ungeprüfte Inhalte und Bilder gibst du nur noch bewusst frei: Vorausgewählt ist die sichere Antwort."
-      ]
+      ],
+      "version": 123,
+      "bis": 301,
+      "datum": "2026-12-25"
     },
     {
       "von": 295,
