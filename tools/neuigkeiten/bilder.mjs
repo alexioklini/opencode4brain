@@ -285,7 +285,8 @@ const pictures = {
   },
   async skills() {
     const w = await window_({ skills: ["Agenten", "Ansichten", "Dokumente gestalten", "Erklären", "Expertengremium", "Infografik", "Mail und Kalender", "Office-Dateien", "Recherche", "Tiefenrecherche", "Übersetzen"] }, { width: 1060, height: 760 })
-    await w.page.click('#side-nav [data-go="skills"]')
+    await w.page.click('#side-foot [data-go="settings"]')
+    await w.page.click('#main [data-go="skills"]')
     await w.page.waitForSelector("[data-fopen]")
     await settle(w.page)
     const main = await box(w.page, "#main")

@@ -137,14 +137,14 @@ function homeCtx() {
 test("the start page has a card for every area of the left list, where the list shows it", () => {
   const { ctx } = homeCtx()
   const ids = () => ctx.homeAreas().map((a) => a.id).join()
-  // always: as the left list (section, faehSide)
-  assert.equal(ids(), "autos,agents,wissens,skills,connectors")
+  // always: as the left list (section; Skills and Konnektoren stand in the settings)
+  assert.equal(ids(), "autos,agents,wissens")
   ctx.state.meeting = { available: false }; ctx.state.ue = { installed: false }
-  assert.equal(ids(), "autos,agents,wissens,skills,connectors")
+  assert.equal(ids(), "autos,agents,wissens")
   ctx.state.meeting = { available: true }
   ctx.state.ue = { installed: true }
   ctx.nb = true
-  assert.equal(ids(), "besprechung,autos,boards,agents,wissens,skills,connectors,uebersetzungen")
+  assert.equal(ids(), "besprechung,autos,boards,agents,wissens,uebersetzungen")
   // KI-Applikationen also with agents to start alone, as boardsSide
   ctx.nb = false; ctx.na = 2
   assert.ok(ids().includes("boards"))
@@ -167,8 +167,6 @@ test("the cards use the left list's conditions, symbols and pages", () => {
   assert.match(js, new RegExp(`section\\('agent', '${sym.agents}'`))
   assert.match(read("boards.js"), new RegExp(`tile\\('${sym.boards}', 'teal'\\)`))
   assert.match(read("wissen.js"), new RegExp(`section\\('wissen', '${sym.wissens}'`))
-  assert.match(read("faehigkeiten.js"), new RegExp(`skills: \\{[^}]*icon: '${sym.skills}'`))
-  assert.match(read("faehigkeiten.js"), new RegExp(`connectors: \\{[^}]*icon: '${sym.connectors}'`))
   assert.match(read("uebersetzungen.js"), new RegExp(`tile\\('${sym.uebersetzungen}', 'slate'\\)`))
   // every card opens a page the window has (drawPane), as the entry; the meeting asks first (meetingOpen)
   const pane = /function drawPane\(\) \{([\s\S]*?)\n\}/.exec(js)[1]

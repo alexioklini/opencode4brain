@@ -2291,7 +2291,7 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
 
 ## 16. Skills und Konnektoren (Wellen 1, 2a und 2b, noch nicht veröffentlicht)
 
-Zwei Menüpunkte unter „Wissen“: **Skills** und **Konnektoren**, je mit Zähler. Jeder öffnet eine Übersicht
+Zwei Einträge in den **Einstellungen** (seit setup 0.42.23, davor in der linken Liste unter „Wissen“): **Skills** und **Konnektoren**, je mit Zähler (`faehCard`). Jeder öffnet eine Übersicht
 wie „Wissen“ (Reiter Alle / Eigene / Vorgegeben, je Zeile Herkunft, Stufe und „Öffnen“) und je Eintrag eine
 Seite mit Einstellungen. Plan: [`plan-skills-konnektoren.md`](plan-skills-konnektoren.md). Code:
 `setup/faehigkeiten.go`, `setup/faehigkeiten_chat.go` (Regeln, Wahl je Chat, Anmeldung),

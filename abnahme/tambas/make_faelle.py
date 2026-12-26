@@ -18,7 +18,7 @@ import modellwahl  # noqa: E402
 # invented access data of the connector (faelle.py KONNEKTOR_ZUGANG): a login no server knows
 USER, PASSWORD = "abn-konnektor", "Erfunden-Konnektor-77"
 
-OPEN_PAGE = [{"fenster": True}, {"klicke": "Konnektoren", "linkes": True}, {"warte_auf_text": "TAMBAS", "max_s": 15},
+OPEN_PAGE = [{"fenster": True}, {"klicke": "Einstellungen", "linkes": True}, {"klicke": "Konnektoren", "rechtes": True, "wort": True}, {"warte_auf_text": "TAMBAS", "max_s": 15},
              {"klicke": "TAMBAS"}, {"warte_auf_text": "Zugangsdaten", "max_s": 20}]
 # a connector that comes centrally and cannot be reached (wpbsvr09 is not near the VMs)
 UNREACHABLE = {"warte_auf_text": "Nicht erreichbar", "max_s": 60}

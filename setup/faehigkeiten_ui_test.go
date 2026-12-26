@@ -27,7 +27,7 @@ const check = (cond, msg, html) => { if (!cond) { console.log('FAIL ' + msg + (h
 const count = (html, part) => html.split(part).length - 1;
 
 // Still loading: a spinner, no counter in the menu.
-check(ctx.faehPage('skills').includes('spinner') && !ctx.faehSide().includes('count'), 'loading');
+check(ctx.faehPage('skills').includes('spinner') && !ctx.faehCard().includes('count'), 'loading');
 
 const bad = '<img src=x onerror=1>';
 ctx.state.faeh.skills = { mayAdd: true, list: [
@@ -41,8 +41,8 @@ ctx.state.faeh.connectors = { mayAdd: false, list: [
   { id: 'aus', name: 'Abgeschaltet', description: '', given: false, mode: 'off', local: false, address: 'https://a.intern', auth: 'none', state: 'off', editable: false },
 ] };
 
-let html = ctx.faehSide();
-check(html.includes('Skills') && html.includes('Konnektoren') && html.includes('<span class="count">2</span>') && html.includes('<span class="count">4</span>') && !html.includes('chev'), 'menu', html);
+let html = ctx.faehCard();
+check(html.includes('Skills') && html.includes('Konnektoren') && html.includes('<span class="count">2</span>') && html.includes('<span class="count">4</span>') && html.includes('Anmeldung nötig') && html.includes('data-go="connectors"'), 'card in the settings', html);
 
 // The list of the skills: »Neu«, the tabs, per row the origin, the level and »Öffnen«.
 html = ctx.faehPage('skills');
@@ -106,7 +106,7 @@ html = ctx.connectorPage('tickets');
 check(html.includes('<label>Programm</label>') && !html.includes('https://t.intern/x') && !html.includes('Im Browser anmelden'), 'draft of the kind', html);
 
 // Nothing of the inside in any page.
-const all = [ctx.faehSide(), ctx.faehPage('skills'), ctx.faehPage('connectors'), ctx.skillPage('kredit'), ctx.skillPage('office-files'), ctx.connectorPage('kern'), ctx.connectorPage('notizen')].join('\n');
+const all = [ctx.faehCard(), ctx.faehPage('skills'), ctx.faehPage('connectors'), ctx.skillPage('kredit'), ctx.skillPage('office-files'), ctx.connectorPage('kern'), ctx.connectorPage('notizen')].join('\n');
 for (const word of ['MCP', 'mcp', 'Server', 'JSON', 'opencode', 'SKILL.md']) check(!all.includes(word), 'the word ' + word + ' shows');
 console.log(process.exitCode ? 'failed' : 'ok');
 `

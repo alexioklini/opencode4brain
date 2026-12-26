@@ -676,7 +676,7 @@ ul.problems { margin: 0; padding-left: 18px; }
 .w-narrow .page-head, .w-wide .page-head { max-width: none; }
 .w-card { margin-bottom: 16px; }
 .w-dim { opacity: .55; pointer-events: none; }
-.w-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.w-actions { display: flex; justify-content: flex-end; }
 .w-row-btns { display: flex; gap: 8px; margin-top: 12px; }
 .w-gap { margin-top: 4px; }
 .card select.w-auto, .w-src-opts select { width: auto; }

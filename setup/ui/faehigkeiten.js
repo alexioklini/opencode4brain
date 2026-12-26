@@ -1,7 +1,7 @@
 /* Brain-Agent – »Skills« und »Konnektoren« (faehigkeiten.go). Loaded before app.js, whose helpers
    ($, esc, api, sheet, go, …) it uses when its functions are called.
 
-   Two menu entries, each with a list built like »Wissen« (tabs, the level per row, »Öffnen«) and a
+   Two entries in the settings, each with a list built like »Wissen« (tabs, the level per row, »Öffnen«) and a
    page of settings per entry. Every entry has one of three levels, which the user may always
    change – a level that comes centrally is only a default. What comes centrally is shown; own
    skills and – where allowed – own connectors are managed here.
@@ -24,8 +24,8 @@ var F_STATE = { ok: ['Verbunden', 'pill-ok', 'verbunden'], login: ['Anmeldung n�
   err: ['Nicht erreichbar', 'pill-err', 'nicht erreichbar'], wait: ['Wird verbunden', 'pill-warn', 'wird verbunden'] };
 // The two kinds of entries: the view of the list and of one entry, the icon, the words.
 var F = {
-  skills: { one: 'skill', icon: 'star', title: 'Skills', gone: 'Diesen Skill gibt es nicht mehr.' },
-  connectors: { one: 'connector', icon: 'plug', title: 'Konnektoren', gone: 'Diesen Konnektor gibt es nicht mehr.' }
+  skills: { one: 'skill', icon: 'star', title: 'Skills', sub: 'Was der Chat zusätzlich kann', gone: 'Diesen Skill gibt es nicht mehr.' },
+  connectors: { one: 'connector', icon: 'plug', title: 'Konnektoren', sub: 'Verbindungen zu anderen Programmen', gone: 'Diesen Konnektor gibt es nicht mehr.' }
 };
 
 // ---- data ------------------------------------------------------------------------------------
@@ -39,7 +39,7 @@ function loadFaeh(kind) {
     .then(function () {
       // A field the user went on to keeps the cursor when the page is drawn anew.
       var at = document.activeElement, field = at && /^f[csa]-/.test(at.id || '') ? at.id : '';
-      drawSide();
+      redrawFaehCard();
       redrawPage([kind, F[kind].one]);
       if (field && $(field)) $(field).focus();
     });
@@ -79,21 +79,30 @@ function fSetMode(kind, id, mode) {
     .catch(function (e) { toast(e.message); }).then(function () { return loadFaeh(kind); });
 }
 
-// ---- left list -------------------------------------------------------------------------------
+// ---- in the settings -------------------------------------------------------------------------
 
-function faehSide() {
-  return ['skills', 'connectors'].map(function (kind) {
-    var list = fList(kind);
-    return '<div class="item menu-item' + (isView(kind) || isView(F[kind].one) ? ' on' : '') + '" data-go="' + kind + '" role="button" tabindex="0">' + tile(F[kind].icon, 'slate') +
-      '<span class="item-main"><span class="item-title">' + F[kind].title + '</span></span>' + (list ? '<span class="count">' + list.length + '</span>' : '') + '</div>';
-  }).join('');
+// faehCard: »Skills« and »Konnektoren« stand in the settings, not in the left list (operator,
+// 26.12.2026): set once, chosen per chat above it. A connector that needs a login says so here.
+function faehCard() {
+  return '<section class="card list-card span2" id="faeh-card">' + ['skills', 'connectors'].map(function (kind) {
+    var list = fList(kind), wait = kind === 'connectors' ? (list || []).filter(function (x) { return x.mode !== 'off' && x.state === 'login'; }).length : 0;
+    return '<button type="button" class="list-row" data-go="' + kind + '">' + tile(F[kind].icon, 'slate') +
+      '<span class="list-main"><b>' + F[kind].title + '</b><span class="muted">' + F[kind].sub + '</span></span>' +
+      '<span class="list-side">' + (wait ? '<span class="pill pill-warn">Anmeldung nötig</span>' : '') + (list ? '<span class="count">' + list.length + '</span>' : '') + '</span>' + icon('chevron') + '</button>';
+  }).join('') + '</section>';
+}
+function redrawFaehCard() {
+  var c = $('faeh-card');
+  if (!c || afterPress(c, redrawFaehCard)) return;
+  c.outerHTML = faehCard();
+  bindGo($('faeh-card'));
 }
 
 // ---- the lists -------------------------------------------------------------------------------
 
 function faehPage(kind) {
   var d = state.faeh[kind], error = state.faeh.error[kind];
-  var head = pageHead(F[kind].title, '', d && d.mayAdd ? '<button class="btn btn-primary" id="f-new">' + icon('plus') + 'Neu</button>' : '');
+  var head = pageHead(F[kind].title, '', d && d.mayAdd ? '<button class="btn btn-primary" id="f-new">' + icon('plus') + 'Neu</button>' : '', fBack('settings'));
   if (!d) return head + '<div class="loading small"><div class="spinner"></div></div>';
   var tab = state.faeh.tab[kind] || '';
   var q = state[kind + 'Q'] || '';

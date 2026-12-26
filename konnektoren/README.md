@@ -69,7 +69,7 @@ gespeicherten Zugangsdaten. Seit 1.0.4 schreibt die Server-Hälfte vor jeder Nac
 den Eintrag `konnektoren` der Sitzung (`ctx.session.instructions.entry`, wie die Zeile zum Wissen):
 welcher dabei-geschaltete Konnektor gerade nicht erreichbar ist (`failed`) oder eine Anmeldung
 braucht (`needs_auth`), laut `ctx.mcp.list()` in diesem Moment; das Modell soll es dem Nutzer sagen
-(Konnektoren → Name → „Erneut verbinden“ bzw. „Anmelden“) und aufhören – kein Suchen, keine
+(Einstellungen → Konnektoren → Name → „Erneut verbinden“ bzw. „Anmelden“) und aufhören – kein Suchen, keine
 Konfiguration, keine Zugangsdaten, kein `curl`, keine Skripte, kein anderer Skill. Geschrieben wird
 nur, wenn sich die Zeile ändert; geht der Konnektor wieder, verschwindet sie. Vor der ersten
 Nachricht steht sie im Systemtext, eine spätere Änderung hängt opencode an – der Anfang bleibt.

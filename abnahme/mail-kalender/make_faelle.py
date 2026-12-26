@@ -229,7 +229,7 @@ out = [
                  "(der Besitzer antwortet von Hand); danach Mail und Kalender »Erlaubt«; »Mail-Daten lesen« »Erlaubt« "
                  "(Festplattenvollzugriff für Brain Setup, vom Besitzer in den Systemeinstellungen eingeschaltet)",
      "code": "gui", "pruefe": "p_zugriff",
-     "schritte": [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
+     "schritte": [{"fenster": True}, {"klicke": "Einstellungen", "linkes": True}, {"klicke": "Skills", "rechtes": True, "wort": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
                   {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Zugriff erlauben", "max_s": 30},
                   {"klicke": "Zugriff erlauben", "rolle": "Knopf"}, {"warte": 5}, {"screenshot": "frage-von-macos"},
                   # Mail, started by the access request, lay over the window (beta 119)
@@ -249,7 +249,7 @@ out = [
      # the list shows name, origin and level; the one line stands on the skill's own page (Beschreibung)
      "expected": "Skills zeigt »Mail und Kalender«; seine Seite zeigt »Eigene Mails und Termine lesen und schreiben« und steht auf »Auf Anfrage«",
      "code": "gui", "pruefe": "p_skill_seite",
-     "schritte": [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
+     "schritte": [{"fenster": True}, {"klicke": "Einstellungen", "linkes": True}, {"klicke": "Skills", "rechtes": True, "wort": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
                   {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Eigene Mails und Termine lesen und schreiben", "max_s": 15},
                   {"pruefe_text": "Auf Anfrage"}, {"screenshot": "skill"}]},
 ]

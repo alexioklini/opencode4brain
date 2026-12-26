@@ -372,6 +372,7 @@ function render() {
     }
   } else return;
   bindHero();
+  if ($('faeh-card')) bindGo($('faeh-card'));
   if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); drawFoot(); };
   if ($('autostart')) bindAdminSwitches();
   if ($('scheme-seg')) bindScheme();
@@ -398,7 +399,7 @@ var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['
 function drawFoot() {
   var s = state.status, pill = s ? (PILL[s.overall] || PILL.problem) : null;
   $('side-foot').innerHTML =
-    '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
+    '<button class="item menu-item' + (['settings', 'skills', 'connectors', 'skill', 'connector'].indexOf(state.view.kind) >= 0 ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
       '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill && s.overall !== 'ok' ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
     '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
       '<span class="item-main"><span class="item-title">Admin</span></span>' + (unlocked() ? '<span class="pill pill-warn">offen</span>' : '') + '</button>' +
@@ -655,7 +656,6 @@ function drawSide() {
     html += '</div>';
   }
   html += wissenSide(searching);
-  html += faehSide();
   html += ueSide(); // »Übersetzungen«, where the plugin is installed (uebersetzungen.js)
   // The chats get their own scroll area below: with every section open the chat list must still
   // show at once, not only after scrolling (mac-test, Beta 187).
@@ -1096,8 +1096,6 @@ var HOME_AREAS = [
     shown: function () { return boardsShown() || appAgents().length > 0; } },
   { id: 'agents', icon: 'spark', name: 'Agenten', text: 'Erstelle eigene Agenten für Aufgaben, die oft wiederkommen.' },
   { id: 'wissens', icon: 'book', name: 'Wissen', text: 'Sammle Dokumente, auf die sich deine Chats stützen.' },
-  { id: 'skills', icon: 'star', name: 'Skills', text: 'Wähle, was der Chat zusätzlich können soll.' },
-  { id: 'connectors', icon: 'plug', name: 'Konnektoren', text: 'Verbinde deine Chats mit anderen Programmen.' },
   { id: 'uebersetzungen', icon: 'translate', name: 'Übersetzungen', text: 'Übersetze Texte und Dokumente oder lass sie verbessern.',
     shown: function () { return !!(state.ue && state.ue.installed); } }
 ];
@@ -2147,7 +2145,7 @@ function settingsView(s) {
   var head = HEAD[s.overall] || HEAD.problem;
   return '<div class="grid"><section class="card span2 hero state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
     '<div class="hero-text"><div class="hero-title">' + esc(s.overall === 'setup' ? head[1] : (s.headline || head[1])) + '</div>' +
-    '<div class="hero-sub">' + esc(userSub(s)) + '</div></div>' + userUpdateButton(s) + '</section>' +
+    '<div class="hero-sub">' + esc(userSub(s)) + '</div></div>' + userUpdateButton(s) + '</section>' + faehCard() +
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') +
