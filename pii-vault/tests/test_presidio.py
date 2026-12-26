@@ -162,6 +162,20 @@ def test_a_command_at_the_start_of_a_sentence_is_no_name_a_surname_is(detector):
         assert any(name in p for p in people(text)), text
 
 
+def test_a_short_german_question_is_read_as_german(detector):
+    people = lambda text: [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"]
+    # »was« and »in« are words of both languages; read by the English model these nouns were names
+    for word in ("Wissenssammlung", "Dokumentensammlung", "Aufgabenverwaltung", "Grundschuldbestellung", "Risikovorsorge",
+                 "Kartentauschliste", "Vertretungsregelung", "Mitschrift", "Kundenmappe"):
+        for text in ("Um was geht es in der %s?", "Was steht in der %s?", "Such in meiner %s nach dem Kartentausch."):
+            assert people(text % word) == [], text % word
+    for text in ("Was steht in der Akte von Wegscheider?", "Was will Anna Wegscheider in der Filiale?", "Was steht in der Mail von Anna Wegscheider?"):
+        assert any("Wegscheider" in p for p in people(text)), text
+    # English stays English
+    for text in ("What was in the letter from John Whitfield?", "John Whitfield was in the office with his team.", "Will Sarah Whitfield come to the meeting?"):
+        assert any("Whitfield" in p for p in people(text)), text
+
+
 def test_german_inside_english_boilerplate_and_greetings(detector):
     title = ("Here is the first message of the conversation:\n\n<message>\nAntworte mit genau einem Satz: Guten Tag, gefolgt "
              "vom vollen Namen der Person. Die Person ist Herr Mag. Lukas Maier.\n</message>\n\nReply with only the title.")

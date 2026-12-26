@@ -67,6 +67,13 @@ GERMAN_WORDS = frozenset("der die das und ist nicht ein eine einen mit von für 
                          "sind bei oder aber wie wir sie ich bitte nach über unter dass kann an aus am zum zur hat".split())
 ENGLISH_WORDS = frozenset("the and is are not a an with of for on to in it this that was were be been by or but as we you "
                           "please at from has have will can which their your our".split())
+# Words of both languages say nothing about which one it is: with »was« and »in« counted as English, »Was
+# steht in der Kundenmappe?« went to the English model, which takes long German nouns for names (12 of 25,
+# 2026-12-26). More words of a short German question, only for this decision.
+BOTH_LANGUAGES = frozenset("in was will an am".split())
+GERMAN_QUESTION_WORDS = frozenset("um es geht steht gibt wer wo wann warum wieso welche welcher welches welchen was in ob du er ihr mir mich "
+                                  "mein meine meiner meinem meinen dein deine deiner unser unsere unserer unserem ihre ihrer ihrem diese dieser "
+                                  "dieses diesem diesen einer einem eines haben habe sein war waren wurden soll sollen muss müssen noch nur".split()) - BOTH_LANGUAGES
 GREETINGS = frozenset(["guten tag", "guten morgen", "guten abend", "grüß gott", "gruess gott", "hallo zusammen", "servus",
                        "liebe grüße", "viele grüße", "beste grüße", "schöne grüße", "mit freundlichen grüßen",
                        "freundliche grüße", "best regards", "kind regards", "good morning", "thank you", "vielen dank"])
@@ -1115,7 +1122,9 @@ class Detector:
     def _language(self, sentence: str) -> str:
         """Which model may speak about this sentence: the other one sees names everywhere."""
         words = re.findall(r"[a-zäöüß]+", sentence.lower())
-        german = sum(1 for w in words if w in GERMAN_WORDS) + sum(1 for w in words if re.search(r"[äöüß]", w))
+        words = [w for w in words if w not in BOTH_LANGUAGES]
+        german = (sum(1 for w in words if w in GERMAN_WORDS or w in GERMAN_QUESTION_WORDS)
+                  + sum(1 for w in words if re.search(r"[äöüß]", w)))
         english = sum(1 for w in words if w in ENGLISH_WORDS)
         if "en" in self.languages and english > german:
             return "en"
