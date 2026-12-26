@@ -130,7 +130,40 @@ function printed(name, ref, board) {
   return (n) => "data:image/png;base64," + fs.readFileSync(path.join(tmp, `${name}-${n}.png`)).toString("base64")
 }
 
+/** The same on Windows, where the window prints with Edge (here Chrome): pages of a view as pictures. */
+async function printedEdge(name, ref, board) {
+  const f = (p) => (ref ? execFileSync("git", ["show", ref + ":" + p], { cwd: at("../.."), encoding: "utf8", maxBuffer: 1e8 }) : fs.readFileSync(at("../../" + p), "utf8"))
+  const page = await b.newPage(), pdf = path.join(tmp, name + ".pdf")
+  await page.setContent(`<!DOCTYPE html><html data-theme="brain" data-print="board"><meta charset="utf-8">${["setup/ui/themes.css", "setup/ui/app.css", LOOK + "board.css"].map((p) => `<style>${f(p)}</style>`).join("")}<body><div class="shell"><div class="pane"><main id="main"><div class="board-host" id="h"></div></main></div></div></body></html>`)
+  await page.addScriptTag({ content: f(LOOK + "board.js") })
+  await page.evaluate((x) => window.drawBoard(document.getElementById("h"), x, null, {}), board)
+  await settle(page)
+  await page.pdf({ path: pdf, format: "A5", landscape: true, printBackground: true, margin: { top: "10mm", bottom: "10mm", left: "10mm", right: "10mm" } })
+  await page.close()
+  execFileSync(PY, ["-c", "import sys,pypdfium2 as p\nd=p.PdfDocument(sys.argv[1])\nfor i in range(len(d)): d[i].render(scale=2.5).to_pil().save(sys.argv[2]+str(i+1)+'.png')\nprint(len(d))", pdf, path.join(tmp, name + "-")])
+  return (n) => "data:image/png;base64," + fs.readFileSync(path.join(tmp, `${name}-${n}.png`)).toString("base64")
+}
+
 const pictures = {
+  // ---- 310
+  async "drucken-summe"() {
+    const orte = ["Graz", "Linz", "Salzburg", "Innsbruck", "Klagenfurt", "Villach", "Wels"], arten = ["Miete", "Strom", "Reinigung", "Wartung"]
+    const rows = Array.from({ length: 19 }, (_, i) => ({ rechnung: "R-" + (1041 + i), filiale: orte[i % 7], art: arten[i % 4], betrag: 480 + ((i * 377) % 2900) }))
+    const board = { board: 1, title: "Rechnungen Dezember", data: { r: { columns: { rechnung: "text", filiale: "text", art: "text", betrag: "money" }, rows } },
+      layout: [{ type: "table", data: "r", total: ["betrag"] }] }
+    const old = await printedEdge("summe-vorher", "setup-v0.42.20", board), neu = await printedEdge("summe-nachher", "", board)
+    const page = (src, x, y) => `<img src="${src}" style="position:absolute;left:${x}px;top:${y}px;width:560px">`, head = (t, x) => `<div style="position:absolute;left:${x}px;top:20px">${t}</div>`
+    await html("drucken-summe", head("Bisher", 24) + page(old(1), 24, 52) + page(old(2), 24, 466) + head("Neu", 632) + page(neu(1), 632, 52) + page(neu(2), 632, 466), 1216, 890)
+  },
+  async "aufnahme-stoppen"() {
+    const w = await window_({ besprechung: { available: true, ready: true, state: "recording", started: now - 754000, title: "Jour fixe Vertrieb", lines: [{ who: "Ich", at: 12, text: "Guten Morgen, fangen wir mit den Zahlen vom Dezember an." }, { who: "Andere", at: 21, text: "Gern. Wir liegen vier Prozent über dem Plan." }, { who: "Ich", at: 33, text: "Sehr gut. Was ist im Jänner noch offen?" }] } })
+    await w.page.waitForSelector("#meeting-stop")
+    await w.page.evaluate(() => go({ kind: "besprechung" }))
+    await w.page.waitForSelector("#meeting-page-stop")
+    await settle(w.page)
+    await save("aufnahme-stoppen", w.page, { x: 0, y: 0, width: 1180, height: 300 })
+    await w.end()
+  },
   // ---- 309
   async "drucken-mac"() {
     const q = [[32.4, 14], [40.9, 22], [47.6, 19], [55.5, 27]].flatMap(([all, fresh], i) => [{ quartal: "Q" + (i + 1), art: "Volumen", betrag: all * 1e6 }, { quartal: "Q" + (i + 1), art: "Davon neu", betrag: fresh * 1e6 }])

@@ -57,9 +57,9 @@ function meetingSide() {
   if (!m || !m.available) return '';
   var on = isView('besprechung') ? ' on' : '', sub, title = 'Besprechung mitschreiben', lead = tile('mic', 'slate'), extra = '';
   if (m.state === 'recording') {
-    title = 'Aufnahme läuft <span id="meeting-time">' + meetingClock(m) + '</span>';
+    title = 'Aufnahme läuft';
     lead = '<span class="tile t-slate rec">' + icon('mic') + '</span>';
-    sub = 'Mikrofon und Ton des Computers';
+    sub = '<span id="meeting-time">' + meetingClock(m) + '</span>'; // beside »Stoppen« the title has no room for it
     extra = '<button class="btn btn-sm" id="meeting-stop">Stoppen</button>';
   } else if (m.state === 'saving') {
     sub = 'Mitschrift wird erstellt …';

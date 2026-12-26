@@ -215,6 +215,7 @@ test("»Stoppen« of a recording: a redraw between press and release does not sw
         if (where === "page") await page.evaluate(() => go({ kind: "besprechung" }))
         await page.waitForSelector(sel)
         await page.waitForTimeout(800) // the list's parts have come
+        if (where === "left list") assert.deepEqual(await page.evaluate(() => { const e = document.getElementById("meeting-time"), p = e.closest(".item-sub"); return [/^\d+:\d\d$/.test(e.textContent), !!p && p.scrollWidth <= p.clientWidth] }), [true, true], "the time is seen whole")
         const r = await page.locator(sel).boundingBox()
         await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
         await page.mouse.down()
