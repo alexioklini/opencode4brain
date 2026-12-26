@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 309,
+  "serial": 310,
   "channel": "beta",
   "chatFrontend": "eigen",
-  "released": "2026-12-25",
+  "released": "2026-12-26",
   "setup": {
-    "version": "0.42.20",
+    "version": "0.42.21",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.20-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-darwin-arm64",
-        "sha256": "6071862b623523118708a63d8f600159a771fbc3d6d5471cc8a859f004f607b1",
-        "size": 15652720
+        "file": "brain-setup-0.42.21-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-darwin-arm64",
+        "sha256": "8052a47662cd4db99dc953aa1adc82f2242dff2deda212628ed82999bd8ad39a",
+        "size": 15751216
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.20-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-darwin-x64",
-        "sha256": "6436e7449b6044e879be605bc25122a157c621234f2b2a21a5002f2e5b358e68",
-        "size": 16766560
+        "file": "brain-setup-0.42.21-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-darwin-x64",
+        "sha256": "aac6d15ff86fee9a484db23d6bcbe71fb5a18cfe01a9c10a6b11c0a82e00e72c",
+        "size": 16873888
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.20-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-cli-windows-x64.zip",
-        "sha256": "a0794185c815e7c1b9e980d8571f9b3140a60b5e363c53f56ee7c17486632461",
-        "size": 8329340
+        "file": "brain-setup-cli-0.42.21-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-cli-windows-x64.zip",
+        "sha256": "6280a2e8474bdd0ac1f05ff65754ac05f976abcb0cab73b1c2e0e6f4e2716a91",
+        "size": 8433676
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.20-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-cli-windows-arm64.zip",
-        "sha256": "da0cc7b590bed6ebb6febaeafc065326d794bb18570dc1e16e06d18fac14c724",
-        "size": 7773466
+        "file": "brain-setup-cli-0.42.21-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-cli-windows-arm64.zip",
+        "sha256": "80a1a7adc766c97d83aa2d62dd63d63f18e78fbc3603d7cfc2ca9715180511ef",
+        "size": 7877629
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.20-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-app-windows-x64.zip",
-        "sha256": "37b4b9f3a1b57aa621d80d0a6633e68b5f8a8b097b908c4d1e3f4b3bbc4608ce",
-        "size": 8329444
+        "file": "brain-setup-app-0.42.21-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-app-windows-x64.zip",
+        "sha256": "33cc0bc763295167e1155f431cf1ea1465239f063c46fb35c9bebfa15e765c30",
+        "size": 8433530
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.20-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.20/brain-setup-app-windows-arm64.zip",
-        "sha256": "9d7dcc9af2b7c70048d1c7345c5e7991e1f3e3b44948a4005fadbe7d15c4041a",
-        "size": 7774082
+        "file": "brain-setup-app-0.42.21-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-app-windows-arm64.zip",
+        "sha256": "d7b9c39f33a969d5482649ba9e0fcb6839c91955aea0c151a940308ff21f94b0",
+        "size": 7877689
       }
     }
   },
@@ -395,7 +395,7 @@
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.2::path:ansichten",
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.3::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
@@ -441,11 +441,11 @@
         "sha256": "5149a20b97a7fdc8971388ee37cc7d61ece399fa2041c39ac4dc3f902f3d33ab",
         "size": 44385
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.2::path:ansichten": {
-        "file": "opencode-ansichten-1.2.2.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.2/opencode-ansichten-1.2.2.zip",
-        "sha256": "e06c456a7f70d4c98aeb25de690f37108f852aca58c6eac8dadd264a6ae5c769",
-        "size": 62095
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.3::path:ansichten": {
+        "file": "opencode-ansichten-1.2.3.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.2.3/opencode-ansichten-1.2.3.zip",
+        "sha256": "b940f2e1fcd2f8d372d50809099acfb382b84d1ce39d771054a006480c2c7fdf",
+        "size": 62176
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.4.zip",
@@ -592,6 +592,33 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 310,
+      "datum": "2026-12-26",
+      "titel": "Besprechungen und Drucken",
+      "punkte": [
+        {
+          "titel": "Aufnahme stoppen",
+          "text": "Ein Klick auf »Stoppen« konnte ins Leere gehen, und die Aufnahme lief weiter. Jetzt zählt jeder Klick. In der linken Liste siehst du außerdem, wie lange die Aufnahme schon läuft.",
+          "bild": "aufnahme-stoppen.webp",
+          "bildtext": "»Stoppen« gibt es links in der Liste und rechts oben auf der Seite, darunter steht die Mitschrift.",
+          "schritte": [
+            "In der linken Liste oder oben auf der Seite auf »Stoppen« klicken.",
+            "Kurz warten, bis die Mitschrift fertig ist."
+          ]
+        },
+        {
+          "titel": "Summe in langen Tabellen",
+          "text": "Geht eine Tabelle beim Drucken unter Windows über mehrere Seiten, stand die Gesamtsumme am Fuß jeder Seite. Jetzt steht sie einmal nach der letzten Zeile.",
+          "bild": "drucken-summe.webp",
+          "bildtext": "Links bisher, rechts neu: Die Summe steht nur noch am Ende der Tabelle.",
+          "schritte": [
+            "Eine KI-Applikation öffnen und unter »Herunterladen« auf »Als PDF« klicken.",
+            "Im Druckdialog drucken oder als PDF sichern."
+          ]
+        }
+      ]
+    },
     {
       "beta": 309,
       "datum": "2026-12-25",
@@ -1573,34 +1600,25 @@
           "text": "Der Prüfer sieht jetzt alle Quellen der Antwort vollständig, auch Daten aus dem Web. Sein Modell legt die IT je Zugang fest."
         }
       ]
-    },
-    {
-      "beta": 266,
-      "datum": "2026-12-22",
-      "titel": "Antworten mit Quellen",
-      "punkte": [
-        {
-          "titel": "Quellen in jeder Antwort",
-          "text": "Brain Agent nennt bei Zahlen, Daten und Zitaten gleich dahinter, woher sie stammen – mit Datei und Seite. Selbst Ausgerechnetes zeigt er als Rechnung."
-        },
-        {
-          "titel": "Recherche",
-          "text": "Für Recherchen, Berichte und Vergleiche aus deinen Unterlagen ist die Fähigkeit »Recherche mit Belegen« immer an: Werte mit Herkunft, Lücken offen benannt, am Ende ein Quellenverzeichnis – auch in Word, Excel und PowerPoint."
-        },
-        {
-          "titel": "Gründlich prüfen",
-          "text": "Der Prüfer darf sich seine Hilfsdateien ansehen, ohne gesperrt zu werden."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 310,
+      "highlights": [
+        "Eine Aufnahme endet sofort, wenn du auf »Stoppen« klickst.",
+        "Lange Tabellen im Ausdruck: die Summe steht einmal am Ende."
+      ]
+    },
     {
       "von": 309,
       "highlights": [
         "Ausdrucke und PDFs auf dem Mac: jede Karte bleibt ganz auf einer Seite.",
         "Lässt sich eine Datei nicht öffnen, sagt Brain-Agent warum."
-      ]
+      ],
+      "version": 130,
+      "bis": 309,
+      "datum": "2026-12-25"
     },
     {
       "von": 308,
