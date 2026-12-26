@@ -98,7 +98,8 @@
       "kurz": [
         "vor-hex",
         "gui-frage-abbrechen",
-        "gui-mitschreiben"
+        "gui-mitschreiben",
+        "gui-ohne-ton"
       ]
     },
     "loeschen": {
