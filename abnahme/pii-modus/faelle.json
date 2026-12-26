@@ -20,9 +20,8 @@
    "schritte": [
     {"fenster": true},
     {"klicke": "Einstellungen", "linkes": true},
-    {"warte_auf_text": "Kosten", "max_s": 15},
-    {"klicke": "Kosten"},
-    {"rad_bis": "Automatisch schützen", "an": "Kosten"},
+    {"warte_auf_text": "Ist alles richtig eingerichtet", "max_s": 15},
+    {"rad_bis": "Automatisch schützen", "an": "Ist alles richtig eingerichtet"},
     {"pruefe_text": "Ich entscheide", "max_s": 15},
     {"klicke": "Automatisch schützen", "rolle": "Knopf"},
     {"warte": 2},
