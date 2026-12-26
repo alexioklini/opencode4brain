@@ -74,10 +74,12 @@ function meetingSide() {
 }
 
 // meetingOpen: what a click on »Besprechung mitschreiben« does (the left list and the start page's
-// card): ask before recording, else show the running recording or the transcript being made.
+// card): ask before recording, else show the running recording or the transcript being made. Why the
+// last one has no transcript is shown first, once, to whoever was elsewhere then (Beta 311).
 function meetingOpen() {
   var m = state.meeting;
-  if (m.state === 'idle' && m.ready) meetingAsk();
+  if (m.state === 'idle' && m.error && !meetingOpen.seen) go({ kind: 'besprechung' });
+  else if (m.state === 'idle' && m.ready) meetingAsk();
   else if (m.state === 'idle') loadMeeting(false).then(function (now) {
     if (now && now.state === 'idle' && now.ready) meetingAsk();
     else toast('Die Spracherkennung wird noch vorbereitet – bitte etwas später noch einmal.');
@@ -142,6 +144,7 @@ function drawMeetingPage() {
   var el = $('meeting-page');
   if (!el || afterPress(el, drawMeetingPage)) return; // »Stoppen« stays while it is being clicked
   var m = state.meeting || {}, html;
+  meetingOpen.seen = m.state === 'idle' && !!m.error; // on this page it is read
   if (m.state === 'recording') {
     html = pageHead('<span class="rec-dot"></span> Aufnahme läuft', esc(m.title || ''), '<button class="btn btn-primary" id="meeting-page-stop">Stoppen</button>');
   } else if (m.state === 'saving') {

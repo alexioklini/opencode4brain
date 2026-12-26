@@ -277,6 +277,12 @@ test("a recording without a transcript: the page says why until the next one sta
       assert.equal(await page.locator("#meeting-page-start").count(), 1, "a new recording can start")
       await page.evaluate(() => { state.meeting = { available: true, ready: true, state: "recording", started: Date.now() }; drawMeetingPage() })
       assert.equal(await page.locator("#meeting-last").count(), 0)
+      // elsewhere when it ended: the entry shows the reason first, the next click asks to record
+      await page.evaluate((error) => { go({ kind: "home" }); state.meeting = { available: true, ready: true, state: "idle", error }; drawSide() }, error)
+      await page.click("#meeting-item")
+      assert.equal(await page.locator("#meeting-last").textContent(), error)
+      await page.click("#meeting-item")
+      await page.waitForSelector("#meeting-go")
       await page.close()
     }
   } finally { srv.close(); for (const b of all) await b.close() }
