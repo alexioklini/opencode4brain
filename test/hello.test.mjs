@@ -93,6 +93,8 @@ test("the start page greets as the empty chat: picture of the theme, name of hel
   assert.match(home, /data-act-dir/)
   assert.match(home, /homeAreas\(\)/)
   assert.match(home, /areas\.map\(homeCard\)/)
+  assert.match(home, /state\.chats && !chats\.length \? '<nav class="welcome-hints"/) // the cards: before the first chat
+  assert.match(home, /homeStarts\(\)/)
   assert.doesNotMatch(home, /tile\(|Woran arbeiten|display_name/)
   // the name from GET /api/hello (as the chat view), again when the router's person changes
   assert.match(js, /api\('GET', 'hello'\)/)
@@ -177,10 +179,10 @@ test("the cards use the left list's conditions, symbols and pages", () => {
     assert.match(html, new RegExp(`data-go="${a.id}"`))
     assert.match(pane, new RegExp(`'${a.id}'`), a.id)
   }
-  assert.match(js, /if \(meet\) meet\.onclick = meetingOpen;/)
+  assert.match(js, /on\('data-home-meeting', function \(\) \{ meetingOpen\(\); \}\)/)
   assert.match(read("besprechung.js"), /item\.onclick = function \(ev\) \{ if \(!ev\.target\.closest\('#meeting-stop'\)\) meetingOpen\(\); \};/)
   // a later area (Übersetzungen, Besprechung …) draws the start page anew
-  assert.match(js, /drawHome\.areas !== homeAreas\(\)/)
+  assert.match(js, /drawHome\.sig !== homeSig\(\)/)
 })
 
 test("the cards speak to the person: short, no numbers, no names of models or providers", () => {

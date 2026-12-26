@@ -492,13 +492,31 @@ button.hist-row:hover { background: var(--soft); }
 /* the start page: as the empty chat's greeting (hello.js, hello.css, chatview.css .cv-empty) – the
    theme's picture, »Guten Morgen, Anna« in the greeting's font and colour, a quiet line; folder, buttons
    and cards in the theme's tokens. Fades in once (transform/opacity), not with »Bewegung reduzieren«. */
-.welcome { max-width: 880px; margin: 11vh auto 0; padding-bottom: 32px; text-align: center; display: flex; flex-direction: column; align-items: center; animation: welcome-in .8s ease-out both; }
-.welcome .hello-art { margin: 0 0 20px; }
+.welcome { max-width: 880px; margin: 4vh auto 0; padding-bottom: 24px; text-align: center; display: flex; flex-direction: column; align-items: center; animation: welcome-in .8s ease-out both; }
+.welcome .hello-art { margin: 0 0 12px; }
 .welcome-hello { margin: 0; font-family: var(--font-hello); font-size: var(--hello-size); font-weight: var(--hello-weight); letter-spacing: var(--hello-track); line-height: 1.2; color: var(--hello-color); overflow-wrap: anywhere; }
-.welcome-sub { margin: 10px 0 0; font-size: 15.5px; color: var(--muted); }
-.welcome-dir { margin: 18px 0 0; font-size: 13px; color: var(--muted); }
+.welcome-sub { margin: 6px 0 0; font-size: 15.5px; color: var(--muted); }
+.welcome-dir { margin: 8px 0 22px; font-size: 13px; color: var(--muted); }
 .welcome-dir b { color: var(--text); font-weight: 600; }
-.welcome-actions { display: flex; gap: 10px; justify-content: center; margin: 22px 0 36px; flex-wrap: wrap; }
+.welcome-actions { display: flex; gap: 10px; justify-content: center; margin: 18px 0 0; flex-wrap: wrap; }
+/* the two lists: chats to go on with, places for a new one */
+.home-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; width: 100%; text-align: left; align-items: start; }
+.home-lists.one { grid-template-columns: minmax(0, 520px); justify-content: center; margin-bottom: 30px; }
+.home-lists h2 { margin: 0 0 8px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.home-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 5px; }
+.home-row { display: flex; align-items: center; gap: 11px; width: 100%; min-width: 0; padding: 7px 9px; border: 0; background: none; border-radius: calc(var(--r-card) * .7); font: inherit; font-size: 13px; color: var(--muted); text-align: left; cursor: pointer; }
+.home-row:hover { background: var(--hover); }
+.home-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.home-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.home-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-main > span { font-size: 12px; }
+.home-row b { color: var(--text); font-weight: 600; }
+.home-side { flex: none; font-size: 12px; }
+.home-more { padding: 5px 9px 5px 50px; }
+.home-foot { display: flex; gap: 4px; border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+.home-foot .home-row { width: auto; flex: 1; white-space: nowrap; color: var(--text); }
+.home-foot .i { width: 15px; height: 15px; flex: none; }
+@media (max-width: 980px) { .home-lists { grid-template-columns: minmax(0, 1fr); } }
 /* a card for every area (HOME_AREAS in app.js): at most --cols columns (set by the page, rows as even
    as can be), fewer where a card would get narrower than 190px */
 .welcome-hints { --cols: 4; --gap: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(190px, (100% - (var(--cols) - 1) * var(--gap)) / var(--cols)), 1fr)); gap: var(--gap); text-align: left; width: 100%; }

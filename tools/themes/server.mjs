@@ -295,6 +295,7 @@ export function start(ui, port = 0) {
     resolve({
       port: got,
       set: (o) => {
+        if (o.weg) st.weg = o.weg // chats that are gone
         if (o.besprechung) st.besprechung = o.besprechung // the state of a recording (besprechung.go)
         if ("name" in o) st.name = o.name
         if (o.projekte) st.pro = { projekte: [], standard: "", chats: {}, ...structuredClone(o.projekte) }

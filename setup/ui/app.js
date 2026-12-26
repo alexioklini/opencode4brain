@@ -698,7 +698,7 @@ function drawSide() {
   // click that began on one of them still lands (mac-test, Beta 263–265: the first »Neuer Chat« after
   // the window came to the front did nothing – the side was drawn anew between press and release)
   if (list.firstChild && drawSide.last === whole) {
-    if (typeof drawHome === 'function' && drawHome.areas != null && drawHome.areas !== homeAreas().map(function (a) { return a.id; }).join()) redrawHome();
+    if (typeof drawHome === 'function' && drawHome.sig != null && drawHome.sig !== homeSig()) redrawHome();
     return;
   }
   // the open chat was in sight and the list is sorted anew (it works now, or has answered): it stays in
@@ -712,8 +712,8 @@ function drawSide() {
   var open = seen && $('side-chats').querySelector('.chat-item.on');
   if (open && !inSight($('side-chats'), open)) open.scrollIntoView({ block: 'nearest' });
   bindSide();
-  // an area came or went (Besprechung, Übersetzungen, KI-Applikationen load later): the start page's cards follow
-  if (typeof drawHome === 'function' && drawHome.areas != null && drawHome.areas !== homeAreas().map(function (a) { return a.id; }).join()) redrawHome();
+  // an area came or went (Besprechung, Übersetzungen, KI-Applikationen load later), a chat or a project changed: the start page follows
+  if (typeof drawHome === 'function' && drawHome.sig != null && drawHome.sig !== homeSig()) redrawHome();
 }
 
 // Whether the row is wholly visible in its scrolling box.
@@ -1107,36 +1107,101 @@ function homeCard(a) {
     '<span class="welcome-ic">' + icon(a.icon) + '</span><span class="welcome-card-text"><b>' + esc(a.name) + '</b><span>' + esc(a.text) + '</span></span></button>';
 }
 
+// The start page's two lists (operator, 26.12.2026): the chats used last, to go on with, and the places
+// a new chat can start in – the projects (default first, then those used last), the folders used last,
+// any other folder, a new project. Attributes of their own: [data-chat] is the left list's.
+var HOME_CHATS = 6, HOME_PROJECTS = 3, HOME_FOLDERS = 2; // all in sight in a window of usual size
+function homeRow(attr, ic, title, sub, side) {
+  return '<button type="button" class="home-row" ' + attr + '><span class="welcome-ic">' + icon(ic) + '</span>' +
+    '<span class="home-main"><b>' + esc(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</span>' + (side || '') + '</button>';
+}
+function homeChats() {
+  return (state.chats || []).filter(function (c) { return c.title && c.id !== state.fresh; })
+    .sort(function (x, y) { return y.updated - x.updated; }).slice(0, HOME_CHATS);
+}
+function homeChatRow(c) {
+  var p = proById(c.project), sub = c.state === 'waiting' ? '<span class="text-warn">' + esc(c.ask || 'Wartet auf dich') + '</span>'
+    : c.state === 'busy' ? '<span class="text-info">arbeitet …</span>' : esc(p ? p.name : lastPart(c.directory));
+  return homeRow('data-home-chat="' + esc(c.id) + '"', 'chat', chatTitle(c), sub, '<span class="home-side">' + esc(rel(c.updated)) + '</span>');
+}
+function homeProjects() {
+  var used = {};
+  (state.chats || []).forEach(function (c) { if (c.project) used[c.project] = Math.max(used[c.project] || 0, c.updated); });
+  return (state.projects || []).slice().sort(function (x, y) {
+    return (y.id === state.defProject) - (x.id === state.defProject) || (used[y.id] || 0) - (used[x.id] || 0) || x.name.localeCompare(y.name, 'de');
+  });
+}
+// one project more than fits is shown itself instead of »1 weiteres«
+function homeShown(pros) { return pros.length <= HOME_PROJECTS + 1 ? pros.length : HOME_PROJECTS; }
+function homeStarts() {
+  var pros = homeProjects(), shown = homeShown(pros), more = pros.length - shown;
+  return pros.slice(0, shown).map(function (p) {
+    var n = (state.chats || []).filter(function (c) { return c.project === p.id; }).length;
+    return homeRow('data-home-pro="' + esc(p.id) + '"', 'project', p.name, esc(p.beschreibung || (n ? proCount(n) : 'Noch keine Chats')),
+      p.id === state.defProject ? '<span class="pill pill-muted">Standard</span>' : '');
+  }).join('') + (more > 0 ? '<button type="button" class="home-row home-more" data-home-pros>' + more + ' weitere Projekte …</button>' : '') +
+    outsideFolders().slice(0, HOME_FOLDERS).map(function (d) { return homeRow('data-home-dir="' + esc(d) + '"', 'folder', lastPart(d), esc(shortPath(d))); }).join('');
+}
+// all the lists and cards depend on, in one text: another one, and the page is drawn anew (drawSide)
+function homeSig() {
+  return homeAreas().map(function (a) { return a.id; }).join() + '|' + newChatPlace() + '|' + homeChats().map(homeChatRow).join('') + '|' + homeStarts();
+}
+
 // The start page: the greeting of the empty chat (hello.js, hello.css) – the theme's picture,
-// »Guten Morgen, Anna« (the name of hello.go, as in the chat) and a quiet line –, then the folder,
-// the two buttons and a card for every area (HOME_AREAS).
+// »Guten Morgen, Anna« (the name of hello.go, as in the chat) and a quiet line –, »Neuer Chat« where
+// new chats begin, and the two lists. Before the first chat there is nothing to go on with: a card for
+// every area (HOME_AREAS) shows what there is; later the left list is enough for that.
 function homePage() {
-  var h = window.brainHello, g = h.greeting(new Date().getHours(), helloState.name, 'home'), areas = homeAreas();
-  drawHome.areas = areas.map(function (a) { return a.id; }).join();
+  var h = window.brainHello, g = h.greeting(new Date().getHours(), helloState.name, 'home'), areas = homeAreas(), chats = homeChats();
+  drawHome.sig = homeSig();
   return '<div class="welcome"><div class="hello-art" aria-hidden="true" data-look="' + esc(lookNow()) + '">' + h.art(lookNow()) + '</div>' +
     '<h1 class="welcome-hello">' + esc(g.title) + '</h1><p class="welcome-sub">' + esc(g.sub) + '</p>' +
+    '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button></div>' +
     '<p class="welcome-dir">' + (proById(state.defProject) ? 'Projekt: <b>' + esc(newChatPlace()) : 'Ordner: <b>' + esc(shortPath(state.dir || state.home))) + '</b></p>' +
-    '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
-    '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
-    '<nav class="welcome-hints" aria-label="Bereiche" style="--cols:' + homeCols(areas.length) + '">' + areas.map(homeCard).join('') + '</nav></div>';
+    '<div class="home-lists' + (chats.length ? '' : ' one') + '">' +
+    (chats.length ? '<section aria-label="Weitermachen"><h2>Weitermachen</h2><div class="home-list">' + chats.map(homeChatRow).join('') + '</div></section>' : '') +
+    '<section aria-label="Neuer Chat in"><h2>Neuer Chat in …</h2><div class="home-list">' + homeStarts() +
+    '<div class="home-foot"><button type="button" class="home-row" data-act-dir>' + icon('folder-plus') + 'Anderer Ordner …</button>' +
+    '<button type="button" class="home-row" data-home-newpro>' + icon('plus') + 'Neues Projekt …</button></div></div></section></div>' +
+    (state.chats && !chats.length ? '<nav class="welcome-hints" aria-label="Bereiche" style="--cols:' + homeCols(areas.length) + '">' + areas.map(homeCard).join('') + '</nav>' : '') + '</div>';
+}
+function bindHome(main) {
+  var on = function (sel, act) {
+    main.querySelectorAll('[' + sel + ']').forEach(function (b) { b.onclick = function () { act(b.getAttribute(sel), b); }; });
+  };
+  on('data-home-meeting', function () { meetingOpen(); });
+  on('data-home-chat', function (id) { go({ kind: 'chat', id: id }); });
+  on('data-home-pro', function (id) { newChat(id); });
+  on('data-home-dir', function (d) { setDir(d); newChat(''); });
+  on('data-home-newpro', function () { proEdit({}); });
+  on('data-home-pros', function (_, b) {
+    var pros = homeProjects();
+    popup(b, [{ head: 'Neuer Chat im Projekt …' }].concat(pros.slice(homeShown(pros)).map(function (p) {
+      return { label: p.name, icon: 'project', act: function () { newChat(p.id); } };
+    })));
+  });
 }
 // drawn anew (a new state, the name, the agents loaded …): the picture moving already stays (as long as
 // the theme is the same), and the fade-in goes on where it was instead of starting again
 function drawHome() {
   var main = $('main'), old = main.querySelector('.welcome'), oldArt = old && old.querySelector('.hello-art');
   if (!old) drawHome.at = Date.now();
+  var at = old && old.contains(document.activeElement) ? Array.prototype.indexOf.call(old.querySelectorAll('button'), document.activeElement) : -1;
   main.innerHTML = homePage();
   var now = main.querySelector('.welcome'), art = now.querySelector('.hello-art');
   if (old) now.style.animationDelay = -(Date.now() - (drawHome.at || 0)) + 'ms';
   if (oldArt && oldArt.getAttribute('data-look') === art.getAttribute('data-look')) art.replaceWith(oldArt);
   bindPage();
-  var meet = main.querySelector('[data-home-meeting]');
-  if (meet) meet.onclick = meetingOpen;
+  bindHome(main);
+  if (at >= 0 && now.querySelectorAll('button')[at]) now.querySelectorAll('button')[at].focus({ preventScroll: true });
 }
 // the columns of the cards: rows as even as can be (5 or 6 cards in threes, 7 or 8 in fours); a narrow
 // window takes fewer (app.css)
 function homeCols(n) { return n <= 4 ? Math.max(n, 2) : n <= 6 ? 3 : 4; }
-function redrawHome() { if (!$('main').classList.contains('hidden') && $('main').querySelector('.welcome')) drawHome(); }
+function redrawHome() {
+  if ($('main').classList.contains('hidden') || !$('main').querySelector('.welcome') || afterPress($('main'), redrawHome)) return;
+  if (!$('popup')) drawHome(); // a menu open on the page keeps its place; the next drawing of the list asks again
+}
 // a new hour (»Guten Tag« → »Guten Abend«) and a new theme (also one the service sends late)
 setInterval(function () {
   var t = $('main').querySelector('.welcome-hello');

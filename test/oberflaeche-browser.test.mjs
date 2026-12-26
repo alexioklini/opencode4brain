@@ -198,6 +198,62 @@ test("printed: the cards of a view stand in a block, not in a flex column that W
   } finally { srv.close(); for (const b of all) await b.close() }
 })
 
+test("the start page: go on with a chat, start one in a project or a folder, a new project (operator, 26.12.2026)", async (t) => {
+  const all = await browsers()
+  if (!all.length) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui"))
+  const five = ["Kreditabteilung", "Quartalsbericht", "Vorstand", "Revision", "Marketing <b>"].map((name, i) => ({ id: "p" + (i + 1), name }))
+  const pro = (projekte) => ({ projekte, standard: "p1", chats: { ses_a1: "p2", ses_a2: "p1", ses_a4: "p3" } })
+  try {
+    for (const b of all) {
+      srv.set({ projekte: pro(five), weg: [] })
+      const page = await b.newPage({ viewport: { width: 1180, height: 760 } }), started = [], errors = []
+      page.on("pageerror", (e) => errors.push(e.message))
+      await page.route("**/api/chat/new", (r) => { started.push(r.request().postDataJSON()); return r.fulfill({ status: 500, json: { error: "nur gezählt" } }) })
+      await page.goto(`http://127.0.0.1:${srv.port}/`)
+      await page.waitForSelector("[data-home-chat]")
+      const attr = (a) => page.locator(`[${a}]`).evaluateAll((l, a) => l.map((e) => e.getAttribute(a)), a)
+      assert.deepEqual(await attr("data-home-chat"), ["ses_a1", "ses_a2", "ses_a3", "ses_a4"], "used last first")
+      assert.deepEqual(await attr("data-home-pro"), ["p1", "p2", "p3"], "the default project, then those used last")
+      assert.equal(await page.locator(".welcome-card").count(), 0)
+      const low = await page.locator("[data-home-newpro]").boundingBox()
+      assert.ok(low.y + low.height <= 760, "all in sight without scrolling")
+      const click = async (sel) => { const n = started.length; await page.locator(sel).first().click(); for (let i = 0; i < 40 && started.length === n; i++) await page.waitForTimeout(50); await page.waitForTimeout(100); return started[n] }
+      assert.equal((await click('[data-home-pro="p2"]')).project, "p2")
+      await page.locator("[data-home-pros]").click()
+      assert.deepEqual((await page.locator("#popup button").allTextContents()).map((x) => x.trim()), ["Marketing <b>", "Revision"])
+      await page.keyboard.press("Escape")
+      const dir = await page.locator("[data-home-dir]").first().getAttribute("data-home-dir"), got = await click("[data-home-dir]")
+      assert.deepEqual([got.dir, got.project], [dir, ""], "in this folder, without a project")
+      // a chat that comes up shows at once; a press going on is not lost to the redraw
+      const r = await page.locator('[data-home-pro="p3"]').boundingBox(), n = started.length
+      await page.mouse.move(r.x + 60, r.y + r.height / 2)
+      await page.mouse.down()
+      await page.evaluate(() => { state.chats.unshift({ id: "ses_neu", title: "Ganz neu", updated: Date.now(), state: "idle" }); drawSide() })
+      await page.mouse.up()
+      await page.waitForTimeout(300)
+      assert.equal(started.length, n + 1); assert.equal(started[n].project, "p3")
+      assert.equal((await attr("data-home-chat"))[0], "ses_neu")
+      await page.locator('[data-home-chat="ses_a3"]').click()
+      assert.deepEqual(await page.evaluate(() => [state.view.kind, state.view.id]), ["chat", "ses_a3"])
+      await page.evaluate(() => go({ kind: "home" }))
+      await page.locator("[data-home-newpro]").click()
+      assert.equal(await page.evaluate(() => state.view.kind), "projekt")
+      await page.close()
+      // before the first chat: the cards, and the places to start in
+      srv.set({ projekte: pro(five.slice(0, 4)), weg: ["ses_a1", "ses_a2", "ses_a3", "ses_a4"] })
+      const first = await b.newPage()
+      await first.goto(`http://127.0.0.1:${srv.port}/`)
+      await first.waitForSelector(".welcome-card")
+      assert.equal(await first.locator("[data-home-chat]").count(), 0)
+      assert.equal(await first.locator("[data-home-pro]").count(), 4, "the fourth itself, not »1 weiteres«")
+      assert.equal(await first.locator("[data-home-pros]").count(), 0)
+      await first.close()
+      assert.deepEqual(errors, [])
+    }
+  } finally { srv.close(); for (const b of all) await b.close() }
+})
 test("a recording without a transcript: the page says why until the next one starts", async (t) => {
   const all = await browsers()
   if (!all.length) return t.skip("no browser")
