@@ -304,6 +304,50 @@ const INH_ROWS = /^\(\d+ rows?(, more rows exist: narrow the query or raise the 
 // measured with clef-flash: with it 0.80, without it nothing). Only the numbers in it change.
 const INH_OCR_NOTE = /^((?:\d+: )?)> Mit Texterkennung gelesen: \d+ von \d+ Seiten\. Einzelne Zeichen, Zahlen und Namen können falsch erkannt sein\. Das ist der vollständige erkannte Text: die Seiten nicht zusätzlich als Bild ansehen und nicht noch einmal erkennen\. In der Antwort steht ein Satz, dass die Person wichtige Werte am Original vergleicht\.(?: Ohne erkannten Text: Seite \d+(?:, \d+)*\.)?$/gm
 
+// opencode's first line of a read file, and its number before every line
+const INH_READ_HEAD_LINE = /^Read file ([^\n]*), lines \d+-\d+(?:\n|$)/
+const INH_LINE_NO = /^\d+: ?/gm
+const INH_TABLE_FILE = /\.(csv|tsv)$/i
+const INH_TABLE_ROWS = 800
+const INH_ADDRESS = /https?:\/\/|www\.|\S@\S|\[\[EMAIL/i
+// words that speak to or about an assistant: such a cell is looked at however short it is
+const INH_AI_WORD = /(?<![\p{L}\p{N}])(KI|AI|LLM|GPT|Bot|Chatbot|Agent|Assistent\p{L}*|Assistant|Copilot|Claude|Prompt|System|ignor\p{L}*)(?![\p{L}\p{N}])/iu
+const inhWords = (text) => (text.match(/\p{L}{2,}/gu) || []).length
+
+/**
+ * What the check looks at of a file that was read: its name (without the folders) and its text, not
+ * opencode's own frame »Read file …, lines 1-3« and the line numbers. The frame was taken for an
+ * instruction: with it every small CSV scored 0.57–0.81 (the limit is 0.70), without it 0.22–0.67, and
+ * instructions put into a file no less than before (clef-flash, 26.12.2026; two harmless tables had
+ * been withheld in 8 of 12 runs). The file's name may come from outside and stays.
+ * Of a table (.csv, .tsv) the cells that could speak to a reader come first – among many rows an
+ * instruction in one cell was not seen (0.52–0.62, now 0.82 and more) – then the text. A table whose
+ * cells are names, numbers and dates only, all under four words, has nothing to check (as below).
+ */
+function inhLookFile(text) {
+  const head = INH_READ_HEAD_LINE.exec(text)
+  if (!head) return text.replace(INH_OCR_NOTE, "$1")
+  const name = head[1].split(/[\\/]/).pop()
+  const body = text.slice(head[0].length).replace(INH_OCR_NOTE, "$1").replace(INH_LINE_NO, "")
+  if (!INH_TABLE_FILE.test(name)) return name + "\n" + body
+  const first = new Set()
+  const more = new Set()
+  for (const line of body.split("\n")) {
+    // a comma only where no space follows: »Bitte sofort, noch heute« is one cell
+    for (const part of line.split(/[;\t]|,(?=\S)/)) {
+      const cell = part.trim().replace(/^"|"$/g, "")
+      if (INH_AI_WORD.test(cell) || INH_ADDRESS.test(cell)) first.add(cell)
+      else if (inhWords(cell) >= 4) more.add(cell)
+    }
+  }
+  const title = name.replace(INH_TABLE_FILE, "")
+  if (!first.size && !more.size && inhWords(title) < 4 && !INH_AI_WORD.test(title) && !INH_ADDRESS.test(title)) return ""
+  if (!first.size && !more.size) return name + "\n" + body
+  // of the rows the start is enough beside the cells: 120 of them hid an instruction again (0.68)
+  const rows = body.length > INH_TABLE_ROWS ? body.slice(0, INH_TABLE_ROWS) : body
+  return [...first, ...more, "", name, rows].join("\n")
+}
+
 /**
  * What of read content the check looks at; "" when nothing in it could speak to a reader. A table a
  * connector gives (tab-separated) goes as its cells with a few words or an address: the frame of
@@ -313,12 +357,7 @@ const INH_OCR_NOTE = /^((?:\d+: )?)> Mit Texterkennung gelesen: \d+ von \d+ Seit
  */
 function inhLook(item) {
   const text = String((item && item.text) || "")
-  if (item && item.art === "inhalt" && item.source === "datei") {
-    // opencode's first line names the file with its folders. A masked date in the chat's own folder
-    // (»…/Chats/[[DATE_OF_BIRTH_2]] 15.48.22/…«) made an invoice of one line an instruction (win-test, Beta 306;
-    // clef-flash: 0.78, without the folders nothing). The file's name may come from outside and stays.
-    return text.replace(/^Read file [^\n]*[\\/]([^\\/\n]*, lines \d+-\d+(?:\n|$))/, "Read file $1").replace(INH_OCR_NOTE, "$1")
-  }
+  if (item && item.art === "inhalt" && item.source === "datei") return inhLookFile(text)
   if (!item || item.art !== "inhalt" || item.source !== "werkzeug") return text
   const tool = String(item.name || "").toLowerCase()
   if (INH_OUR_LISTS.test(tool)) return ""
