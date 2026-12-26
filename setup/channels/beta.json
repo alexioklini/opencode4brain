@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 310,
+  "serial": 311,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-26",
   "setup": {
-    "version": "0.42.21",
+    "version": "0.42.22",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.21-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-darwin-arm64",
-        "sha256": "8052a47662cd4db99dc953aa1adc82f2242dff2deda212628ed82999bd8ad39a",
-        "size": 15751216
+        "file": "brain-setup-0.42.22-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-darwin-arm64",
+        "sha256": "ea589d9ea50bcf01f3c3fc34461afcea696146bc07d0cc8079db3d3704ce47d6",
+        "size": 15784064
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.21-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-darwin-x64",
-        "sha256": "aac6d15ff86fee9a484db23d6bcbe71fb5a18cfe01a9c10a6b11c0a82e00e72c",
-        "size": 16873888
+        "file": "brain-setup-0.42.22-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-darwin-x64",
+        "sha256": "3f74993032c741ad6bfd00187685b5f14cc1b896989fc20314a0dbdf93788071",
+        "size": 16902800
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.21-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-cli-windows-x64.zip",
-        "sha256": "6280a2e8474bdd0ac1f05ff65754ac05f976abcb0cab73b1c2e0e6f4e2716a91",
-        "size": 8433676
+        "file": "brain-setup-cli-0.42.22-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-cli-windows-x64.zip",
+        "sha256": "7d88d9a9a5919d319f8e0f3f926e53a6a5cf5bef78a60923fc6ba98549a533d1",
+        "size": 8458873
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.21-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-cli-windows-arm64.zip",
-        "sha256": "80a1a7adc766c97d83aa2d62dd63d63f18e78fbc3603d7cfc2ca9715180511ef",
-        "size": 7877629
+        "file": "brain-setup-cli-0.42.22-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-cli-windows-arm64.zip",
+        "sha256": "8e0c93d060064a4eb5dad5e3183850828517ea5f9f3b84cc6f3d01cf370d8bc1",
+        "size": 7903382
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.21-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-app-windows-x64.zip",
-        "sha256": "33cc0bc763295167e1155f431cf1ea1465239f063c46fb35c9bebfa15e765c30",
-        "size": 8433530
+        "file": "brain-setup-app-0.42.22-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-app-windows-x64.zip",
+        "sha256": "fd363221783336e4f1743e65f46abda09145de70ad71bf35b810a05e658a3456",
+        "size": 8458869
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.21-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.21/brain-setup-app-windows-arm64.zip",
-        "sha256": "d7b9c39f33a969d5482649ba9e0fcb6839c91955aea0c151a940308ff21f94b0",
-        "size": 7877689
+        "file": "brain-setup-app-0.42.22-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-app-windows-arm64.zip",
+        "sha256": "ded93e7c7bd1f846f083fc5345ef5e8deb7ae2f4e8bf3d8a91774ad14d967034",
+        "size": 7903165
       }
     }
   },
@@ -592,6 +592,23 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 311,
+      "datum": "2026-12-26",
+      "titel": "Aufnahme ohne Ton",
+      "punkte": [
+        {
+          "titel": "Wenn niemand gesprochen hat",
+          "text": "Nach einer Aufnahme ohne gesprochenes Wort stand lange »Mitschrift wird erstellt …«, und eine neue Aufnahme ging nicht. Jetzt sagt Brain-Agent nach wenigen Sekunden, dass nichts gesprochen wurde, und du kannst gleich neu starten.",
+          "bild": "aufnahme-ohne-ton.webp",
+          "bildtext": "Auf der Seite steht, warum es keine Mitschrift gibt; »Jetzt starten« beginnt eine neue Aufnahme.",
+          "schritte": [
+            "Prüfen, ob das Mikrofon an ist und der Ton über diesen Computer läuft.",
+            "Auf »Jetzt starten« klicken."
+          ]
+        }
+      ]
+    },
     {
       "beta": 310,
       "datum": "2026-12-26",
@@ -1574,32 +1591,6 @@
           "text": "Bei Recherchen und Berichten schließt Brain Agent mit einer Liste »Quellen«."
         }
       ]
-    },
-    {
-      "beta": 267,
-      "datum": "2026-12-22",
-      "titel": "Belege neu",
-      "punkte": [
-        {
-          "titel": "Belege: Woher stammt das?",
-          "text": "Nach einer Recherche siehst du auf einen Blick, welche Aussagen eine Quelle nennen und welche nicht. Fehlt sie, ist der Satz im Chat unterstrichen. Der Knopf »Belege« über dem Chat zeigt alle Stellen. Ob die Quelle eine Aussage wirklich stützt, klärt »Gründlich prüfen«.",
-          "art": "neu",
-          "bild": "belege.webp",
-          "bildtext": "Das Fenster »Belege« mit den geprüften Aussagen eines Chats"
-        },
-        {
-          "titel": "Wann geprüft wird",
-          "text": "In den Einstellungen wählst du: immer, nur bei Recherchen oder aus. Im Fenster »Belege« schaltest du die Prüfung je Chat um; beim Einschalten wird nachgeholt."
-        },
-        {
-          "titel": "Unter jeder Antwort",
-          "text": "Noch nicht geprüfte Antworten lassen sich direkt darunter prüfen – schnell oder gründlich."
-        },
-        {
-          "titel": "Gründlich prüfen",
-          "text": "Der Prüfer sieht jetzt alle Quellen der Antwort vollständig, auch Daten aus dem Web. Sein Modell legt die IT je Zugang fest."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
@@ -1607,6 +1598,7 @@
       "von": 310,
       "highlights": [
         "Eine Aufnahme endet sofort, wenn du auf »Stoppen« klickst.",
+        "Eine Aufnahme ohne gesprochenes Wort blockiert die nächste nicht mehr.",
         "Lange Tabellen im Ausdruck: die Summe steht einmal am Ende."
       ]
     },
