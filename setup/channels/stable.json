@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 131,
+  "serial": 132,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-26",
   "setup": {
-    "version": "0.42.22",
+    "version": "0.42.23",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.22-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-darwin-arm64",
-        "sha256": "ea589d9ea50bcf01f3c3fc34461afcea696146bc07d0cc8079db3d3704ce47d6",
-        "size": 15784064
+        "file": "brain-setup-0.42.23-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.23/brain-setup-darwin-arm64",
+        "sha256": "796644669675f8546ef9f60344a5660a0e2a239b268916660de993a7c671fa75",
+        "size": 15915392
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.22-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-darwin-x64",
-        "sha256": "3f74993032c741ad6bfd00187685b5f14cc1b896989fc20314a0dbdf93788071",
-        "size": 16902800
+        "file": "brain-setup-0.42.23-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.23/brain-setup-darwin-x64",
+        "sha256": "a5979ee7605b1f09b236e5548a66c5ee868d22fe0cdf7004da8241f0ab8fe00a",
+        "size": 17039024
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.22-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-cli-windows-x64.zip",
-        "sha256": "7d88d9a9a5919d319f8e0f3f926e53a6a5cf5bef78a60923fc6ba98549a533d1",
-        "size": 8458873
+        "file": "brain-setup-cli-0.42.23-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.23/brain-setup-cli-windows-x64.zip",
+        "sha256": "e5f1e1ca467cce2ea8966bf038f1eddec5902b8121ed752049d236e1618dd05e",
+        "size": 8582058
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.22-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-cli-windows-arm64.zip",
-        "sha256": "8e0c93d060064a4eb5dad5e3183850828517ea5f9f3b84cc6f3d01cf370d8bc1",
-        "size": 7903382
+        "file": "brain-setup-cli-0.42.23-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.23/brain-setup-cli-windows-arm64.zip",
+        "sha256": "59e9c2ab8bbd55ce5c4a0b76a209c3b054b4891fe26ad49c5333edb8eb74f73a",
+        "size": 8027517
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.22-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-app-windows-x64.zip",
-        "sha256": "fd363221783336e4f1743e65f46abda09145de70ad71bf35b810a05e658a3456",
-        "size": 8458869
+        "file": "brain-setup-app-0.42.23-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.23/brain-setup-app-windows-x64.zip",
+        "sha256": "1658fb17849067460cb25a684385f1f5ce0bbec786fc13f6a9d9940b0d691864",
+        "size": 8582045
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.22-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.22/brain-setup-app-windows-arm64.zip",
-        "sha256": "ded93e7c7bd1f846f083fc5345ef5e8deb7ae2f4e8bf3d8a91774ad14d967034",
-        "size": 7903165
+        "file": "brain-setup-app-0.42.23-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.23/brain-setup-app-windows-arm64.zip",
+        "sha256": "86371dcb014d94abf4f7564627d969d08eed3ec03b7d7cd1e2b54542fdf8e1ed",
+        "size": 8027457
       }
     }
   },
@@ -396,7 +396,7 @@
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.5::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.2.3::path:ansichten",
-      "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
+      "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.5::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen",
       "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.3::path:mail-kalender"
     ],
@@ -447,11 +447,11 @@
         "sha256": "b940f2e1fcd2f8d372d50809099acfb382b84d1ce39d771054a006480c2c7fdf",
         "size": 62176
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren": {
-        "file": "opencode-konnektoren-1.0.4.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/konnektoren-v1.0.4/opencode-konnektoren-1.0.4.zip",
-        "sha256": "d56bf7858f1f54fbdeb14a441ba1ffe23c7012504e4b2ffccf03e4f8bd6a467b",
-        "size": 32189
+      "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.5::path:konnektoren": {
+        "file": "opencode-konnektoren-1.0.5.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/konnektoren-v1.0.5/opencode-konnektoren-1.0.5.zip",
+        "sha256": "dcbe3172df04e492d4a3bd892570ff14f72a11190d242dbad80ea59563b74d6e",
+        "size": 32227
       },
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.17::path:uebersetzungen": {
         "file": "opencode-uebersetzungen-1.0.17.zip",
@@ -592,6 +592,39 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 312,
+      "datum": "2026-12-26",
+      "titel": "Neue Startseite",
+      "punkte": [
+        {
+          "titel": "Gleich weitermachen",
+          "text": "Die Startseite zeigt deine letzten Chats. Daneben beginnst du einen neuen Chat direkt in einem Projekt oder Ordner oder legst ein neues Projekt an.",
+          "art": "neu",
+          "bild": "startseite.webp",
+          "bildtext": "Links die letzten Chats, rechts Projekte und Ordner für einen neuen Chat.",
+          "schritte": [
+            "Oben links auf »Brain-Agent« klicken, das führt zur Startseite.",
+            "Links einen Chat wählen und weiterschreiben, oder rechts ein Projekt oder einen Ordner für einen neuen Chat.",
+            "»Anderer Ordner …« und »Neues Projekt …« stehen darunter."
+          ]
+        },
+        {
+          "titel": "Skills und Konnektoren in den Einstellungen",
+          "text": "Beide sind aus der linken Liste in die Einstellungen gezogen. Über dem Chat wählst du wie bisher aus, was dabei ist.",
+          "bild": "einstellungen-skills.webp",
+          "bildtext": "Skills und Konnektoren stehen in den Einstellungen gleich oben.",
+          "schritte": [
+            "Links unten auf »Einstellungen« klicken.",
+            "»Skills« oder »Konnektoren« öffnen."
+          ]
+        },
+        {
+          "titel": "Besprechungen",
+          "text": "Nach einer Aufnahme erscheint kein fremdes Feld mehr oben rechts. Gab es keine Mitschrift, zeigt »Besprechung mitschreiben« beim nächsten Klick den Grund."
+        }
+      ]
+    },
     {
       "beta": 311,
       "datum": "2026-12-26",
@@ -1576,24 +1609,19 @@
           "text": "Nachgeholte Prüfungen kennen die gelesenen Quellen der Antwort."
         }
       ]
-    },
-    {
-      "beta": 268,
-      "datum": "2026-12-22",
-      "titel": "Belege prüfen",
-      "punkte": [
-        {
-          "titel": "Belege prüfen unter der Antwort",
-          "text": "Der Knopf unter einer noch nicht geprüften Antwort und das Nachholen beim Einschalten funktionieren."
-        },
-        {
-          "titel": "Recherchen",
-          "text": "Bei Recherchen und Berichten schließt Brain Agent mit einer Liste »Quellen«."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 312,
+      "highlights": [
+        "Startseite: letzte Chats weiterführen oder gleich im richtigen Projekt beginnen.",
+        "Skills und Konnektoren stehen jetzt in den Einstellungen."
+      ],
+      "version": 132,
+      "bis": 312,
+      "datum": "2026-12-26"
+    },
     {
       "von": 310,
       "highlights": [
@@ -1848,5 +1876,5 @@
       ]
     }
   ],
-  "beta": 311
+  "beta": 312
 }
