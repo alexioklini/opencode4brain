@@ -419,6 +419,11 @@ Eine Aufnahme, in der niemand spricht, legt Hex nach der Umschrift in den Papier
 Aufnahme wurde nichts gesprochen erkannt.« (`awaitMeeting`; bis setup 0.42.21 wartete sie 30 Minuten und
 nahm so lange keine neue Aufnahme an).
 
+Nach jeder fertigen Mitschrift zeigt Hex oben rechts ein eigenes Feld (»Transkript kopieren«, 15 s, unter dem
+Mauszeiger ohne Ende); eine Einstellung dagegen hat es nicht. Darum beendet die App Hex, sobald sie die
+Mitschrift gelesen hat (`hex quit`, ohne `--force`), und startet es gleich wieder (`hexFresh`, seit setup
+0.42.23); bis es bereit ist, zeigt der Eintrag „wird vorbereitet …“.
+
 Selbst-Updates von Hex lassen sich ohne Administratorrechte nicht abschalten (die Richtlinie
 `HKCU\Software\Policies\Anomaly\Hex` verweigert Windows dem Nutzer, unter macOS bräuchte sie ein
 Profil). Neue Versionen kommen über das Manifest; was Hex selbst nachlädt, ist offen (docs/plan-hex.md).

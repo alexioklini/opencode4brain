@@ -145,6 +145,23 @@ async function printedEdge(name, ref, board) {
 }
 
 const pictures = {
+  // ---- 312
+  async "startseite"() {
+    const w = await window_({ projekte: { projekte: [{ id: "prj_t", name: "Kreditabteilung" }, { id: "prj_k", name: "Quartalsbericht", beschreibung: "Zahlen und Texte für den Bericht" }, { id: "prj_v", name: "Vorstand" }, { id: "prj_r", name: "Revision" }, { id: "prj_m", name: "Marketing" }], standard: "prj_t", chats: { ses_a1: "prj_k", ses_a2: "prj_t", ses_a4: "prj_v" } } })
+    await w.page.evaluate(() => go({ kind: "home" }))
+    await w.page.waitForSelector("[data-home-chat]")
+    await w.page.waitForTimeout(1500)
+    await save("startseite", w.page, { x: 0, y: 0, width: 1180, height: 700 })
+    await w.end()
+  },
+  async "einstellungen-skills"() {
+    const w = await window_({ skills: ["Dokumente gestalten", "Infografik", "Mail und Kalender", "Office-Dateien", "Tiefenrecherche"] })
+    await w.page.click('#side-foot [data-go="settings"]')
+    await w.page.waitForSelector("#faeh-card")
+    await settle(w.page)
+    await save("einstellungen-skills", w.page, { x: 0, y: 0, width: 1180, height: 320 })
+    await w.end()
+  },
   // ---- 311
   async "aufnahme-ohne-ton"() {
     const w = await window_({ besprechung: { available: true, ready: true, state: "idle", error: "In der Aufnahme wurde nichts gesprochen erkannt." } })

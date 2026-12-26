@@ -99,3 +99,14 @@ func TestAwaitMeeting(t *testing.T) {
 		}
 	}
 }
+
+// After a meeting Hex is started anew, once, and only when the old one has ended.
+func TestStartAgain(t *testing.T) {
+	for _, c := range []struct{ after, tries, starts int }{{0, 5, 1}, {3, 5, 1}, {9, 5, 0}} {
+		asked, starts := 0, 0
+		ok := startAgain(c.tries, func() {}, func() bool { asked++; return asked > c.after }, func() error { starts++; return nil })
+		if starts != c.starts || ok != (c.starts == 1) {
+			t.Errorf("ended after %d of %d: started %d times, %v", c.after, c.tries, starts, ok)
+		}
+	}
+}

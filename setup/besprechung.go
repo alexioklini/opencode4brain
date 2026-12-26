@@ -254,6 +254,30 @@ func (a *appServer) meetingAction(w http.ResponseWriter, path, dir string) {
 	}
 }
 
+// hexFresh restarts Hex once a transcript has been read: after every meeting it shows a panel of its own
+// over all windows (»Copy transcript«, 15 s, for ever under the pointer; both VMs, Beta 311) and has no
+// setting against it. Without --force: Hex refuses while it still works, and then it stays as it is.
+func (e *env) hexFresh() {
+	if err := e.hexCall(15*time.Second, nil, "quit"); err != nil {
+		return
+	}
+	startAgain(20, func() { time.Sleep(500 * time.Millisecond) }, func() bool {
+		_, err := e.hexStatus()
+		return errors.Is(err, errHexNotRunning)
+	}, e.hexStart)
+}
+
+// startAgain waits until the old one has ended, then starts once; keepHex does it should this fail.
+func startAgain(tries int, pause func(), ended func() bool, start func() error) bool {
+	for ; tries > 0; tries-- {
+		if ended() {
+			return start() == nil
+		}
+		pause()
+	}
+	return false
+}
+
 // meetingGone: Hex's list does not hold the recording. Hex moves one in which nobody spoke to the
 // Trash at the end of its transcription.
 const meetingGone = "gone"
@@ -303,6 +327,9 @@ func (a *appServer) meetingFinish() {
 		return err == nil && st.Meeting.State == "idle"
 	})
 	lines := e.meetingLines(id)
+	if status == "complete" {
+		go e.hexFresh()
+	}
 	if len(lines) == 0 {
 		msg := "In der Aufnahme wurde nichts gesprochen erkannt."
 		if status != "complete" && status != meetingGone {
