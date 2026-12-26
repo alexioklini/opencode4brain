@@ -100,13 +100,25 @@ func TestAwaitMeeting(t *testing.T) {
 	}
 }
 
-// After a meeting Hex is started anew, once, and only when the old one has ended.
+// After a meeting Hex is started anew once the old one has ended, and again when the new one did not
+// come up (win-test, Beta 312).
 func TestStartAgain(t *testing.T) {
-	for _, c := range []struct{ after, tries, starts int }{{0, 5, 1}, {3, 5, 1}, {9, 5, 0}} {
-		asked, starts := 0, 0
-		ok := startAgain(c.tries, func() {}, func() bool { asked++; return asked > c.after }, func() error { starts++; return nil })
-		if starts != c.starts || ok != (c.starts == 1) {
-			t.Errorf("ended after %d of %d: started %d times, %v", c.after, c.tries, starts, ok)
+	// what answers at each look: o the old Hex, - nothing, n the new one
+	for name, c := range map[string]struct {
+		looks  string
+		starts int
+		ok     bool
+	}{
+		"ends, comes up":           {"oo-n", 1, true},
+		"comes up slowly":          {"o----n", 1, true},
+		"the first start was lost": {"o------n", 2, true},
+		"the old one stays":        {"oooooooo", 0, false},
+		"never comes up":           {"-----------", 3, false},
+	} {
+		n, starts := 0, 0
+		ok := startAgain(len(c.looks), func() { n++ }, func() bool { return c.looks[n] == '-' }, func() error { starts++; return nil })
+		if starts != c.starts || ok != c.ok {
+			t.Errorf("%s: started %d times, %v; want %d, %v", name, starts, ok, c.starts, c.ok)
 		}
 	}
 }

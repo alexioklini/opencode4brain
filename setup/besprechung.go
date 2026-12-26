@@ -261,17 +261,27 @@ func (e *env) hexFresh() {
 	if err := e.hexCall(15*time.Second, nil, "quit"); err != nil {
 		return
 	}
-	startAgain(20, func() { time.Sleep(500 * time.Millisecond) }, func() bool {
+	startAgain(30, func() { time.Sleep(500 * time.Millisecond) }, func() bool {
 		_, err := e.hexStatus()
 		return errors.Is(err, errHexNotRunning)
 	}, e.hexStart)
 }
 
-// startAgain waits until the old one has ended, then starts once; keepHex does it should this fail.
+// startAgain waits until the old one has ended, starts, and looks whether the new one is there: started
+// while the old one was still going, it ended itself at once, and only keepHex brought it back up to 20 s
+// later (win-test, 2 of 7, Beta 312). It is given 4 pauses to come up before the next start.
 func startAgain(tries int, pause func(), ended func() bool, start func() error) bool {
+	started, wait := false, 0
 	for ; tries > 0; tries-- {
-		if ended() {
-			return start() == nil
+		if !ended() {
+			if started {
+				return true
+			}
+		} else if wait--; wait <= 0 {
+			if start() != nil {
+				return false
+			}
+			started, wait = true, 5
 		}
 		pause()
 	}

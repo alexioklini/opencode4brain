@@ -1138,7 +1138,8 @@ function homeStarts() {
     return homeRow('data-home-pro="' + esc(p.id) + '"', 'project', p.name, esc(p.beschreibung || (n ? proCount(n) : 'Noch keine Chats')),
       p.id === state.defProject ? '<span class="pill pill-muted">Standard</span>' : '');
   }).join('') + (more > 0 ? '<button type="button" class="home-row home-more" data-home-pros>' + more + ' weitere Projekte …</button>' : '') +
-    outsideFolders().slice(0, HOME_FOLDERS).map(function (d) { return homeRow('data-home-dir="' + esc(d) + '"', 'folder', lastPart(d), esc(shortPath(d))); }).join('');
+    // a project's own folder stands above already, as the project (Beta 312)
+    outsideFolders().filter(function (d) { return !pros.some(function (p) { return p.ordner && p.ordner.toLowerCase() === d.toLowerCase(); }); }).slice(0, HOME_FOLDERS).map(function (d) { return homeRow('data-home-dir="' + esc(d) + '"', 'folder', lastPart(d), esc(shortPath(d))); }).join('');
 }
 // all the lists and cards depend on, in one text: another one, and the page is drawn anew (drawSide)
 function homeSig() {

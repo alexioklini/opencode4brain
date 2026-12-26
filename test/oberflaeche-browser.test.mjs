@@ -210,7 +210,7 @@ test("the start page: go on with a chat, start one in a project or a folder, a n
   if (!all.length) return t.skip("no browser")
   const { start } = await import("../tools/themes/server.mjs")
   const srv = await start(at("../setup/ui"))
-  const five = ["Kreditabteilung", "Quartalsbericht", "Vorstand", "Revision", "Marketing <b>"].map((name, i) => ({ id: "p" + (i + 1), name }))
+  const five = ["Kreditabteilung", "Quartalsbericht", "Vorstand", "Revision", "Marketing <b>"].map((name, i) => ({ id: "p" + (i + 1), name, ordner: i === 2 ? "/Users/x/Projekte/Kredite" : "" }))
   const pro = (projekte) => ({ projekte, standard: "p1", chats: { ses_a1: "p2", ses_a2: "p1", ses_a4: "p3" } })
   try {
     for (const b of all) {
@@ -231,6 +231,7 @@ test("the start page: go on with a chat, start one in a project or a folder, a n
       await page.locator("[data-home-pros]").click()
       assert.deepEqual((await page.locator("#popup button").allTextContents()).map((x) => x.trim()), ["Marketing <b>", "Revision"])
       await page.keyboard.press("Escape")
+      assert.ok(!(await attr("data-home-dir")).includes("/Users/x/Projekte/Kredite"), "a project's folder is not listed again")
       const dir = await page.locator("[data-home-dir]").first().getAttribute("data-home-dir"), got = await click("[data-home-dir]")
       assert.deepEqual([got.dir, got.project], [dir, ""], "in this folder, without a project")
       // a chat that comes up shows at once; a press going on is not lost to the redraw
