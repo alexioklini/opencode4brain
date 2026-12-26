@@ -1,0 +1,39 @@
+{
+  "hinweis": "Modellvergleich Lyric, Rhapsody, Ballad (Auftrag des Betreibers, 2026-12-26): nur mit »--vergleich <modell>« (lib/modellwahl.py). Jeder Fall läuft mit jedem Modell gleich: dieselben Schritte, dieselbe Prüfung. gremium fehlt: dort berät Rhapsody mit, sobald der Chat ein anderes Modell hat. Ergebnisse unter modellvergleich-<modell>, nie in der Abnahme.",
+  "laeufe_je_vm": {
+    "alltag": 2,
+    "komplex": 3
+  },
+  "alltag": [
+    "skills-wissen/wissen-kartentausch-rhapsody",
+    "skills-wissen/wissen-notfallplan-pdf-rhapsody",
+    "skills-wissen/wissen-ueberblick-rhapsody",
+    "skills-wissen/office-excel-konditionen-rhapsody",
+    "skills-wissen/office-word-termin-aendern-rhapsody",
+    "skills-wissen/dokument-merkblatt-word-rhapsody",
+    "skills-wissen/erklaeren-dispo-rhapsody",
+    "skills-wissen/wissen-aus-rhapsody",
+    "skills-wissen/wissen-dazu-im-chat-rhapsody",
+    "skills-wissen/wissen-weg-im-chat-rhapsody",
+    "skills-wissen/skill-aus-von-anfang-rhapsody",
+    "skills-wissen/skill-dazu-im-chat-rhapsody",
+    "skills-wissen/skill-weg-im-chat-rhapsody",
+    "skills-wissen/skill-auf-anfrage-rhapsody",
+    "skills-wissen/kombi-beides-dazu-im-chat-rhapsody",
+    "skills-wissen/infografik-prozess-rhapsody",
+    "skills-wissen/kombi-excel-infografik-rhapsody"
+  ],
+  "komplex": [
+    "skills-wissen/kombi-wissen-erklaeren-html-rhapsody",
+    "skills-wissen/kombi-wissen-dokument-word-rhapsody",
+    "skills-wissen/kombi-wissen-excel-vergleich-rhapsody",
+    "belege/knopf-gruendlich",
+    "belege/bericht-viele",
+    "belege/recherche-datei",
+    "ansichten/gui-kundengespraech-rhapsody",
+    "ansichten/chat-portfolio-dashboard-rhapsody",
+    "ansichten/chat-csv-chaos-rhapsody",
+    "ansichten/chat-python-zinsen-rhapsody",
+    "tiefenrecherche/tiefe-kompakt"
+  ]
+}

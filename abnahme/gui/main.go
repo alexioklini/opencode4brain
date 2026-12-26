@@ -526,6 +526,7 @@ func ocrFold(s string) string {
 
 type driver struct {
 	planned  int    // the cases of the area on this platform: the run's total on the router from its first case
+	compare  string // the comparison of models (--vergleich): lyric, rhapsody, ballad
 	suite    string // "<area>-kurz" in the short acceptance (--kurz), else "" (the area's full suite)
 	o        osm
 	plat     string
@@ -1964,7 +1965,7 @@ func (d *driver) run() int {
 	err := d.guestRun("--vorbereite", d.area+"/"+d.id)
 	steps = d.c.Steps // the guest may have chosen another model
 	// the run on the router belongs to the serial the guest just named
-	d.rep.start(d.reportArea(), d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial, d.planned)
+	d.rep.start(d.reportArea(), d.reportCase(), d.c.Title, d.o.vm, d.plat, d.channel, d.serial, d.planned)
 	if err != nil {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
 		return d.finish()
@@ -2033,7 +2034,9 @@ func (d *driver) run() int {
 	d.say("Schritt %d/%d: im Gast prüfen (Ergebnis des Auftrags, Aufräumen, Diagnose)", d.n, d.total)
 	check := []string{"--pruefe", d.area + "/" + d.id}
 	if d.suite != "" {
-		check = append(check, "--kurz") // the guest attaches its files to the case of the short suite
+		if d.compare == "" {
+			check = append(check, "--kurz") // the guest attaches its files to the case of the short suite
+		}
 	}
 	if d.rep.started() {
 		check = append(check, "--bericht") // the guest adds its files to this case (gast/…)
@@ -2176,6 +2179,7 @@ func run(argv []string, out io.Writer) int {
 	gOut := fl.String("gast-aus", "", "result folder in the guest (default: the shared folder abn-aus)")
 	faelle := fl.String("faelle", "", "a folder with the cases instead of the built-in ones (development)")
 	kurz := fl.Bool("kurz", false, "the case runs in the short acceptance before a release: it reports to the suite <area>-kurz")
+	vergleich := fl.String("vergleich", "", "the comparison of models only (vergleich.json): lyric, rhapsody or ballad; reports to modellvergleich-<model>")
 	berichtOrdner := fl.String("bericht", os.Getenv("ABNAHME_BERICHT_ORDNER"),
 		"send the case to the router (page »Tests«): folder with llmrouter.url, llmrouter.key and nutzer.key of the VM's test user")
 	if err := fl.Parse(argv); err != nil {
@@ -2221,6 +2225,11 @@ func run(argv []string, out io.Writer) int {
 	if c.Plat != "both" && c.Plat != *plat {
 		fmt.Fprintf(out, "ERGEBNIS: ok – übersprungen: nur für %s\n", c.Plat)
 		return 0
+	}
+	compared := vergleichList(files)
+	if *vergleich != "" && (*kurz || !slices.Contains([]string{"lyric", "rhapsody", "ballad"}, *vergleich) || !slices.Contains(compared, *fall)) {
+		fmt.Fprintln(out, "ERGEBNIS: FEHLER – --vergleich lyric|rhapsody|ballad nur mit einem Fall aus vergleich.json und ohne --kurz")
+		return 1
 	}
 	dir := filepath.Join(*aus, area, id)
 	os.RemoveAll(dir)
@@ -2273,6 +2282,16 @@ func run(argv []string, out io.Writer) int {
 			d.planned++
 		}
 	}
+	if *vergleich != "" {
+		d.compare, d.suite, d.planned = *vergleich, "modellvergleich-"+*vergleich, len(compared)
+		inner := d.guest
+		d.guest = func(args ...string) []string {
+			if !slices.Contains([]string{"--vorbereite", "--warte", "--pruefe"}, args[0]) {
+				return inner(args...) // --zeigen, --vorn: no case
+			}
+			return inner(append(slices.Clone(args), "--vergleich", *vergleich)...)
+		}
+	}
 	if os.Getenv("ABNAHME_GUI_SCHNELL") != "" { // the self-test
 		d.poll, d.pause, d.lookup = 20*time.Millisecond, 10*time.Millisecond, 500*time.Millisecond
 	}
@@ -2307,6 +2326,28 @@ func (d *driver) reportArea() string {
 		return d.suite
 	}
 	return d.area
+}
+
+// reportCase: the case's name on the router – in the comparison of models without »-rhapsody«, which the
+// ID says whatever model ran (lib/modellwahl.py fallname).
+func (d *driver) reportCase() string {
+	if d.compare != "" {
+		return strings.TrimSuffix(d.id, "-rhapsody")
+	}
+	return d.id
+}
+
+// vergleichList: the cases of the comparison of models (vergleich.json).
+func vergleichList(files fs.FS) []string {
+	raw, err := fs.ReadFile(files, "vergleich.json")
+	if err != nil {
+		return nil
+	}
+	var v struct{ Alltag, Komplex []string }
+	if json.Unmarshal(raw, &v) != nil {
+		return nil
+	}
+	return append(v.Alltag, v.Komplex...)
 }
 
 // shortList: the cases of an area's short acceptance (bereiche.json »kurz«).
