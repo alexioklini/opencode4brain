@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -147,6 +149,40 @@ func TestGUIModelTheGuestChose(t *testing.T) {
 	c := caseDef{ID: "x-rhapsody", Title: "X (Rhapsody)", Args: map[string]any{"modell": "rhapsody-4.1"}}.withModel("rhapsody-4.1", "Rhapsody", "lyric-4", "Lyric")
 	if c.ID != "x-rhapsody" || c.Title != "X (Lyric)" || c.Args["modell"] != "lyric-4" {
 		t.Errorf("%+v", c)
+	}
+}
+
+// --vergleich reaches the guest with every call for the case, not with --zeigen; only cases of vergleich.json.
+func TestGUIComparisonOfModels(t *testing.T) {
+	st := screens()
+	st.Screens["start"] = append(st.Screens["start"], textBox{Text: "Ballad", X: 900, Y: 800, Width: 60, Height: 20})
+	st.Model = "Modellwechsel: rhapsody-4.1 Rhapsody -> ballad-4 Ballad"
+	cases := `{"faelle": [{"id": "x-rhapsody", "title": "X (Rhapsody)", "platforms": "both", "limit_s": 60, "expected": "", "code": "gui", "pruefe": "p",
+	  "args": {"modell": "rhapsody-4.1"}, "schritte": [{"modell": "Rhapsody"}]}]}`
+	dir, state := setup(t, st, cases)
+	args := []string{"--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/x-rhapsody", "--vergleich", "ballad"}
+	if out, code := drive(t, dir, args...); code != 1 || !strings.Contains(out, "vergleich.json") {
+		t.Fatalf("a case outside the list ran: %d\n%s", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "faelle", "vergleich.json"), []byte(`{"alltag": ["uebersetzungen/x-rhapsody"], "komplex": []}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := drive(t, dir, args...)
+	if code != 0 || !strings.Contains(out, "schon gewählt: Ballad") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	for _, c := range calls(t, state) {
+		if !strings.Contains(c, "abnahme.py") {
+			continue
+		}
+		forCase := strings.Contains(c, "--vorbereite") || strings.Contains(c, "--pruefe") || strings.Contains(c, "--warte")
+		if strings.Contains(c, "--vergleich") != forCase {
+			t.Error(c)
+		}
+	}
+	d := &driver{id: "x-rhapsody", compare: "ballad", suite: "modellvergleich-ballad"}
+	if d.reportCase() != "x" || d.reportArea() != "modellvergleich-ballad" {
+		t.Error(d.reportCase(), d.reportArea())
 	}
 }
 

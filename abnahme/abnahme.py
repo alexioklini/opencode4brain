@@ -10,6 +10,7 @@
                       [--ohne fenster,pii]            skip cases that need these (no window, …)
     python abnahme.py --aufraeumen [--aus DIR]        before a run: everything of the VM's test user
                                                       goes (lib/aufraeumen.py); exit 3 = wrong user
+                      [--vergleich lyric]             the comparison of models only (vergleich.json)
     --bericht                                         each case also goes to the router while it runs
                                                       (lines, result, files; lib/bericht.py)
 
@@ -24,6 +25,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+import modellwahl  # noqa: E402
 import runner  # noqa: E402
 
 
@@ -52,11 +54,20 @@ def main(argv=None):
     p.add_argument("--kurz", action="store_true",
                    help="the short acceptance before a release (bereiche.json »kurz«, about 1 h a VM): --liste/--alle only its cases; "
                         "with --fall/--vorbereite/--pruefe the case reports to the suite <area>-kurz")
+    p.add_argument("--vergleich", default="", choices=[""] + list(modellwahl.VERGLEICH),
+                   help="the comparison of models only (vergleich.json): the case runs with this model and reports to modellvergleich-<model>")
     p.add_argument("--bericht", action="store_true",
                    help="send each case to the router while it runs (page »Tests«; lib/bericht.py, also ABNAHME_BERICHT=1)")
     a = p.parse_args(argv)
     if a.bericht:
         os.environ["ABNAHME_BERICHT"] = "1"
+    os.environ.pop("ABNAHME_VERGLEICH", None)
+    if a.vergleich:
+        os.environ["ABNAHME_VERGLEICH"] = a.vergleich
+        named = a.fall or a.vorbereite or a.pruefe or a.warte
+        if a.kurz or named not in modellwahl.vergleichsfaelle():
+            print("ERGEBNIS: FEHLER – --vergleich nur mit einem Fall aus vergleich.json und ohne --kurz (%s)" % (named or "kein Fall"))
+            return 1
     if a.kurz:
         os.environ["ABNAHME_KURZ"] = "1"  # the reporter sends to the suite <area>-kurz
     out = a.aus or os.path.join(tempfile.gettempdir(), "abnahme")

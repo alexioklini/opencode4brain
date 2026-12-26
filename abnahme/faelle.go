@@ -4,5 +4,5 @@ package abnahme
 
 import "embed"
 
-//go:embed bereiche.json */faelle.json */daten/bank.json
+//go:embed bereiche.json vergleich.json */faelle.json */daten/bank.json
 var Files embed.FS

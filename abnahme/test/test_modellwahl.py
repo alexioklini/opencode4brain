@@ -1,6 +1,7 @@
 """lib/modellwahl.py: Lyric in the tests, Rhapsody only for complex cases and never in its expensive hours."""
 import calendar
 import glob
+import importlib.util
 import io
 import json
 import os
@@ -156,6 +157,117 @@ class Sources(unittest.TestCase):
                 rep = mock.Mock()
                 chatfall.sources_unchanged(rep, os.path.join(tmp, "arbeit"), os.path.join(tmp, "vorlage"), ["x.docx"], changes)
                 self.assertEqual(rep.check.call_args[0][3], ok)
+
+
+class Comparison(unittest.TestCase):
+    """--vergleich: every case of vergleich.json with each of the three models, everything else unchanged."""
+
+    def on(self, key):
+        return mock.patch.dict(os.environ, {"ABNAHME_VERGLEICH": key})
+
+    def listed(self):
+        for name in W.vergleichsfaelle():
+            area, _, id = name.partition("/")
+            yield area, next(c for c in runner.load_area(area)[0] if c["id"] == id)
+
+    def test_the_operators_cases(self):
+        names = W.vergleichsfaelle()
+        self.assertEqual((len(names), len(set(names))), (28, 28))
+        self.assertNotIn("tiefenrecherche/gremium", names)
+
+    def test_title_click_expected_model_change_together_the_check_stays(self):
+        for area, c in self.listed():
+            seen = {}
+            for key, (model, name) in W.VERGLEICH.items():
+                with self.on(key):
+                    x = W.jetzt(c, utc("2026-12-28 05:00:00"))
+                self.assertEqual((x["id"], x["pruefe"], x.get("limit_s"), W.modell_von(x)), (c["id"], c["pruefe"], c.get("limit_s"), model), c["id"])
+                self.assertIn("(%s)" % name, x["title"])
+                clicks = [s["modell"] for s in x["schritte"] if "modell" in s]
+                self.assertEqual(clicks, [] if "app_modell" in x["args"] else [name], c["id"])
+                flat = json.dumps({k: v for k, v in x.items() if k != "id"}, ensure_ascii=False)
+                seen[key] = flat.replace(model, "<ID>").replace("(%s)" % name, "(<M>)")
+                self.assertEqual([s for s in x["schritte"] if "nachricht" in s], [s for s in c["schritte"] if "nachricht" in s], c["id"])
+                self.assertEqual(x["args"].get("nachrichten"), c["args"].get("nachrichten"), c["id"])
+            self.assertEqual(len(c["schritte"]), len(json.loads(seen["ballad"])["schritte"]))
+
+    def test_without_the_switch_the_acceptance_is_as_before(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ABNAHME_VERGLEICH", None)
+            self.assertIs(W.jetzt(COMPLEX, utc("2026-12-28 05:00:00")), COMPLEX)
+            self.assertEqual(W.fallname("x-rhapsody"), "x-rhapsody")
+            import bericht
+            self.assertEqual(bericht.suite("belege"), "belege")
+            W.sichere(None, None, None, COMPLEX, None)  # touches nothing
+
+    def test_expensive_hours(self):
+        dear = utc("2026-12-28 07:00:00")
+        for key, held in (("lyric", False), ("rhapsody", True), ("ballad", False)):
+            with self.on(key):
+                self.assertEqual(bool(W.gesperrt(COMPLEX, dear)), held, key)
+                self.assertEqual(W.modell_von(W.jetzt(COMPLEX, dear)), W.VERGLEICH[key][0])
+
+    def test_suites_no_acceptance_counts(self):
+        import bericht
+        with open(os.path.join(ROOT, "bereiche.json"), encoding="utf-8") as f:
+            areas = json.load(f)["bereiche"]
+        for key in W.VERGLEICH:
+            with self.on(key), mock.patch.dict(os.environ, {"ABNAHME_KURZ": "1"}):
+                name = bericht.suite("belege")
+                self.assertEqual((name, bericht.planned_here(name)), ("modellvergleich-" + key, 28))
+                self.assertFalse(name in areas or name.endswith("-kurz"))
+                self.assertEqual(W.fallname("x-rhapsody"), "x")
+
+    def test_unknown_model_and_foreign_case(self):
+        with self.on("saga"), self.assertRaises(ValueError):
+            W.vergleich()
+        with self.assertRaises(ValueError):
+            W.umstellen({"id": "x", "args": {"modell": "canto-4"}}, "lyric")
+        spec = importlib.util.spec_from_file_location("abnahme_main", os.path.join(ROOT, "abnahme.py"))
+        abnahme = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(abnahme)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ), redirect_stdout(out):
+            self.assertEqual(abnahme.main(["--vorbereite", "tiefenrecherche/gremium", "--vergleich", "lyric"]), 1)
+        self.assertIn("vergleich.json", out.getvalue())
+
+    def test_sessions_files_and_the_model_that_answered(self):
+        for used, ok in ((["ballad-4"], True), (["ballad-4", "lyric-4"], False), ([], False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                work = os.path.join(tmp, "arbeit")
+                os.makedirs(work)
+                with open(os.path.join(work, "bericht.docx"), "w") as f:
+                    f.write("x")
+
+                class M:
+                    @staticmethod
+                    def work():
+                        return work
+
+                    @staticmethod
+                    def oc(method, path, body=None):
+                        if "parentID=null" in path:
+                            return [{"id": "ses_1", "t": 100}, {"id": "ses_alt", "t": 1}] if "archived=false" in path else []
+                        if "parentID=ses_1" in path:
+                            return [{"id": "ses_kind", "t": 120}]
+                        return {"location": {"directory": work}}
+                    listed = staticmethod(lambda x: x)
+                    one = staticmethod(lambda x: x)
+                    msg_time = staticmethod(lambda s, k: s["t"])
+                    messages = staticmethod(lambda sid: [{"id": sid}])
+                    turns = staticmethod(lambda sid: [{"assistant": [{"m": x} for x in (["lyric-4"] if sid == "ses_kind" else used)]}])
+                    model_of = staticmethod(lambda m: m["m"])
+                    tool_calls = staticmethod(lambda t: [{"kurz": "shell {}", "failed": True, "why": "exit 1"}])
+                    answer_text = staticmethod(lambda t: "Umsatz 4,35")
+                rep = mock.Mock()
+                with self.on("ballad"), mock.patch.dict(os.environ, {"ABNAHME_GAST_ORDNER": os.path.join(tmp, "abn")}):
+                    W.sichere(M, None, rep, COMPLEX, {"t0": 50})
+                self.assertEqual((rep.check.call_args[0][0], rep.check.call_args[0][3]), ("Modell der Antworten", ok))
+                out = os.path.join(tmp, "abn-vergleich", "ballad", "x")
+                self.assertTrue(os.path.exists(os.path.join(out, "dateien", "0", "bericht.docx")))
+                with open(os.path.join(out, "lauf.json"), encoding="utf-8") as f:
+                    run = json.load(f)
+                self.assertEqual([(s["sitzung"], s["fehlversuche"]) for s in run["sitzungen"]], [("ses_1", 1), ("ses_kind", 1)])
 
 
 class Shipped(unittest.TestCase):

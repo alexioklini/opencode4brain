@@ -688,6 +688,8 @@ def prepare_gui(area, case, module, out):
 
 def _as_prepared(area, case, out):
     """The case with the model --vorbereite chose for it (lib/modellwahl.py)."""
+    if modellwahl.vergleich():
+        return modellwahl.umstellen(case, modellwahl.vergleich())
     return modellwahl.mit(case, _json(_state_file(out, area, case["id"])).get("modell"))
 
 
@@ -721,6 +723,7 @@ def check_gui(area, case, module, out):
     except Exception as error:
         rep.fail("%s: %s%s" % (type(error).__name__, error, where(error)), "app")
     finally:
+        modellwahl.sichere(module, app, rep, case, prev)  # only with --vergleich
         rep.phase("Aufräumen")
         try:
             getattr(module, "nachher", lambda *a: None)(app, rep, case, prev.get("settings"))
