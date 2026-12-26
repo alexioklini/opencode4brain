@@ -231,6 +231,19 @@ def p_abbrechen(app, rep, fall, job):
     return {}
 
 
+def p_ohne_ton(app, rep, fall, job):
+    """Hex keeps no recording without a spoken word (keep_or_discard): the app must notice and be free
+    again, not wait half an hour for a transcript that never comes (beta 310)."""
+    v = view(app)
+    rep.check("Aufnahme", "zu Ende (idle)", v.get("state") or "?", v.get("state") == "idle", component="app")
+    want = "In der Aufnahme wurde nichts gesprochen erkannt."
+    rep.check("Hinweis", want, v.get("error") or "keiner", v.get("error") == want, component="app")
+    new = [m.get("id") for m in meetings() if m.get("id") not in (job or {}).get("before", [])]
+    rep.check("Neue Besprechung in Hex", "keine", ", ".join(new) or "keine", not new, component="app")
+    rep.check("Neuer Chat", "keiner", ", ".join((job or {}).get("chats") or []) or "keiner", not (job or {}).get("chats"), component="app")
+    return {}
+
+
 def p_mitschrift(app, rep, fall, job):
     job = job or {}
     new = [m for m in meetings() if m.get("id") not in job.get("before", [])]

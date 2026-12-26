@@ -12,5 +12,13 @@
    "schritte": [{"fenster": true}, {"klicke": "Besprechung mitschreiben", "linkes": true}, {"warte_auf_text": "Sind alle Teilnehmenden informiert", "max_s": 10},
                 {"klicke": "alle sind informiert", "rolle": "Knopf"}, {"warte_auf_text": "Aufnahme läuft", "max_s": 20}, {"screenshot": "aufnahme"},
                 {"warte_antwort": 1}, {"pruefe_text": "Andere", "max_s": 20}, {"screenshot": "zeilen"},
-                {"klicke": "Stoppen", "rolle": "Knopf", "rechtes": true}, {"warte_antwort": 2}, {"warte": 2}, {"screenshot": "chat"}]}
+                {"klicke": "Stoppen", "rolle": "Knopf", "rechtes": true}, {"warte_antwort": 2}, {"warte": 2}, {"screenshot": "chat"}]},
+  {"id": "gui-ohne-ton", "title": "Fenster: Aufnahme, in der niemand spricht: Hinweis binnen 60 s, danach geht sofort eine neue", "platforms": "both", "requires": ["host"], "limit_s": 180,
+   "expected": "Aufnahme von 8 s ohne Ton; nach »Stoppen« binnen 60 s »In der Aufnahme wurde nichts gesprochen erkannt.«, kein Chat, keine Besprechung in Hex; gleich danach startet eine neue Aufnahme, auch sie endet binnen 60 s mit dem Hinweis", "code": "gui", "pruefe": "p_ohne_ton",
+   "schritte": [{"fenster": true}, {"klicke": "Besprechung mitschreiben", "linkes": true}, {"warte_auf_text": "Sind alle Teilnehmenden informiert", "max_s": 10},
+                {"klicke": "alle sind informiert", "rolle": "Knopf"}, {"warte_auf_text": "Aufnahme läuft", "max_s": 20}, {"warte": 8}, {"screenshot": "aufnahme"},
+                {"klicke": "Stoppen", "rolle": "Knopf", "rechtes": true}, {"warte_auf_text": "nichts gesprochen erkannt", "max_s": 60}, {"screenshot": "hinweis"},
+                {"klicke": "Besprechung mitschreiben", "linkes": true}, {"warte_auf_text": "Sind alle Teilnehmenden informiert", "max_s": 10},
+                {"klicke": "alle sind informiert", "rolle": "Knopf"}, {"warte_auf_text": "Aufnahme läuft", "max_s": 20}, {"warte": 8}, {"screenshot": "zweite-aufnahme"},
+                {"klicke": "Stoppen", "rolle": "Knopf", "rechtes": true}, {"warte_auf_text": "nichts gesprochen erkannt", "max_s": 60}, {"screenshot": "zweiter-hinweis"}]}
 ]}
