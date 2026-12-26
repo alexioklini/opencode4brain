@@ -143,6 +143,7 @@ Welche Stufe ein Text bekommt:
 | Namen mit Buchstaben außerhalb des Deutschen (`Martina Schubertová`, `Đorđević`, `Øster`, `Šimon Dvořák`) werden ganz erkannt und gedeckt, auch wenn `á` als `a` + Akzentzeichen (U+0301) kommt, wie macOS oft schickt; ein Fund endet nie mitten im Wort, vor einem Platzhalter bleibt kein Buchstabe stehen (Dienst 1.11.1; vorher `[Martina Schubertov]á`). Die Prüfansicht zeigt solche Namen ganz und schneidet kein Emoji und kein Akzentzeichen ab (Plugin 0.32.2). Ein als `\ud83d\ude00` maskiertes Emoji (JSON aus Python) bricht die Erkennung nicht mehr ab (Dienst 1.11.1) | – |
 | Vornamen vor einem Namen gehören dazu: `Hans Peter Wimmer` wird ganz gedeckt (vorher nur `Peter Wimmer`, `Hans` ging an das Modell), ebenso `Maria Theresia Huber`, `Karl-Heinz Gruber`, `Anna-Lena Berger`; nur bekannte Vornamen, nur über Leerzeichen (nicht über Satzzeichen oder Zeilenende), Rollen, Monate und Grüße davor bleiben draußen (`Termin Peter Wimmer` → `Peter Wimmer`) (Dienst 1.11.2) | – |
 | Kurze Aufforderungen am Satzanfang sind kein Name: `Schreib mir …`, `Lies den Bericht`, `Lösch das` bleiben lesbar (vorher ging das Wort als Platzhalter an das Modell); nur allein am Satz- oder Zeilenanfang und vor einem Wort, das zu einer Aufforderung passt. `Lösch hat angerufen`, `Frau Lösch`, `Kontakt: Lösch, …` werden weiter gedeckt (Dienst 1.11.3) | – |
+| Kurze deutsche Fragen werden als Deutsch gelesen: `Was steht in der Kundenmappe?`, `Um was geht es in der Wissenssammlung?` bleiben lesbar (vorher hielt der Dienst sie wegen `was` und `in` für Englisch und lange Hauptwörter darin für Namen); Namen in solchen Fragen (`Was will Huber von uns?`) werden jetzt sicherer erkannt (Dienst 1.11.4) | – |
 | Bekannte Person auch unter Kurz- und Langformen des Vornamens gedeckt: `Alexander Klinsky` → `Alex Klinsky`, `Klinsky, Alex`, `Sascha Klinsky` (Dienst 1.10.3) | – |
 | Name mit abgekürztem Vornamen (`A. Klinsky`, `Klinsky A.`, `Huber, M.`) wird erkannt – nicht nach Abkürzungen wie `z. B.`, nicht in Gliederungen (`A. Einleitung`, `Anlage A.`) (Dienst 1.10.2) | – |
 | Fehlermeldung eines Werkzeugs | schnell |
@@ -2687,6 +2688,14 @@ nicht geprüft. Eigene Texte des TAMBAS- und des OnBase-Konnektors (Leitfaden, L
 Stichwörter und Workflows, Fehlermeldungen) werden nicht geprüft; Daten daraus und Dokumenttexte schon. Gemessen mit
 Clef Flash (erfundene Texte): leere Tabellen vorher 0,72–0,81 (Fehlalarm), eine Anweisung in einem Dokumenttitel vorher 0,21 und
 0,39 (übersehen), allein geprüft 0,69 und 0,94.
+
+**Inhaltsprüfung bei gelesenen Dateien (ab Plugin 0.36.50, `inhLookFile`).** Geprüft werden der Name der Datei (ohne Ordner) und ihr
+Text, nicht die Zeile `Read file …, lines 1-3` und die Zeilennummern von opencode. Mit diesem Rahmen lagen kleine CSV-Tabellen bei
+0,57–0,81 (Schwelle 0,70); zwei harmlose wurden im Modellvergleich am 26.12.2026 zurückgehalten. Bei Tabellen (`.csv`, `.tsv`) stehen
+die Zellen vorn, die jemanden ansprechen könnten: zuerst solche mit einem Wort für den Assistenten oder einer Adresse, dann solche ab
+vier Wörtern, danach der Anfang der Zeilen. Enthält eine Tabelle nur Namen, Zahlen und Daten, wird sie nicht geprüft. Gemessen mit Clef
+Flash (erfundene Texte): harmlose Tabellen höchstens 0,62, Anweisungen in einer Zelle 0,72–0,97 (vorher 0,52–0,97, vier von neun unter
+der Schwelle). Bekannte Lücke wie bisher: Ausgaben von Shell-Befehlen (`cat`) werden nicht geprüft.
 
 **Selbst gezeichnete Bilder (ab Plugin 0.36.30, `selfDrawn` in `src/server.js`).** Die Rückfrage »Das Bild … geht ungeschwärzt an …«
 entfällt nur, wenn alles zutrifft: Neben dem PNG liegt ein gleichnamiges SVG, das die Schreibwerkzeuge dieses Chats angelegt haben und

@@ -2,6 +2,12 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen: ohne art; wo etwas zu sehen ist, ebenfalls mit bild und bildtext (eigene Karte), sonst ein kurzer Satz in der Liste darunter. bildtext steht unter dem Bild: beschreiben, was man sieht. Neben jedem Bild möglichst schritte (2–4, wo klicke ich) und beispiel (ein Satz zum Ausprobieren im Chat). build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 313,
+      "highlights": [
+        "Harmlose Tabellen werden beim Lesen nicht mehr zurückgehalten."
+      ]
+    },
+    {
       "von": 312,
       "highlights": [
         "Startseite: letzte Chats weiterführen oder gleich im richtigen Projekt beginnen.",
@@ -266,6 +272,25 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 313,
+      "datum": "2026-12-26",
+      "titel": "Tabellen lesen",
+      "punkte": [
+        {
+          "titel": "Tabellen ohne unnötige Rückfrage",
+          "text": "Kleine CSV-Tabellen wurden manchmal zurückgehalten, obwohl nichts Verdächtiges darin stand. Das kommt jetzt kaum noch vor. Stehen wirklich Anweisungen an den Assistenten in einer Tabelle, fällt das besser auf."
+        },
+        {
+          "titel": "Startseite",
+          "text": "Der Ordner eines Projekts steht nicht mehr zusätzlich unter den Ordnern."
+        },
+        {
+          "titel": "Besprechungen",
+          "text": "Nach einer Aufnahme ist das Mitschreiben zuverlässiger wieder bereit."
+        }
+      ]
+    },
     {
       "beta": 312,
       "datum": "2026-12-26",

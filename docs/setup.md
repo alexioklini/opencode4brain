@@ -423,6 +423,8 @@ Nach jeder fertigen Mitschrift zeigt Hex oben rechts ein eigenes Feld (»Transkr
 Mauszeiger ohne Ende); eine Einstellung dagegen hat es nicht. Darum beendet die App Hex, sobald sie die
 Mitschrift gelesen hat (`hex quit`, ohne `--force`), und startet es gleich wieder (`hexFresh`, seit setup
 0.42.23); bis es bereit ist, zeigt der Eintrag „wird vorbereitet …“.
+Seit setup 0.42.24 schaut die App nach, ob das neue Hex wirklich läuft, und startet es sonst noch einmal
+(auf win-test kam es 2 von 7 Mal erst nach rund 20 s).
 
 Selbst-Updates von Hex lassen sich ohne Administratorrechte nicht abschalten (die Richtlinie
 `HKCU\Software\Policies\Anomaly\Hex` verweigert Windows dem Nutzer, unter macOS bräuchte sie ein
