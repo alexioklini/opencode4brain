@@ -414,6 +414,11 @@ vorbei), Ton nach einem Tag, Besprechungen nach einer Woche weg, Ablage in `~/.b
 Windows ohne den Hörer für Kürzel (`enable_on_launch off`), macOS mit dem Menüleisten-Symbol nur
 während einer Aufnahme und ohne Zeitzähler (Labs). Dann `hex model install parakeet_v3`.
 
+Eine Aufnahme, in der niemand spricht, legt Hex nach der Umschrift in den Papierkorb; sie fehlt dann in
+`hex meetings list`. Fehlt sie dreimal hintereinander, während Hex nichts tut, meldet die App »In der
+Aufnahme wurde nichts gesprochen erkannt.« (`awaitMeeting`; bis setup 0.42.21 wartete sie 30 Minuten und
+nahm so lange keine neue Aufnahme an).
+
 Selbst-Updates von Hex lassen sich ohne Administratorrechte nicht abschalten (die Richtlinie
 `HKCU\Software\Policies\Anomaly\Hex` verweigert Windows dem Nutzer, unter macOS bräuchte sie ein
 Profil). Neue Versionen kommen über das Manifest; was Hex selbst nachlädt, ist offen (docs/plan-hex.md).

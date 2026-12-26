@@ -254,6 +254,36 @@ func (a *appServer) meetingAction(w http.ResponseWriter, path, dir string) {
 	}
 }
 
+// meetingGone: Hex's list does not hold the recording. Hex moves one in which nobody spoke to the
+// Trash at the end of its transcription.
+const meetingGone = "gone"
+
+// awaitMeeting asks for a recording's state until its transcript is final. One that is missing three
+// times in a row while Hex is idle has been discarded; a list that does not answer says nothing.
+func awaitMeeting(tries int, pause func(), status func() (string, error), idle func() bool) string {
+	last, gone := "", 0
+	for ; tries > 0; tries-- {
+		st, err := status()
+		switch {
+		case err != nil:
+			gone = 0
+		case st == "complete" || st == "failed" || st == "interrupted":
+			return st
+		case st == meetingGone && idle():
+			if gone++; gone == 3 {
+				return meetingGone
+			}
+		default:
+			gone = 0
+			if st != meetingGone {
+				last = st
+			}
+		}
+		pause()
+	}
+	return last
+}
+
 // meetingFinish waits for Hex's final transcript, writes it into the folder of the chat and opens
 // the chat; the window goes there.
 func (a *appServer) meetingFinish() {
@@ -268,16 +298,14 @@ func (a *appServer) meetingFinish() {
 		m.mu.Unlock()
 		a.broadcast(event{"besprechung", map[string]string{"chat": chat, "error": msg}})
 	}
-	status := ""
-	for deadline := time.Now().Add(30 * time.Minute); time.Now().Before(deadline); time.Sleep(3 * time.Second) {
-		if status = e.meetingStatus(id); status == "complete" || status == "failed" || status == "interrupted" {
-			break
-		}
-	}
+	status := awaitMeeting(600, func() { time.Sleep(3 * time.Second) }, func() (string, error) { return e.meetingStatus(id) }, func() bool {
+		st, err := e.hexStatus()
+		return err == nil && st.Meeting.State == "idle"
+	})
 	lines := e.meetingLines(id)
 	if len(lines) == 0 {
 		msg := "In der Aufnahme wurde nichts gesprochen erkannt."
-		if status != "complete" {
+		if status != "complete" && status != meetingGone {
 			msg = "Die Mitschrift ist nicht gelungen."
 		}
 		finish("", msg)
@@ -301,22 +329,22 @@ func (a *appServer) meetingFinish() {
 }
 
 // meetingStatus: Hex's state of one recorded meeting (complete, transcribing, failed, …).
-func (e *env) meetingStatus(id string) string {
+func (e *env) meetingStatus(id string) (string, error) {
 	var list struct {
 		Meetings []struct {
 			ID     string `json:"id"`
 			Status string `json:"status"`
 		} `json:"meetings"`
 	}
-	if e.hexCall(15*time.Second, &list, "meetings", "list") != nil {
-		return ""
+	if err := e.hexCall(15*time.Second, &list, "meetings", "list"); err != nil {
+		return "", err
 	}
 	for _, mt := range list.Meetings {
 		if mt.ID == id {
-			return mt.Status
+			return mt.Status, nil
 		}
 	}
-	return ""
+	return meetingGone, nil
 }
 
 // writeMeeting: »Besprechungen/2026-12-15 14.05 Besprechung.md« in the folder.

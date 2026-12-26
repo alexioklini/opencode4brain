@@ -198,6 +198,26 @@ test("printed: the cards of a view stand in a block, not in a flex column that W
   } finally { srv.close(); for (const b of all) await b.close() }
 })
 
+test("a recording without a transcript: the page says why until the next one starts", async (t) => {
+  const all = await browsers()
+  if (!all.length) return t.skip("no browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(at("../setup/ui")), error = "In der Aufnahme wurde nichts <b>gesprochen</b> erkannt."
+  srv.set({ besprechung: { available: true, ready: true, state: "idle", error } })
+  try {
+    for (const b of all) {
+      const page = await b.newPage()
+      await page.goto(`http://127.0.0.1:${srv.port}/`)
+      await page.waitForSelector("#meeting-item")
+      await page.evaluate(() => go({ kind: "besprechung" }))
+      assert.equal(await page.locator("#meeting-last").textContent(), error)
+      assert.equal(await page.locator("#meeting-page-start").count(), 1, "a new recording can start")
+      await page.evaluate(() => { state.meeting = { available: true, ready: true, state: "recording", started: Date.now() }; drawMeetingPage() })
+      assert.equal(await page.locator("#meeting-last").count(), 0)
+      await page.close()
+    }
+  } finally { srv.close(); for (const b of all) await b.close() }
+})
 test("»Stoppen« of a recording: a redraw between press and release does not swallow the click (mac-test, Beta 309)", async (t) => {
   const all = await browsers()
   if (!all.length) return t.skip("no browser")

@@ -147,7 +147,8 @@ function drawMeetingPage() {
   } else if (m.state === 'saving') {
     html = pageHead('Mitschrift wird erstellt …', esc(m.title || ''), '<span class="spinner small"></span>');
   } else {
-    html = pageHead('Besprechung mitschreiben', '') + '<p class="muted">Es läuft keine Aufnahme.' +
+    // why the last recording has no transcript stays here until the next one; the toast is gone in seconds
+    html = pageHead('Besprechung mitschreiben', '') + (m.error ? '<div class="callout" id="meeting-last">' + esc(m.error) + '</div>' : '') + '<p class="muted">Es läuft keine Aufnahme.' +
       (m.ready ? ' <a class="link" id="meeting-page-start">Jetzt starten</a>' : '') + '</p>';
   }
   var lines = m.lines || [];

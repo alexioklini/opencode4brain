@@ -145,6 +145,15 @@ async function printedEdge(name, ref, board) {
 }
 
 const pictures = {
+  // ---- 311
+  async "aufnahme-ohne-ton"() {
+    const w = await window_({ besprechung: { available: true, ready: true, state: "idle", error: "In der Aufnahme wurde nichts gesprochen erkannt." } })
+    await w.page.evaluate(() => go({ kind: "besprechung" }))
+    await w.page.waitForSelector("#meeting-last")
+    await settle(w.page)
+    await save("aufnahme-ohne-ton", w.page, { x: 0, y: 0, width: 1180, height: 240 })
+    await w.end()
+  },
   // ---- 310
   async "drucken-summe"() {
     const orte = ["Graz", "Linz", "Salzburg", "Innsbruck", "Klagenfurt", "Villach", "Wels"], arten = ["Miete", "Strom", "Reinigung", "Wartung"]

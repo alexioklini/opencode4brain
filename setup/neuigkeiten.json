@@ -5,6 +5,7 @@
       "von": 310,
       "highlights": [
         "Eine Aufnahme endet sofort, wenn du auf »Stoppen« klickst.",
+        "Eine Aufnahme ohne gesprochenes Wort blockiert die nächste nicht mehr.",
         "Lange Tabellen im Ausdruck: die Summe steht einmal am Ende."
       ]
     },
@@ -252,6 +253,23 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 311,
+      "datum": "2026-12-26",
+      "titel": "Aufnahme ohne Ton",
+      "punkte": [
+        {
+          "titel": "Wenn niemand gesprochen hat",
+          "text": "Nach einer Aufnahme ohne gesprochenes Wort stand lange »Mitschrift wird erstellt …«, und eine neue Aufnahme ging nicht. Jetzt sagt Brain-Agent nach wenigen Sekunden, dass nichts gesprochen wurde, und du kannst gleich neu starten.",
+          "bild": "aufnahme-ohne-ton.webp",
+          "bildtext": "Auf der Seite steht, warum es keine Mitschrift gibt; »Jetzt starten« beginnt eine neue Aufnahme.",
+          "schritte": [
+            "Prüfen, ob das Mikrofon an ist und der Ton über diesen Computer läuft.",
+            "Auf »Jetzt starten« klicken."
+          ]
+        }
+      ]
+    },
     {
       "beta": 310,
       "datum": "2026-12-26",

@@ -60,3 +60,42 @@ func TestHexSettingsNothingVisible(t *testing.T) {
 		}
 	}
 }
+
+// Hex discards a recording in which nobody spoke: the window said »Mitschrift wird erstellt …« for
+// 30 minutes and took no new recording (both VMs, Beta 310).
+func TestAwaitMeeting(t *testing.T) {
+	type step struct {
+		status string
+		fails  bool
+		idle   bool
+	}
+	gone, quiet, busy := step{status: meetingGone, idle: true}, step{fails: true, idle: true}, step{status: "transcribing"}
+	for name, c := range map[string]struct {
+		steps []step
+		want  string
+		asked int
+	}{
+		"nobody spoke":              {[]step{busy, gone, gone, gone}, meetingGone, 4},
+		"complete":                  {[]step{busy, busy, {status: "complete"}}, "complete", 3},
+		"failed":                    {[]step{{status: "failed"}}, "failed", 1},
+		"missing, Hex still at it":  {[]step{{status: meetingGone}, {status: meetingGone}, {status: meetingGone}, {status: meetingGone}, {status: "complete"}}, "complete", 5},
+		"the list does not answer":  {[]step{quiet, quiet, quiet, quiet, {status: "complete"}}, "complete", 5},
+		"missing only now and then": {[]step{gone, gone, quiet, gone, gone, busy, {status: "complete"}}, "complete", 7},
+		"never settles":             {[]step{{status: meetingGone}, quiet, {status: meetingGone}}, "", 3},
+	} {
+		n := 0
+		got := awaitMeeting(len(c.steps), func() { n++ }, func() (string, error) {
+			if c.steps[n].fails {
+				return "", errHexNotRunning
+			}
+			return c.steps[n].status, nil
+		}, func() bool { return c.steps[n].idle })
+		asked := n
+		if got == "complete" || got == "failed" || got == meetingGone {
+			asked++
+		}
+		if got != c.want || asked != c.asked {
+			t.Errorf("%s: %q after %d, want %q after %d", name, got, asked, c.want, c.asked)
+		}
+	}
+}
