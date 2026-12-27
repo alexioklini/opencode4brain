@@ -2995,6 +2995,8 @@ Vorlage wird abgelehnt; bis Beta 302 war die Vorlage danach verloren, mac-test 2
 deren Summenzeile: richtige Summen als Formel, andere Werte so, wie sie dort stehen; als Datensatz zählt die Zeile nie. Wird gewählt, sortiert oder ergänzt
 und gibt es keine eigene `summe`, steht in der Ausgabe »nicht übernommen aus …: die Summenzeile der Vorlage«.
 
+**Ausgelassene Summenzeile wird genannt (nächste Beta, `excel.py`).** `--info` und `--analyse` zählten eine Summenzeile am Ende der Tabelle nicht mit, sagten das aber nicht; in der Abnahme von Beta 314 fehlte sie deshalb einmal in einer nachgebauten Kopie. Jetzt steht hinter der Zeilenzahl »(ohne die Summenzeile darunter)«. Die Ergebnisdatei von `--analyse` nennt die Zeile mit ihren Werten und sagt, wenn der Hauptbetrag dort nicht zur Summe der Zeilen passt. Die Werte stehen nur in dieser Datei, nicht in der Ausgabe des Programms. Am Wortlaut des Skills hat sich nichts geändert.
+
 **Aufträge der Tiefenrecherche (ab Plugin 0.36.43, `src/tiefe.js`).** opencode nennt dem Modell nur seine eigenen Helfer (unsere sind `hidden`). Ein Auftrag mit
 »Budget: …« und »Datei: …/tiefe/teil-1.json« an `general` oder `explore` geht deshalb an `rechercheur`; sonst galten weder Kostenrahmen noch Vorgaben
 (win-test, Beta 301). Andere Aufträge bleiben, wie sie sind.

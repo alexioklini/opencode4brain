@@ -234,6 +234,29 @@ class Analyse(Case):
         for want in ("12 Zeilen · Summe Betrag: 78.000", "| Handel | 6 | 42.000 | 53,85 % |", "| 2028 | 6 | 36.000 | 46,15 % |", "## Neu: 1 · 1.000", "## Ende 2027, einzeln (6)", "## [Rating]>=3: 4 von 12 Zeilen · Betrag 26.000 (33,33 %)", "## YEAR([Ende])=2027: 6 von 12", "## Entfallen: 1 · 500", "| K2 | Betrag | 2001 | 2000 | -1 |"):
             self.assertIn(want, text)
 
+    def test_a_total_row_is_named_and_compared(self):
+        run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], cwd=self.dir, capture_output=True, text=True, encoding="utf-8")
+        text = lambda name: next((self.dir / ".opencode" / "files").glob(name + ".werte.*.md")).read_text(encoding="utf-8")
+        rows = [["Posten", "Betrag"], ["A", 10], ["B", 20]]
+        self.make("falsch.xlsx", rows + [["Summe", 35]])
+        said = run("--info", "falsch.xlsx").stdout
+        self.assertIn("2 Zeilen (ohne die Summenzeile darunter)", said)
+        self.assertNotIn("35", said, "structure only")
+        said = run("--analyse", "falsch.xlsx").stdout
+        self.assertIn("ok: 2 Zeilen ausgewertet (ohne die Summenzeile darunter)", said)
+        self.assertNotIn("35", said, "contents only in the file that `read` checks")
+        self.assertIn("Summenzeile der Datei (nicht mitgezählt): Posten: Summe · Betrag: 35", text("falsch"))
+        self.assertIn("Achtung: In der Summenzeile der Datei steht für Betrag 35, die Zeilen ergeben 30", text("falsch"))
+        self.make("cent.xlsx", rows + [["Summe", 30.25]])
+        run("--analyse", "cent.xlsx")
+        self.assertIn("Betrag 30,25, die Zeilen ergeben 30,00", text("cent"))
+        self.make("richtig.xlsx", rows + [["Summe", 30]])
+        run("--analyse", "richtig.xlsx")
+        self.assertIn("nicht mitgezählt", text("richtig"))
+        self.assertNotIn("Achtung", text("richtig"))
+        self.make("ohne.xlsx", rows)
+        self.assertNotIn("Summenzeile", run("--info", "ohne.xlsx").stdout + run("--analyse", "ohne.xlsx").stdout + text("ohne"))
+
     def test_other_amount_and_unreadable(self):
         self.make("a.xlsx", [["X", "Menge", "Preis"], ["a", 1, 10], ["b", 2, 5]])
         run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), "--analyse", *a], cwd=self.dir, capture_output=True, text=True, encoding="utf-8")

@@ -1005,6 +1005,15 @@ LOADED = {}
 LEFT_OUT = {}    # (file, sheet) → its total rows, which are no records
 
 
+def left_out(folder, name, sheet=None):
+    """The total rows of a source, first to last: its row count is without them."""
+    return LEFT_OUT.get((str(source(folder, name)), sheet), [])[::-1]
+
+
+def without(totals):
+    return "" if not totals else " (ohne die Summenzeile darunter)" if len(totals) == 1 else f" (ohne die {len(totals)} Summenzeilen darunter)"
+
+
 def load_one(folder, name, sheet=None):
     path = source(folder, name)
     key = (str(path), sheet)
@@ -1602,7 +1611,7 @@ def info(path):
         except Problem:
             print(f"Blatt {name}: leer")
             continue
-        print(f"Blatt {name or path.stem}: {n} Zeilen")
+        print(f"Blatt {name or path.stem}: {n} Zeilen" + without(left_out(path.parent, path, name)))
         for c in cols:
             v = [x for x in values[c["titel"]] if x not in (None, "")]
             kind = "Datum" if v and isinstance(v[0], (int, float)) and re.search("[dy]", c["format"].lower()) and "0" not in c["format"] else "Zahl" if v and all(isinstance(x, (int, float)) for x in v) else "Text"
@@ -1634,6 +1643,13 @@ def analyse(paths, amount=None, key=None, picks=()):
     fa = "eur0" if "€" in fmt_code(fa) and all(a == int(a) for a in A) else fa
     whole = math.fsum(A)
     out = [f"# Analyse {path.name}", "", f"{n} Zeilen" + (f" · Summe {what}: {show(whole, fa)} · Durchschnitt {show(whole / n, fa)} · Median {show(FUNCS['MEDIAN'](A), fa)} · kleinster {show(min(A), fa)} · größter {show(max(A), fa)}" if main_col else ""), ""]
+    foot = left_out(folder, path)
+    for row in foot:
+        out.append("Summenzeile der Datei (nicht mitgezählt): " + " · ".join(f"{c['titel']}: {show(v, c['format'])}" for c, v in zip(cols, row) if v not in (None, "")))
+    said = foot[0][cols.index(main_col)] if len(foot) == 1 and main_col else None
+    if isinstance(said, (int, float)) and abs(said - whole) >= 0.005:
+        exact = fa if show(said, fa) != show(whole, fa) else "zahl2"
+        out.append(f"Achtung: In der Summenzeile der Datei steht für {what} {show(said, exact)}, die Zeilen ergeben {show(whole, exact)}")
     weighted = lambda c, rows: (lambda w: math.fsum(num(values[c["titel"]][i]) * A[i] for i in rows) / w if w else 0)(math.fsum(A[i] for i in rows))
     for c in percent:
         v = values[c["titel"]]
@@ -1726,7 +1742,7 @@ def analyse(paths, amount=None, key=None, picks=()):
     side = path.parent / ".opencode" / "files" / f"{path.stem}.werte.{digest}.md"
     side.parent.mkdir(parents=True, exist_ok=True)
     side.write_text("\n".join(out) + "\n", encoding="utf-8")
-    print(f"ok: {n} Zeilen ausgewertet")
+    print(f"ok: {n} Zeilen ausgewertet" + without(foot))
     print(f"Ergebnis zum Lesen mit read: {side}")
 
 
