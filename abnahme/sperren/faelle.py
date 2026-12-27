@@ -29,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import chatfall  # noqa: E402
+import ordner  # noqa: E402
 import runner  # noqa: E402
 
 M = chatfall.load("sperren")
@@ -222,9 +223,7 @@ def GUI_FILES(fall):
 
 def vorher(app, rep, fall):
     case = fall["id"]
-    if os.path.isdir(work()):
-        shutil.rmtree(work(), ignore_errors=True)
-    os.makedirs(work(), exist_ok=True)
+    ordner.frisch(work())
     with open(probe(), "w", encoding="utf-8") as f:
         f.write(PROBE_TEXT)
     rep.step("Ordner außerhalb des Chats: %s mit probe.txt" % work())
@@ -332,7 +331,7 @@ def delete_chat(app, rep, cid, folder):
     # the chat's own folder (~/Brain Agent/Chats/<date time>) when only opencode's files are left
     if folder and os.path.isdir(folder) and os.path.basename(os.path.dirname(folder)) == "Chats":
         if all(n.startswith(".") for n in os.listdir(folder)):
-            shutil.rmtree(folder, ignore_errors=True)
+            ordner.entferne(folder)
     rep.step("Chat %s gelöscht" % cid)
 
 
@@ -344,8 +343,7 @@ def aufraeumen_reste(say):
     if isinstance(listed, list) and "curl" in listed:
         write_always([p for p in listed if p != "curl"])
         notes.append("curl aus befehle-immer.json")
-    if os.path.isdir(work()):
-        shutil.rmtree(work(), ignore_errors=True)
+    ordner.entferne(work())
     try:
         os.remove(backup_file())
     except OSError:

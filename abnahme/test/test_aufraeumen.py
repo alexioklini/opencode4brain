@@ -3,6 +3,7 @@
     python3 -m unittest discover -s abnahme/test
 """
 import io
+import json
 import os
 import shutil
 import sys
@@ -133,9 +134,20 @@ class Cleanup(unittest.TestCase):
         self.out = tempfile.mkdtemp()
         self.guest = os.path.join(self.out, "gast")
         os.makedirs(self.guest)
+        self.old = {k: os.environ.get(k) for k in ("ABNAHME_ORDNER_LISTE", "XDG_STATE_HOME")}
+        os.environ["ABNAHME_ORDNER_LISTE"] = os.path.join(self.out, "ordner.json")
+        os.environ["XDG_STATE_HOME"] = os.path.join(self.out, "state")
 
     def tearDown(self):
+        for k, v in self.old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         shutil.rmtree(self.out, ignore_errors=True)
+
+    def opencode_started(self, run):
+        folder = os.path.join(self.out, "state", "opencode")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "service.json"), "w") as f:
+            json.dump({"url": OC_URL, "id": run}, f)
 
     def run_with(self, world, platform="mac", config=None):
         dev = aufraeumen.Device(http=world.http, pii_url=PII_URL, pii_key=USER_KEY, oc_url=OC_URL, oc_password=OC_PASSWORD)
@@ -216,6 +228,26 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(code, 0, "\n".join(lines))
         self.assertEqual(os.listdir(home), ["Eigenes"])
         self.assertTrue(any(l.startswith("Chat-Ordner: 2 gelöscht, 0 übrig") for l in lines))
+
+    def test_windows_empties_watched_folders_and_removes_them_after_the_next_start(self):
+        home = os.path.join(self.out, "Chats")
+        chat, work = os.path.join(home, "2026-12-25 10.06.20"), os.path.join(self.guest, "belege", "arbeit")
+        for folder in (chat, work, os.path.join(home, "Eigenes")):
+            os.makedirs(folder)
+            with open(os.path.join(folder, "bericht.md"), "w") as f:
+                f.write("x")
+        self.opencode_started("lauf-1")
+        win = lambda: World(name="abnahme-win")
+        code, lines, _ = self.run_with(win(), platform="windows")
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertEqual((os.listdir(chat), os.listdir(work)), ([], []))
+        self.assertEqual(os.listdir(os.path.join(home, "Eigenes")), ["bericht.md"])
+        self.assertTrue(any("1 leere warten auf den nächsten Start von opencode" in l for l in lines), "\n".join(lines))
+        self.opencode_started("lauf-2")
+        code, lines, _ = self.run_with(win(), platform="windows")
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertTrue(any(l.startswith("Ordner früherer Läufe: 2 gelöscht") for l in lines), "\n".join(lines))
+        self.assertEqual((os.listdir(home), os.listdir(self.guest)), (["Eigenes"], []))
 
     def test_busy_file_is_tried_again(self):
         # Windows: a file the app still holds cannot be deleted for a moment

@@ -32,6 +32,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 sys.path.insert(0, HERE)
 import chatfall  # noqa: E402
+import ordner  # noqa: E402
 import pruefung as P  # noqa: E402
 import modellwahl  # noqa: E402
 import runner  # noqa: E402
@@ -124,9 +125,7 @@ def definition(app_id, name, page_file, fetch=None, prompt=None, inputs=None, ca
 def make_app(app, rep, d, files=()):
     """A KI-Applikation of the case: its folder with the invented files, saved and made live."""
     folder = d["directory"]
-    if os.path.isdir(folder):
-        shutil.rmtree(folder, ignore_errors=True)
-    os.makedirs(folder, exist_ok=True)
+    ordner.frisch(folder)
     shutil.rmtree(board_dir(app, d["id"]), ignore_errors=True)
     for src, dst in files:
         shutil.copyfile(os.path.join(DOCS, src), os.path.join(folder, dst))
@@ -221,7 +220,7 @@ def nachher(app, rep, fall, before):
         except RuntimeError as error:
             rep.step("Agent %s nicht gelöscht: %s" % (a, error))
     for a in made.get("apps") or []:
-        shutil.rmtree(apps_dir(a), ignore_errors=True)
+        ordner.entferne(apps_dir(a))
         shutil.rmtree(board_dir(app, a), ignore_errors=True)
     if fall.get("code") == "gui" and (fall.get("args") or {}).get("nachrichten"):
         M.nachher(app, rep, fall, before)

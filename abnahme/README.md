@@ -130,6 +130,7 @@ Dann geht alles dieses Nutzers (`lib/aufraeumen.py`):
 | Chats | opencode-Dienst (`service.json`) `DELETE /api/session/<id>`, auch archivierte |
 | Chat-Ordner | `~/Brain Agent/Chats/<Datum Uhrzeit>` samt Inhalt, erst wenn kein Chat mehr da ist (der Dienst lässt sie liegen, nur die App nimmt sie beim Löschen mit); anders benannte Ordner bleiben |
 | Reste abgebrochener Fälle | `aufraeumen_reste` eines Bereichs, vor allem anderen: erfundene Zugangsdaten (`tambas`), Testdaten in Outlook/Mail (`mail-kalender`), Testschalter »Chats aufräumen«, Liste »Behalten« und Papierkorb-Einträge (`loeschen`) |
+| Ordner, in denen Chats arbeiteten | Windows: sofort geleert, der Ordner selbst (und sein `.opencode`) geht beim ersten Aufräumen nach dem nächsten Start von opencode – wird er gelöscht, solange opencode ihn überwacht, bleibt ein Kern auf 99 %. Merkliste `~/abnahme-ordner.json` (`lib/ordner.py`); Mac: sofort. Neue Fälle legen ihren Ordner mit `ordner.frisch()` an und löschen ihn mit `ordner.entferne()` |
 | PII | PII-Dienst mit `nutzer.key`: offene Prüfungen schließen, `DELETE /v1/sessions/<id>` (gelistete und jeder gelöschte Chat bzw. `uebersetzung-<Auftrag>`), `POST /v1/decisions/reset-matching`, eigene Spaltenregeln |
 
 Danach wird jede Art neu gelistet. Je Art eine Zeile `Chats: 4 gelöscht, 0 übrig`, dahinter, was
