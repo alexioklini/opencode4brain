@@ -154,6 +154,18 @@ zuordnen.
 
 ## Stufe 2 – Einen Chat löschen, vollständig (Brain Setup 0.34.0, umgesetzt 2026-12-17)
 
+**Windows, seit Brain Setup 0.42.25:** Der leere Ordner eines gelöschten Chats oder Projekts bleibt stehen, bis
+opencode neu gestartet ist (`setup/leere_ordner.go`, Liste `~/.brain-setup/leere-ordner.json`). Dateien und
+Arbeitsordner gehen wie bisher sofort. Grund: opencode 2.6.4 überwacht den Ordner, in dem ein Chat arbeitet;
+verschwindet er unter Windows, belegt opencode bis zum nächsten Start einen ganzen Prozessorkern (win-test
+27.12.2026: 97–102 %, rund 300.000 Aufrufe je Sekunde; Löschen von Unterordnern oder `.opencode` löst es nicht
+aus; macOS nicht betroffen). opencode kann einen einzelnen Ordner nicht auf Wunsch loslassen
+(`/api/location/reload` baut alle neu und bricht offene Rückfragen ab), und ohne Überwachung
+(`OPENCODE_DISABLE_FILEWATCHER`) würden Änderungen an der Konfiguration nicht mehr sofort gelten. Der
+Update-Dienst sieht alle 10 Minuten nach und entfernt den Ordner nur, wenn er noch leer ist und kein Chat darin
+arbeitet; nach 30 Tagen gibt er auf. Ein neues Projekt gleichen Namens nimmt den leeren Ordner wieder.
+Nicht abgedeckt: Jemand löscht einen Chatordner selbst im Explorer.
+
 **Umgesetzt:** `setup/chat_loeschen.go` (Schritte 1–8 wie unten; Nachrichten seitenweise über den Cursor, opencode gibt höchstens 200 je Abruf), Menü »Löschen …« und Ansicht »Archiv« im Fenster. Am echten opencode 2.5.1 geprüft (Testordner): Export, Löschen, `archived: false` stellt wieder her. Offen für Stufe 3: Papierkorb-Seite (Wiederherstellen), VACUUM, Shell-Ausgaben von opencode.
 
 Baustein für alle weiteren Stufen und zugleich sichtbar: neuer Menüpunkt am Chat.

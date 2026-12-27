@@ -186,6 +186,6 @@ func (a *appServer) moveEmptyProjects() {
 		return
 	}
 	for _, dir := range old {
-		removeIfEmpty(dir)
+		e.dropIfEmpty(dir)
 	}
 }

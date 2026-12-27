@@ -222,14 +222,15 @@ func (e *env) takeUpdateWish() (wished, force bool) {
 }
 
 type agent struct {
-	e         *env
-	info      agentInfo
-	m         *manifest
-	nextCheck time.Time
-	nextCmd   time.Time
-	dbTried   time.Time // chat_db.go
-	nextPII   time.Time // chats deleted while the PII service was out of reach (chat_loeschen.go)
-	stamp     time.Time // of this program's file at the start
+	e          *env
+	info       agentInfo
+	m          *manifest
+	nextCheck  time.Time
+	nextCmd    time.Time
+	dbTried    time.Time // chat_db.go
+	emptyTried time.Time // leere_ordner.go
+	nextPII    time.Time // chats deleted while the PII service was out of reach (chat_loeschen.go)
+	stamp      time.Time // of this program's file at the start
 	// commandSeen: forced updates that met no newer state yet, since when (forcedPatience).
 	commandSeen map[string]time.Time
 	// beta: the serial and time of the last full comparison; an unchanged manifest is not compared
@@ -355,6 +356,7 @@ func (a *agent) turn() {
 		if !now.Before(next) {
 			a.cleanup(now)
 		}
+		a.emptyFoldersTurn(now)
 		a.chatDBTurn(now) // what deleted chats left in the database (chat_db.go)
 	}
 	if !now.Before(a.nextPII) {

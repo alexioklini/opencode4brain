@@ -905,7 +905,7 @@ func (e *env) dsgvoDeleteOne(p *dsgvoPlace, runs []agentRun, terms []dsgvoTerm) 
 	} else if err := os.Remove(target); err != nil {
 		return "fehler" // open in Word (Windows), or no right
 	} else if p.Kind == "arbeitsdatei" || p.Kind == "ergebnis" {
-		removeIfEmpty(filepath.Dir(target)) // no empty work or result folder left behind (win-test, Beta 192)
+		e.dropIfEmpty(filepath.Dir(target)) // no empty work or result folder left behind (win-test, Beta 192)
 	}
 	if exists(p.Path) {
 		if text, ok := readText(p.Path); ok && len(hitsIn(terms, text)) > 0 {

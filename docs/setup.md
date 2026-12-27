@@ -424,7 +424,8 @@ Mauszeiger ohne Ende); eine Einstellung dagegen hat es nicht. Darum beendet die 
 Mitschrift gelesen hat (`hex quit`, ohne `--force`), und startet es gleich wieder (`hexFresh`, seit setup
 0.42.23); bis es bereit ist, zeigt der Eintrag „wird vorbereitet …“.
 Seit setup 0.42.24 schaut die App nach, ob das neue Hex wirklich läuft, und startet es sonst noch einmal
-(auf win-test kam es 2 von 7 Mal erst nach rund 20 s).
+(auf win-test kam es 2 von 7 Mal erst nach rund 20 s). Seit 0.42.25 gilt der Eintrag schon ab der fertigen
+Mitschrift als „wird vorbereitet …“; davor zeigte er bis zu 2 s lang »bereit«, und ein Klick wurde abgelehnt.
 
 Selbst-Updates von Hex lassen sich ohne Administratorrechte nicht abschalten (die Richtlinie
 `HKCU\Software\Policies\Anomaly\Hex` verweigert Windows dem Nutzer, unter macOS bräuchte sie ein

@@ -25,6 +25,7 @@ import (
 // ocService is the running background service: its address and password, as opencode writes
 // them to service.json.
 type ocService struct {
+	ID       string `json:"id"` // of this run: a new one with every start
 	URL      string `json:"url"`
 	Password string `json:"password"`
 }

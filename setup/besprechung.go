@@ -30,6 +30,7 @@ type meetingRun struct {
 	state   string // "", recording, saving
 	err     string
 	chat    string // the chat the last one went to
+	fresh   bool   // Hex is starting anew after a transcript (hexFresh): not ready until it is back
 	hexErr  string // what keeping Hex running last failed with (the log, never shown as such)
 }
 
@@ -123,8 +124,9 @@ func (a *appServer) meetingView(withLines bool) meetingView {
 	if err != nil {
 		return v
 	}
-	v.Ready = st.Model.ID == hexModel && st.Model.Installed
-	if !v.Ready && st.Model.Downloaded > 0 {
+	installed := st.Model.ID == hexModel && st.Model.Installed
+	v.Ready = installed && !m.fresh
+	if !installed && st.Model.Downloaded > 0 {
 		v.Preparing = int(min(99, st.Model.Downloaded*100/hexModelBytes))
 	}
 	if st.Meeting.State == "recording" && st.Meeting.ID != nil {
@@ -338,7 +340,18 @@ func (a *appServer) meetingFinish() {
 	})
 	lines := e.meetingLines(id)
 	if status == "complete" {
-		go e.hexFresh()
+		// not ready from here on: Hex still answered for up to 2 s, and a click then was refused
+		// (win-test, Beta 313)
+		m.mu.Lock()
+		m.fresh = true
+		m.mu.Unlock()
+		go func() {
+			e.hexFresh()
+			m.mu.Lock()
+			m.fresh = false
+			m.mu.Unlock()
+			a.broadcast(event{"besprechung", nil})
+		}()
 	}
 	if len(lines) == 0 {
 		msg := "In der Aufnahme wurde nichts gesprochen erkannt."

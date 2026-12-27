@@ -181,6 +181,9 @@ func (e *env) makeProjectDir(name string) (string, error) {
 		if err = os.Mkdir(dir, 0o755); err == nil {
 			return dir, nil
 		} else if os.IsExist(err) {
+			if e.takeEmptyFolder(dir) { // left of a deleted project of that name (Windows)
+				return dir, nil
+			}
 			dir, err = fmt.Sprintf("%s (%d)", base, n), nil
 		}
 	}
@@ -1174,7 +1177,7 @@ func (a *appServer) deleteProject(id string, how *chatDeleteHow) (map[string]any
 		return nil
 	})
 	if err == nil && dir != "" && !e.chatsWorkIn(dir) {
-		removeIfEmpty(dir)
+		e.dropIfEmpty(dir)
 	}
 	return out, err
 }

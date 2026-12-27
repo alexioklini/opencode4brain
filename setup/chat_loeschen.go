@@ -18,7 +18,8 @@ package main
 //     »Sicherheit« – in the wastebasket entry when it went there);
 //  8. a line in the log without the title.
 //
-// A chat's own folder (~/Brain Agent/Chats/<date>) goes with it once nothing is left in it.
+// A chat's own folder (~/Brain Agent/Chats/<date>) goes with it once nothing is left in it
+// (on Windows after opencode's next start, leere_ordner.go).
 
 import (
 	"encoding/json"
@@ -221,7 +222,7 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	}
 	// its own folder goes once nothing is left in it (empty folders aside)
 	if e.ownChatFolder(dir) && how.Work {
-		removeIfEmpty(dir)
+		e.dropIfEmpty(dir)
 	}
 	e.say("Chat gelöscht: %d Arbeitsdateien, %d Ergebnisse, Papierkorb %s%s", out.Work, out.Results,
 		map[bool]string{true: "ja", false: "nein"}[out.Bin != ""], map[bool]string{true: ", PII-Schutz später", false: ""}[out.PIILater])
@@ -284,6 +285,13 @@ var folderLitter = map[string]bool{".ds_store": true, "desktop.ini": true, "thum
 // removeIfEmpty removes dir when it holds no file (only empty folders, also .opencode, and what
 // Finder and Explorer leave: one .DS_Store kept the folder of a deleted chat, mac-test, Beta 304).
 func removeIfEmpty(dir string) {
+	if holdsNoFile(dir) {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// holdsNoFile: the folder is there and has only empty folders and litter in it.
+func holdsNoFile(dir string) bool {
 	empty := true
 	err := filepath.Walk(dir, func(_ string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -295,9 +303,7 @@ func removeIfEmpty(dir string) {
 		}
 		return nil
 	})
-	if err == nil && empty {
-		_ = os.RemoveAll(dir)
-	}
+	return err == nil && empty
 }
 
 // binChat copies the chat (with sub-chats), its work folders and the results that go into a new
