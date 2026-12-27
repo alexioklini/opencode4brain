@@ -817,6 +817,12 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   Einstellungen mit den Themes länger sind, Beta 219).
   Texte werden auch so gefunden, wie die Texterkennung sie liest (ä/a, h/n, i/l/1, rn/m, ohne
   Leerzeichen; ab 6 Zeichen; `pruefe_nicht` nur wörtlich) – win-test las »wählen« als »wanlen«.
+  Übersieht die Texterkennung ein Wort, das `klicke`, `pruefe_text` oder `warte_auf_text` erwartet,
+  blättert der Treiber eine Raste und liest neu, höchstens zweimal (`gui/neulesen.go`; »Quellen« in
+  tiefe-kompakt, win-test, Beta 316). Es zählt nur das ganze Wort wie geschrieben, und nur wenn es
+  schon vorher zwischen gelesenen Zeilen stand. Der Bericht sagt »VERMERK: … erst beim neuen Lesen
+  gefunden« (auch `neu_gelesen` in `ergebnis.json`), die Bilder `neu-lesen-0…2` bleiben. Nicht in
+  Menüs, nicht bei `optional`, und nie für `pruefe_nicht` und `warte_bis_weg`.
   `datei_waehlen` erkennt den Dialog auch an »Dateiname«/»File name« mit »Abbrechen«/»Cancel«,
   tippt unter Windows erst nach Alt+N (ins Namensfeld, nie in die Dateiliste) und drückt, wenn
   kein Dialog da ist, nur Escape – nichts wird getippt. Vor dem Öffnen liest er den getippten Pfad aus

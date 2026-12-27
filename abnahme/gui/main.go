@@ -557,6 +557,8 @@ type driver struct {
 	// skipped: why the guest's preparation skipped the case (»ERGEBNIS: ok – übersprungen: …«);
 	// then no step of the window runs, only the check in the guest (its clean-up)
 	skipped string
+	// reread: the words found only after a second reading (readAgain), for the report
+	reread []string
 }
 
 // skipLine: the guest's result when its preparation skips the case (lib/runner.py Report.skip).
@@ -1332,7 +1334,7 @@ func (d *driver) do(s map[string]any) error {
 		if len(alts) == 0 {
 			target := d.fill(str(s, k))
 			if err := d.clickText(target, str(s, "rolle"), s); err != nil {
-				return err
+				return d.clickAgain(s, []string{target}, err)
 			}
 			if target == "Neuer Chat" && d.plat == "mac" {
 				d.newChatAgain(s)
@@ -1347,7 +1349,7 @@ func (d *driver) do(s map[string]any) error {
 				short[key] = v
 			}
 		}
-		targets := append([]string{str(s, k)}, alts...)
+		targets := append([]string{d.fill(str(s, k))}, alts...)
 		var err error
 		for i, t := range targets {
 			opts := short
@@ -1358,7 +1360,7 @@ func (d *driver) do(s map[string]any) error {
 				return nil
 			}
 		}
-		return err
+		return d.clickAgain(s, targets, err)
 	case "tippe":
 		return d.typeText(str(s, k))
 	case "textfeld":
@@ -1447,11 +1449,11 @@ func (d *driver) do(s map[string]any) error {
 	case "warte_auf_text":
 		// »oder« counts here too (it was dropped: bericht-viele on mac-test waited for »xlsx« while the
 		// link »Belege 40 Kennzahlen …« stood on screen, beta 263/264)
-		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 30), others(s)...)
+		return d.waitAgain(s, d.fill(str(s, k)), num(s, "max_s", 30))
 	case "warte_bis_weg":
 		return d.waitText(d.fill(str(s, k)), false, num(s, "max_s", 30))
 	case "pruefe_text":
-		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 5), others(s)...)
+		return d.waitAgain(s, d.fill(str(s, k)), num(s, "max_s", 5))
 	case "pruefe_nicht":
 		time.Sleep(d.pause)
 		boxes, err := d.o.text()
@@ -2073,7 +2075,8 @@ func (d *driver) finish() int {
 	os.WriteFile(filepath.Join(d.dir, "bericht.txt"), d.report.Bytes(), 0o644)
 	seconds := time.Since(d.t0).Seconds()
 	data, _ := json.MarshalIndent(map[string]any{"area": d.area, "id": d.id, "vm": d.o.vm, "platform": d.plat, "ok": d.failure == "",
-		"known": d.failure != "" && known != "", "failure": d.failure, "seconds": seconds, "started": d.t0.Format(time.RFC3339)}, "", "  ")
+		"known": d.failure != "" && known != "", "failure": d.failure, "seconds": seconds, "started": d.t0.Format(time.RFC3339),
+		"neu_gelesen": d.reread}, "", "  ")
 	os.WriteFile(filepath.Join(d.dir, "ergebnis.json"), data, 0o644)
 	if d.rep != nil {
 		// the result line stays the last line of the output: a note about the router comes before it

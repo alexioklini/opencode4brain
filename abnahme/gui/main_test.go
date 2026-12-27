@@ -59,7 +59,11 @@ func fakeOsmates(path string, args []string) int {
 		os.WriteFile(path, out, 0o644)
 	}()
 	move := func(key string) {
-		if next, ok := st.On[key]; ok {
+		next, ok := st.On[st.Screen+">"+key] // on this screen only
+		if !ok {
+			next, ok = st.On[key]
+		}
+		if ok {
 			st.Screen, st.Since = next, time.Now()
 		}
 	}
@@ -116,6 +120,10 @@ func fakeOsmates(path string, args []string) int {
 	case "key":
 		st.Calls = append(st.Calls, "key "+args[3])
 		move("key:" + args[3])
+	case "scroll":
+		dy := args[len(args)-1]
+		st.Calls = append(st.Calls, "scroll "+dy)
+		move("scroll:" + dy)
 	case "exec":
 		line := strings.Join(args[2:], " ")
 		st.Calls = append(st.Calls, "exec "+line)
