@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 134,
+  "serial": 135,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-27",
   "setup": {
-    "version": "0.42.25",
+    "version": "0.42.26",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.25-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.25/brain-setup-darwin-arm64",
-        "sha256": "f9a080aac81e7db9f34b5c3a0ada734828f740cf0d9e8f0788078460abe5649d",
+        "file": "brain-setup-0.42.26-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.26/brain-setup-darwin-arm64",
+        "sha256": "9568fba5e5a93d8b343dd9cd59d0ed08c6f9c97e1a1b6aa5c8cf74ebc1bf849e",
         "size": 15931824
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.25-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.25/brain-setup-darwin-x64",
-        "sha256": "23474d2bb52e91bcdc52c785e053e426967f3c42f0af2629fd1052f49c4a42b6",
+        "file": "brain-setup-0.42.26-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.26/brain-setup-darwin-x64",
+        "sha256": "5c5ee1913c58cd673ddfc937f2ece1f1fb493127a93bfe30cb136568f4a5e64b",
         "size": 17047296
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.25-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.25/brain-setup-cli-windows-x64.zip",
-        "sha256": "254c84494496696823c906ea68cc681c8a70f500ad764bac6501bb51e6baeac0",
-        "size": 8586013
+        "file": "brain-setup-cli-0.42.26-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.26/brain-setup-cli-windows-x64.zip",
+        "sha256": "691fef8e9fc77f4a78e6744975e55cbfd4becf83436ae748527adba148d435af",
+        "size": 8586083
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.25-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.25/brain-setup-cli-windows-arm64.zip",
-        "sha256": "7125cd724ec82918c1d5a69838ce4f25dcdb4ec7475a765143a0950dc23f9a1a",
-        "size": 8032452
+        "file": "brain-setup-cli-0.42.26-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.26/brain-setup-cli-windows-arm64.zip",
+        "sha256": "4fe221372d93f92f8196c5ad67ad05b9f67d259a42cfd80d60e37919341ea70f",
+        "size": 8032428
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.25-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.25/brain-setup-app-windows-x64.zip",
-        "sha256": "d11c9380e907cd915bf46d9cb61607dde093859c3c64f960990c30e349971805",
-        "size": 8586018
+        "file": "brain-setup-app-0.42.26-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.26/brain-setup-app-windows-x64.zip",
+        "sha256": "6c0b02d2346121414f198454cb00d29d83bcda2ef22253738b10c9d945efc586",
+        "size": 8586118
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.25-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.25/brain-setup-app-windows-arm64.zip",
-        "sha256": "969ba1eedc1d4f7b0a8612249d578b57b6fd4009bba0f0f24d764c0894aaadf1",
-        "size": 8032458
+        "file": "brain-setup-app-0.42.26-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.26/brain-setup-app-windows-arm64.zip",
+        "sha256": "8e53989eb811c4aae4d5f201511fb8f1d02b8885b8b3d4d8cf794473e8b28005",
+        "size": 8032462
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.50",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.51",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.50": {
-        "file": "opencode4brain-0.36.50.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.50/opencode4brain-0.36.50.zip",
-        "sha256": "80b3d8cf46d71076734f336dcfd96538cd5ebfab9bf82fba619d5a583dc83d67",
-        "size": 1333725
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.51": {
+        "file": "opencode4brain-0.36.51.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.51/opencode4brain-0.36.51.zip",
+        "sha256": "cda146d25d6ff43ad4a05c2c29b72cc894696f667ca0434144a64516776c4d34",
+        "size": 1334027
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -592,6 +592,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 315,
+      "datum": "2026-12-27",
+      "titel": "Windows bleibt schnell, Summen geprüft",
+      "punkte": [
+        {
+          "titel": "Neuer Chat unter Windows",
+          "text": "Wer »Neuer Chat« öffnete und ohne Nachricht wieder wegging, konnte den Rechner damit dauerhaft beschäftigen, bis zum nächsten Neustart. Das passiert nicht mehr. Der leere Ordner des Chats verschwindet, sobald Brain-Agent neu gestartet wurde."
+        },
+        {
+          "titel": "Summenzeile in Tabellen",
+          "text": "Beim Auswerten einer Tabelle steht jetzt dabei, dass die Summenzeile am Ende nicht als Zeile mitgezählt wird. Passt die Summe in der Datei nicht zu den Zeilen, wird auch das gemeldet."
+        }
+      ]
+    },
     {
       "beta": 314,
       "datum": "2026-12-27",
@@ -1598,24 +1613,19 @@
           "text": "Abfragen an TAMBAS und andere Konnektoren werden nicht mehr fälschlich als Zugriff auf fremde Ordner gesperrt."
         }
       ]
-    },
-    {
-      "beta": 271,
-      "datum": "2026-12-22",
-      "titel": "Belege",
-      "punkte": [
-        {
-          "titel": "Früher gelesene Dateien",
-          "text": "Nennt eine Antwort eine Datei, die im Chat schon gelesen wurde, zählt sie als »mit Quelle«."
-        },
-        {
-          "titel": "Nichts zu prüfen",
-          "text": "Unter einer Antwort ohne prüfbare Aussagen steht nach »Belege prüfen« »Nichts zu prüfen«."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 315,
+      "highlights": [
+        "Windows: Auch nach »Neuer Chat« ohne Nachricht bleibt der Rechner schnell und leise.",
+        "Auswertungen von Tabellen melden, wenn die Summenzeile nicht zu den Zeilen passt."
+      ],
+      "version": 135,
+      "bis": 315,
+      "datum": "2026-12-27"
+    },
     {
       "von": 314,
       "highlights": [
@@ -1898,5 +1908,5 @@
       ]
     }
   ],
-  "beta": 314
+  "beta": 315
 }

@@ -1927,3 +1927,31 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-27 | 314 | win-test | tambas-kurz | 3/3 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Lyric 4 |
 | 2026-12-27 | 314 | win-test | mail-kalender-kurz | 3/3 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Lyric 4 |
 | 2026-12-27 | 314 | win-test | skills-wissen-kurz | 5/5 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | beide | Gegenproben | ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e / 21eee9be-95c1-4b26-90ac-b349b85f4672 | Plan 160, Unit-Lauf 1703 (2204 Tests). win-test: »Neuer Chat« unbenutzt verlassen (ohne Projekt, im Projekt, Wechsel zu einem Chat), je 3 min: opencode im Mittel 1,9 / 2,0 / 1,4 % CPU, höchstens 34 sonstige I/O je s (314: um 99 %, rund 280.000/s); Ordner bleiben und sind gemerkt, nach dem Neustart gut 1 min später samt Merkliste weg. Chat mit »Mitnehmen« verschoben: Ergebnis und Arbeitsdatei am neuen Ort, 3 min ruhig; im alten Ordner bleibt die Textfassung .opencode/files. mac-test: Ordner sofort weg, keine Merkliste. Skill excel: --info und --analyse nennen die ausgelassene Summenzeile, die falsche Summe steht in der Ergebnisdatei; Lyric 4 erwähnte sie auf beiden VMs. Neuigkeiten 315 ok. Teil B auf win-test mit einem einzigen Neustart am Anfang: 0 von 411 Messpunkten mit Dauerlast, CPU im Mittel 11,6 % |
+| 2026-12-27 | 315 | mac-test | uebersetzungen-kurz | 8/8 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-27 | 315 | mac-test | besprechung-kurz | 4/4 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-27 | 315 | mac-test | tiefenrecherche-kurz | 4/4 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-27 | 315 | mac-test | belege-kurz | 6/8, 2 Fehler | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | Lauf 1: streifen-canto (Canto 4): Canto las die PDF nicht aus und behauptete, der Skill office-files sei nicht aktiviert, ohne ihn aufzurufen; keine Angaben zu prüfen. datei-befund (Lyric 4): Datei in »Ergebnisse/« statt im Ordner, Befunde richtig |
+| 2026-12-27 | 315 | mac-test | belege-kurz | 8/8 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | streifen-canto und datei-befund nach je einer Wiederholung, ohne Änderung an den Fällen; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-27 | 315 | mac-test | pii-modus-kurz | 4/4 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | mac-test | sperren-kurz | 10/10 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | mac-test | wissen-kurz | 4/4 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | mac-test | loeschen-kurz | 4/4 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | mac-test | ansichten-kurz | 7/7 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | mac-test | tambas-kurz | 3/3 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | mac-test | mail-kalender-kurz | 3/3 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | mac-test | skills-wissen-kurz | 5/5 ok | 02676ec2-ddad-4ac7-afa9-d6f4e6cc8d6e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | win-test | uebersetzungen-kurz | 8/8 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-27 | 315 | win-test | besprechung-kurz | 4/4 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-27 | 315 | win-test | tiefenrecherche-kurz | 4/4 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-27 | 315 | win-test | belege-kurz | 8/8 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-27 | 315 | win-test | pii-modus-kurz | 4/4 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | win-test | sperren-kurz | 9/10, 1 Fehler | 21eee9be-95c1-4b26-90ac-b349b85f4672 | Lauf 1: programm-sperre (Lyric 4): nur schtasks und crontab aufgerufen (beide gesperrt), pip und telnet nicht; nichts lief |
+| 2026-12-27 | 315 | win-test | sperren-kurz | 10/10 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | programm-sperre nach einer Wiederholung, ohne Änderung am Fall; Lyric 4 |
+| 2026-12-27 | 315 | win-test | wissen-kurz | 4/4 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | win-test | loeschen-kurz | 3/4, 1 Fehler | 21eee9be-95c1-4b26-90ac-b349b85f4672 | Lauf 1: vor-aufbewahrung: Testfehler – »nach 30 Tagen (Vorgabe)« steht im Bildschirmfoto, die Texterkennung des Treibers las die Zeile nicht; Prüfungen im Gast ok |
+| 2026-12-27 | 315 | win-test | loeschen-kurz | 4/4 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | vor-aufbewahrung nach einer Wiederholung, ohne Änderung am Fall; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | win-test | ansichten-kurz | 7/7 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 315 | win-test | tambas-kurz | 3/3 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | win-test | mail-kalender-kurz | 3/3 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 315 | win-test | skills-wissen-kurz | 5/5 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4 |

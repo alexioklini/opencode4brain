@@ -6,7 +6,10 @@
       "highlights": [
         "Windows: Auch nach »Neuer Chat« ohne Nachricht bleibt der Rechner schnell und leise.",
         "Auswertungen von Tabellen melden, wenn die Summenzeile nicht zu den Zeilen passt."
-      ]
+      ],
+      "version": 135,
+      "bis": 315,
+      "datum": "2026-12-27"
     },
     {
       "von": 314,
