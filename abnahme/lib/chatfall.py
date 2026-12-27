@@ -17,6 +17,7 @@ import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+import ordner  # noqa: E402
 import runner  # noqa: E402
 
 
@@ -43,9 +44,7 @@ def setup(m, app, rep, fall):
     """A fresh work folder, the PII default »Automatisch schützen« (no review stops the cloud
     model), the skill levels of the case (args »stufen«; the old ones in a file for --aufraeumen)."""
     os.makedirs(m.root(), exist_ok=True)
-    if os.path.isdir(m.work()):
-        shutil.rmtree(m.work(), ignore_errors=True)
-    os.makedirs(m.work(), exist_ok=True)
+    ordner.frisch(m.work())
     state = app.call("GET", "pii")
     m.STATE.update({"chats": [], "levels": {}, "pii": bool(state.get("chatAuto")) if state.get("mode") else None})
     if state.get("mode"):

@@ -28,6 +28,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import aufraeumen  # noqa: E402
 import chatfall  # noqa: E402
+import ordner  # noqa: E402
 import modellwahl  # noqa: E402
 import runner  # noqa: E402
 
@@ -364,7 +365,7 @@ def nachher(app, rep, fall, before):
         if folder and os.path.isdir(folder) and os.path.basename(os.path.dirname(folder)) == "Chats":
             # the chat's own folder (~/Brain Agent/Chats/<date time>) when only opencode's own is left
             if all(n.startswith(".") for n in os.listdir(folder)):
-                shutil.rmtree(folder, ignore_errors=True)
+                ordner.entferne(folder)
     if st.get("work") is False:
         app.call("POST", "cleanup", {"aufraeumen": {"arbeitsdateien": False}})
     if st.get("results") is True:

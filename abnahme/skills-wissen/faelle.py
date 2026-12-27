@@ -50,6 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import aufraeumen  # noqa: E402
+import ordner  # noqa: E402
 import runner  # noqa: E402
 
 DOCS = os.path.join(HERE, "daten")
@@ -233,9 +234,8 @@ def ensure(app, rep):
         if name not in COLLECTIONS and (x or {}).get("search") == "always":
             w(app, "wissen/mode", {"name": name, "search": "on-demand"})
             rep.step("Sammlung %s (anderer Bereich) von »immer« auf »auf Anfrage«" % name)
-    if os.path.isdir(work()):
-        shutil.rmtree(work(), ignore_errors=True)
-    shutil.copytree(os.path.join(DOCS, "arbeit"), work())
+    ordner.frisch(work())
+    shutil.copytree(os.path.join(DOCS, "arbeit"), work(), dirs_exist_ok=True)
 
 
 # ---- the way the model went --------------------------------------------------------------------

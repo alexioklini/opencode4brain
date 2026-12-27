@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import chatfall  # noqa: E402
+import ordner  # noqa: E402
 import runner  # noqa: E402
 
 M = chatfall.load("belege")
@@ -275,7 +276,7 @@ def nachher(app, rep, fall, before):
             except OSError:
                 pass
     M.nachher(app, rep, fall, before)
-    shutil.rmtree(M.work(), ignore_errors=True)
+    ordner.entferne(M.work())
 
 
 def safe_children(chat):
@@ -287,10 +288,7 @@ def safe_children(chat):
 
 def aufraeumen_reste(say):
     """--aufraeumen: the chat folder of a case that broke off (its chats go with the others)."""
-    if os.path.isdir(M.work()):
-        shutil.rmtree(M.work(), ignore_errors=True)
-        return "Ordner %s entfernt" % M.work()
-    return None
+    return ordner.reste(M.work())
 
 
 gui_vorher = M.gui_vorher

@@ -3,7 +3,6 @@ app: judged by the sessions opencode keeps, not by what the app says about itsel
 called »ABN …« and goes again with its chats; the user's default project is put back.
 """
 import os
-import shutil
 import sys
 import time
 import urllib.parse
@@ -13,6 +12,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import chatfall  # noqa: E402
 import modellwahl  # noqa: E402
+import ordner  # noqa: E402
 import runner  # noqa: E402
 
 M = chatfall.load("projekte")
@@ -62,7 +62,7 @@ def clean(app):
 
 def vorher(app, rep, fall):
     clean(app)
-    shutil.rmtree(M.root(), ignore_errors=True)
+    ordner.entferne_baum(M.root())
     os.makedirs(M.root(), exist_ok=True)
     before = {"standard": (app.call("GET", "chats") or {}).get("standard") or ""}
     if fall["id"] == "gui-projekt" and before["standard"]:
@@ -74,7 +74,7 @@ def vorher(app, rep, fall):
 def nachher(app, rep, fall, before):
     clean(app)
     app.call("POST", "projekte/standard", {"id": (before or {}).get("standard") or ""})
-    shutil.rmtree(M.root(), ignore_errors=True)
+    ordner.entferne_baum(M.root())
 
 
 def settings(app):

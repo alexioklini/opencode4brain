@@ -23,6 +23,7 @@ The ways (as the app itself does it):
   Chats             opencode service (service.json, as the app's oc()): GET/DELETE /api/session
   Chat-Ordner       ~/Brain Agent/Chats/<date time>, once no chat is left: the app takes a chat's
                     folder with it, the service does not (1519 folders on mac-test, Beta 304)
+                    (Windows: emptied, gone after opencode's next start – lib/ordner.py)
   PII               PII service with nutzer.key: /v1/review/pending + resolve, /v1/sessions +
                     DELETE /v1/sessions/<id>, /v1/decisions/reset-matching, /v1/column-rules
 """
@@ -37,13 +38,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import ordner
 import runner
 import wissen_listen
 
 USERS = {"mac": "abnahme-mac", "windows": "abnahme-win"}
 WRONG_USER = 3
-# the names the app gives (setup/basisordner.go, chatFolderName)
-CHAT_FOLDER = re.compile(r"^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d( \(\d+\))?$")
+CHAT_FOLDER = ordner.CHAT_FOLDER
 
 
 class Unreachable(Exception):
@@ -83,18 +84,9 @@ def _read(path):
 
 def opencode_service():
     """The background service's address and password (opencode's service.json, as the app reads it)."""
-    home = os.path.expanduser("~")
-    files = [os.path.join(os.environ["XDG_STATE_HOME"], "opencode", "service.json")] if os.environ.get("XDG_STATE_HOME") else []
-    files.append(os.path.join(home, ".local", "state", "opencode", "service.json"))
-    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
-        files.append(os.path.join(os.environ["LOCALAPPDATA"], "opencode", "service.json"))
-    for f in files:
-        try:
-            s = json.loads(_read(f) or "null")
-        except ValueError:
-            continue
-        if isinstance(s, dict) and str(s.get("url", "")).startswith("http://127.0.0.1:"):
-            return s["url"].rstrip("/"), s.get("password", "")
+    s = ordner.service()
+    if s:
+        return s["url"].rstrip("/"), s.get("password", "")
     return None, None
 
 
@@ -226,6 +218,7 @@ class Cleanup:
         reason = self.router_guard()
         if reason:
             return self._end(WRONG_USER, reason)
+        self.waiting()
         self.leftovers()  # before the shared folder goes: it holds their notes
         jobs = self.translations()
         self.pii_reviews()
@@ -250,6 +243,14 @@ class Cleanup:
         if left or errors:
             return self._end(1, "; ".join((["übrig: " + ", ".join(left)] if left else []) + errors))
         return self._end(0)
+
+    # -- Windows: folders of earlier runs, emptied then; they go once opencode has started anew
+    #    (lib/ordner.py: removed while it watches them, opencode keeps one core busy)
+    def waiting(self):
+        gone, left = ordner.nachholen(self.platform, self.guest)
+        if gone or left:
+            k = self.kind("Ordner früherer Läufe")
+            k.deleted, k.note = gone, "%d leere warten auf den nächsten Start von opencode" % left
 
     def _call(self, kind, what, method, path, body=None):
         try:
@@ -296,6 +297,12 @@ class Cleanup:
     def _remove(self, path, tries=5):
         """Deletes a file or folder; on Windows a file the app or the indexer still holds fails for a
         moment (PermissionError), so it is tried again a few times, half a second apart."""
+        if self.platform == "windows" and os.path.isdir(path):  # chats may have worked in it or below it
+            errors = []
+            ordner.entferne(path, self.platform, self.guest, errors, chat=bool(CHAT_FOLDER.match(os.path.basename(path))))
+            if errors:
+                raise OSError("; ".join(errors))
+            return
         for attempt in range(tries):
             try:
                 shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
@@ -386,7 +393,7 @@ class Cleanup:
             if area == "skills-wissen" and folder:
                 self.skill_levels(folder)
             if folder and os.path.isdir(folder):
-                shutil.rmtree(folder, ignore_errors=True)
+                ordner.entferne(folder, self.platform, self.guest, chat=False)
 
     def skill_levels(self, folder):
         """Skill levels a case of »skills-wissen« changed and could not put back (it ended hard)."""
@@ -505,15 +512,21 @@ class Cleanup:
         except OSError as error:
             k.errors.append("Liste: %s" % error)
             return
+        waiting = 0
         for name in names:
             path = os.path.join(self.chats_home, name)
             if not CHAT_FOLDER.match(name) or os.path.islink(path) or not os.path.isdir(path):
                 continue
             try:
                 self._remove(path)
-                k.deleted += 1
+                if os.path.isdir(path):
+                    waiting += 1
+                else:
+                    k.deleted += 1
             except OSError as error:
                 k.errors.append("%s: %s" % (name, error))
+        if waiting:
+            k.note = "%d leere warten auf den nächsten Start von opencode" % waiting
 
     # -- the PII service: everything of this user
     def _pii(self, k, what, method, path, body=None):

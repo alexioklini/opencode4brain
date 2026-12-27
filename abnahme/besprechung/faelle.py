@@ -10,7 +10,6 @@ no microphone input of their own.
 """
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -21,6 +20,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 sys.path.insert(0, os.path.join(ROOT, "hex"))
 import chatfall  # noqa: E402
+import ordner  # noqa: E402
 import runner  # noqa: E402
 from messen import wer  # noqa: E402
 
@@ -305,7 +305,7 @@ def nachher(app, rep, fall, before):
                     rep.step("Mitschrift gelöscht: %s" % os.path.basename(path))
                     folder = os.path.dirname(path)
                     if not os.listdir(folder):
-                        shutil.rmtree(folder, ignore_errors=True)
+                        ordner.entferne(folder)
                 except OSError:
                     pass
 
