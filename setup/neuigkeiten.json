@@ -2,6 +2,13 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen: ohne art; wo etwas zu sehen ist, ebenfalls mit bild und bildtext (eigene Karte), sonst ein kurzer Satz in der Liste darunter. bildtext steht unter dem Bild: beschreiben, was man sieht. Neben jedem Bild möglichst schritte (2–4, wo klicke ich) und beispiel (ein Satz zum Ausprobieren im Chat). build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 315,
+      "highlights": [
+        "Windows: Auch nach »Neuer Chat« ohne Nachricht bleibt der Rechner schnell und leise.",
+        "Auswertungen von Tabellen melden, wenn die Summenzeile nicht zu den Zeilen passt."
+      ]
+    },
+    {
       "von": 314,
       "highlights": [
         "Windows: Nach dem Löschen eines Chats bleibt der Rechner schnell und leise."
@@ -284,6 +291,21 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 315,
+      "datum": "2026-12-27",
+      "titel": "Windows bleibt schnell, Summen geprüft",
+      "punkte": [
+        {
+          "titel": "Neuer Chat unter Windows",
+          "text": "Wer »Neuer Chat« öffnete und ohne Nachricht wieder wegging, konnte den Rechner damit dauerhaft beschäftigen, bis zum nächsten Neustart. Das passiert nicht mehr. Der leere Ordner des Chats verschwindet, sobald Brain-Agent neu gestartet wurde."
+        },
+        {
+          "titel": "Summenzeile in Tabellen",
+          "text": "Beim Auswerten einer Tabelle steht jetzt dabei, dass die Summenzeile am Ende nicht als Zeile mitgezählt wird. Passt die Summe in der Datei nicht zu den Zeilen, wird auch das gemeldet."
+        }
+      ]
+    },
     {
       "beta": 314,
       "datum": "2026-12-27",

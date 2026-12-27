@@ -615,9 +615,9 @@ func (a *appServer) discardChat(id string) error {
 	}
 	dropTemp(id)
 	_ = os.Remove(filepath.Join(a.base.configDir(), "llm-wiki-chats", id+".json")) // a project's knowledge
-	// its own folder goes with it while nothing is in it (os.Remove leaves a full one)
+	// its own folder goes with it while no file is in it (on Windows later: opencode watches it, leere_ordner.go)
 	if dir := s.dir(); a.base.ownChatFolder(dir) {
-		_ = os.Remove(dir)
+		a.base.dropIfEmpty(dir)
 	}
 	return nil
 }

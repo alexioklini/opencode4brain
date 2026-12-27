@@ -158,13 +158,18 @@ zuordnen.
 opencode neu gestartet ist (`setup/leere_ordner.go`, Liste `~/.brain-setup/leere-ordner.json`). Dateien und
 Arbeitsordner gehen wie bisher sofort. Grund: opencode 2.6.4 überwacht den Ordner, in dem ein Chat arbeitet;
 verschwindet er unter Windows, belegt opencode bis zum nächsten Start einen ganzen Prozessorkern (win-test
-27.12.2026: 97–102 %, rund 300.000 Aufrufe je Sekunde; Löschen von Unterordnern oder `.opencode` löst es nicht
-aus; macOS nicht betroffen). opencode kann einen einzelnen Ordner nicht auf Wunsch loslassen
+27.12.2026: 97–102 %, rund 300.000 Aufrufe je Sekunde; Unterordner lösten es nicht aus, das Löschen von
+`.opencode` darin einmal nicht und einmal doch; macOS nicht betroffen). opencode kann einen einzelnen Ordner nicht auf Wunsch loslassen
 (`/api/location/reload` baut alle neu und bricht offene Rückfragen ab), und ohne Überwachung
 (`OPENCODE_DISABLE_FILEWATCHER`) würden Änderungen an der Konfiguration nicht mehr sofort gelten. Der
 Update-Dienst sieht alle 10 Minuten nach und entfernt den Ordner nur, wenn er noch leer ist und kein Chat darin
 arbeitet; nach 30 Tagen gibt er auf. Ein neues Projekt gleichen Namens nimmt den leeren Ordner wieder.
 Nicht abgedeckt: Jemand löscht einen Chatordner selbst im Explorer.
+
+**Seit Brain Setup 0.42.26 auch ohne Löschen:** »Neuer Chat« öffnen und ohne Nachricht verlassen entfernt den
+leeren Chatordner. Das lief bis 0.42.25 an `dropIfEmpty` vorbei und löste auf Windows dieselbe Dauerlast aus (win-test,
+27.12.2026: 98 bis 101 % eines Kerns). Jetzt gehen auch dieser Weg und die Fehlerwege beim Anlegen von Projekten und
+Chats darüber. Ein Ordner, in dem ein Chat arbeiten kann, wird nie direkt mit `os.Remove` entfernt.
 
 **Umgesetzt:** `setup/chat_loeschen.go` (Schritte 1–8 wie unten; Nachrichten seitenweise über den Cursor, opencode gibt höchstens 200 je Abruf), Menü »Löschen …« und Ansicht »Archiv« im Fenster. Am echten opencode 2.5.1 geprüft (Testordner): Export, Löschen, `archived: false` stellt wieder her. Offen für Stufe 3: Papierkorb-Seite (Wiederherstellen), VACUUM, Shell-Ausgaben von opencode.
 

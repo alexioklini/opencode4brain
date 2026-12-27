@@ -96,6 +96,11 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 			f.deleted = append(f.deleted, strings.TrimPrefix(r.URL.Path, "/api/experimental/automation/"))
 			f.mu.Unlock()
 			w.WriteHeader(204)
+		case r.URL.Path == "/api/session/s-new" && r.Method == "GET":
+			f.mu.Lock()
+			dir := f.created[len(f.created)-1]
+			f.mu.Unlock()
+			data(fmt.Sprintf(`{"id":"s-new","location":{"directory":%q}}`, dir))
 		case r.URL.Path == "/api/session/s-new" && r.Method == "DELETE":
 			f.mu.Lock()
 			f.deleted = append(f.deleted, "s-new")
@@ -198,6 +203,22 @@ func TestNewChatIsDiscardedWhenLeftEmpty(t *testing.T) {
 	}
 	if err := srv.discardChat(id); err != nil || len(f.deleted) != 1 {
 		t.Errorf("empty new chat not removed: %v %v", err, f.deleted)
+	}
+	if isDir(f.created[0]) {
+		t.Error("macOS: its empty folder goes at once")
+	}
+	// Windows: opencode watches the folder; it stays, noted, until opencode has started anew
+	// (win-test, Beta 314: »Neuer Chat« and back kept one core busy)
+	srv.base.goos = "windows"
+	if id, _, err = srv.newChat(""); err != nil {
+		t.Fatal(err)
+	}
+	dir := f.created[1]
+	if err := srv.discardChat(id); err != nil || len(f.deleted) != 2 {
+		t.Errorf("empty new chat not removed: %v %v", err, f.deleted)
+	}
+	if noted := srv.base.loadEmptyFolders(); !isDir(dir) || len(noted) != 1 || noted[0].Dir != dir {
+		t.Errorf("Windows: the folder stays for now and is noted: %v", noted)
 	}
 }
 

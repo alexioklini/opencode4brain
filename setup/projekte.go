@@ -262,7 +262,7 @@ func (a *appServer) ensureTeamProjects(u *userInfo) {
 	})
 	if err != nil {
 		for _, dir := range made {
-			_ = os.Remove(dir)
+			e.dropIfEmpty(dir) // may be one taken again that opencode still watches
 		}
 		e.say("Projekte der Teams nicht angelegt: %v", err)
 	}
@@ -368,7 +368,7 @@ func (a *appServer) saveProject(p project) (project, error) {
 		return nil
 	})
 	if err != nil && made != "" {
-		_ = os.Remove(made)
+		e.dropIfEmpty(made)
 	}
 	return p, err
 }
@@ -644,7 +644,7 @@ func (a *appServer) newProjectChat(id string) (string, string, []string, error) 
 	var s ocSession
 	if err := e.oc("POST", "/api/session", create, &s); err != nil {
 		if p.ownFolders() {
-			_ = os.Remove(dir) // the folder made for this chat, still empty
+			e.dropIfEmpty(dir) // the folder made for this chat, still empty
 		}
 		return "", "", nil, err
 	}
@@ -815,7 +815,7 @@ func (a *appServer) chatToProject(id, to string, apply bool, files string) (map[
 		moved, code, err := a.moveChat(id, target, files)
 		if err != nil {
 			if own {
-				_ = os.Remove(target)
+				e.dropIfEmpty(target)
 			}
 			return nil, code, err
 		}
