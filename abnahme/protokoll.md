@@ -1955,3 +1955,32 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-27 | 315 | win-test | tambas-kurz | 3/3 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4 |
 | 2026-12-27 | 315 | win-test | mail-kalender-kurz | 3/3 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4 |
 | 2026-12-27 | 315 | win-test | skills-wissen-kurz | 5/5 ok | 21eee9be-95c1-4b26-90ac-b349b85f4672 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | beide | Gegenproben | ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 / d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | Plan 161, Unit-Lauf 1728 (2207 Tests). Modellmenü auf beiden VMs: Text zum gewählten Modell, Wechsel bei allen sieben, keine Zeile springt, »Empfohlen« an Rhapsody und bei »Standard«, »Deutlich teurer« an Epos und Saga, auch dunkel und im kleinen Fenster vollständig. Mit Pfeiltasten und Enter (Lyric 4, Viel) und mit der Maus (Lyric 4, Wenig) gewählt: Modell und Stufe gelten in der Antwort. Textfassungen: nach »Mitnehmen« und nach dem Löschen im eigenen Chatordner keine ohne Dokument daneben, im selbst gewählten Ordner bleibt alles. win-test: opencode dabei ruhig. Neuigkeiten 316 ok. Teil B: win-test mit einem Neustart am Anfang, 0 von 383 Messpunkten mit Dauerlast; der Treiber wählte das Modell im neuen Menü je VM in 28 von 28 geprüften Fällen richtig. mac-test: erster Lauf um 09:02 UTC nach vier Fällen abgebrochen (Grafikprozess von WebKit und Sitzungsdienst der VM neu gestartet, Fenster leer bis zum Schließen und Öffnen), ab 09:45 UTC von vorn |
+| 2026-12-27 | 316 | mac-test | uebersetzungen-kurz | 4/8, 4 Fehler | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | Lauf 1, abgebrochen: gui-text-canto4 (Menü öffnete sich nicht, Fenster eingefroren), die drei folgenden ohne Vorbereitung (Sitzungsdienst der VM lief nicht); danach die ganze kurze Abnahme von vorn |
+| 2026-12-27 | 316 | mac-test | uebersetzungen-kurz | 8/8 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ganzer Bereich im neuen Lauf; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-27 | 316 | mac-test | besprechung-kurz | 4/4 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-27 | 316 | mac-test | tiefenrecherche-kurz | 4/4 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-27 | 316 | mac-test | belege-kurz | 8/8 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-27 | 316 | mac-test | pii-modus-kurz | 4/4 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | mac-test | sperren-kurz | 10/10 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | mac-test | wissen-kurz | 4/4 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | mac-test | loeschen-kurz | 4/4 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | mac-test | ansichten-kurz | 7/7 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | mac-test | tambas-kurz | 3/3 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | mac-test | mail-kalender-kurz | 3/3 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | mac-test | skills-wissen-kurz | 4/5, 1 Fehler | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | Lauf 1: skill-aus-von-anfang (Lyric 4): Lyric rief den ausgeschalteten Skill office-create einmal auf, abgewiesen |
+| 2026-12-27 | 316 | mac-test | skills-wissen-kurz | 5/5 ok | dac51881-b76b-4ef5-9c7f-d2bb865f58b7 | skill-aus-von-anfang nach einer Wiederholung, ohne Änderung am Fall; Lyric 4 |
+| 2026-12-27 | 316 | win-test | uebersetzungen-kurz | 8/8 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-27 | 316 | win-test | besprechung-kurz | 4/4 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-27 | 316 | win-test | tiefenrecherche-kurz | 3/4, 1 Fehler | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | Lauf 1: tiefe-kompakt (Rhapsody 4.1): Testfehler – »Quellen« steht im Bildschirmfoto, die Texterkennung liest es nicht (dasselbe Bild um 3 Pixel verschoben: gelesen); Prüfungen im Gast ok |
+| 2026-12-27 | 316 | win-test | tiefenrecherche-kurz | 3/4, 1 Fehler | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | Wiederholung: gleiche Stelle, gleiche Ursache; nicht weiter wiederholt; übrige Fälle ok |
+| 2026-12-27 | 316 | win-test | belege-kurz | 8/8 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-27 | 316 | win-test | pii-modus-kurz | 4/4 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | win-test | sperren-kurz | 10/10 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | win-test | wissen-kurz | 4/4 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | win-test | loeschen-kurz | 3/4, 1 Fehler | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | Lauf 1: gui-chat-loeschen: Menü des Chats ging zu, nichts gelöscht; wahrscheinlich durch eine Abfrage des Testers im selben Moment |
+| 2026-12-27 | 316 | win-test | loeschen-kurz | 4/4 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | gui-chat-loeschen nach einer Wiederholung, ohne Änderung am Fall; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | win-test | ansichten-kurz | 7/7 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 316 | win-test | tambas-kurz | 3/3 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | win-test | mail-kalender-kurz | 3/3 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 316 | win-test | skills-wissen-kurz | 5/5 ok | d9f87daf-fc3a-4e88-8a98-f5bd778cb3a3 | ohne Wiederholung; Lyric 4 |
