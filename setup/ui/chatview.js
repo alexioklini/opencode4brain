@@ -1831,8 +1831,29 @@
   // opencode names the plain setting »default« once a message has gone out with it (win-test, Beta 196)
   function variantKey(v) { return v && v !== 'default' ? v : ''; }
   // in the menu only the level (»Standard«, »wenig« …), the button keeps »Denken: …« (operator, 2026-12-18)
-  function variantShort(v) { var w = variantWord(v); return w === 'Denken aus' ? 'aus' : w.replace(/^Denken: /, ''); }
+  function variantShort(v) { var w = variantWord(v).replace(/^Denken:? /, ''); return w.charAt(0).toUpperCase() + w.slice(1); }
   function variantWord(v) { v = variantKey(v); return v ? (VARIANT_WORDS[v] || 'Denken: ' + v) : 'Denken: Standard'; }
+  // What a model is good for and what a level of thinking does, in prose (operator, 2026-12-27). By the
+  // display name without its version; a model without a text shows its name only. No text names another
+  // model: the acceptance finds the rows by their names on the screen.
+  var MODEL_NOTES = {
+    canto: { note: 'Arbeitet lokal statt in der Cloud und kostet nichts. Für kurze Texte und einfache Aufgaben.' },
+    lyric: { note: 'Sehr günstig. Für alltägliche Fragen und Entwürfe. Streut manchmal fremdsprachige Wörter ein.' },
+    elegy: { note: 'Günstig. Für Texte und Zusammenfassungen, auch aus langen Unterlagen.' },
+    ballad: { note: 'Günstig, von einem europäischen Anbieter. Für alltägliche Texte und Fragen.' },
+    rhapsody: { note: 'Vielseitig und zuverlässig, vom kurzen Entwurf bis zur Auswertung mehrerer Unterlagen.' },
+    epos: { note: 'Für besonders schwierige Aufgaben, wenn das Ergebnis sonst nicht reicht.', warn: 'Deutlich teurer' },
+    saga: { note: 'Von einem europäischen Anbieter. Für anspruchsvolle Texte und Aufgaben.', warn: 'Deutlich teurer' }
+  };
+  var VARIANT_INTRO = 'Mehr Nachdenken bringt gründlichere Antworten, dauert aber länger und kostet mehr.';
+  var VARIANT_NOTES = {
+    '': 'Die übliche Einstellung, passt für die meisten Aufgaben.',
+    none: 'Antwortet sofort. Für kurze Fragen und einfache Umformulierungen.',
+    low: 'Für alltägliche Aufgaben, wenn es schnell gehen soll.',
+    medium: 'Für Aufgaben mit mehreren Schritten.',
+    high: 'Für knifflige Fragen, Berechnungen und Vergleiche.'
+  };
+  function modelNote(mm) { return MODEL_NOTES[String(mm.name || mm.id).toLowerCase().replace(/[\s-]+[\d.]+$/, '')] || {}; }
   function drawVariant() {
     var mm = currentModel(), list = variantsOf(mm), b = $('cv-variant');
     b.style.display = list.length ? '' : 'none';
@@ -1847,16 +1868,24 @@
       $('cv-agent').style.display = (agents || []).length > 1 ? '' : 'none';
     });
   }
-  function menu(anchor, items) {
+  // items: { label, note, tag, warn, on, act }; note: a line of prose below the name, tag/warn: a word beside it
+  function menu(anchor, items, intro) {
     closeMenu();
+    var part = function (to, cls, text) { var e = document.createElement('span'); e.className = cls; e.textContent = text; to.appendChild(e); return e; };
     var m = document.createElement('div');
     m.className = 'cv-menu';
     m.id = 'cv-menu';
+    if (intro || items.some(function (it) { return it.note; })) m.className += ' cv-menu-notes';
+    if (intro) part(m, 'cv-menu-intro', intro);
     items.forEach(function (it) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.textContent = it.label;
-      if (it.on) b.className = 'on';
+      var top = part(b, 'cv-menu-top', '');
+      part(top, 'cv-menu-name', it.label);
+      if (it.tag) part(top, 'cv-menu-tag', it.tag);
+      if (it.warn) part(top, 'cv-menu-tag warn', it.warn);
+      if (it.note) part(b, 'cv-menu-note', it.note);
+      if (it.on) { b.className = 'on'; b.setAttribute('aria-current', 'true'); }
       b.onclick = function () { closeMenu(); it.act(); };
       m.appendChild(b);
     });
@@ -1864,7 +1893,7 @@
     var r = anchor.getBoundingClientRect();
     m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)) + 'px';
     m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
-    var on = m.querySelector('.on'); if (on) on.focus(); else if (m.firstChild) m.firstChild.focus();
+    var on = m.querySelector('.on'); if (on) on.focus(); else if (m.querySelector('button')) m.querySelector('button').focus();
     m.addEventListener('keydown', function (ev) {
       var list = Array.prototype.slice.call(m.querySelectorAll('button')), i = list.indexOf(document.activeElement);
       if (ev.key === 'ArrowDown') { ev.preventDefault(); list[(i + 1) % list.length].focus(); }
@@ -1879,7 +1908,10 @@
     loadChoices().then(function () {
       var cur = currentModel();
       menu($('cv-model'), models.map(function (mm) {
-        return { label: mm.name || mm.id, on: mm.id === cur.id && (!cur.providerID || mm.providerID === cur.providerID), act: function () {
+        var about = modelNote(mm), std = defaultModel || {};
+        return { label: mm.name || mm.id, note: about.note, warn: about.warn,
+          tag: mm.id === std.id && (!std.providerID || mm.providerID === std.providerID) ? 'Empfohlen' : '',
+          on: mm.id === cur.id && (!cur.providerID || mm.providerID === cur.providerID), act: function () {
           S.model = { id: mm.id, providerID: mm.providerID };
           $('cv-model').textContent = mm.name || mm.id;
           drawVariant();
@@ -1895,7 +1927,7 @@
     loadChoices().then(function () {
       var cur = currentModel();
       menu($('cv-variant'), [''].concat(variantsOf(cur)).map(function (v) {
-        return { label: variantShort(v), on: variantKey(cur.variant) === v, act: function () {
+        return { label: variantShort(v), note: VARIANT_NOTES[v], tag: v ? '' : 'Empfohlen', on: variantKey(cur.variant) === v, act: function () {
           var model = { id: cur.id, providerID: cur.providerID };
           if (v) model.variant = v;
           S.model = model;
@@ -1903,7 +1935,7 @@
           call('POST', sp('/model'), { model: model }).catch(function (e) { banner(e.message); });
           input.focus();
         } };
-      }));
+      }), VARIANT_INTRO);
     });
   };
   $('cv-agent').onclick = function () {
