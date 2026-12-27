@@ -158,8 +158,8 @@ zuordnen.
 opencode neu gestartet ist (`setup/leere_ordner.go`, Liste `~/.brain-setup/leere-ordner.json`). Dateien und
 Arbeitsordner gehen wie bisher sofort. Grund: opencode 2.6.4 überwacht den Ordner, in dem ein Chat arbeitet;
 verschwindet er unter Windows, belegt opencode bis zum nächsten Start einen ganzen Prozessorkern (win-test
-27.12.2026: 97–102 %, rund 300.000 Aufrufe je Sekunde; Unterordner lösten es nicht aus, das Löschen von
-`.opencode` darin einmal nicht und einmal doch; macOS nicht betroffen). opencode kann einen einzelnen Ordner nicht auf Wunsch loslassen
+27.12.2026: 97–102 %, rund 300.000 Aufrufe je Sekunde; Unterordner lösten es nicht aus, `.opencode` darin
+nach einer Messung auch nicht; macOS nicht betroffen). opencode kann einen einzelnen Ordner nicht auf Wunsch loslassen
 (`/api/location/reload` baut alle neu und bricht offene Rückfragen ab), und ohne Überwachung
 (`OPENCODE_DISABLE_FILEWATCHER`) würden Änderungen an der Konfiguration nicht mehr sofort gelten. Der
 Update-Dienst sieht alle 10 Minuten nach und entfernt den Ordner nur, wenn er noch leer ist und kein Chat darin
