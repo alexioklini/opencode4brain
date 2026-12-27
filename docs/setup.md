@@ -3000,3 +3000,9 @@ und gibt es keine eigene `summe`, steht in der Ausgabe »nicht übernommen aus �
 **Aufträge der Tiefenrecherche (ab Plugin 0.36.43, `src/tiefe.js`).** opencode nennt dem Modell nur seine eigenen Helfer (unsere sind `hidden`). Ein Auftrag mit
 »Budget: …« und »Datei: …/tiefe/teil-1.json« an `general` oder `explore` geht deshalb an `rechercheur`; sonst galten weder Kostenrahmen noch Vorgaben
 (win-test, Beta 301). Andere Aufträge bleiben, wie sie sind.
+
+**Auswahl von Modell und Denkstufe mit Erklärung (ab Brain Setup 0.42.27, `ui/chatview.js`).** Beide Menüs im Eingabefeld zeigen oben einen Text zum
+gewählten Eintrag; er wechselt mit der Maus und den Pfeiltasten (`MODEL_NOTES`, `VARIANT_NOTES`). Der Platz ist so hoch wie der längste Text, damit keine
+Zeile springt. »Empfohlen« steht am Standardmodell aus der Konfiguration und bei »Standard«, »Deutlich teurer« bei Epos und Saga. Die Texte hängen am
+Anzeigenamen ohne Version; ein Modell ohne Text zeigt nur seinen Namen. Sie nennen keine Herkunft (nur »lokal«, Betreiber 27.12.2026) und keine anderen
+Modelle, weil die Abnahme die Zeilen über ihre Namen findet. Bekommt ein Name ein anderes Modell oder einen anderen Preis, den Text prüfen.

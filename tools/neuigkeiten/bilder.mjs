@@ -57,6 +57,23 @@ async function view(name, kind, input, height) {
   await page.close()
 }
 
+/** The menu of the model or of the thinking, open, the mouse on one row. */
+async function choice(name, button, row) {
+  const w = await window_(), all = ["none", "low", "medium", "high"]
+  const names = [["canto-4", "Canto"], ["lyric-4", "Lyric"], ["elegy-5.3", "Elegy"], ["ballad-4", "Ballad"], ["rhapsody-4.1", "Rhapsody"], ["epos-5.3", "Epos"], ["saga-3.5", "Saga"]]
+  const page = await b.newPage({ viewport: { width: 780, height: 560 }, deviceScaleFactor: 2 })
+  await page.route("**/chatview.js*", async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace("CONF.order || []", JSON.stringify(names.map(([id]) => "brain:" + id))) }) })
+  await page.route("**/api/model*", (r) => r.fulfill({ json: names.map(([id, n]) => ({ id, providerID: "brain", name: n, variants: all })) }))
+  await page.route("**/api/config*", (r) => r.fulfill({ json: [{ info: { model: { providerID: "brain", model: "rhapsody-4.1" } } }] }))
+  await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_empty`)
+  await page.waitForFunction(() => document.querySelector("#cv-variant") && document.querySelector("#cv-variant").style.display !== "none")
+  await page.click(button)
+  await page.locator("#cv-menu button", { hasText: row }).hover()
+  await settle(page)
+  await save(name, page, around(span(await box(page, "#cv-menu"), await box(page, "#cv-box")), 14))
+  await page.close(); await w.end()
+}
+
 const PY = process.env.BRAIN_PYTHON || path.join(os.homedir(), ".config/opencode/python-env/venv/bin/python")
 const now = Date.now()
 const said = (text) => ({ id: "msg_1", type: "user", text, time: { created: now - 9000 } })
@@ -361,6 +378,8 @@ const pictures = {
     await save("denken", page, { x: 0, y: 60, width: 780, height: 360 })
     await page.close(); await w.end()
   },
+  async "modell-wahl"() { await choice("modell-wahl", "#cv-model", "Lyric") },
+  async "denken-wahl"() { await choice("denken-wahl", "#cv-variant", "Viel") },
   async belege() {
     const w = await window_({}, { width: 1180, height: 760 }), now = Date.now(), Q = "/Users/x/Brain/Unterlagen/Quartalsbericht.pdf"
     const said = ["Das Neugeschäft stieg im dritten Quartal auf 4,35 Mio. Euro (Quartalsbericht.pdf, S. 2).", "Die Ausfallquote lag bei 1,2 % (Quartalsbericht.pdf, S. 4).", "Der Markt wuchs im selben Zeitraum um 6 %."]

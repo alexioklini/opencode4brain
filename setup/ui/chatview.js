@@ -1834,24 +1834,23 @@
   function variantShort(v) { var w = variantWord(v).replace(/^Denken:? /, ''); return w.charAt(0).toUpperCase() + w.slice(1); }
   function variantWord(v) { v = variantKey(v); return v ? (VARIANT_WORDS[v] || 'Denken: ' + v) : 'Denken: Standard'; }
   // What a model is good for and what a level of thinking does, in prose (operator, 2026-12-27). By the
-  // display name without its version; a model without a text shows its name only. No text names another
-  // model: the acceptance finds the rows by their names on the screen.
+  // display name without its version; a model without a text shows its name only. No text says where a
+  // model comes from (only »lokal«) or names another one: the acceptance finds the rows by their names.
   var MODEL_NOTES = {
     canto: { note: 'Arbeitet lokal statt in der Cloud und kostet nichts. Für kurze Texte und einfache Aufgaben.' },
     lyric: { note: 'Sehr günstig. Für alltägliche Fragen und Entwürfe. Streut manchmal fremdsprachige Wörter ein.' },
     elegy: { note: 'Günstig. Für Texte und Zusammenfassungen, auch aus langen Unterlagen.' },
-    ballad: { note: 'Günstig, von einem europäischen Anbieter. Für alltägliche Texte und Fragen.' },
+    ballad: { note: 'Günstig. Für alltägliche Texte und Fragen.' },
     rhapsody: { note: 'Vielseitig und zuverlässig, vom kurzen Entwurf bis zur Auswertung mehrerer Unterlagen.' },
     epos: { note: 'Für besonders schwierige Aufgaben, wenn das Ergebnis sonst nicht reicht.', warn: 'Deutlich teurer' },
-    saga: { note: 'Von einem europäischen Anbieter. Für anspruchsvolle Texte und Aufgaben.', warn: 'Deutlich teurer' }
+    saga: { note: 'Für anspruchsvolle Texte und Aufgaben.', warn: 'Deutlich teurer' }
   };
-  var VARIANT_INTRO = 'Mehr Nachdenken bringt gründlichere Antworten, dauert aber länger und kostet mehr.';
   var VARIANT_NOTES = {
     '': 'Die übliche Einstellung, passt für die meisten Aufgaben.',
-    none: 'Antwortet sofort. Für kurze Fragen und einfache Umformulierungen.',
-    low: 'Für alltägliche Aufgaben, wenn es schnell gehen soll.',
-    medium: 'Für Aufgaben mit mehreren Schritten.',
-    high: 'Für knifflige Fragen, Berechnungen und Vergleiche.'
+    none: 'Antwortet sofort, ohne nachzudenken. Für kurze Fragen und einfache Umformulierungen.',
+    low: 'Denkt kurz nach. Für alltägliche Aufgaben, wenn es schnell gehen soll.',
+    medium: 'Denkt länger nach. Für Aufgaben mit mehreren Schritten.',
+    high: 'Denkt gründlich nach, dauert aber länger und kostet mehr. Für knifflige Fragen, Berechnungen und Vergleiche.'
   };
   function modelNote(mm) { return MODEL_NOTES[String(mm.name || mm.id).toLowerCase().replace(/[\s-]+[\d.]+$/, '')] || {}; }
   function drawVariant() {
@@ -1868,15 +1867,18 @@
       $('cv-agent').style.display = (agents || []).length > 1 ? '' : 'none';
     });
   }
-  // items: { label, note, tag, warn, on, act }; note: a line of prose below the name, tag/warn: a word beside it
-  function menu(anchor, items, intro) {
+  // items: { label, note, tag, warn, on, act }; tag/warn: a word beside the name; note: prose on top of the
+  // menu for the row under the mouse or the keyboard, else for the chosen one
+  function menu(anchor, items) {
     closeMenu();
     var part = function (to, cls, text) { var e = document.createElement('span'); e.className = cls; e.textContent = text; to.appendChild(e); return e; };
     var m = document.createElement('div');
     m.className = 'cv-menu';
     m.id = 'cv-menu';
-    if (intro || items.some(function (it) { return it.note; })) m.className += ' cv-menu-notes';
-    if (intro) part(m, 'cv-menu-intro', intro);
+    var notes = items.some(function (it) { return it.note; }) ? part(m, 'cv-menu-about', '') : null;
+    var chosen = items.filter(function (it) { return it.on; })[0] || {};
+    var about = function (it) { if (notes) notes.textContent = it.note || ''; };
+    if (notes) m.className += ' cv-menu-notes';
     items.forEach(function (it) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -1884,12 +1886,19 @@
       part(top, 'cv-menu-name', it.label);
       if (it.tag) part(top, 'cv-menu-tag', it.tag);
       if (it.warn) part(top, 'cv-menu-tag warn', it.warn);
-      if (it.note) part(b, 'cv-menu-note', it.note);
+      if (it.note) b.setAttribute('aria-description', it.note);
+      b.onmouseenter = b.onfocus = function () { about(it); };
       if (it.on) { b.className = 'on'; b.setAttribute('aria-current', 'true'); }
       b.onclick = function () { closeMenu(); it.act(); };
       m.appendChild(b);
     });
     document.body.appendChild(m);
+    // as high as the longest text, so that no row moves under the mouse
+    if (notes) {
+      notes.style.minHeight = Math.max.apply(null, items.map(function (it) { about(it); return notes.offsetHeight; })) + 'px';
+      about(chosen);
+      m.onmouseleave = function () { about(chosen); };
+    }
     var r = anchor.getBoundingClientRect();
     m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)) + 'px';
     m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
@@ -1935,7 +1944,7 @@
           call('POST', sp('/model'), { model: model }).catch(function (e) { banner(e.message); });
           input.focus();
         } };
-      }), VARIANT_INTRO);
+      }));
     });
   };
   $('cv-agent').onclick = function () {

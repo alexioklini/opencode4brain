@@ -1061,3 +1061,48 @@ test("a KI-Applikation whose run ended while another page was open shows its dat
     assert.match(await page.textContent("#main"), /Stand 25\.12\.2026/)
   } finally { srv.close(); await b.close() }
 })
+
+test("chat view: the menus of model and thinking explain the chosen row, then the one under the mouse or the keyboard (operator, 2026-12-27)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const page = await b.newPage({ viewport: { width: 900, height: 700 } })
+    const sent = []
+    await page.route("**/api/model*", (r) => r.fulfill({ json: [["lyric-4", "Lyric"], ["rhapsody-4.1", "Rhapsody 4.1"], ["saga-3.5", "Saga"], ["zz-1", "Neuling"]].map(([id, name]) => ({ id, name, providerID: "brain", variants: ["high", "none"] })) }))
+    await page.route("**/api/config*", (r) => r.fulfill({ json: [{ info: { model: { providerID: "brain", model: "rhapsody-4.1" } } }] }))
+    await page.route("**/api/session/*/model", (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: {} }) })
+    await page.goto(`http://127.0.0.1:${srv.port}/__brain/chat?session=ses_empty`)
+    await page.waitForFunction(() => { const v = document.querySelector("#cv-variant"); return v && v.style.display !== "none" })
+    const about = () => page.textContent(".cv-menu-about"), row = (n) => page.locator("#cv-menu button", { hasText: n })
+    const top = async () => Math.round((await row(/^(Lyric|Standard)/).boundingBox()).y)
+    await page.click("#cv-model")
+    assert.match(await about(), /^Vielseitig/) // the chosen one, its name with a version
+    assert.deepEqual(await page.$$eval("#cv-menu .cv-menu-tag", (x) => x.map((e) => e.parentNode.textContent)), ["Rhapsody 4.1Empfohlen", "SagaDeutlich teurer"])
+    const y = await top()
+    await row("Lyric").hover()
+    assert.match(await about(), /fremdsprachige/)
+    assert.equal(await top(), y) // no row moves
+    await row("Neuling").hover()
+    assert.equal(await about(), "") // no text for it: nothing made up
+    assert.equal(await top(), y)
+    await page.mouse.move(5, 5)
+    assert.match(await about(), /^Vielseitig/)
+    // no text says where a model comes from
+    for (const n of ["Lyric", "Rhapsody", "Saga"]) { await row(n).hover(); assert.doesNotMatch(await about(), /Anbieter|europ|china|amerik/i) }
+    await row("Lyric").click()
+    assert.equal(await page.textContent("#cv-model"), "Lyric")
+    assert.deepEqual(sent.pop(), { model: { id: "lyric-4", providerID: "brain" } })
+    await page.click("#cv-variant")
+    assert.match(await about(), /^Die übliche Einstellung/)
+    assert.deepEqual(await page.$$eval("#cv-menu .cv-menu-name", (x) => x.map((e) => e.textContent)), ["Standard", "Aus", "Viel"])
+    await page.keyboard.press("ArrowDown")
+    assert.match(await about(), /^Antwortet sofort/)
+    await page.keyboard.press("ArrowDown")
+    assert.match(await about(), /kostet mehr/)
+    await page.keyboard.press("Enter")
+    assert.equal(await page.textContent("#cv-variant"), "Denken: viel")
+    assert.deepEqual(sent.pop(), { model: { id: "lyric-4", providerID: "brain", variant: "high" } })
+  } finally { srv.close(); await b.close() }
+})

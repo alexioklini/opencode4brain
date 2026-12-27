@@ -171,7 +171,7 @@ leeren Chatordner. Das lief bis 0.42.25 an `dropIfEmpty` vorbei und löste auf W
 27.12.2026: 98 bis 101 % eines Kerns). Jetzt gehen auch dieser Weg und die Fehlerwege beim Anlegen von Projekten und
 Chats darüber. Ein Ordner, in dem ein Chat arbeiten kann, wird nie direkt mit `os.Remove` entfernt.
 
-**Textfassungen ohne Dokument (nächste Beta, `setup/textfassungen.go`):** Textfassungen gehören zum Dokument und bleiben
+**Textfassungen ohne Dokument (ab Brain Setup 0.42.27, `setup/textfassungen.go`):** Textfassungen gehören zum Dokument und bleiben
 mit ihm. Im eigenen Ordner eines Chats blieb der Text aber auch liegen, wenn das Dokument mit dem Chat gelöscht oder
 beim Verschieben mitgenommen wurde (win-test, Beta 315); der Helfer räumt nur auf, wenn er dort wieder arbeitet. Jetzt
 gehen beim Löschen und beim »Mitnehmen« die Fassungen, deren Dokument nicht mehr daneben liegt, auch in früheren eigenen
