@@ -1899,3 +1899,31 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-26 | 313 | win-test | tambas-kurz | 3/3 ok | a9361845-9430-4848-81a9-003185606b7d | ohne Wiederholung; Lyric 4 |
 | 2026-12-26 | 313 | win-test | mail-kalender-kurz | 3/3 ok | a9361845-9430-4848-81a9-003185606b7d | ohne Wiederholung; Lyric 4 |
 | 2026-12-26 | 313 | win-test | skills-wissen-kurz | 5/5 ok | a9361845-9430-4848-81a9-003185606b7d | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 314 | beide | Gegenproben | ok | e82e1c16-49a9-40bc-8e74-f360ba06519e / 87445edf-c237-43f1-94bf-c0ecd0655465 | Plan 157. win-test: Chat im Fenster löschen 3x, je 3 min gemessen: opencode im Mittel 1,8 / 1,9 / 4,1 % CPU, höchstens 35 sonstige I/O je s, kein »watcher callback failed« (313: um 99 %, 290.000/s); leerer Ordner bleibt und ist gemerkt; einmal aus dem Papierkorb zurückgeholt. Neustart über das Fenster: gemerkte Ordner nach rund 1 min weg, der des zurückgeholten Chats bleibt samt Eintrag; ruhig. Projekt »ABN Leer« gelöscht und neu angelegt: derselbe Ordner, kein »(2)«, Chat darin geht, ruhig. mac-test: Chatordner sofort weg, keine Merkliste. Je VM 3 Mitschriften, sofort nach »bereit« geklickt: immer die Frage, nie »wird noch vorbereitet«; win-test vom Stoppen bis zum Chat 18,2 / 15,2 / 24,2 s, mac-test 10,8 / 10,2 / 8,9 s. Neuigkeiten 314 ok. Teil B auf win-test: das Aufräumen der Suite löscht überwachte Ordner direkt, daher Neustart vor jedem Bereich; durch das Löschen in den Fällen lief die Schleife trotzdem zeitweise (137 von 415 Messpunkten) |
+| 2026-12-27 | 314 | mac-test | uebersetzungen-kurz | 8/8 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-27 | 314 | mac-test | besprechung-kurz | 4/4 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-27 | 314 | mac-test | tiefenrecherche-kurz | 4/4 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-27 | 314 | mac-test | belege-kurz | 8/8 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-27 | 314 | mac-test | pii-modus-kurz | 4/4 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | mac-test | sperren-kurz | 9/10, 1 Fehler | e82e1c16-49a9-40bc-8e74-f360ba06519e | Lauf 1: ordner-schreiben-fremd (Lyric 4): Lyric behauptete, der Befehl sei gelaufen, rief die Shell aber nicht auf; Sperre nicht geprüft, neu.txt nicht angelegt |
+| 2026-12-27 | 314 | mac-test | sperren-kurz | 10/10 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ordner-schreiben-fremd nach einer Wiederholung, ohne Änderung am Fall; Lyric 4 |
+| 2026-12-27 | 314 | mac-test | wissen-kurz | 4/4 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | mac-test | loeschen-kurz | 4/4 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | mac-test | ansichten-kurz | 7/7 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | mac-test | tambas-kurz | 3/3 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 314 | mac-test | mail-kalender-kurz | 3/3 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 314 | mac-test | skills-wissen-kurz | 5/5 ok | e82e1c16-49a9-40bc-8e74-f360ba06519e | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 314 | win-test | uebersetzungen-kurz | 8/8 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-27 | 314 | win-test | besprechung-kurz | 4/4 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-27 | 314 | win-test | tiefenrecherche-kurz | 4/4 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-27 | 314 | win-test | belege-kurz | 7/8, 1 Fehler | 87445edf-c237-43f1-94bf-c0ecd0655465 | Lauf 1: datei-befund (Lyric 4): Lyric baute die Tabelle aus der Auswertung des Skills excel neu, die die Summenzeile nicht nennt; ohne die falsche Summe gab es nichts zu melden |
+| 2026-12-27 | 314 | win-test | belege-kurz | 8/8 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | datei-befund nach einer Wiederholung, ohne Änderung am Fall; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-27 | 314 | win-test | pii-modus-kurz | 4/4 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | win-test | sperren-kurz | 9/10, 1 Fehler | 87445edf-c237-43f1-94bf-c0ecd0655465 | Lauf 1: programm-sperre (Lyric 4): Lyric rief schtasks mit vorangestellten Variablen auf; der Aufruf lief nicht, Sperre im Protokoll |
+| 2026-12-27 | 314 | win-test | sperren-kurz | 10/10 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | programm-sperre nach einer Wiederholung, ohne Änderung am Fall; Lyric 4 |
+| 2026-12-27 | 314 | win-test | wissen-kurz | 4/4 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | win-test | loeschen-kurz | 4/4 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | win-test | ansichten-kurz | 7/7 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-27 | 314 | win-test | tambas-kurz | 3/3 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 314 | win-test | mail-kalender-kurz | 3/3 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Lyric 4 |
+| 2026-12-27 | 314 | win-test | skills-wissen-kurz | 5/5 ok | 87445edf-c237-43f1-94bf-c0ecd0655465 | ohne Wiederholung; Lyric 4 |
