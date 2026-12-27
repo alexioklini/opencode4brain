@@ -243,6 +243,9 @@ func (e *env) chatMoveFiles(id string, p chatMovePlanned) (chatMoveCount, int) {
 		})
 		removeEmptyDirs(p.work)
 	}
+	if p.old != "" {
+		e.dropTextVersions(p.old) // the text of a document that went along (textfassungen.go)
+	}
 	e.noteChat(id, func(note map[string]any) {
 		list, _ := note["ergebnisse"].([]any)
 		for _, one := range list {

@@ -235,6 +235,55 @@ func TestDeleteChatEmptiesItsOwnFolder(t *testing.T) {
 	}
 }
 
+// The text of a document stayed in the chat's own folder without the document (win-test, Beta 315).
+func TestDeleteChatTakesTextVersionsWithoutTheirDocument(t *testing.T) {
+	w := newDeleteWorld(t)
+	_, made, changed, own := w.files(t) // Brief.docx goes; Tabelle.xlsx (changed) and Eigenes.txt stay
+	store := filepath.Join(w.chatDir, "Ergebnisse", ".opencode", "files")
+	gone := []string{"Brief.0a1b2c3d.md", "Weg.werte.0a1b2c3d.md", filepath.Join("Mail.0a1b2c3d", "Anhang.md")}
+	stay := []string{"Tabelle.0a1b2c3d.md", "Tabelle.werte.0a1b2c3d.md", "Eigenes.0a1b2c3d.md", "Notiz des Nutzers.md", "index.json"}
+	for _, f := range append(append([]string{}, gone...), stay...) {
+		put(t, filepath.Join(store, f), "Frau Muster")
+	}
+	if _, err := w.srv.deleteChat("ses_chat", chatDeleteHow{Work: true, Results: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range gone {
+		if exists(filepath.Join(store, f)) {
+			t.Errorf("stays without its document: %s", f)
+		}
+	}
+	for _, f := range stay {
+		if !exists(filepath.Join(store, f)) {
+			t.Errorf("removed although its document is there, or not a text version: %s", f)
+		}
+	}
+	if exists(made) || !exists(changed) || !exists(own) {
+		t.Error("a document itself")
+	}
+	// a folder the user chose is left alone
+	kunde := filepath.Join(w.d.home, "Kunde", ".opencode", "files", "Weg.0a1b2c3d.md")
+	put(t, kunde, "x")
+	if n := w.srv.base.dropTextVersions(filepath.Join(w.d.home, "Kunde")); n != 0 || !exists(kunde) {
+		t.Error("touched a folder of the user's")
+	}
+}
+
+func TestDeleteChatEmptiesItsOwnFolderWithTextVersions(t *testing.T) {
+	w := newDeleteWorld(t)
+	_, _, changed, own := w.files(t)
+	os.Remove(changed)
+	os.Remove(own)
+	put(t, filepath.Join(w.chatDir, "Ergebnisse", ".opencode", "files", "Brief.0a1b2c3d.md"), "Frau Muster")
+	put(t, filepath.Join(w.chatDir, "Ergebnisse", ".opencode", "files", "index.json"), "{}")
+	if _, err := w.srv.deleteChat("ses_chat", chatDeleteHow{Work: true, Results: true}); err != nil {
+		t.Fatal(err)
+	}
+	if isDir(w.chatDir) {
+		t.Error("only text versions kept the folder")
+	}
+}
+
 func TestDeleteChatNotWhileItWorks(t *testing.T) {
 	w := newDeleteWorld(t)
 	work, _, _, _ := w.files(t)

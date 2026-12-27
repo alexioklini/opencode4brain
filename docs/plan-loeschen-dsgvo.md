@@ -171,6 +171,13 @@ leeren Chatordner. Das lief bis 0.42.25 an `dropIfEmpty` vorbei und löste auf W
 27.12.2026: 98 bis 101 % eines Kerns). Jetzt gehen auch dieser Weg und die Fehlerwege beim Anlegen von Projekten und
 Chats darüber. Ein Ordner, in dem ein Chat arbeiten kann, wird nie direkt mit `os.Remove` entfernt.
 
+**Textfassungen ohne Dokument (nächste Beta, `setup/textfassungen.go`):** Textfassungen gehören zum Dokument und bleiben
+mit ihm. Im eigenen Ordner eines Chats blieb der Text aber auch liegen, wenn das Dokument mit dem Chat gelöscht oder
+beim Verschieben mitgenommen wurde (win-test, Beta 315); der Helfer räumt nur auf, wenn er dort wieder arbeitet. Jetzt
+gehen beim Löschen und beim »Mitnehmen« die Fassungen, deren Dokument nicht mehr daneben liegt, auch in früheren eigenen
+Ordnern des Chats. Ordner, die der Nutzer gewählt hat, bleiben unberührt. In den Papierkorb kommen sie nicht, sie lassen
+sich aus dem Dokument neu machen.
+
 **Umgesetzt:** `setup/chat_loeschen.go` (Schritte 1–8 wie unten; Nachrichten seitenweise über den Cursor, opencode gibt höchstens 200 je Abruf), Menü »Löschen …« und Ansicht »Archiv« im Fenster. Am echten opencode 2.5.1 geprüft (Testordner): Export, Löschen, `archived: false` stellt wieder her. Offen für Stufe 3: Papierkorb-Seite (Wiederherstellen), VACUUM, Shell-Ausgaben von opencode.
 
 Baustein für alle weiteren Stufen und zugleich sichtbar: neuer Menüpunkt am Chat.

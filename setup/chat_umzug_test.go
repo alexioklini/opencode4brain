@@ -124,6 +124,9 @@ func TestChatMoveTakesFiles(t *testing.T) {
 	h.file("s-mv", filepath.Join(old, "Ergebnisse", "Fremd.docx"), "anderer Chat", false)
 	h.file("s-mv", filepath.Join(old, ".opencode", "work", "s-mv", "skript.py"), "print(1)", false)
 	h.file("s-mv", filepath.Join(neu, "Ergebnisse", "Brief.docx"), "schon da", false)
+	texts := filepath.Join(old, "Ergebnisse", ".opencode", "files")
+	put(t, filepath.Join(texts, "Brief.0a1b2c3d.md"), "brief")
+	put(t, filepath.Join(texts, "Fremd.0a1b2c3d.md"), "anderer Chat")
 
 	got, code, err := h.move("s-mv", neu, "")
 	if err != nil || code != 200 || got.Ask == nil || got.Ask.Results != 2 || got.Ask.Work != 1 || len(h.moves) != 0 {
@@ -154,6 +157,9 @@ func TestChatMoveTakesFiles(t *testing.T) {
 	}
 	if exists(filepath.Join(old, "Ergebnisse", "Brief.docx")) || isDir(filepath.Join(old, ".opencode", "work", "s-mv")) {
 		t.Error("the old files are still there")
+	}
+	if exists(filepath.Join(texts, "Brief.0a1b2c3d.md")) || !exists(filepath.Join(texts, "Fremd.0a1b2c3d.md")) {
+		t.Error("the text of a document stays or goes with the document")
 	}
 	note := h.e.readChatFiles("s-mv")
 	if filepath.FromSlash(note.Work) != filepath.Join(neu, ".opencode", "work", "s-mv") || len(note.Former) != 1 || filepath.FromSlash(note.Former[0]) != old {

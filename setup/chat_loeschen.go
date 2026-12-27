@@ -222,7 +222,14 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	}
 	// its own folder goes once nothing is left in it (empty folders aside)
 	if e.ownChatFolder(dir) && how.Work {
+		e.dropTextVersions(dir) // the text of a document that is gone (textfassungen.go)
 		e.dropIfEmpty(dir)
+	}
+	for _, former := range list.Former { // folders of its own it worked in before it moved
+		if d := filepath.Clean(filepath.FromSlash(former)); how.Work && e.ownChatFolder(d) && isDir(d) && !e.chatsWorkIn(d) {
+			e.dropTextVersions(d)
+			e.dropIfEmpty(d)
+		}
 	}
 	e.say("Chat gelöscht: %d Arbeitsdateien, %d Ergebnisse, Papierkorb %s%s", out.Work, out.Results,
 		map[bool]string{true: "ja", false: "nein"}[out.Bin != ""], map[bool]string{true: ", PII-Schutz später", false: ""}[out.PIILater])
