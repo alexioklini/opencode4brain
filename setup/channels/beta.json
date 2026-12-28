@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 317,
+  "serial": 318,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-28",
   "setup": {
-    "version": "0.42.28",
+    "version": "0.42.29",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.28-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-darwin-arm64",
-        "sha256": "c78683460cf9b26c5f48072791ab2f0ca66d4872a9de5702d800c470c90fc76f",
+        "file": "brain-setup-0.42.29-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-darwin-arm64",
+        "sha256": "ce22991fc1967bb969685d698c6fbc8ad0b253ffd45a9014e9ba94fab473832a",
         "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.28-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-darwin-x64",
-        "sha256": "6471b2ec6a6b1d08a2452247e6ca6db44611938f7316c107c038669deed2f146",
+        "file": "brain-setup-0.42.29-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-darwin-x64",
+        "sha256": "95310fbe81d294e2f9267a1a12523d5c5835051dcb7deb293144e8983c6ca54b",
         "size": 17204176
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.28-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-cli-windows-x64.zip",
-        "sha256": "484b2b63f75d47cd1c78099a629eef322cd09f3562f0ed38fa65367286506989",
-        "size": 8721930
+        "file": "brain-setup-cli-0.42.29-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-cli-windows-x64.zip",
+        "sha256": "15acb1393f087b9fd61c20367d1b6224fa054020ffe2e2034ce983683ac9ef72",
+        "size": 8721437
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.28-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-cli-windows-arm64.zip",
-        "sha256": "5bba2d9ac47a83c4f2b8e12ceff8c43e13f162c5249cf68f87920d6eb209b47b",
-        "size": 8165973
+        "file": "brain-setup-cli-0.42.29-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-cli-windows-arm64.zip",
+        "sha256": "2efa7af7cf218a4d4d07fb019bae9df1fa1baab5c61dcea8268a0bcd213fa76d",
+        "size": 8166807
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.28-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-app-windows-x64.zip",
-        "sha256": "5f29405491f5f209d99e47a597a357db95d1b147515b116b4c45e2e09164b7e1",
-        "size": 8721878
+        "file": "brain-setup-app-0.42.29-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-app-windows-x64.zip",
+        "sha256": "a713b28a59a90c4adfac675fee2b6daedd3a8749bb1ec5a8e85d34c1f5eaf2d4",
+        "size": 8721826
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.28-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-app-windows-arm64.zip",
-        "sha256": "b670a03edf8f4090c4188150353f68766cbaba195c2b635e8b3ffce5ad70d274",
-        "size": 8165845
+        "file": "brain-setup-app-0.42.29-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-app-windows-arm64.zip",
+        "sha256": "ae661ac09abf1b680220ad873afebba75f9268c1e6af6f239cebbe7e238bf323",
+        "size": 8166688
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.52",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.53",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.52": {
-        "file": "opencode4brain-0.36.52.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.52/opencode4brain-0.36.52.zip",
-        "sha256": "d6a40df2ef2a34d6e506af489f62f3e838249103f523e31dd5068dc9b3431624",
-        "size": 1337404
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.53": {
+        "file": "opencode4brain-0.36.53.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.53/opencode4brain-0.36.53.zip",
+        "sha256": "52aaf632c84f75763030fbc292208f22fc1f549c014195c58d429abec8cac0b5",
+        "size": 1339602
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -589,6 +589,25 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 318,
+      "datum": "2026-12-28",
+      "titel": "Quellen zuverlässiger erkannt",
+      "punkte": [
+        {
+          "titel": "Quellen im Chat",
+          "text": "Die Meldung »Quelle nicht gelesen« erscheint nicht mehr bei Excel-Dateien und Webseiten, die der Chat gelesen hat."
+        },
+        {
+          "titel": "Mehrere Quellen",
+          "text": "Nennt eine Aussage zwei Quellen, bekommt jede ihre eigene Nummer."
+        },
+        {
+          "titel": "Passende Stelle",
+          "text": "Bei Excel und PDF zeigt die Karte häufiger die passende Stelle. In schmalen Tabellen bleiben Wörter ganz."
+        }
+      ]
+    },
     {
       "beta": 317,
       "datum": "2026-12-28",
@@ -1635,21 +1654,6 @@
         {
           "titel": "Eigene Skills",
           "text": "Liest das Modell die Anleitung eines installierten Skills, fragt Brain Agent nicht mehr nach, ob sie Anweisungen enthält."
-        }
-      ]
-    },
-    {
-      "beta": 274,
-      "datum": "2026-12-22",
-      "titel": "TAMBAS und Belege",
-      "punkte": [
-        {
-          "titel": "TAMBAS schneller",
-          "text": "Fragen an TAMBAS brauchen weniger Schritte: Das Modell sieht die Werkzeuge direkt und schlägt Tabellen und Beispiele nach, statt sie zu suchen."
-        },
-        {
-          "titel": "Nichts zu prüfen",
-          "text": "Der Hinweis erscheint jetzt auch in Chats, die schon eine Datei gelesen haben."
         }
       ]
     }
