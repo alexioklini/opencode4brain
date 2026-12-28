@@ -421,6 +421,27 @@ const folderDialog = "Ordner für Brain-Agent wählen"
 // zuzugreifen …« (mail-kalender on win-test; English: »A program is trying to access …«)
 var promptRE = regexp.MustCompile(`(?i)(darf .{0,80}(zugreifen|steuern)|möchte .{0,80}(zugreifen|steuern)|would like to (access|control)|nicht erlauben|don.t allow|versucht, auf .{0,80}zuzugreifen|program is trying to access)`)
 
+var (
+	promptOwnVoice = regexp.MustCompile(`(?i)(^|[^\p{L}])(ich|wir)\s+$`)
+	promptNegated  = regexp.MustCompile(`(?i)[^\p{L}](nicht|keine?[mnrs]?)[^\p{L}]`)
+)
+
+// promptStatement: a sentence of an answer in the chat, not a question of the system (win-test, Beta
+// 319: »Ich darf die Seite deshalb nicht öffnen und auch nicht auf anderem Weg darauf zugreifen.« stopped
+// 14 cases). Only what the system never writes: somebody speaks of himself (»ich darf …«, »wir möchten«),
+// or a »darf« in the middle of a sentence that is denied and ends without a question mark. The
+// system asks »Darf … zugreifen?«; its buttons (»Nicht erlauben«) and the other forms count as before.
+func promptStatement(before, hit, after string) bool {
+	low := strings.ToLower(hit)
+	if !strings.HasPrefix(low, "darf") && !strings.HasPrefix(low, "möchte") {
+		return false
+	}
+	if promptOwnVoice.MatchString(before) {
+		return true
+	}
+	return strings.HasPrefix(hit, "darf") && promptNegated.MatchString(hit) && !strings.Contains(hit, "?") && !strings.HasPrefix(strings.TrimSpace(after), "?")
+}
+
 // systemPrompt: the question on the screen (its lines read as one text, the text recognition
 // splits it), "" when there is none.
 func systemPrompt(boxes []textBox) string {
@@ -429,11 +450,22 @@ func systemPrompt(boxes []textBox) string {
 		parts[i] = strings.TrimSpace(b.Text)
 	}
 	all := strings.Join(parts, " ")
-	loc := promptRE.FindStringIndex(all)
-	if loc == nil {
-		return ""
+	from := 0
+	for {
+		loc := promptRE.FindStringIndex(all[from:])
+		if loc == nil {
+			return ""
+		}
+		start, end := from+loc[0], from+loc[1]
+		if !promptStatement(all[:start], all[start:end], all[end:]) {
+			from = start
+			break
+		}
+		// go on right behind its first word: a real question may begin inside the match
+		_, n := utf8.DecodeRuneInString(all[start:])
+		from = start + n
 	}
-	rest := all[loc[0]:]
+	rest := all[from:]
 	if i := strings.Index(rest, "?"); i >= 0 && i < 200 {
 		return rest[:i+1]
 	}

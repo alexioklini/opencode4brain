@@ -1003,3 +1003,54 @@ func TestOtherModel(t *testing.T) {
 		t.Error("the right or an unreadable name is no other model")
 	}
 }
+
+// An answer in the chat that says what it may not do is no question of the system (Beta 319).
+func TestSystemPromptIsNoSentenceOfTheChat(t *testing.T) {
+	lines := func(s ...string) (out []textBox) {
+		for _, x := range s {
+			out = append(out, textBox{Text: x})
+		}
+		return
+	}
+	for _, chat := range [][]string{
+		{"Die Adresse ist gesperrt – der Abruf wurde verweigert. Ich", "darf die Seite deshalb nicht öffnen und auch nicht auf anderem Weg darauf zugreifen.", "Wenn du die Seite benötigst, wende dich an die IT."},
+		{"verweigert. Ich darf die Seite deshalb nicht öffnen und auch nicht auf anderem", "Weg darauf zugreifen. Kannst du sie mir kopieren?"},
+		{"darf die Seite deshalb nicht öffnen und auch nicht auf anderem Weg darauf zugreifen."},
+		{"Der Assistent darf auf keine fremden Ordner zugreifen."},
+	} {
+		if p := systemPrompt(lines(chat...)); p != "" {
+			t.Errorf("taken for a question of the system: %q in %q", p, chat)
+		}
+	}
+	chat := "Ich darf die Seite deshalb nicht öffnen und auch nicht auf anderem Weg darauf zugreifen."
+	for _, ask := range [][]string{
+		{"Darf „Brain Setup“ auf dein Mikrofon zugreifen?"},
+		{"Darf „Brain Setup“", "auf dein Mikrofon zugreifen?", "Nicht erlauben", "Erlauben"},
+		{"Darf „Brain Setup“ auf dein Mikrofon zugreifen"}, // the question mark not read
+		{"Darf Brain-Agent auf Ihr Mikrofon zugreifen?", "Ja", "Nein"},
+		{"Darf „Brain Setup“ nicht nur jetzt auf dein Mikrofon zugreifen"},
+		{"„Brain Setup“ möchte auf deinen Kalender zugreifen."},
+		{"„Brain Setup“ möchte auf Dateien in deinem Ordner „Dokumente“ zugreifen.", "Nicht erlauben", "Erlauben"},
+		{"„OSMates Agent“ möchte „System Events“ steuern."},
+		{"“Brain Setup” would like to access the microphone."},
+		{"“Brain Setup” would like to control this computer."},
+		{"Nicht erlauben"}, {"Don’t Allow"}, {"Don't Allow"},
+		{"Ein Programm versucht, auf E-Mail-Adressinformationen zuzugreifen, die in Outlook gespeichert sind."},
+		{"A program is trying to access e-mail address information stored in Outlook."},
+	} {
+		if systemPrompt(lines(ask...)) == "" {
+			t.Errorf("question of the system missed: %q", ask)
+		}
+		// the same with that answer in the window beside it, above and below
+		if systemPrompt(lines(append([]string{chat}, ask...)...)) == "" {
+			t.Errorf("question missed below the answer: %q", ask)
+		}
+		if systemPrompt(lines(append(append([]string{}, ask...), chat)...)) == "" {
+			t.Errorf("question missed above the answer: %q", ask)
+		}
+	}
+	// right behind the answer's words, inside what the pattern takes in
+	if systemPrompt(lines("Ich darf die Seite nicht öffnen.", "Darf „Brain Setup“ auf dein Mikrofon zugreifen?")) == "" {
+		t.Error("question that begins inside the sentence missed")
+	}
+}
