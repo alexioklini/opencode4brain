@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 136,
+  "serial": 137,
   "channel": "stable",
   "chatFrontend": "eigen",
-  "released": "2026-12-27",
+  "released": "2026-12-28",
   "setup": {
-    "version": "0.42.27",
+    "version": "0.42.34",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.27-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-darwin-arm64",
-        "sha256": "4fae50c88f224c231c2ce62fa2c8843c3be41d94d09c33ce2ea205b55abf85ef",
-        "size": 15981072
+        "file": "brain-setup-0.42.34-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-darwin-arm64",
+        "sha256": "d4fbe5162933a07763b1177161ef695eb39a5ab99c465b41fe1546216b5e2587",
+        "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.27-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-darwin-x64",
-        "sha256": "10987651a9a8955347ad33c99034e08f6b5d09bd814724652724efd2c751cbcd",
-        "size": 17100960
+        "file": "brain-setup-0.42.34-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-darwin-x64",
+        "sha256": "eefad2abccdb6ed3afb519c7731a2ff23107588a6aaec0fe63467dc5d83fcd03",
+        "size": 17212432
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.27-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-cli-windows-x64.zip",
-        "sha256": "16c676dbb29a5fb6d236eaed1e2ab8022ee765f662c8465218370e1bfc19bf31",
-        "size": 8633528
+        "file": "brain-setup-cli-0.42.34-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-cli-windows-x64.zip",
+        "sha256": "1136e28bf3cd7348bf54d8c9fa5c00024030f0c9331d7aec504ddfeb11a113b7",
+        "size": 8726361
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.27-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-cli-windows-arm64.zip",
-        "sha256": "f3d95ffeebf2d516e8e2a5d515fa15ed83dc848b3a21a1e3de2ee7b4e1356984",
-        "size": 8076586
+        "file": "brain-setup-cli-0.42.34-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-cli-windows-arm64.zip",
+        "sha256": "868616c8b92ab04e52b7f2f3c9a00ce221b02c380c621358a2542b43e18867d1",
+        "size": 8168809
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.27-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-app-windows-x64.zip",
-        "sha256": "fc4f89c198e505a7b670e5daa573854ce3a832b1af6af1d69bea98309170137a",
-        "size": 8633482
+        "file": "brain-setup-app-0.42.34-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-app-windows-x64.zip",
+        "sha256": "8c0c11739140328fca73036c40850b727548e44a9c9ba3f4b0ecfe200b6e490f",
+        "size": 8726301
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.27-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-app-windows-arm64.zip",
-        "sha256": "cce6373527ef382dac24a270f0f9b23e8e1b5b7e89a647e1d59deb08267d33d9",
-        "size": 8076277
+        "file": "brain-setup-app-0.42.34-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-app-windows-arm64.zip",
+        "sha256": "c472d2a176acb44bdf63bb961cde6926a41a0e5aa2922a29418a4d3fa617ba9e",
+        "size": 8168569
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.51",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.58",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.51": {
-        "file": "opencode4brain-0.36.51.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.51/opencode4brain-0.36.51.zip",
-        "sha256": "cda146d25d6ff43ad4a05c2c29b72cc894696f667ca0434144a64516776c4d34",
-        "size": 1334027
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.58": {
+        "file": "opencode4brain-0.36.58.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.58/opencode4brain-0.36.58.zip",
+        "sha256": "5eaa9c2c8524a748c0c8ab43750641f71911c50ace1abc8b2cb5fa72ee248eeb",
+        "size": 1342606
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -550,9 +550,6 @@
       "infografik": {
         "mode": "always"
       },
-      "recherche": {
-        "mode": "always"
-      },
       "tambas": {
         "mode": "off"
       },
@@ -592,6 +589,132 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 323,
+      "datum": "2026-12-28",
+      "titel": "Genauere Fundstellen",
+      "punkte": [
+        {
+          "titel": "Karte einer Quelle",
+          "text": "Die Karte zeigt nur noch einen Satz, in dem dieselbe Zahl steht wie in der Aussage. Findet sich keiner, bleibt sie ohne Satz."
+        }
+      ]
+    },
+    {
+      "beta": 322,
+      "datum": "2026-12-28",
+      "titel": "PDFs mit Canto",
+      "punkte": [
+        {
+          "titel": "PDFs lesen",
+          "text": "Canto liest PDFs jetzt zuverlässiger. Bisher kam manchmal die Antwort, die Datei lasse sich nicht lesen."
+        },
+        {
+          "titel": "Webseiten als Quelle",
+          "text": "Die Karte einer Quelle zeigt den Text einer Webseite ohne Fußnotenzeichen."
+        }
+      ]
+    },
+    {
+      "beta": 321,
+      "datum": "2026-12-28",
+      "titel": "Lesen ohne Störung",
+      "punkte": [
+        {
+          "titel": "Klick in den Text",
+          "text": "Klickst du in den Text einer Antwort, öffnet sich »Belege« nicht mehr ungewollt. Die Quelle zeigt dir die kleine Nummer."
+        },
+        {
+          "titel": "Lange Absätze",
+          "text": "Die Karte einer Quelle zeigt bei langen Absätzen den Teil, in dem die gesuchte Zahl steht."
+        }
+      ]
+    },
+    {
+      "beta": 320,
+      "datum": "2026-12-28",
+      "titel": "Belege nennen ihre Quelle",
+      "punkte": [
+        {
+          "titel": "Belege",
+          "text": "Unter »Belege« stehen die Aussagen jetzt bei der Datei oder Webseite, aus der sie kommen, mit Seite oder Stelle."
+        },
+        {
+          "titel": "Als Tabelle speichern",
+          "text": "Die gespeicherte Tabelle nennt zu jeder Aussage die Quelle und die Fundstelle."
+        },
+        {
+          "titel": "Fette Links",
+          "text": "Um fett geschriebene Links stehen keine Sternchen mehr."
+        }
+      ]
+    },
+    {
+      "beta": 319,
+      "datum": "2026-12-28",
+      "titel": "Passende Stellen aus Excel",
+      "punkte": [
+        {
+          "titel": "Excel-Dateien",
+          "text": "Die Karte einer Quelle zeigt nur noch Zeilen, die so in der Datei stehen. Für ausgerechnete Summen zeigt sie keine Stelle."
+        }
+      ]
+    },
+    {
+      "beta": 318,
+      "datum": "2026-12-28",
+      "titel": "Quellen zuverlässiger erkannt",
+      "punkte": [
+        {
+          "titel": "Quellen im Chat",
+          "text": "Die Meldung »Quelle nicht gelesen« erscheint nicht mehr bei Excel-Dateien und Webseiten, die der Chat gelesen hat."
+        },
+        {
+          "titel": "Mehrere Quellen",
+          "text": "Nennt eine Aussage zwei Quellen, bekommt jede ihre eigene Nummer."
+        },
+        {
+          "titel": "Passende Stelle",
+          "text": "Bei Excel und PDF zeigt die Karte häufiger die passende Stelle. In schmalen Tabellen bleiben Wörter ganz."
+        }
+      ]
+    },
+    {
+      "beta": 317,
+      "datum": "2026-12-28",
+      "titel": "Quellen direkt an der Aussage",
+      "punkte": [
+        {
+          "art": "neu",
+          "titel": "Quellen als kleine Nummern",
+          "text": "Liest der Chat Dateien, Wissen oder Webseiten, stehen hinter den Aussagen daraus kleine Nummern. Ein Klick zeigt die Quelle. Fehlt eine Nummer, frag nach der Quelle.",
+          "bild": "zitat-karte.webp",
+          "bildtext": "Die Karte nennt die Datei und die Seite und zeigt den passenden Satz aus dem Dokument.",
+          "schritte": [
+            "Eine Frage zu einer Datei stellen.",
+            "In der Antwort auf eine kleine Nummer klicken.",
+            "Mit »Im Dokument zeigen« oder »Seite öffnen« zur Quelle gehen."
+          ],
+          "beispiel": "Welche Kündigungsfrist und welcher Zinssatz stehen im angehängten Vertrag?"
+        },
+        {
+          "art": "neu",
+          "titel": "Die Stelle im Dokument sehen",
+          "text": "»Im Dokument zeigen« öffnet die Datei gleich an der richtigen Stelle.",
+          "bild": "zitat-dokument.webp",
+          "bildtext": "Die passende Stelle ist auf der Seite gelb markiert. Mit »Zurück« und »Weiter« blätterst du im Dokument.",
+          "schritte": [
+            "In der Karte auf »Im Dokument zeigen« klicken.",
+            "Die gelb markierte Stelle mit der Antwort vergleichen."
+          ],
+          "beispiel": "Fasse die wichtigsten Zahlen aus dem angehängten Bericht zusammen."
+        },
+        {
+          "titel": "Belege",
+          "text": "Der grüne Punkt steht nicht mehr da, wenn nur Quellen genannt sind. Ob sie die Aussagen wirklich stützen, sagt dir »Gründlich prüfen«."
+        }
+      ]
+    },
     {
       "beta": 316,
       "datum": "2026-12-27",
@@ -1513,134 +1636,19 @@
           "text": "Eine gezeigte Rechnung mit Werten aus den Unterlagen gilt in der Belegprüfung als belegt."
         }
       ]
-    },
-    {
-      "beta": 279,
-      "datum": "2026-12-22",
-      "titel": "Belegprüfung mit Augenmaß",
-      "punkte": [
-        {
-          "titel": "Weniger Fehlalarme",
-          "text": "Zahlen und Daten, die aus einer Abfrage oder einem gelesenen Dokument dieses Chats stammen, gelten als belegt – auch gerundet und ohne eigene Quellenangabe in jeder Zeile."
-        },
-        {
-          "titel": "Nur, was zählt",
-          "text": "Hinweise ohne Zahl, Datum oder Namen werden in der schnellen Prüfung nicht mehr nach einer Quelle gefragt."
-        }
-      ]
-    },
-    {
-      "beta": 278,
-      "datum": "2026-12-22",
-      "titel": "Einrichtung bis zum Ende",
-      "punkte": [
-        {
-          "titel": "Erst fertig, dann los",
-          "text": "Nach der Installation und nach Updates wartet Brain Agent, bis Office, PDF, Ansichten, Wissen und Übersetzungen eingerichtet sind, und zeigt so lange, was gerade geschieht."
-        },
-        {
-          "titel": "Ohne Neustart bereit",
-          "text": "Ansichten, Wissen und Übersetzungen funktionieren gleich nach der Einrichtung, ohne Brain Agent neu zu starten."
-        },
-        {
-          "titel": "Weniger Speicherplatz",
-          "text": "Alte Downloads früherer Versionen werden aufgeräumt; die vorige Version bleibt als Rückfall."
-        }
-      ]
-    },
-    {
-      "beta": 277,
-      "datum": "2026-12-22",
-      "titel": "Ruhigere Chats",
-      "punkte": [
-        {
-          "titel": "Kein Flackern",
-          "text": "Nach dem Ende eines Chats bleiben Ansichten ruhig stehen, statt alle paar Sekunden neu zu laden."
-        },
-        {
-          "titel": "Zweiter Chat derselben Minute",
-          "text": "Chats, die in derselben Minute begonnen wurden, dürfen ihren eigenen Ordner wieder voll nutzen, etwa zum Prüfen einer Ansicht."
-        }
-      ]
-    },
-    {
-      "beta": 276,
-      "datum": "2026-12-22",
-      "titel": "Leitfäden, Neustart und mehr Schutz",
-      "punkte": [
-        {
-          "titel": "Leitfaden ansehen",
-          "text": "Unter Fähigkeiten → Konnektoren zeigt »Wissen → Leitfaden« das Fachwissen, das ein Konnektor wie TAMBAS dem Modell mitgibt."
-        },
-        {
-          "titel": "Neu starten",
-          "text": "Brain Agent lässt sich ohne Admin-Schlüssel neu starten: Knopf »Neu starten« oder Menü des Symbols. Laufende Chats werden vorher genannt."
-        },
-        {
-          "titel": "Erneut verbinden",
-          "text": "Nach einer neuen Version eines Konnektors holt »Erneut verbinden« dessen Neuerungen ohne Neustart."
-        },
-        {
-          "titel": "Programme öffnen",
-          "text": "Möchte das Modell ein Programm mit Fenster öffnen, fragt Brain Agent vorher. Die eigenen Werkzeuge von Brain Agent laufen ohne Rückfrage."
-        },
-        {
-          "titel": "Python-Umgebung",
-          "text": "Unter Einstellungen steht, ob die Python-Umgebung für Office, PDF, Ansichten und Übersetzungen bereit ist. Fehlt sie, startet »Erneut versuchen« die Einrichtung neu."
-        },
-        {
-          "titel": "Ansichten zuverlässiger",
-          "text": "Ansichten finden ihr Python jetzt auch, wenn es erst nach der Einrichtung fertig wurde."
-        }
-      ]
-    },
-    {
-      "beta": 275,
-      "datum": "2026-12-22",
-      "titel": "Weniger Rückfragen",
-      "punkte": [
-        {
-          "titel": "Eigene Skills",
-          "text": "Liest das Modell die Anleitung eines installierten Skills, fragt Brain Agent nicht mehr nach, ob sie Anweisungen enthält."
-        }
-      ]
-    },
-    {
-      "beta": 274,
-      "datum": "2026-12-22",
-      "titel": "TAMBAS und Belege",
-      "punkte": [
-        {
-          "titel": "TAMBAS schneller",
-          "text": "Fragen an TAMBAS brauchen weniger Schritte: Das Modell sieht die Werkzeuge direkt und schlägt Tabellen und Beispiele nach, statt sie zu suchen."
-        },
-        {
-          "titel": "Nichts zu prüfen",
-          "text": "Der Hinweis erscheint jetzt auch in Chats, die schon eine Datei gelesen haben."
-        }
-      ]
-    },
-    {
-      "beta": 273,
-      "datum": "2026-12-22",
-      "titel": "Belege und Quellen",
-      "punkte": [
-        {
-          "titel": "Quellen am Ende",
-          "text": "Antworten mit Inhalten aus Dateien, dem Web oder Konnektoren schließen mit einer Liste »Quellen«."
-        },
-        {
-          "titel": "Gründlich prüfen",
-          "text": "Das Fenster »Belege« zeigt den neuen Prüfbericht und meldet, wenn die Prüfung fertig ist."
-        },
-        {
-          "titel": "Nichts zu prüfen",
-          "text": "Hat eine Antwort keine prüfbaren Aussagen, steht das unter ihr."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 317,
+      "highlights": [
+        "Quellen im Chat: Kleine Nummern direkt hinter den Aussagen zeigen, woher sie stammen.",
+        "Ein Klick öffnet das Dokument an der passenden Stelle, sie ist gelb markiert."
+      ],
+      "version": 137,
+      "bis": 323,
+      "datum": "2026-12-28"
+    },
     {
       "von": 316,
       "highlights": [
@@ -1943,5 +1951,5 @@
       ]
     }
   ],
-  "beta": 316
+  "beta": 323
 }
