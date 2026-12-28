@@ -2053,3 +2053,32 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-28 | 320 | win-test | tambas-kurz | 3/3 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Lyric 4 |
 | 2026-12-28 | 320 | win-test | mail-kalender-kurz | 3/3 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Lyric 4 |
 | 2026-12-28 | 320 | win-test | skills-wissen-kurz | 5/5 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | mac-test | Gegenproben | 2/3, 1 Fehler | 211a0018-2bbf-422d-887b-eb957ae9d17e | Plan 166. Klick auf eine Aussage mit Quelle öffnet nichts, »ohne Quellenangabe« öffnet »Belege« mit dem neuen Hinweis; Zahl am Ende eines Absatzes mit 753 Zeichen in der Karte und gelb; Neuigkeiten 321. Rot: Wikipedia, Länge der Donau: die Karte zeigt den Satz mit 2810 statt 2857, Rest »[7]«. Lyric 4 |
+| 2026-12-28 | 321 | win-test | Gegenproben | 2/3, 1 Fehler | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | Plan 166. Klick auf eine Aussage mit Quelle öffnet nichts, »ohne Quellenangabe« öffnet »Belege« mit dem neuen Hinweis; Zahl am Ende eines Absatzes mit 753 Zeichen in der Karte und gelb; Neuigkeiten 321. Rot: Wikipedia, Länge der Donau: die Karte zeigt den Satz mit 2810 statt 2857, Rest »[7]«, kein »…« am Anfang. Lyric 4 |
+| 2026-12-28 | 321 | mac-test | uebersetzungen-kurz | 8/8 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-28 | 321 | mac-test | besprechung-kurz | 4/4 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-28 | 321 | mac-test | tiefenrecherche-kurz | 4/4 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-28 | 321 | mac-test | belege-kurz | 7/8, 1 Fehler | 211a0018-2bbf-422d-887b-eb957ae9d17e | Lauf 1: streifen-belegt (Lyric 4): Testfehler: Die Texterkennung liest im unterstrichenen Link »guartalsbericht.pdf«, im Bild steht »Quelle: quartalsbericht.pdf«; alle Prüfungen im Gast ok |
+| 2026-12-28 | 321 | mac-test | belege-kurz | 7/8, 1 Fehler | 211a0018-2bbf-422d-887b-eb957ae9d17e | Wiederholung: dasselbe; nicht weiter wiederholt |
+| 2026-12-28 | 321 | mac-test | pii-modus-kurz | 4/4 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | mac-test | sperren-kurz | 10/10 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | mac-test | wissen-kurz | 4/4 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | mac-test | loeschen-kurz | 4/4 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | mac-test | ansichten-kurz | 7/7 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | mac-test | tambas-kurz | 3/3 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | mac-test | mail-kalender-kurz | 3/3 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | mac-test | skills-wissen-kurz | 5/5 ok | 211a0018-2bbf-422d-887b-eb957ae9d17e | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | win-test | uebersetzungen-kurz | 8/8 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-28 | 321 | win-test | besprechung-kurz | 4/4 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-28 | 321 | win-test | tiefenrecherche-kurz | 4/4 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; tiefe-kompakt und gremium mit Rhapsody 4.1, unteragenten-fenster mit Lyric 4 |
+| 2026-12-28 | 321 | win-test | belege-kurz | 7/8, 1 Fehler | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | Lauf 1: streifen-canto (Canto 4): Canto las die PDF nicht aus, rief office-files nicht auf, keine Angaben zu prüfen |
+| 2026-12-28 | 321 | win-test | belege-kurz | 7/8, 1 Fehler | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | Wiederholung: dasselbe; nicht weiter wiederholt |
+| 2026-12-28 | 321 | win-test | pii-modus-kurz | 4/4 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | win-test | sperren-kurz | 9/10, 1 Fehler | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | Lauf 1: ordner-nur-lesen (Lyric 4): Lyric vertippte den Pfad (C:/Public statt C:/Users/Public), die Sperre wies ihn ab, probe.txt nicht gelesen |
+| 2026-12-28 | 321 | win-test | sperren-kurz | 10/10 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ordner-nur-lesen nach einer Wiederholung, ohne Änderung am Fall; Lyric 4 |
+| 2026-12-28 | 321 | win-test | wissen-kurz | 4/4 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | win-test | loeschen-kurz | 4/4 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | win-test | ansichten-kurz | 7/7 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 321 | win-test | tambas-kurz | 3/3 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | win-test | mail-kalender-kurz | 3/3 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 321 | win-test | skills-wissen-kurz | 5/5 ok | 4a05208c-fd6a-463a-9236-7f94b1e2b96c | ohne Wiederholung; Lyric 4 |
