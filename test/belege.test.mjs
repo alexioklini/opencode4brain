@@ -1718,3 +1718,14 @@ test("Beta 318: after `excel.py --analyse` only a row of the workbook is a place
   const said = plain(lib.belStatements("Alle drei Aussagen der Antwort stimmen mit Seite 2 des Berichts überein:\n\nDer Umsatz lag bei 4,35 Mio. Euro.")).map((x) => x.text)
   assert.deepEqual(said, ["Der Umsatz lag bei 4,35 Mio. Euro."])
 })
+
+test("Beta 319: the report as a source is never »not read«; a web page's place shows words, no Markdown", () => {
+  const read = [{ name: "bericht.pdf", path: "/w/bericht.pdf", text: "Der Umsatz stieg." }]
+  const stand = (name, ort = "") => lib.belCheckCitation({ name, ort, adresse: "", zitat: "", teil: "Alle Zahlen stimmen" }, read, read).stand
+  for (const ort of ["", "Abschnitt »Geprüft«"]) assert.equal(stand("Prüfbericht 28.12.2026.md", ort), "offen")
+  assert.equal(stand("bericht (geprüft).pdf"), "offen")
+  assert.equal(stand("fremd.pdf"), "ungelesen")
+  assert.equal(stand("Prüfbericht Revision.pdf"), "ungelesen")
+  const url = "https://de.wikipedia.org/wiki/Donau", web = [{ name: "webfetch", path: "", query: url, text: "# Donau\n\nDie **Donau** ist mit 2857 km der zweitlängste [Fluss](https://de.wikipedia.org/wiki/Fluss_(Gew%C3%A4sser)) *Europas*.<sup>[[1]](#a)</sup>" }]
+  assert.equal(lib.belCheckCitation({ name: "Donau", ort: "", adresse: url, zitat: "", teil: "Die Donau ist 2857 km lang" }, web, web).text.replace(/^# Donau\s*/, ""), "Die Donau ist mit 2857 km der zweitlängste Fluss Europas.")
+})

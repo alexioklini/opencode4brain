@@ -7351,15 +7351,25 @@ function belCheckCitation(z, sources, known) {
   const texts = (sources || []).filter((s) => !s.media && typeof s.text === "string" && s.text)
   const named = texts.filter((s) => isFile ? [s.name, s.path, s.origin].some((f) => f && base(f) === base(z.name))
     : address ? [s.name, s.path, s.query, s.text].some((f) => f && String(f).toLowerCase().includes(address)) : false)
+  // the report of »Gründlich prüfen« or a checked copy: made by the app itself, never »not read« (mac-test, Beta 319)
+  if (isFile && !named.length && belOwnProduct(z.name)) return { ...out, stand: "offen" }
   if (isFile && !named.length && belCiteStatus("(" + z.name + ")", known) === "ungelesen") return { ...out, stand: "ungelesen" }
   if (address && !named.length && texts.length && !(sources || []).some((s) => s.earlier)) return { ...out, stand: "ungelesen" }
   for (const s of named) {
     const quoted = z.zitat ? belFindQuote(z.zitat, s) : null
     const hit = quoted ? { text: z.zitat, start: quoted.start } : z.teil ? belFindPlace(z.teil, z.ort, s, z.anteil, address, [z.name, s.name, s.origin, s.path].some((f) => BEL_SHEET.test(f || ""))) : null
-    if (hit) return { ...out, stand: "gelesen", text: hit.text, ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...belPlaceOf(s.text, hit.start) }
+    if (hit) return { ...out, stand: "gelesen", text: address ? belWebText(hit.text) || hit.text : hit.text, ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...belPlaceOf(s.text, hit.start) }
   }
   const at = named.find((s) => s.path)
   return { ...out, stand: named.length ? "gelesen" : "offen", ...(at ? { path: at.path, ...(at.origin ? { origin: at.origin } : {}) } : {}) }
+}
+
+/** A web page's Markdown as plain words for the card: no addresses, marks, footnote numbers or tags. */
+function belWebText(text) {
+  return String(text || "").replace(/<sup[^>]*>.*?<\/sup>/gis, "").replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "")
+    .replace(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "$1").replace(/<\/?[a-z][^<>]*>/gi, "")
+    .replace(/<?https?:\/\/[^\s<>)\]]+>?/gi, "").replace(/(\*\*|__|`)/g, "").replace(/(^|\s)[*_](?=\S)|(?<=\S)[*_](?=[\s.,;:)]|$)/g, "$1")
+    .replace(/\[\d{1,3}\]/g, "").replace(/[ \t]+/g, " ").replace(/ +([.,;:])/g, "$1").trim()
 }
 
 /** The page, line and heading of a place in a source. */
