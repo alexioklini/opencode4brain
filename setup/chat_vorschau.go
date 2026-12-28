@@ -2,11 +2,13 @@ package main
 
 // Previews of the files a chat made, below the answer that names them (operator, 2026-12-23). The
 // chat view asks with the paths its answer links to; only what the plugin noted as a result of this
-// very chat (src/chatdateien.js) is shown – never a source that is merely cited, never another
-// place. Everything is made on this device; nothing goes to the model.
+// very chat (src/chatdateien.js) is shown, and on a click on a citation (operator, 2026-12-28) a
+// source the check of answers noted as read – never another place. Everything is made on this device; nothing goes to the model.
 //
 //	POST /__brain/dateien {session, paths}      → [{path, name, art, groesse}] of those that qualify
 //	GET  /__brain/datei?session&path            → the file itself (pictures, sound, video)
+//	GET  /__brain/dateiinhalt?…&quelle=1&zitat&suche=1 → the same of a file the chat read (belSource):
+//	     with the words an answer quotes, on a PDF page marked (suche: the page they are on)
 //	GET  /__brain/dateiinhalt?session&path&seite → what the preview shows of the others: a PDF page
 //	     as PNG, a table's first rows per sheet, the text of a document or of slides
 //
@@ -31,6 +33,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -53,6 +56,8 @@ const (
 	previewTimeout = 25 * time.Second
 	previewRows    = 60
 	previewCols    = 20
+	previewSearch  = 2 << 20 // bytes read of a text a quote is looked for in
+	previewQuote   = 2000    // bytes of a quote
 )
 
 type previewFile struct {
@@ -193,6 +198,8 @@ type previewContent struct {
 	Plain  bool           `json:"einfach,omitempty"`
 	More   bool           `json:"mehr,omitempty"` // the file goes on
 	Error  string         `json:"fehler,omitempty"`
+	Page   int            `json:"seite,omitempty"`    // the page shown, when it was looked for
+	Found  bool           `json:"gefunden,omitempty"` // the quote is marked in the picture
 }
 
 type previewSheet struct {
@@ -235,7 +242,15 @@ func (c *previewCache) put(key string, v previewContent) {
 
 func (p *chatProxy) previewContent(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	file, info, ok := p.a.base.previewPath(q.Get("session"), q.Get("path"))
+	source, quote := q.Get("quelle") == "1", ""
+	find := p.a.base.previewPath
+	if source {
+		find = p.a.base.belSource
+		if quote = q.Get("zitat"); len(quote) > previewQuote {
+			quote = strings.ToValidUTF8(quote[:previewQuote], "")
+		}
+	}
+	file, info, ok := find(q.Get("session"), q.Get("path"))
 	ext := strings.ToLower(filepath.Ext(file))
 	kind := previewKinds[ext]
 	if !ok || kind[0] == "" || kind[1] != "" {
@@ -246,7 +261,7 @@ func (p *chatProxy) previewContent(w http.ResponseWriter, r *http.Request) {
 	if page < 1 {
 		page = 1
 	}
-	key := strings.Join([]string{file, info.ModTime().UTC().Format(time.RFC3339Nano), strconv.FormatInt(info.Size(), 10), strconv.Itoa(page)}, "|")
+	key := strings.Join([]string{file, info.ModTime().UTC().Format(time.RFC3339Nano), strconv.FormatInt(info.Size(), 10), strconv.Itoa(page), q.Get("suche"), quote}, "|")
 	if v, ok := previews.get(key); ok {
 		previewJSON(w, 200, v)
 		return
@@ -255,7 +270,7 @@ func (p *chatProxy) previewContent(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch ext {
 	case ".csv", ".tsv", ".md", ".txt":
-		v, err = previewPlain(file, ext)
+		v, err = previewPlain(file, ext, quote)
 	default:
 		if info.Size() > previewDoc {
 			err = errors.New("too large")
@@ -267,7 +282,7 @@ func (p *chatProxy) previewContent(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		}
-		v, err = p.a.base.previewDocument(r.Context(), file, ext, page)
+		v, err = p.a.base.previewDocument(r.Context(), file, ext, page, quote, q.Get("suche") == "1")
 	}
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -282,16 +297,20 @@ func (p *chatProxy) previewContent(w http.ResponseWriter, r *http.Request) {
 }
 
 // previewPlain: CSV, Markdown and text, read here.
-func previewPlain(file, ext string) (previewContent, error) {
+func previewPlain(file, ext, quote string) (previewContent, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return previewContent{}, err
 	}
 	defer f.Close()
-	buf := make([]byte, previewText+1)
+	limit := previewText
+	if quote != "" { // the place may be far down: read on, the part around it is shown
+		limit = previewSearch
+	}
+	buf := make([]byte, limit+1)
 	n, _ := readFull(f, buf)
-	more := n > previewText
-	data := buf[:min(n, previewText)]
+	more := n > limit
+	data := buf[:min(n, limit)]
 	if more { // whole lines only
 		if i := bytes.LastIndexByte(data, '\n'); i > 0 {
 			data = data[:i]
@@ -299,6 +318,10 @@ func previewPlain(file, ext string) (previewContent, error) {
 	}
 	text := previewDecode(data)
 	if ext == ".md" || ext == ".txt" {
+		if quote != "" {
+			part, cut := previewAround(text, quote, 20000)
+			return previewContent{Text: part, Plain: ext == ".txt", More: more || cut}, nil
+		}
 		return previewContent{Text: text, Plain: ext == ".txt", More: more}, nil
 	}
 	first, _, _ := strings.Cut(text, "\n")
@@ -364,18 +387,53 @@ func previewDecode(data []byte) string {
 const previewScript = `
 import base64, io, json, sys, warnings
 warnings.filterwarnings("ignore")
-ext, name, page, rows, cols = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+ext, name, page, rows, cols, quote, search = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6], sys.argv[7] == "1"
 out = {}
 if ext == ".pdf":
     import pypdfium2
     doc = pypdfium2.PdfDocument(name)
     page = min(page, len(doc))
+    import re, unicodedata
+    def letters(t): return [x for x in unicodedata.normalize("NFKC", t).lower() if x.isalnum()]
+    parts = [k for k in ("".join(letters(x)) for x in re.split(r"\[?(?:\u2026|\.{3})\]?", quote)) if len(k) > 2]
+    def places(n):   # the characters of the quote on page n
+        tp = doc[n - 1].get_textpage()
+        text, flat, at = tp.get_text_range(), [], []
+        for i, c in enumerate(text):
+            for x in letters(c): flat.append(x); at.append(i)
+        flat, start, got = "".join(flat), 0, []
+        for k in parts:
+            i = flat.find(k, start)
+            if i < 0: return tp, []
+            start = i + len(k)
+            got += range(at[i], at[start - 1] + 1)
+        return tp, got
+    tp, marked = None, []
+    if parts:
+        for n in [page] + ([x for x in range(1, len(doc) + 1) if x != page][:400] if search else []):
+            tp, marked = places(n)
+            if marked: page = n; break
     p = doc[page - 1]
     w, h = p.get_size()
     scale = min(1400 / max(w, 1), 2000 / max(h, 1), 3)
     b = io.BytesIO()
-    p.render(scale=scale).to_pil().convert("RGB").save(b, "PNG")
-    out = {"seiten": len(doc), "png": base64.b64encode(b.getvalue()).decode()}
+    picture = p.render(scale=scale).to_pil().convert("RGB")
+    if marked and not p.get_rotation():
+        from PIL import Image, ImageChops, ImageDraw
+        layer = Image.new("RGB", picture.size, "white"); draw = ImageDraw.Draw(layer)
+        left, bottom = p.get_cropbox()[:2]
+        lines = []
+        for i in marked:
+            if i >= tp.count_chars(): break
+            a, lo, z, hi = tp.get_charbox(i, loose=True)
+            if z <= a: continue
+            if lines and abs(lines[-1][1] - lo) < 3 and a >= lines[-1][0] - 1: l = lines[-1]; l[2] = max(l[2], z); l[3] = max(l[3], hi)
+            else: lines.append([a, lo, z, hi])
+        for a, lo, z, hi in lines:
+            draw.rectangle([(a - left) * scale - 2, h * scale - (hi - bottom) * scale - 1, (z - left) * scale + 2, h * scale - (lo - bottom) * scale + 1], fill=(255, 226, 110))
+        picture = ImageChops.multiply(picture, layer)
+    picture.save(b, "PNG")
+    out = {"seiten": len(doc), "seite": page, "gefunden": bool(marked), "png": base64.b64encode(b.getvalue()).decode()}
 elif ext in (".xlsx", ".xlsm"):
     import datetime, openpyxl
     book = openpyxl.load_workbook(name, read_only=True, data_only=True)
@@ -421,11 +479,11 @@ else:
     t = MarkItDown().convert(name).text_content
     t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", t)
     t = re.sub(r"<!--\s*Slide number:\s*(\d+)\s*-->", r"**Folie \1**\n", t)
-    out = {"text": t[:20000], "mehr": len(t) > 20000}
+    out = {"text": t[:2000000]} if quote else {"text": t[:20000], "mehr": len(t) > 20000}
 sys.stdout.write(json.dumps(out))
 `
 
-func (e *env) previewDocument(ctx context.Context, file, ext string, page int) (previewContent, error) {
+func (e *env) previewDocument(ctx context.Context, file, ext string, page int, quote string, search bool) (previewContent, error) {
 	var v previewContent
 	python := filepath.Join(e.pythonEnvDir(), "venv", "bin", "python")
 	if runtime.GOOS == "windows" {
@@ -436,14 +494,62 @@ func (e *env) previewDocument(ctx context.Context, file, ext string, page int) (
 	}
 	ctx, stop := context.WithTimeout(ctx, previewTimeout)
 	defer stop()
-	cmd := exec.CommandContext(ctx, python, "-I", "-c", previewScript, ext, file, strconv.Itoa(page), strconv.Itoa(previewRows), strconv.Itoa(previewCols))
+	cmd := exec.CommandContext(ctx, python, "-I", "-c", previewScript, ext, file, strconv.Itoa(page), strconv.Itoa(previewRows), strconv.Itoa(previewCols), quote, map[bool]string{true: "1", false: "0"}[search])
 	cmd.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8")
 	hideWindow(cmd)
 	data, err := cmd.Output()
 	if err != nil {
 		return v, err
 	}
-	return v, json.Unmarshal(data, &v)
+	if err = json.Unmarshal(data, &v); err == nil && quote != "" && v.Text != "" {
+		v.Text, v.More = previewAround(v.Text, quote, 20000)
+	}
+	return v, err
+}
+
+// previewAround: the part of a long text the quote stands in, whole lines, at most about `size` bytes;
+// without the quote its beginning. more: something was left out.
+func previewAround(text, quote string, size int) (string, bool) {
+	if len(text) <= size {
+		return text, false
+	}
+	letters := func(s string) (string, []int) {
+		var b strings.Builder
+		var at []int
+		for i, r := range s {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				n := b.Len()
+				b.WriteRune(unicode.ToLower(r))
+				for ; n < b.Len(); n++ {
+					at = append(at, i)
+				}
+			}
+		}
+		return b.String(), at
+	}
+	first := strings.FieldsFunc(strings.ReplaceAll(quote, "...", "…"), func(r rune) bool { return r == '…' })
+	from := 0
+	if len(first) > 0 {
+		flat, at := letters(text)
+		if key, _ := letters(first[0]); len(key) > 2 {
+			if i := strings.Index(flat, key); i >= 0 {
+				from = max(0, at[i]-size/3)
+			}
+		}
+	}
+	if from > 0 {
+		if i := strings.IndexByte(text[from:], '\n'); i >= 0 && i < size/4 {
+			from += i + 1
+		}
+	}
+	part := text[from:]
+	if len(part) > size {
+		part = part[:size]
+		if i := strings.LastIndexByte(part, '\n'); i > size/2 {
+			part = part[:i]
+		}
+	}
+	return strings.ToValidUTF8(part, ""), true
 }
 
 // previewRoute serves the preview's addresses; false: not one of them.

@@ -148,20 +148,20 @@ function belFileFindings(e) {
 }
 // counts of a set of checks: belegt, ohne, widerspruch, dateien (findings), aus (not checked)
 function belCount(list) {
-  var c = { belegt: 0, ohne: 0, widerspruch: 0, dateien: 0, aus: 0, offen: 0, zitiert: 0, ungelesen: 0, quellenlos: false, zitate: false };
+  var c = { belegt: 0, ohne: 0, widerspruch: 0, dateien: 0, aus: 0, offen: 0, zitiert: 0, ungelesen: 0, fehlt: 0, quellenlos: false, zitate: false };
   list.forEach(function (e) {
     if (e.status === 'nicht-geprueft') { c.aus++; return; }
     var k = e.counts || {};
     c.belegt += k.belegt || 0; c.ohne += k.ohne || 0; c.widerspruch += k.widerspruch || 0; c.offen += k.offen || 0;
-    c.zitiert += k.zitiert || 0; c.ungelesen += k.ungelesen || 0;
+    c.zitiert += k.zitiert || 0; c.ungelesen += k.ungelesen || 0; c.fehlt += k.fehlt || 0;
     if (e.art === 'zitate') c.zitate = true;
     c.dateien += belFileFindings(e);
     if (e.quellenlos && k.ohne) c.quellenlos = true;
   });
-  c.open = c.ohne + c.widerspruch + c.dateien + c.ungelesen;
+  c.open = c.ohne + c.widerspruch + c.dateien + c.ungelesen + c.fehlt;
   // red a contradiction, a file's finding or a source named but never read; orange something without
   // proof or origin; green all proved or named
-  c.level = c.widerspruch || c.dateien || c.ungelesen ? 'bad' : c.ohne ? 'warn' : c.belegt || c.zitiert ? 'ok' : 'none';
+  c.level = c.widerspruch || c.dateien || c.ungelesen ? 'bad' : c.ohne || c.fehlt ? 'warn' : c.belegt || c.zitiert ? 'ok' : 'none';
   return c;
 }
 function belSummary(c) {
@@ -171,6 +171,7 @@ function belSummary(c) {
   // the quick check says »ohne Quellenangabe« everywhere, also when the chat read nothing (Beta 272)
   if (c.ohne) parts.push(c.ohne + (c.zitate ? ' ohne Quellenangabe' : c.quellenlos && !c.belegt && !c.widerspruch && !c.zitiert ? ' ohne Quelle' : ' ohne Beleg'));
   if (c.ungelesen) parts.push(c.ungelesen + ' Quelle nicht gelesen');
+  if (c.fehlt) parts.push(c.fehlt + ' Zitat nicht gefunden');
   if (c.widerspruch) parts.push(c.widerspruch + (c.widerspruch === 1 ? ' Widerspruch' : ' Widersprüche'));
   if (c.dateien) parts.push(c.dateien + (c.dateien === 1 ? ' Befund in Dateien' : ' Befunde in Dateien'));
   if (c.aus + c.offen) parts.push((c.aus + c.offen) + ' nicht geprüft');
@@ -244,7 +245,7 @@ function belOpen(chatID, msg, claim) {
   belPopDraw(false);
 }
 
-var BEL_TAG = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen' };
+var BEL_TAG = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen', fehlt: 'Zitat nicht gefunden' };
 
 function belPlace(q) {
   var parts = [];
@@ -291,10 +292,10 @@ function belCentText(v) {
 // a number. Within an answer the findings stand under their source file, a written file's own
 // claims under that file. At most BEL_SHOW findings are drawn, »Weitere anzeigen« draws more.
 var BEL_SHOW = 60, BEL_MORE = 100;
-var BEL_CHIPS = [['widerspruch', 'Widerspruch', 'Widersprüche'], ['ungelesen', 'Quelle nicht gelesen', 'Quelle nicht gelesen'], ['ohne', 'ohne Beleg', 'ohne Beleg'], ['belegt', 'belegt', 'belegt'], ['zitiert', 'mit Quelle', 'mit Quelle'], ['offen', 'nicht geprüft', 'nicht geprüft']];
+var BEL_CHIPS = [['widerspruch', 'Widerspruch', 'Widersprüche'], ['ungelesen', 'Quelle nicht gelesen', 'Quelle nicht gelesen'], ['fehlt', 'Zitat nicht gefunden', 'Zitat nicht gefunden'], ['ohne', 'ohne Beleg', 'ohne Beleg'], ['belegt', 'belegt', 'belegt'], ['zitiert', 'mit Quelle', 'mit Quelle'], ['offen', 'nicht geprüft', 'nicht geprüft']];
 
 function belChipCounts(list) {
-  var k = { widerspruch: 0, ungelesen: 0, ohne: 0, belegt: 0, zitiert: 0, offen: 0 };
+  var k = { widerspruch: 0, ungelesen: 0, fehlt: 0, ohne: 0, belegt: 0, zitiert: 0, offen: 0 };
   list.forEach(function (e) {
     if (e.status === 'nicht-geprueft') return;
     (e.aussagen || []).forEach(function (a) { if (a && k[a.status] !== undefined) k[a.status]++; });
@@ -308,6 +309,10 @@ function belItemHtml(e, a, n) {
   var tag = a.status === 'offen' ? 'nicht geprüft' : e.art === 'zitate' && a.status === 'ohne' ? 'ohne Quellenangabe' : e.quellenlos && a.status === 'ohne' ? 'ohne Quelle' : BEL_TAG[a.status];
   var html = '<div class="bel-item bel-' + esc(a.status) + '" data-msg="' + esc(e.messageID) + '" data-n="' + n + '"><span class="bel-tag">' + esc(tag) + '</span> ' +
     '<button type="button" class="bel-claim" data-msg="' + esc(e.messageID) + '" data-n="' + n + '">' + esc(a.text) + '</button>';
+  // the words the answer quotes, but its source does not hold
+  (a.status === 'fehlt' && a.zitate || []).forEach(function (z) {
+    if (z && z.stand === 'fehlt') html += '<div class="bel-quote bel-against">Nicht gefunden: „' + esc(z.text) + '“ – ' + (z.path ? belLink(z.path, z.name) : esc(z.name || z.adresse || 'Quelle')) + '</div>';
+  });
   if (a.datei && a.stelle) html += '<div class="bel-where mp-muted">' + esc(a.stelle) + '</div>';
   var cite = function (x, lead) {
     var at = belPlace(x);
@@ -339,7 +344,7 @@ function belAnswerHtml(e, n, want, budget, chatID) {
   }
   // nothing was read in the chat: the claims come from the model itself
   if (e.quellenlos && c.ohne) html += '<div class="bel-note mp-muted">Diese Aussagen stammen nicht aus gelesenen Unterlagen.</div>';
-  var rank = { widerspruch: 0, ungelesen: 0, ohne: 1, belegt: 2, zitiert: 2, offen: 3 };
+  var rank = { widerspruch: 0, ungelesen: 0, fehlt: 1, ohne: 1, belegt: 2, zitiert: 2, offen: 3 };
   var rows = [];
   (e.aussagen || []).forEach(function (a, i) { if (a && want[a.status]) rows.push({ a: a, n: i }); });
   // by source: the answer's claims under the file they were found in (or the nearest one), a
@@ -374,7 +379,7 @@ function belAnswerHtml(e, n, want, budget, chatID) {
 
 // what the last answer's newest check found: Widerspruch or ohne Beleg (the button shows with ≥ 1)
 function belFixFindings(e) {
-  return ((e && e.status !== 'nicht-geprueft' && e.aussagen) || []).filter(function (a) { return a && (a.status === 'widerspruch' || a.status === 'ohne' || a.status === 'ungelesen'); });
+  return ((e && e.status !== 'nicht-geprueft' && e.aussagen) || []).filter(function (a) { return a && (a.status === 'widerspruch' || a.status === 'ohne' || a.status === 'ungelesen' || a.status === 'fehlt'); });
 }
 function belFixFiles(list) {
   var out = [];
@@ -400,7 +405,7 @@ function belFixText(list, scope) {
     belFixFindings(e).forEach(function (a) {
       if (n >= BEL_FIX_MAX) { more++; return; }
       n++;
-      var head = n + '. ' + (a.status === 'widerspruch' ? 'Widerspruch' : a.status === 'ungelesen' ? 'Quelle nicht gelesen' : e.art === 'zitate' ? 'Ohne Quellenangabe' : 'Ohne Beleg') + ': »' + cut(a.text) + '«';
+      var head = n + '. ' + (a.status === 'widerspruch' ? 'Widerspruch' : a.status === 'ungelesen' ? 'Quelle nicht gelesen' : a.status === 'fehlt' ? 'Zitat nicht gefunden' : e.art === 'zitate' ? 'Ohne Quellenangabe' : 'Ohne Beleg') + ': »' + cut(a.text) + '«';
       head += a.datei ? ' – in der Datei ' + a.datei + (a.stelle ? ', Stelle: ' + a.stelle : '') : ' – in deiner Antwort';
       lines.push(head);
       var q = a.quote;
@@ -417,6 +422,7 @@ function belFixText(list, scope) {
   out.push('', 'Regeln:',
     '- Widerspruch: Übernimm den Wert aus der genannten Quelle.',
     '- Ohne Quellenangabe: Suche die Aussage in den Quellen dieses Chats und schreibe die Herkunft mit Datei und Stelle dahinter. Ist sie berechnet, zeige die Rechnung. Steht sie in keiner Quelle und lässt sie sich nicht berechnen, entferne sie.',
+    '- Zitat nicht gefunden: Die zitierten Worte stehen so nicht in der Quelle. Lies die Stelle noch einmal, prüfe die Aussage und zitiere wörtlich; steht sie nicht dort, entferne sie.',
     '- Quelle nicht gelesen: Die genannte Datei wurde in diesem Chat nicht gelesen. Lies sie und prüfe die Aussage daran; nenne die tatsächliche Quelle oder entferne die Aussage.',
     '- Ohne Beleg: Prüfe die Aussage selbst an den Quellen dieses Chats. Ist sie aus Werten der Quellen berechnet oder abgeleitet (Wochentag eines Datums, Prozent oder Summe aus Zahlen), rechne nach: Stimmt sie, lass sie stehen und nenne die Rechnung kurz; stimmt sie nicht, berichtige sie. Entferne sie nur, wenn sie weder in den Quellen steht noch sich daraus berechnen lässt.',
     '- Erfinde nie eine Quelle, eine Zahl oder einen Wert.',
@@ -455,7 +461,7 @@ function belPopDraw(again) {
   // the chips: one per kind with its number; a click shows only that kind, again: back to the problems
   var k = belChipCounts(shown);
   var chips = BEL_CHIPS.filter(function (x) { return k[x[0]]; });
-  if (chips.length > 1 || (chips.length === 1 && chips[0][0] !== 'widerspruch' && chips[0][0] !== 'ohne' && chips[0][0] !== 'ungelesen')) {
+  if (chips.length > 1 || (chips.length === 1 && chips[0][0] !== 'widerspruch' && chips[0][0] !== 'ohne' && chips[0][0] !== 'ungelesen' && chips[0][0] !== 'fehlt')) {
     html += '<div class="bel-chips" role="group" aria-label="Belege filtern">' + chips.map(function (x) {
       var on = p.filter === x[0];
       if (x[0] === 'ohne' && c.zitate) x = ['ohne', 'ohne Quellenangabe', 'ohne Quellenangabe'];
@@ -469,7 +475,7 @@ function belPopDraw(again) {
   var order = worth.slice().sort(function (a, b) {
     return weight[belCount([a]).level] - weight[belCount([b]).level] || numbers[b.messageID] - numbers[a.messageID];
   });
-  var want = p.filter ? {} : { widerspruch: true, ungelesen: true, ohne: true, datei: true };
+  var want = p.filter ? {} : { widerspruch: true, ungelesen: true, fehlt: true, ohne: true, datei: true };
   if (p.filter) want[p.filter] = true;
   var budget = { left: p.show || BEL_SHOW }, drawn = 0, wanted = 0;
   order.forEach(function (e) {

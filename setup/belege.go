@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,6 +71,53 @@ func (e *env) readBelege(id string) []json.RawMessage {
 		out = out[len(out)-belMax:]
 	}
 	return out
+}
+
+// belSource: a file the chat read, as the check of its answers noted it (`quellen`, and the place of a
+// quote) – what a click on a citation may show (chat_vorschau.go). Any other path: false.
+func (e *env) belSource(session, path string) (string, os.FileInfo, bool) {
+	if !chatIDSafe.MatchString(session) || path == "" || !filepath.IsAbs(filepath.FromSlash(path)) {
+		return "", nil, false
+	}
+	key := func(p string) string {
+		p = filepath.Clean(filepath.FromSlash(p))
+		if runtime.GOOS != "linux" {
+			p = strings.ToLower(p)
+		}
+		return p
+	}
+	want := key(path)
+	for _, line := range e.readBelege(session) {
+		var one struct {
+			Quellen  []string `json:"quellen"`
+			Aussagen []struct {
+				Zitate []struct {
+					Path string `json:"path"`
+				} `json:"zitate"`
+			} `json:"aussagen"`
+		}
+		if json.Unmarshal(line, &one) != nil {
+			continue
+		}
+		read := one.Quellen
+		for _, a := range one.Aussagen {
+			for _, z := range a.Zitate {
+				read = append(read, z.Path)
+			}
+		}
+		for _, p := range read {
+			if p == "" || !filepath.IsAbs(filepath.FromSlash(p)) || key(p) != want {
+				continue
+			}
+			file := filepath.Clean(filepath.FromSlash(p))
+			info, err := os.Lstat(file)
+			if err != nil || !info.Mode().IsRegular() {
+				return "", nil, false
+			}
+			return file, info, true
+		}
+	}
+	return "", nil, false
 }
 
 // belPrueferModel: the model of the agent »Prüfer« (»Gründlich prüfen«, src/belege.js), whose prices

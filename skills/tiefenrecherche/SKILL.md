@@ -1,6 +1,6 @@
 ---
 name: tiefenrecherche
-description: Deep research ONLY when the user asks for it (»Tiefenrecherche«, »recherchiere gründlich/ausführlich«, »deep research«, /tiefenrecherche) – helpers search files, knowledge, connectors and the web for many sources within a budget the user picks first, and the result comes as a view. Never start it on your own; for ordinary research use recherche. You may offer it in one line when a question clearly needs many sources.
+description: Deep research ONLY when the user asks for it (»Tiefenrecherche«, »recherchiere gründlich/ausführlich«, »deep research«, /tiefenrecherche) – helpers search files, knowledge, connectors and the web for many sources within a budget the user picks first, and the result comes as a view. Never start it on your own; ordinary research needs no skill. You may offer it in one line when a question clearly needs many sources.
 ---
 
 # Tiefenrecherche
@@ -19,7 +19,7 @@ Costs money and time: it runs **only after the user chose a budget** on the cost
    Run `__PYTHON__ __TIEFE__ ansicht recherche .opencode/work/tiefe/ergebnis.json .opencode/work/tiefe/teil-1.json .opencode/work/tiefe/teil-2.json` (all parts): it puts them together. Your answer:
    - the printed block (a view) exactly as printed,
    - below it 2–4 sentences: the core answer with sources in brackets, what stayed open,
-   - »Quellen«: one line per source (file with path, web page title and address, connector and query), as in recherche.
+   - »Quellen«: one line per source (file with path, web page title and address, connector and query).
    - Offer in one line: »vom Gremium prüfen lassen« (skill gremium) and, if wanted, a file (office-create).
 5. A helper failed or stopped at the budget: show what came back the same way and say plainly what is missing. Never fill gaps from general knowledge without marking it.
 

@@ -634,3 +634,27 @@ Unterstreichungen. Zeilen, die nur Dateien nennen (auch Bilder, »a.svg · PNG«
 Tabellenzeile, dazu Texte und fest eingetragene Kennzahlen (`belViewLines`). Formulare, Entwürfe und gerechnete Werte nicht. Bis Beta 291 galten
 Ansichten als Codeblock, unter 40 Zahlen stand »Nichts zu prüfen« (mac-test, bericht-viele). Dateien, die die Antwort selbst erzeugt hat, sind
 bekannt und nicht mehr »Quelle nicht gelesen«.
+
+## 23. Eine Zitierform für alles, Zitate geprüft (Beta 317, Betreiber 28.12.2026)
+
+Anlass: Die Herkunft stand mal in Klammern, mal als Link, mal nur am Ende; `[1]` verstand die Prüfung nicht. Der Betreiber will eine
+einheitliche, strenge Form wie in einem wissenschaftlichen Text, nach dem Vorbild des ersten Brain Agent:
+`[Quelle: <Datei>, <Stelle> — "<wörtliches Zitat, 5–25 Wörter>"]`, bei Webseiten Titel und Adresse, hinter **jeder** Aussage.
+
+- **Wo die Regel steht:** im Systemtext jedes Chats (`SOURCES_NOTE`) und als Hinweis an jedem gelesenen Inhalt (`BEL_SOURCE_HINT`).
+  Der Skill »recherche« ist aufgelöst (das Modell entscheidet, ob es ihn lädt; Regeln für Quellen müssen immer gelten); die Kopie auf
+  den Geräten wird entfernt (`OFFICE_MOVED_SKILLS`).
+- **Prüfung** (`belCitations`, `belStatements`, `belCheckCitation`): Die Angaben werden aus den Sätzen genommen und jedes Zitat in dem
+  gesucht, was der Chat gelesen hat – auf dem Gerät, ohne Router. Leerzeichen, Trennstriche, Anführungszeichen, Zeilennummern und
+  Hervorhebungen dürfen abweichen; »…« lässt Wörter aus; alle Zahlen und 90 % der Wörter nahe beieinander gelten als »nicht genau in
+  diesem Wortlaut«. Je Zitat `stand`: gefunden / fehlt / ungelesen / offen (in einer früheren Runde gelesen, Text nicht mehr da: nichts
+  wird behauptet). Neuer Status einer Aussage: `fehlt` = »Zitat nicht gefunden« (orange). Ob ein gefundenes Zitat die Aussage stützt,
+  prüft weiter nur »Gründlich prüfen«. »ebd.« und »s. o.« werden aufgelöst; ohne »Quelle:« gilt die Klammer, wenn Datei und Zitat da sind.
+- **Anzeige:** Die App macht daraus kleine Nummern (vom Browser gezählt, nie vom Modell). Klick: Karte mit Datei, Stelle, Zitat und
+  Prüfergebnis; »Im Dokument zeigen« öffnet die gelesene Datei an der Stelle, das Zitat gelb (PDF: die Seite wird gesucht). Gezeigt werden
+  nur Dateien, die die Prüfung als gelesen vermerkt hat (`belSource`). Kopierter Text trägt »(Datei, Stelle)« statt der Nummer.
+- **Kein Nachbessern durch das Modell** (im ersten Brain Agent führte das zu erfundenen Zitaten): Lücken werden nur markiert.
+
+**Messung** (7 Aufgaben mit erfundenen Unterlagen und eine Webfrage, je zweimal): Lyric bisher 32 von 177 Aussagen direkt belegt, neu mit
+Skill 129 von 173, neu ohne Skill 151 von 197; 208 Zitate, davon 193 zeichengenau. Fakten 64 von 64 in allen Fassungen. Antworten rund 70 %
+länger. Canto sammelt Zitate bei Tabellen oft darunter und lässt »Quelle:« weg.

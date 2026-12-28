@@ -2,6 +2,13 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben; keine Interna, keine Versionsnummern von Bestandteilen. Neue Funktionen und Änderungen an der Oberfläche: art »neu« mit bild (Datei in ui/neuigkeiten, erzeugt von tools/neuigkeiten/bilder.mjs) und bildtext – was kann ich damit tun, wo klicke ich. Verbesserungen: ohne art; wo etwas zu sehen ist, ebenfalls mit bild und bildtext (eigene Karte), sonst ein kurzer Satz in der Liste darunter. bildtext steht unter dem Bild: beschreiben, was man sieht. Neben jedem Bild möglichst schritte (2–4, wo klicke ich) und beispiel (ein Satz zum Ausprobieren im Chat). build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest. versionen: was Nutzer sehen, ist nach Version (Stand von stable) gruppiert: von/bis = Beta-Stände, highlights = 2–5 kurze Sätze. Der oberste Block ohne version ist die nächste Version; --promote stable trägt version, bis und datum ein, danach einen neuen Block anlegen. Große neue Funktionen immer als eigener Punkt mit eigenem Bild, nie zwei in einem.",
   "versionen": [
     {
+      "von": 317,
+      "highlights": [
+        "Quellen im Chat: Hinter jeder Aussage steht eine kleine Nummer mit dem wörtlichen Zitat.",
+        "Ein Klick zeigt die Stelle im Dokument, das Zitat ist gelb markiert."
+      ]
+    },
+    {
       "von": 316,
       "highlights": [
         "Modell und Denkstufe wählen: Ein kurzer Text sagt, wofür sich was eignet.",
@@ -304,6 +311,42 @@
     }
   ],
   "eintraege": [
+    {
+      "beta": 317,
+      "datum": "2026-12-28",
+      "titel": "Jede Aussage mit ihrer Quelle",
+      "punkte": [
+        {
+          "art": "neu",
+          "titel": "Quellen als kleine Nummern",
+          "text": "Liest der Chat Dateien, Wissen oder Webseiten, steht hinter jeder Aussage daraus eine Nummer. Ein Klick zeigt, woher sie kommt.",
+          "bild": "zitat-karte.webp",
+          "bildtext": "Die Karte nennt die Datei, die Seite und das wörtliche Zitat. Darunter steht, ob das Zitat wirklich so in der Quelle steht.",
+          "schritte": [
+            "Eine Frage zu einer Datei stellen.",
+            "In der Antwort auf eine kleine Nummer klicken.",
+            "Mit »Im Dokument zeigen« oder »Seite öffnen« zur Quelle gehen."
+          ],
+          "beispiel": "Welche Kündigungsfrist und welcher Zinssatz stehen im angehängten Vertrag?"
+        },
+        {
+          "art": "neu",
+          "titel": "Die Stelle im Dokument sehen",
+          "text": "»Im Dokument zeigen« öffnet die Datei gleich an der richtigen Stelle.",
+          "bild": "zitat-dokument.webp",
+          "bildtext": "Das Zitat ist auf der Seite gelb markiert. Mit »Zurück« und »Weiter« blätterst du im Dokument.",
+          "schritte": [
+            "In der Karte auf »Im Dokument zeigen« klicken.",
+            "Das gelb markierte Zitat mit der Antwort vergleichen."
+          ],
+          "beispiel": "Fasse die wichtigsten Zahlen aus dem angehängten Bericht zusammen."
+        },
+        {
+          "titel": "Belege",
+          "text": "Steht ein Zitat nicht in seiner Quelle, ist die Nummer orange und unter »Belege« steht »Zitat nicht gefunden«."
+        }
+      ]
+    },
     {
       "beta": 316,
       "datum": "2026-12-27",

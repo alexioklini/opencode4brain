@@ -161,7 +161,40 @@ async function printedEdge(name, ref, board) {
   return (n) => "data:image/png;base64," + fs.readFileSync(path.join(tmp, `${name}-${n}.png`)).toString("base64")
 }
 
+// a citation's card and the source at its words; the page is drawn by the app's own script (chat_vorschau.go)
+async function citation(name, open) {
+  const pdf = path.join(tmp, "bericht.pdf"), dir = "/Users/x/Akten/quartalsbericht.pdf", quote = "Der Umsatz stieg im dritten Quartal auf 4,35 Mio. Euro."
+  execFileSync(PY, ["-c", `import sys
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
+from reportlab.lib.styles import getSampleStyleSheet
+S = getSampleStyleSheet(); B = S["BodyText"]; B.fontSize = 13; B.leading = 19
+F = [Paragraph("Quartalsbericht Q3 2026", S["Title"]), PageBreak(), Paragraph("1. Ergebnis", S["Heading1"])]
+for t in ("Das dritte Quartal verlief besser als geplant. Vor allem das Geschäft mit Firmenkunden legte zu.", sys.argv[2] + " Im Vorjahresquartal waren es 3,90 Mio. Euro.", "Die Kosten blieben nahezu gleich. Der Personalaufwand stieg leicht, der Sachaufwand ging zurück.", "Für das vierte Quartal erwartet die Bank eine ähnliche Entwicklung."): F += [Paragraph(t, B), Spacer(1, 10)]
+F += [PageBreak(), Paragraph("2. Ausblick", S["Heading1"])]
+SimpleDocTemplate(sys.argv[1]).build(F)`, pdf, quote])
+  const script = fs.readFileSync(at("../../setup/chat_vorschau.go"), "utf8").split("const previewScript = `")[1].split("`\n")[0]
+  const seite = JSON.parse(execFileSync(PY, ["-I", "-c", script, ".pdf", pdf, "2", "60", "20", quote, "1"], { maxBuffer: 1e8 }))
+  const text = `Der Umsatz lag im dritten Quartal bei **4,35 Mio. Euro** [Quelle: quartalsbericht.pdf, S. 2 — "${quote}"]. Im Vorjahresquartal waren es 3,90 Mio. Euro [Quelle: quartalsbericht.pdf, S. 2 — "Im Vorjahresquartal waren es 3,90 Mio. Euro."].\n\nDas ist ein Plus von (4,35 − 3,90) / 3,90 = **11,5 %**.`
+  const w = await window_({ messages: [said("Wie hat sich der Umsatz entwickelt?"), answered(text)], files: { [dir]: { art: "pdf", inhalt: { art: "pdf", ...seite } } } })
+  const page = await b.newPage({ viewport: { width: 780, height: 620 }, deviceScaleFactor: 2 })
+  await page.route("**/api/session/*/permission*", (r) => r.fulfill({ json: [] }))
+  await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
+  await page.waitForFunction(() => document.querySelectorAll(".cv-cite").length === 2)
+  const zitat = (t) => ({ name: "quartalsbericht.pdf", ort: "S. 2", text: t, stand: "gefunden", path: dir, page: 2 })
+  await page.evaluate((e) => window.postMessage({ brain: "belege", session: "ses_custom", entries: [e] }, "*"), { kind: "pruefung", art: "zitate", at: new Date(now).toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 0, ohne: 0, widerspruch: 0, zitiert: 3 },
+    aussagen: [{ id: "s0", text: "Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.", status: "zitiert", zitate: [zitat(quote)] }, { id: "s1", text: "Im Vorjahresquartal waren es 3,90 Mio. Euro.", status: "zitiert", zitate: [zitat("Im Vorjahresquartal waren es 3,90 Mio. Euro.")] }] })
+  await page.waitForSelector(".cv-bel-u")
+  await page.click(".cv-cite >> nth=0")
+  if (open) { await page.click(".cv-cite-go"); await page.waitForSelector(".vs-over img.vs-big") }
+  await settle(page)
+  await save(name, page, open ? { x: 0, y: 0, width: 780, height: 460 } : { x: 0, y: 0, width: 780, height: Math.ceil(await box(page, ".cv-cite-card").then((r) => r.y + r.height)) + 18 })
+  await page.close(); await w.end()
+}
+
 const pictures = {
+  // ---- 317
+  "zitat-karte": () => citation("zitat-karte", false),
+  "zitat-dokument": () => citation("zitat-dokument", true),
   // ---- 312
   async "startseite"() {
     const w = await window_({ projekte: { projekte: [{ id: "prj_t", name: "Kreditabteilung" }, { id: "prj_k", name: "Quartalsbericht", beschreibung: "Zahlen und Texte für den Bericht" }, { id: "prj_v", name: "Vorstand" }, { id: "prj_r", name: "Revision" }, { id: "prj_m", name: "Marketing" }], standard: "prj_t", chats: { ses_a1: "prj_k", ses_a2: "prj_t", ses_a4: "prj_v" } } })

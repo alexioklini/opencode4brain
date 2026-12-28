@@ -300,8 +300,8 @@
   function belCount(e) {
     var c = e.counts || {}, files = 0;
     (e.dateien || []).forEach(function (f) { files += f && f.befunde ? f.befunde.length : 0; });
-    var open = (c.ohne || 0) + (c.widerspruch || 0) + (c.ungelesen || 0) + files;
-    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || c.ungelesen || files ? 'bad' : c.ohne ? 'warn' : c.belegt || c.zitiert ? 'ok' : '';
+    var open = (c.ohne || 0) + (c.widerspruch || 0) + (c.ungelesen || 0) + (c.fehlt || 0) + files;
+    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || c.ungelesen || files ? 'bad' : c.ohne || c.fehlt ? 'warn' : c.belegt || c.zitiert ? 'ok' : '';
     return { open: open, level: level, files: files };
   }
   function belWords(e, k) {
@@ -355,7 +355,7 @@
   // faint what is belegt. Found by their letters and digits (spaces, Markdown and case left out); a
   // sentence that is not found has none. Inline spans only: selecting and copying stay as they were.
   // the quick check since Beta 266 (entry art »zitate«): mit Quelle / ohne Quellenangabe / Quelle nicht gelesen
-  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen' };
+  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen', fehlt: 'Zitat nicht gefunden' };
   function belKey(t) { return String(t || '').toLowerCase().replace(/[\s*_`#>|\u00ad\u200b]+/g, ''); }
   function belUnderline(el, id) {
     var e = S && belege[S.id] && belege[S.id][id];
@@ -412,7 +412,7 @@
       var span = document.createElement('span');
       span.className = 'cv-bel-u';
       // the colours of the former statuses: a source named but not read red, cited faint
-      span.setAttribute('data-status', x.a.status === 'ungelesen' ? 'widerspruch' : x.a.status === 'zitiert' ? 'belegt' : x.a.status);
+      span.setAttribute('data-status', x.a.status === 'ungelesen' ? 'widerspruch' : x.a.status === 'zitiert' ? 'belegt' : x.a.status === 'fehlt' ? 'ohne' : x.a.status);
       span.setAttribute('data-msg', id);
       span.setAttribute('data-n', String(x.n));
       if (x.lead && x.a.status !== 'belegt' && x.a.status !== 'zitiert') { span.tabIndex = 0; span.setAttribute('aria-label', (e.art === 'zitate' && x.a.status === 'ohne' ? 'ohne Quellenangabe' : BEL_U_WORDS[x.a.status]) + ': ' + x.a.text); }
@@ -461,6 +461,115 @@
     var u = (ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && ev.target.closest('.cv-bel-u');
     if (u && S) { ev.preventDefault(); post({ brain: 'belege-open', session: S.id, message: u.getAttribute('data-msg'), claim: Number(u.getAttribute('data-n')) }); }
   });
+  // ---- citations: the small numbers in an answer (chatmd.js) --------------------------------------
+  // What the check found for each (src/belege.js, `zitate` of a statement): by its words. A quote that is
+  // not in its source, or a source never read, is marked; the card says it.
+  function citeKey(name, text) { return belKey(text) + '\n' + belKey(base(name)); }
+  function citeFound(id, btn) {
+    var e = S && belege[S.id] && belege[S.id][id], want = citeKey(btn.getAttribute('data-name'), btn.getAttribute('data-zitat')), hit = null;
+    ((e && !e.running && e.aussagen) || []).forEach(function (a) {
+      ((a && !a.datei && a.zitate) || []).forEach(function (z) { if (!hit && citeKey(z.name, z.text) === want) hit = z; });
+    });
+    return hit;
+  }
+  function citeMark(el, id) {
+    if (belOff[S && S.id] && !belAsked[S.id + ' ' + id]) return;
+    Array.prototype.forEach.call(el.querySelectorAll('.cv-cite'), function (b) {
+      var z = citeFound(id, b);
+      if (z && (z.stand === 'fehlt' || z.stand === 'ungelesen')) b.setAttribute('data-stand', z.stand); else b.removeAttribute('data-stand');
+    });
+  }
+  // the file a citation names, as the chat read it (without a check: from the steps of the chat)
+  function citePath(name) {
+    var stem = function (p) { return base(p).toLowerCase(); }, want = stem(name), hit = '';
+    if (!/\.[a-z0-9]{2,5}$/.test(want) || !S) return '';
+    S.order.forEach(function (id) {
+      ((S.msgs[id] && S.msgs[id].content) || []).forEach(function (p) {
+        var inp = p && p.type === 'tool' && ((p.state && p.state.input) || p.input);
+        if (inp) ['filePath', 'path', 'file'].forEach(function (k) { if (typeof inp[k] === 'string' && stem(inp[k]) === want) hit = inp[k]; });
+      });
+    });
+    if (hit) return hit;
+    return S.dir ? S.dir.replace(/[\\/]+$/, '') + '/' + name.replace(/^\.\//, '') : '';
+  }
+  var CITE_STAND = { gefunden: 'Das Zitat steht so in der Quelle.', fehlt: 'Das Zitat wurde in der Quelle nicht gefunden.', ungelesen: 'Diese Quelle wurde in diesem Chat nicht gelesen.' };
+  var citeCard = null;
+  function citeClose(back) {
+    if (!citeCard) return;
+    var from = citeCard._from;
+    citeCard.remove(); citeCard = null;
+    if (from) from.removeAttribute('aria-expanded');
+    if (back && from && from.isConnected) from.focus();
+  }
+  function citeOpen(btn) {
+    var same = citeCard && citeCard._from === btn;
+    citeClose(false);
+    if (same || !S) return;
+    var box = btn.closest('.cv-msg'), id = box ? box.getAttribute('data-id') : '', z = citeFound(id, btn) || {};
+    var off = belOff[S.id] && !belAsked[S.id + ' ' + id];
+    var name = z.path && z.andere ? z.name : btn.getAttribute('data-name'), quote = btn.getAttribute('data-zitat'), url = btn.getAttribute('data-adresse');
+    // the page as the check found it; a page the source does not have (a line number of a Word text) is left out
+    var said = btn.getAttribute('data-ort') || '';
+    var place = z.page ? 'S. ' + z.page : z.stand === 'gefunden' && z.line && /^(?:S\.|Seite)\s*\d/.test(said) ? '' : said;
+    var card = document.createElement('div');
+    card.className = 'cv-cite-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Quelle'); card.tabIndex = -1; card._from = btn;
+    var add = function (cls, text) { var d = document.createElement('div'); d.className = cls; d.textContent = text; card.appendChild(d); return d; };
+    add('cv-cite-name', name || url || 'Quelle');
+    if (place) add('cv-cite-ort', place);
+    if (quote) add('cv-cite-zitat', '„' + quote + '“');
+    var stand = !off && z.stand === 'gefunden' && z.fast ? 'Die Quelle enthält diese Angaben, aber nicht genau in diesem Wortlaut.' : !off && z.andere ? 'Das Zitat steht in ' + base(z.path) + '.' : !off && CITE_STAND[z.stand];
+    if (stand) add('cv-cite-stand', stand).setAttribute('data-stand', z.stand);
+    var file = !url && (z.path || citePath(name));
+    if (url || file) {
+      var go = document.createElement('button');
+      go.type = 'button'; go.className = 'cv-btn cv-cite-go'; go.textContent = url ? 'Seite öffnen' : 'Im Dokument zeigen';
+      go.onclick = function () {
+        var sid = S.id;
+        citeClose(true);
+        if (url) { var out = linkOut(url); if (out) post({ brain: 'link', url: out }); return; }
+        if (window.brainFiles && window.brainFiles.source) window.brainFiles.source(sid, file, { seite: z.page || Number((/(?:S\.|Seite)\s*(\d+)/.exec(btn.getAttribute('data-ort')) || [])[1]) || 0, zitat: quote }, btn);
+      };
+      card.appendChild(go);
+    }
+    document.body.appendChild(card);
+    citeCard = card;
+    btn.setAttribute('aria-expanded', 'true');
+    var r = btn.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + 'px';
+    card.style.top = (r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    (card.querySelector('button') || card).focus();
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('.cv-cite');
+    if (b) { ev.preventDefault(); ev.stopPropagation(); belTipHide(false); citeOpen(b); return; }
+    if (citeCard && !(ev.target.closest && ev.target.closest('.cv-cite-card'))) citeClose(false);
+  }, true);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && citeCard) { ev.stopPropagation(); citeClose(true); return; }
+    var b = (ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && ev.target.closest('.cv-cite');
+    if (b) { ev.preventDefault(); ev.stopPropagation(); citeOpen(b); }
+  }, true);
+  document.addEventListener('scroll', function (ev) { if (citeCard && ev.target !== citeCard && !citeCard.contains(ev.target)) citeClose(false); }, true);
+  // copied text names its sources in short: the numbers themselves hold no letters
+  document.addEventListener('copy', function (ev) {
+    var sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount || !ev.clipboardData) return;
+    var box = document.createElement('div');
+    for (var i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
+    var list = box.querySelectorAll('.cv-cite');
+    if (!list.length) return;
+    Array.prototype.forEach.call(list, function (b) {
+      var where = [b.getAttribute('data-name'), b.getAttribute('data-ort'), b.getAttribute('data-adresse')].filter(Boolean).join(', ');
+      b.replaceWith(document.createTextNode(where ? ' (' + where + ')' : ''));
+    });
+    box.style.cssText = 'position:fixed;left:-9999px;top:0;width:700px';
+    document.body.appendChild(box);
+    ev.clipboardData.setData('text/plain', box.innerText);
+    ev.clipboardData.setData('text/html', box.innerHTML);
+    box.remove();
+    ev.preventDefault();
+  });
+
   // from the popover: one sentence into view, marked for a moment
   function belShowClaim(id, n) {
     var el = S && S.els[id];
@@ -813,7 +922,7 @@
     });
     views(el);
     placeAsks();
-    if (m.type === 'assistant' && !m._streaming) belUnderline(el, m.id);
+    if (m.type === 'assistant' && !m._streaming) { belUnderline(el, m.id); citeMark(el, m.id); }
     // the files the answer names and the chat made: shown below it (vorschau.js)
     if (m.type === 'assistant' && !m._streaming && S && window.brainFiles) window.brainFiles.attach(el, S.id, m.id, linkOut);
   }
@@ -852,7 +961,7 @@
     var fresh = document.createElement('template'), done = 0;
     if (b > from) { fresh.innerHTML = md.render(text.slice(from, b)); done = fresh.content.childNodes.length; }
     var rest = document.createElement('template');
-    rest.innerHTML = md.render(text.slice(b));
+    rest.innerHTML = md.render(text.slice(b), true);
     fresh.content.appendChild(rest.content);
     grown(box, fresh.content, first);
     if (b > from) { p._stable = b; p._nodes = first + done; views(box); }

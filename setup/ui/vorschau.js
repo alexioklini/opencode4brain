@@ -63,8 +63,8 @@
   }
 
   function load(session, f, page) {
-    var k = [session, f.path, f.groesse, page || 1].join('|');
-    if (!content[k]) content[k] = fetch('/__brain/dateiinhalt?' + query({ session: session, path: f.path, seite: page || 1 }), { credentials: 'same-origin' })
+    var k = [session, f.path, f.groesse, page || 1, f.zitat || '', f.suche ? 1 : 0].join('|');
+    if (!content[k]) content[k] = fetch('/__brain/dateiinhalt?' + query(f.quelle ? { session: session, path: f.path, seite: page || 0, quelle: 1, zitat: f.zitat || '', suche: f.suche ? 1 : 0 } : { session: session, path: f.path, seite: page || 1 }), { credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .catch(function () { delete content[k]; return { fehler: 'Keine Vorschau möglich.' }; });
     return content[k];
@@ -195,7 +195,8 @@
       body.classList.add('vs-frame'); body.appendChild(fr);
       return;
     }
-    var page = 1;
+    var page = f.quelle ? f.seite || 0 : 1;
+    var told = false;
     var draw = function () {
       body.textContent = ''; body.classList.add('vs-load');
       var now = page;
@@ -203,36 +204,93 @@
         if (!over.isConnected || now !== page) return;
         body.classList.remove('vs-load');
         if (c.fehler) { body.appendChild(el('p', 'vs-hint', c.fehler + ' Mit »Öffnen« siehst du die Datei im passenden Programm.')); return; }
+        // a source: the page its quote is on, or the one asked for
+        if (f.quelle && c.seite) now = page = c.seite;
+        if (f.quelle && f.zitat && f.suche && c.png && !c.gefunden && !told) { told = true; body.appendChild(el('p', 'vs-hint', 'Das Zitat lässt sich hier nicht markieren.')); }
         if (c.png) {
           var i = el('img', 'vs-big'); i.alt = f.name + ', Seite ' + now; i.src = 'data:image/png;base64,' + c.png; body.appendChild(i);
           if (c.seiten > 1) {
             var nav = el('div', 'vs-nav');
-            var back = button('Zurück', function () { page--; draw(); }), on = button('Weiter', function () { page++; draw(); });
+            var back = button('Zurück', function () { page--; f.suche = false; draw(); }), on = button('Weiter', function () { page++; f.suche = false; draw(); });
             back.disabled = now <= 1; on.disabled = now >= c.seiten;
             nav.appendChild(back); nav.appendChild(el('span', '', 'Seite ' + now + ' von ' + c.seiten)); nav.appendChild(on);
             body.appendChild(nav);
           }
         } else if (c.blaetter) {
           if (c.ohneWerte) body.appendChild(el('p', 'vs-hint', 'ƒ steht für eine Formel. Ihr Ergebnis siehst du, wenn du die Datei in Excel öffnest.'));
-          sheets(body, c.blaetter);
+          sheets(body, c.blaetter, f.zitat);
         }
-        else { textInto(body, c); if (c.mehr) body.appendChild(el('p', 'vs-hint', 'Die Datei geht weiter. Mit »Öffnen« siehst du sie ganz.')); }
+        else { textInto(body, c); if (f.zitat) { var hit = mark(body, f.zitat); if (hit) setTimeout(function () { hit.scrollIntoView({ block: 'center' }); }, 0); else body.insertBefore(el('p', 'vs-hint', 'Das Zitat lässt sich hier nicht markieren.'), body.firstChild); } if (c.mehr) body.appendChild(el('p', 'vs-hint', 'Die Datei geht weiter. Mit »Öffnen« siehst du sie ganz.')); }
       });
     };
     draw();
   }
-  function sheets(body, list) {
+  // mark: the words of a quote in what is shown, marked; the first mark or null. Compared by letters and
+  // digits, as the check does; »…« leaves words out. Rows of a table: by the cells the quote names.
+  function letters(t) { return String(t || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ''); }
+  function mark(box, quote) {
+    var nodes = [], flat = '', at = [], walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, null), first = null;
+    for (var n = walk.nextNode(); n; n = walk.nextNode()) {
+      nodes.push(n);
+      for (var i = 0; i < n.nodeValue.length; i++) { var k = letters(n.nodeValue.charAt(i)); for (var j = 0; j < k.length; j++) { flat += k.charAt(j); at.push([n, i]); } }
+    }
+    var from = 0, spans = [];
+    String(quote || '').split(/\[?(?:…|\.{3})\]?/).forEach(function (p) {
+      var key = letters(p), hit = key.length > 2 ? flat.indexOf(key, from) : -1;
+      if (hit < 0) return;
+      from = hit + key.length;
+      spans.push([at[hit], at[from - 1]]);
+    });
+    spans.reverse().forEach(function (s) {
+      var a = nodes.indexOf(s[0][0]), b = nodes.indexOf(s[1][0]);
+      for (var q = b; q >= a; q--) {
+        var node = nodes[q], lo = q === a ? s[0][1] : 0, hi = q === b ? s[1][1] + 1 : node.nodeValue.length;
+        if (!node.nodeValue.slice(lo, hi).trim()) continue;
+        if (hi < node.nodeValue.length) node.splitText(hi);
+        var mid = lo ? node.splitText(lo) : node, m = el('mark', 'vs-mark');
+        mid.parentNode.insertBefore(m, mid); m.appendChild(mid);
+        first = m;
+      }
+    });
+    return first;
+  }
+  // markRow: the row of a sheet that holds the figures and words of the quote
+  function markRow(box, quote) {
+    var want = String(quote || '').toLowerCase().split(/[^\p{L}\p{N}.,%]+/u).map(function (w) { return w.replace(/[.,]+$/, '').replace(/\.(?=\d{3})/g, ''); }).filter(function (w) { return w.length > 1; });
+    var best = null, most = 0;
+    Array.prototype.forEach.call(box.querySelectorAll('tr'), function (tr) {
+      var t = ' ' + Array.prototype.map.call(tr.cells, function (c) { return c.textContent.toLowerCase().replace(/\.(?=\d{3})/g, ''); }).join(' ') + ' ';
+      var n = want.filter(function (w) { return t.indexOf(' ' + w) >= 0; }).length;
+      if (n > most) { most = n; best = tr; }
+    });
+    if (!best || most < Math.max(1, want.length * 0.4)) return null;
+    best.classList.add('vs-mark');
+    return best;
+  }
+  function sheets(body, list, quote) {
     var tabs = el('div', 'vs-tabs'), hold = el('div', 'vs-hold');
     var show = function (n) {
       hold.textContent = '';
       Array.prototype.forEach.call(tabs.children, function (b, i) { b.setAttribute('aria-pressed', String(i === n)); });
       if (!(list[n].zeilen || []).length) { hold.appendChild(el('p', 'vs-hint', 'Dieses Blatt ist leer.')); return; }
       hold.appendChild(table(list[n], 60, 20));
+      if (quote) { var row = markRow(hold, quote); if (row) setTimeout(function () { row.scrollIntoView({ block: 'center' }); }, 0); }
       if (list[n].mehr) hold.appendChild(el('p', 'vs-hint', 'Hier stehen die ersten Zeilen. Mit »Öffnen« siehst du alle.'));
     };
     if (list.length > 1) { list.forEach(function (s, i) { var b = el('button', 'vs-tab', s.name); b.type = 'button'; b.onclick = function () { show(i); }; tabs.appendChild(b); }); body.appendChild(tabs); }
     body.appendChild(hold);
     if (list.length) show(0); else hold.appendChild(el('p', 'vs-hint', 'Die Tabelle ist leer.'));
+  }
+
+  // source: a file the chat read, large, at the words an answer quotes (a click on a citation). Only
+  // files the check noted as read are shown here; any other opens in its own program.
+  function source(session, path, at, from) {
+    var name = path.split(/[\\/]/).pop(), f = { path: path, name: name, groesse: 0, quelle: true, suche: true, seite: at.seite, zitat: at.zitat || '' };
+    load(session, f, at.seite).then(function (c) {
+      if (c.fehler) { env.open(path); return; }
+      f.art = c.art;
+      large(session, [f], from);
+    });
   }
 
   // attach: the cards below a finished answer. A redrawn answer gets the same cards again at once.
@@ -289,5 +347,5 @@
       if (fr.src !== url) fr.src = url;
     });
   }
-  window.brainFiles = { scheme: scheme, attach: attach, fresh: fresh, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
+  window.brainFiles = { scheme: scheme, attach: attach, source: source, fresh: fresh, setup: function (o) { env = o; }, close: function () { if (shut) shut(); } };
 })();

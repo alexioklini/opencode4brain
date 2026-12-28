@@ -80,3 +80,20 @@ test("under »Quellen« our own working files are left out, elsewhere they stand
   assert.ok(md.render("## Quellen\n- kunden.json").includes("kunden.json"))
   assert.ok(md.render("## Quellen\n- Abfrage H010DTA.WF").includes("H010DTA"))
 })
+
+test("citations: a small number in place of »[Quelle: …]«, safe, in tables and on their own line, not in code; one still being written stays hidden", () => {
+  const cite = '[Quelle: a.pdf, S. 2 — "x | y <b> *z*"]'
+  const html = md.render("Satz " + cite + ".\n\n| A | Q |\n|---|---|\n| 1 | " + cite + " |\n\nZeile\n" + cite)
+  assert.equal(html.match(/<span role="button" tabindex="0" class="cv-cite"/g).length, 3)
+  assert.match(html, /Satz<span[^>]*data-name="a.pdf" data-ort="S. 2" data-adresse="" data-zitat="x \| y &lt;b&gt; \*z\*"[^>]*><\/span>\./)
+  assert.match(html, /<p>Zeile<span/)
+  assert.ok(!/<b>|\[Quelle/.test(html))
+  assert.match(md.render("```\n" + cite + "\n```"), /\[Quelle: a\.pdf/)
+  assert.equal(md.render('Satz [Quelle: a.pdf — "halb', true), "<p>Satz</p>")
+  assert.match(md.render('Satz [Quelle: a.pdf — "halb'), /\[Quelle: a\.pdf/)
+  // without »Quelle:« (Canto), and with a link behind it; an ordinary link and other brackets stay
+  assert.match(md.render('Satz [vertrag.docx, S. 17 — "darf 80 % nicht"].'), /<p>Satz<span[^>]*data-name="vertrag.docx" data-ort="S. 17"/)
+  assert.match(md.render('Satz [Quelle: EZB — "auf 2,75 %"](https://ecb.europa.eu/x).'), /data-adresse="https:\/\/ecb.europa.eu\/x"[^>]*><\/span>\.<\/p>/)
+  assert.ok(!/cv-cite/.test(md.render('[bericht.pdf](/a/bericht.pdf), [plan.xlsx – neu](/a/plan.xlsx), [1] und [x]')))
+  assert.match(md.render("Satz [Quel", true), /^<p>Satz<\/p>$/)
+})

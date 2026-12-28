@@ -77,8 +77,60 @@
   var QUOTE = /^ {0,3}>\s?(.*)$/;
   var TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 
-  function render(text) {
-    return blocks(String(text || '').replace(/\r\n?/g, '\n').split('\n'));
+  // Citations: »[Quelle: quartalsbericht.pdf, S. 2 — "Der Umsatz …"]« after a statement becomes a small
+  // number (the browser counts them per answer, chatview.css), its words in data-…; a click shows them
+  // (chatview.js). The same form as in src/belege.js. Taken out before anything else: a quote may hold
+  // »|« or »*«. In code blocks they stay as written. live: one still being written is not shown yet.
+  var CITE = /[`*_]{0,3}\[(?:Quelle:[ \t]*|(?=[^\[\]\n"„“»]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n"„“»]{0,80}[—–-]\s*["„“»]))((?:[^\[\]\n]|\[\[[A-Z_]+_\d+\]\]|\[[^\[\]\n]{0,40}\]){1,1500})\](?:\(((?:[^()\n]|\([^()\n]*\))*)\))?[`*_]{0,3}/gi;
+  var CITE_FILE = /^(.*?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?|json|xml|rtf|tiff?|png|jpe?g))(?=$|[\s,;:)])[\s,;:]*(.*)$/i;
+  function citation(body) {
+    var head = String(body || '').trim(), quote = '', address = '';
+    var q = /^(.*?)\s*(?:[—–-]+|:)\s*[*_]{0,2}["„“”»«‚‘](.+)["“”»«‘’][*_]{0,2}[.\s]*$/.exec(head);
+    if (q) { head = q[1].trim(); quote = q[2].trim(); }
+    head = head.replace(/<?(https?:\/\/[^\s<>"„“”»«]+)>?/i, function (_, u) { address = u.replace(/[),.;:]+$/, ''); return ' '; })
+      .replace(/\]\(\s*\)|[\[\]]/g, ' ').replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '');
+    var f = address ? null : CITE_FILE.exec(head);
+    return { name: (f ? f[1] : head).replace(/^[`"„»]+|[`"“«]+$/g, ''), ort: f ? f[2].replace(/^[\s–—-]+/, '') : '', adresse: address, zitat: quote };
+  }
+  function citations(text, live) {
+    var list = [], last = null, out = [], fence = '', keep = [];
+    text.split('\n').forEach(function (line) {
+      var m = FENCE.exec(line);
+      if (fence) { if (line.trim().indexOf(fence) === 0) fence = ''; keep.push(true); out.push(line); return; }
+      if (m) { fence = m[1]; keep.push(true); out.push(line); return; }
+      keep.push(false);
+      if (line.indexOf('[') >= 0) line = line.replace(CITE, function (_, body, link) {
+        var c = citation(body);
+        if (!c.adresse && /^https?:/i.test(link || '')) c.adresse = link.trim();
+        var same = /^(?:ebd\.?|ebenda|a\.\s?a\.\s?o\.?)(?=$|[\s,;:])[\s,;:]*/i;
+        if (same.test(c.name) && last) c = { name: last.name, ort: c.name.replace(same, '') || c.ort || (c.zitat ? '' : last.ort), adresse: c.adresse || last.adresse, zitat: c.zitat };
+        last = c;
+        list.push(c);
+        return '\ue000' + (list.length - 1) + '\ue001';
+      });
+      out.push(line);
+    });
+    if (live && !fence && out.length) out[out.length - 1] = out[out.length - 1].replace(/\s*[`*_]{0,3}\[(?:Q(?:u(?:e(?:l(?:l(?:e(?::[^\n]*)?)?)?)?)?)?|[^\[\]\n]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n]{0,80}[—–]\s*["„“»][^\]\n]*)$/i, '');
+    // alone on its line: at the end of the statement above (not in a table's row)
+    for (var i = 1; list.length && i < out.length; i++) {
+      if (keep[i] || !/^\s*(?:>\s*|[-*+]\s+)?(?:\ue000\d+\ue001[\s.]*)+$/.test(out[i])) continue;
+      var to = out[i - 1].trim() ? i - 1 : i - 2;
+      if (to < 0 || keep[to] || !out[to].trim() || /^\s*\|/.test(out[to]) || HEADING.test(out[to])) continue;
+      out[to] += ' ' + out[i].replace(/^\s*(?:>\s*|[-*+]\s+)?/, '').trim();
+      out[i] = '';
+    }
+    return { text: out.join('\n'), list: list };
+  }
+  function citeHtml(c) {
+    var where = [c.name, c.ort].filter(Boolean).join(', ') || c.adresse;
+    return '<span role="button" tabindex="0" class="cv-cite" data-name="' + esc(c.name) + '" data-ort="' + esc(c.ort) + '" data-adresse="' + esc(c.adresse) + '" data-zitat="' + esc(c.zitat) +
+      '" title="' + esc(where) + '" aria-label="' + esc('Quelle: ' + where) + '" aria-haspopup="dialog"></span>';
+  }
+
+  function render(text, live) {
+    var c = citations(String(text || '').replace(/[\ue000\ue001]/g, '').replace(/\r\n?/g, '\n'), live);
+    var html = blocks(c.text.split('\n'));
+    return c.list.length ? html.replace(/[ \t]*\ue000(\d+)\ue001/g, function (_, n) { return citeHtml(c.list[+n]); }) : html;
   }
 
   // Under »Quellen« the working files of Tiefenrecherche, Gremium and Prüfer are no source for a reader (3 of 10
@@ -241,7 +293,7 @@
     return at;
   }
 
-  var api = { render: render, inline: inline, safeBoundary: safeBoundary, escape: esc };
+  var api = { render: render, citation: citation, inline: inline, safeBoundary: safeBoundary, escape: esc };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.brainMarkdown = api;
 })(typeof window !== 'undefined' ? window : this);

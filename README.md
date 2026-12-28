@@ -720,15 +720,18 @@ Where the model puts files, told to it with every request, also to a local model
   or a finding in a file, grey nothing checked or »nicht geprüft«; its symbol pulses while a check
   runs; the number beside it counts the open points; it folds to its symbol in a narrow window.
   **When it checks** (branch `feat/belege-schalter`): Einstellungen »Belege automatisch prüfen« –
-  »Immer«, »Bei Recherchen« (default: only a round that loaded the skill `recherche` or `belege` or read sources – files, knowledge, web; since beta 269)
+  »Immer«, »Bei Recherchen« (default: only a round that read sources – files, knowledge, web – or loaded the skill `belege`; since beta 269)
   or »Aus«; »In diesem Chat prüfen« at the top of the popover wins over it (off: the button grey,
   »Belege – aus in diesem Chat«; on: the last round is checked at once). Kept in
   `<config>/opencode4brain/belege-schalter.json` (`belege_schalter.go`, `GET/POST /api/belege/schalter`;
   an old true/false reads as Immer/Aus); the plugin reads it every 2 s at most (`chatOn`). An answer
   not checked has two quiet buttons under it (on hover): »Belege prüfen« (plugin method
   `belegeNachholen` {sessionID, messageID}: that round cut from the stored chat and checked) and
-  »Gründlich prüfen« (the popover's cost question). Its
-  popover: »Geprüft: …« for the chat, the answers (contradictions first) with their findings, quotes
+  »Gründlich prüfen« (the popover's cost question).
+  **Citations** (since beta 317): every chat is told one form, `[Quelle: <file>, <place> — "<quote>"]` after each
+  statement; the check looks each quote up in what was read (on the device), the chat shows a small number whose card
+  names file, place and quote and opens the file there (docs/plan-belege-pruefen.md, section 23). The skill `recherche` is gone.
+  Its popover: »Geprüft: …« for the chat, the answers (contradictions first) with their findings, quotes
   as file links with page/sheet/line, the files' findings, »Gründlich prüfen« with the cost first,
   links to the Prüfberichte in the chat's folder. **Many findings** (branch `feat/belege-gross`):
   chips at the top filter (»3 Widersprüche · 17 ohne Beleg · 123 belegt · 20 nicht geprüft«), without

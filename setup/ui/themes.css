@@ -28,7 +28,7 @@
    themes.json (id and name). Nothing else – test/themes.test.mjs checks that both blocks are
    complete. */
 /* a page of its own shown in the chat (a made .html): white like paper, in every theme */
-:root { --paper: white; }
+:root { --paper: white; --marked: #ffe26e; --marked-text: #1a1a1a; }
 
 
 /* ── tokens the same for all themes (a theme may set them as well) ── */

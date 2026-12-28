@@ -19,13 +19,13 @@ const OFFICE_REPO = "alexioklini/opencode4brain"
 // office-files reads and changes files; office-create builds new designed documents from Markdown;
 // excel builds, evaluates and changes workbooks from a short JSON file (excel.py works out every formula);
 // infografik draws graphics as SVG and renders them (resvg_py, typst). All run on the office Python.
-// recherche: the system text of every chat (SOURCES_NOTE) tells the model to load it – shipped since
-// 0.36.11 but never copied, so the model found no such skill (Bank WPBNB245, 22.12.2026)
-const OFFICE_SKILLS = ["office-files", "office-create", "excel", "infografik", "recherche", "tiefenrecherche", "gremium"]
+const OFFICE_SKILLS = ["office-files", "office-create", "excel", "infografik", "tiefenrecherche", "gremium"]
 const OFFICE_SKILL_PLATFORMS = {}
 // Skills this plugin shipped once and that now come from a plugin of their own (tambas: the plugin
 // opencode-tambas since 0.22.3). The copy written here – our marker, none of the new plugin – goes.
-const OFFICE_MOVED_SKILLS = { tambas: ".opencode-tambas-version" }
+// recherche: its rules are in the system text of every chat since 0.36.52 (SOURCES_NOTE; operator
+// 2026-12-28: the model decides whether it loads a skill, the rules for sources must always hold).
+const OFFICE_MOVED_SKILLS = { tambas: ".opencode-tambas-version", recherche: ".opencode4brain-moved" }
 const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf, typst, resvg_py"
 
 // Windows on ARM takes the x64 packages: Windows 11 runs them through its emulation, and some
