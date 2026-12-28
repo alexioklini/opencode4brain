@@ -683,3 +683,7 @@ Werte im Gelesenen stehen, ohne dass eine Quelle genannt ist, stehen unter »Aus
 Tabelle speichern« füllt Quelle, Fundstelle und Status ebenso. Der Prüfbericht als Quelle ist nie »nicht gelesen«. Aus Webseiten zeigt die Karte Text ohne
 Markdown (`belWebText`). Nennt das Modell einen Hinweis der App als Quelle (»Systemhinweis …«), fällt die Angabe weg. Fettdruck gilt auch über Links,
 Code und Nummern hinweg (`chatmd.js`).
+
+**Beta 321:** Aussagen mit Quelle sind nicht mehr klickbar (ohne Unterstreichung öffnete ein Klick in den Text das Popover); Aussagen ohne Quellenangabe
+und mit nicht gelesener Quelle öffnen es weiter. Der Hinweis an »ohne Quellenangabe« sagt nur noch, dass die Antwort keine Quelle nennt. Aus Absätzen über
+400 Zeichen zeigt die Karte den Teil mit den meisten Zahlen und Worten der Aussage, Ausgelassenes als »…« (`belShort`).

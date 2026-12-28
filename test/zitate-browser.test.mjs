@@ -11,13 +11,14 @@ const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/M
 const R = "/Users/x/Akten/richtlinie.md"
 const answer = [
   'Die Laufzeit beträgt höchstens 20 Jahre [Quelle: richtlinie.md, Abschnitt Laufzeit]. Der Leitzins liegt bei 2,75 % [Quelle: EZB, https://ecb.europa.eu/x.html].', "",
-  "| Punkt | Wert | Quelle |", "|---|---|---|", '| Beleihung | 85 % | [Quelle: fremd.docx, § 4] |', "", 'Personal kostet 1.200 Tsd. € [Quelle: .opencode/files/plan.werte.1a2b3c4d.md, via Analyse, excel.py].'].join("\n")
+  "| Punkt | Wert | Quelle |", "|---|---|---|", '| Beleihung | 85 % | [Quelle: fremd.docx, § 4] |', "", 'Personal kostet 1.200 Tsd. € [Quelle: .opencode/files/plan.werte.1a2b3c4d.md, via Analyse, excel.py].', "", "Gamma zahlt 6 Prozent Zinsen."].join("\n")
 const Z1 = { name: "richtlinie.md", ort: "Abschnitt Laufzeit", text: "Die Laufzeit gewerblicher Kredite beträgt höchstens 20 Jahre.", stand: "gelesen", path: R, line: 5 }
 const entry = { kind: "pruefung", art: "zitate", at: new Date().toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 0, ohne: 0, widerspruch: 0, zitiert: 2, ungelesen: 1 }, aussagen: [
   { id: "s0", text: "Die Laufzeit beträgt höchstens 20 Jahre.", status: "zitiert", zitate: [Z1] },
   { id: "s1", text: "Der Leitzins liegt bei 2,75 %.", status: "zitiert", zitate: [{ name: "EZB", adresse: "https://ecb.europa.eu/x.html", stand: "gelesen" }] },
   { id: "s2", text: "Beleihung – 85 %.", status: "ungelesen", zitate: [{ name: "fremd.docx", ort: "§ 4", stand: "ungelesen" }] },
-  { id: "s3", text: "Personal kostet 1.200 Tsd. €.", status: "zitiert", zitate: [{ name: "plan.xlsx", wie: ".opencode/files/plan.werte.1a2b3c4d.md", ort: "via Analyse, excel.py", text: "Personal – 1200", stand: "gelesen", path: "/Users/x/Akten/plan.xlsx" }] }] }
+  { id: "s3", text: "Personal kostet 1.200 Tsd. €.", status: "zitiert", zitate: [{ name: "plan.xlsx", wie: ".opencode/files/plan.werte.1a2b3c4d.md", ort: "via Analyse, excel.py", text: "Personal – 1200", stand: "gelesen", path: "/Users/x/Akten/plan.xlsx" }] },
+  { id: "s4", text: "Gamma zahlt 6 Prozent Zinsen.", status: "ohne" }] }
 
 test("citations: numbers counted per answer, the card with the quote and what the check found, the source opened at the words", async (t) => {
   if (!where || !fs.existsSync(CHROME)) return t.skip("no browser")
@@ -54,6 +55,16 @@ test("citations: numbers counted per answer, the card with the quote and what th
     await shot(page, "quelle")
     await page.keyboard.press("Escape")
     await page.waitForFunction(() => !document.querySelector(".vs-over"))
+    // a click on a statement with a source is a click on text; one without still opens »Belege«
+    const opened = () => page.evaluate(() => window.said.filter((x) => x && x.brain === "belege-open").length)
+    await page.click('.cv-bel-u[data-n="0"]')
+    await page.waitForTimeout(100)
+    assert.equal(await opened(), 0)
+    assert.equal(await page.$eval('.cv-bel-u[data-n="0"]', (e) => getComputedStyle(e).cursor + " " + e.tabIndex), "auto -1")
+    await page.hover('.cv-bel-u[data-n="4"]')
+    assert.equal(await page.textContent(".cv-bel-tip-quote"), "Die Antwort nennt dafür keine Quelle.")
+    await page.click('.cv-bel-u[data-n="4"]')
+    await page.waitForFunction(() => window.said.some((x) => x && x.brain === "belege-open" && x.claim === 4))
     // a web page opens through the window; a source never read says so; Escape closes the card
     await page.click(".cv-cite >> nth=1")
     await page.click(".cv-cite-go")

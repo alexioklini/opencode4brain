@@ -312,6 +312,21 @@
   ],
   "eintraege": [
     {
+      "beta": 321,
+      "datum": "2026-12-28",
+      "titel": "Lesen ohne Störung",
+      "punkte": [
+        {
+          "titel": "Klick in den Text",
+          "text": "Klickst du in den Text einer Antwort, öffnet sich »Belege« nicht mehr ungewollt. Die Quelle zeigt dir die kleine Nummer."
+        },
+        {
+          "titel": "Lange Absätze",
+          "text": "Die Karte einer Quelle zeigt bei langen Absätzen den Teil, in dem die gesuchte Zahl steht."
+        }
+      ]
+    },
+    {
       "beta": 320,
       "datum": "2026-12-28",
       "titel": "Belege nennen ihre Quelle",

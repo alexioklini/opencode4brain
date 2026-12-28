@@ -432,7 +432,7 @@
       var where = [q.page ? 'S. ' + q.page : '', q.sheet ? 'Blatt ' + q.sheet : '', q.line && !q.page ? 'Zeile ' + q.line : ''].filter(Boolean).join(', ');
       html += '<div class="cv-bel-tip-quote">' + (a.status === 'widerspruch' ? 'Die Quelle sagt: ' : a.status === 'ohne' ? 'Nächste Stelle: ' : '') + '„' + esc(q.text) + '“</div>' +
         '<div class="cv-bel-tip-src">' + (q.path ? '<a href="' + esc(q.path) + '">' + esc(q.name || base(q.path)) + '</a>' : esc(q.name || 'Quelle')) + (where ? ', ' + esc(where) : '') + '</div>';
-    } else if (a.status === 'ohne') html += '<div class="cv-bel-tip-quote">In den gelesenen Unterlagen steht dazu nichts.</div>';
+    } else if (a.status === 'ohne') html += '<div class="cv-bel-tip-quote">' + (e.art === 'zitate' ? 'Die Antwort nennt dafür keine Quelle.' : 'In den gelesenen Unterlagen steht dazu nichts.') + '</div>';
     html += '<div class="cv-bel-tip-more">Klicken für alle Belege</div>';
     belTip.innerHTML = html;
     belTip.hidden = false;
@@ -1628,7 +1628,8 @@
     }
     // an underlined sentence: the popover at that claim (a selection being made is left alone)
     var under = ev.target.closest && ev.target.closest('.cv-bel-u');
-    if (under && S && !(window.getSelection && String(window.getSelection()).length)) {
+    // not one with a source named: it carries no mark, a click on plain text opened a window over the answer (Beta 320)
+    if (under && under.getAttribute('data-status') !== 'zitiert' && S && !(window.getSelection && String(window.getSelection()).length)) {
       belTipHide(false);
       post({ brain: 'belege-open', session: S.id, message: under.getAttribute('data-msg'), claim: Number(under.getAttribute('data-n')) });
       return;
