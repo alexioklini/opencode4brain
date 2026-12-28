@@ -224,7 +224,8 @@ function belSentences(markdown) {
     .filter((t) => t.length >= 12 && t.length <= BEL_SENTENCE_MAX && !/\?\s*["»“)]*$/.test(t) && !BEL_COURTESY.test(t))
     .filter((t) => /[\p{L}]{3}/u.test(t))
     // a lead-in to what follows (»Was bericht.docx sagt (drei Sätze):«) states nothing itself (Beta 262)
-    .filter((t) => !(/:\s*["»“)*_]*$/.test(t) && !belFacts(t).length))
+    // (»…stimmen mit Seite 2 des Berichts überein:«: where it stands is no figure, Beta 318)
+    .filter((t) => !(/:\s*["»“)*_]*$/.test(t) && !belFacts(t.replace(/(?:\bS\.|\b(?:Seiten?|Folien?|Zeilen?|Kapitel|Abschnitt|Punkt))\s*\d+(?:\s*(?:[–-]|und|bis)\s*\d+)?/giu, " ")).length))
     // a list of file names (»Prüfbericht 21.12.2026.md bericht (geprüft).docx …«) states nothing (Beta 264)
     .filter((t) => {
       const files = (t.match(/[^\s]*\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|json)\b/gi) || []).length
@@ -388,7 +389,10 @@ function belNamedPart(ort, text) {
  * The sentence of a source that fits what a citation stands behind: {text, start} – or null when none
  * clearly does. Shown as »Passende Stelle«, never as a proof. First in the part the citation names.
  */
-function belFindPlace(teil, ort, source, share = 0.5, address = "") {
+function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = false) {
+  // what `excel.py --analyse` worked out (sums, groups) does not stand in the workbook: only the rows it
+  // copied from there are a place (»5 Zeilen · Summe …« was shown as one, both VMs, Beta 318)
+  const worked = belAnalysisRows(source)
   const facts = belFacts(teil), words = new Set(belWords(teil))
   // a row or printed line that carries the figures as a table does (»1.200 Tsd. €« – 1200 under
   // »Tsd. €«, »48 %« – 0,48) and a word of the statement (a sheet, Beta 317)
@@ -400,6 +404,8 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "") {
       const start = part.start + at
       at += line.length + 1
       if (line.length > 400 || !/\d/.test(line)) continue
+      // of a sheet only a line with cells: a program's own words (»ok: 240 Zeilen ausgewertet«) are none
+      if (sheet && !/\|[^|]*\||\t|;[^;]*;|^\s*[[(].*,.*[\])]\s*,?\s*$|\S {2,}\S.* {2,}\S/.test(line)) continue
       const have = belFacts(line), near = belWords(line)
       const same = facts.filter((f) => belGuardOne(f, have) || (f.kind === "zahl" && have.some((b) => b.kind === "zahl" && belPoolNumber(f, b, pool)))).length
       const shared = [...words].filter((w) => near.includes(w)).length
@@ -409,7 +415,7 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "") {
     }
     return best
   }
-  const fits = (part) => sentence(part) || row(part)
+  const fits = (part) => worked !== null || sheet ? row(part) : sentence(part) || row(part)
   const sentence = (part) => {
     const c = belCandidates(teil, [{ id: "q", text: part.text }], 1)[0]
     if (!c) return null
@@ -441,8 +447,22 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "") {
       return fits({ text: rest.slice(0, Math.min(6000, next ? next.index : 6000)), start: at + address.length })
     }
   }
-  const named = belNamedPart(ort, source.text)
-  return (named && fits(named)) || fits({ text: source.text, start: 0 })
+  const whole = worked !== null ? worked : source.text
+  const named = belNamedPart(ort, whole)
+  return (named && fits(named)) || fits({ text: whole, start: 0 })
+}
+
+const BEL_SHEET = /\.(?:xlsx|xlsm|csv|tsv)$|\.werte\.[0-9a-f]{8}(?:\.md)?$/i
+/** The text of an analysis with everything but the rows copied from the workbook blanked (places stay), or
+ *  null when the source is none. */
+function belAnalysisRows(source) {
+  const text = source.text
+  if (!/(?:^|\n)[^\n#]{0,12}# Analyse [^\n]+\.(?:xlsx|xlsm|csv|tsv)\s*(?:\n|$)/i.test(text.slice(0, 800))) return null
+  let raw = false
+  return text.split("\n").map((line) => {
+    if (/^[^\n#|]{0,12}#{1,3} /.test(line)) raw = /## (?:Die zehn größten|.*, einzeln \(\d+\)|.*: \d+ von \d+ Zeilen)/.test(line)
+    return raw && line.includes("|") ? line : " ".repeat(line.length)
+  }).join("\n")
 }
 const belGuardOne = (a, have) => a.kind === "zeit" ? have.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
   : a.kind === "datum" ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) : have.some((b) => b.kind === "zahl" && belSameNumber(a, b))
@@ -464,7 +484,7 @@ function belCheckCitation(z, sources, known) {
   if (address && !named.length && texts.length && !(sources || []).some((s) => s.earlier)) return { ...out, stand: "ungelesen" }
   for (const s of named) {
     const quoted = z.zitat ? belFindQuote(z.zitat, s) : null
-    const hit = quoted ? { text: z.zitat, start: quoted.start } : z.teil ? belFindPlace(z.teil, z.ort, s, z.anteil, address) : null
+    const hit = quoted ? { text: z.zitat, start: quoted.start } : z.teil ? belFindPlace(z.teil, z.ort, s, z.anteil, address, [z.name, s.name, s.origin, s.path].some((f) => BEL_SHEET.test(f || ""))) : null
     if (hit) return { ...out, stand: "gelesen", text: hit.text, ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...belPlaceOf(s.text, hit.start) }
   }
   const at = named.find((s) => s.path)
@@ -1903,7 +1923,12 @@ function createBelege(deps) {
         try { const o = deps.original(q.path); if (o) q.path = o } catch {}
       }
       // the name shown is the file's own (Beta 257: »quartalsbericht.45e331fd.md, S. 2« for the PDF)
-      if (q.path !== before) q.name = String(q.path).split(/[\\/]/).pop()
+      if (q.path !== before) {
+        const own = String(q.path).split(/[\\/]/).pop()
+        // `wie`: as the answer wrote it, by which the window finds the number (a text version's name, Beta 318)
+        if (q.stand && q.name && q.name !== own) q.wie = q.name
+        q.name = own
+      }
     }
   }
 

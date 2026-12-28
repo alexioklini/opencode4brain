@@ -466,7 +466,7 @@
   // file read and the words in it that fit. Only a source never read is marked – whether a source backs
   // the statement nobody judges here (operator 2026-12-28), that is »Gründlich prüfen«.
   function citeFound(id, btn) {
-    var e = S && belege[S.id] && belege[S.id][id], el = S && S.els[id], list = [], same = function (z) { return base(z.name) + '\n' + (z.ort || '') + '\n' + (z.adresse || ''); };
+    var e = S && belege[S.id] && belege[S.id][id], el = S && S.els[id], list = [], same = function (z) { return base(z.wie || z.name) + '\n' + (z.ort || '') + '\n' + (z.adresse || ''); };
     ((e && !e.running && e.aussagen) || []).forEach(function (a) { if (a && !a.datei) (a.zitate || []).forEach(function (z) { if (list.indexOf(z) < 0) list.push(z); }); });
     if (!list.length || !el) return null;
     // walked along with the numbers: »s. o.« repeats one, a statement left out skips some
@@ -504,7 +504,7 @@
     if (!citeCard) return;
     var from = citeCard._from;
     citeCard.remove(); citeCard = null;
-    if (from) { from.removeAttribute('aria-expanded'); if (from._title) from.title = from._title; }
+    if (from) from.removeAttribute('aria-expanded');
     if (back && from && from.isConnected) from.focus();
   }
   function citeOpen(btn) {
@@ -513,9 +513,11 @@
     if (same || !S) return;
     var box = btn.closest('.cv-msg'), id = box ? box.getAttribute('data-id') : '', z = citeFound(id, btn) || {};
     var off = belOff[S.id] && !belAsked[S.id + ' ' + id];
-    var name = btn.getAttribute('data-name'), quote = (!off && z.text) || btn.getAttribute('data-zitat'), url = btn.getAttribute('data-adresse');
+    var name = z.wie ? z.name : btn.getAttribute('data-name'), quote = (!off && z.text) || btn.getAttribute('data-zitat'), url = btn.getAttribute('data-adresse');
     // the page as the check found it; a page the source does not have (a line number of a Word text) is left out
-    var said = (btn.getAttribute('data-ort') || '').replace(/[\s,;(]*(?:via|mit|über|per|aus)?\s*\b[\w-]+\.py\b[^,;)]*\)?/gi, '').replace(/^[\s,;]+/, '');   // the program that read it is no place
+    var said = (btn.getAttribute('data-ort') || '').replace(/[\s,;(]*(?:via|mit|über|per|aus)?\s*\b[\w-]+\.py\b[^,;)]*\)?/gi, '');
+    if (/\.(?:xlsx|xlsm|csv)$/i.test(name)) said = said.replace(/(^|,\s*)(?:(?:via|aus|laut)\s+(?:der\s+)?)?Analyse(?=\s*(?:,|$))/i, '$1');
+    said = said.replace(/^[\s,;]+|[\s,;]+$/g, '');   // the program that read it is no place
     var place = z.page ? 'S. ' + z.page : z.stand === 'gelesen' && z.line && /^(?:S\.|Seite)\s*\d/.test(said) ? '' : said;
     var card = document.createElement('div');
     card.className = 'cv-cite-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Quelle'); card.tabIndex = -1; card._from = btn;
@@ -539,7 +541,6 @@
     document.body.appendChild(card);
     citeCard = card;
     btn.setAttribute('aria-expanded', 'true');
-    if (btn.title) { btn._title = btn.title; btn.removeAttribute('title'); }   // the hint lay over the card's first line
     var r = btn.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
     card.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + 'px';
     card.style.top = (r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';

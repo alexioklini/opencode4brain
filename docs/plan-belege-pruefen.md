@@ -672,3 +672,8 @@ Vertragsvergleich nur 14 %; ein Lauf mit Excel endete am Zeitlimit ohne Antwort)
 - Prüfbericht und geprüfte Kopien sind eigene Dateien der App, keine ungelesene Quelle (`belOwnProduct`), solange der Satz keine eigene Zahl nennt.
 - Tabellen: Die passende Zeile zählt auch mit dem Maßstab aus der Kopfzeile (»1.200 Tsd. €« – 1200) und mit Anteilen (»48 %« – 0,48).
 - Nachgerechnet an 41 aufgezeichneten Antworten mit 551 Quellenangaben: zwei Meldungen »nicht gelesen«, beide berechtigt (falsch abgeschriebene Adresse).
+
+**Beta 319:** Bei Tabellendateien ist nur eine Zeile mit Zellen eine »Passende Stelle«, nach `excel.py --analyse` nur eine aus der Datei übernommene
+Zeile (`belAnalysisRows`); Summen, Gruppen und Programmmeldungen nie. Lieber keine Stelle als eine, die nicht in der Datei steht. Nennt das Modell die
+Textfassung, zeigt die Karte den Namen des Originals (`wie` hält den geschriebenen Namen). Die Nummern haben keinen `title` mehr (macOS zeigte ihn über
+der Karte), nur `aria-label`.

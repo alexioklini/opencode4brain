@@ -1702,3 +1702,19 @@ test("Beta 317: a PDF read as a file (its text from the device) is »gelesen« w
   assert.deepEqual([z.stand, z.page, z.path], ["gelesen", 2, "/w/bericht.pdf"])
   assert.match(z.text, /4,35 Mio/)
 })
+
+test("Beta 318: after `excel.py --analyse` only a row of the workbook is a place, never what was worked out", () => {
+  const text = "# Analyse planung.xlsx\n\n5 Zeilen · Summe Betrag (Tsd. €): 2.500 · Durchschnitt 500 · Median 400 · kleinster 150 · größter 1.200\n\nAnteil: nach Betrag (Tsd. €) gewichtet 30,64 % · einfacher Durchschnitt 20,00 % · 6,00 % bis 48,00 %\n\n## Die zehn größten (100,00 % von Betrag (Tsd. €))\n\n| Posten | Betrag (Tsd. €) | Anteil |\n|---|---|---|\n| Personal | 1200 | 48 % |\n| IT | 450 | 18 % |\n| Marketing | 400 | 16 % |\n| Miete | 300 | 12 % |\n| Reisen | 150 | 6 % |\n\n## Posten (Betrag)\n\n| Posten | Summe |\n|---|---|\n| Personal und IT | 1650 |\n"
+  const find = (teil, ort = "", body = text) => lib.belCheckCitation({ name: "planung.xlsx", ort, adresse: "", zitat: "", teil }, [{ name: "planung.xlsx", path: "/w/.opencode/files/planung.werte.c6f854a4.md", text: body }], [])
+  for (const body of [text, text.split("\n").map((l, i) => (i + 1) + ": " + l).join("\n")]) {
+    const z = find("Der Posten Personal hat mit 1.200 Tsd. € den höchsten Betrag", "via Analyse, Tabelle „Die zehn größten“", body)
+    assert.deepEqual([z.stand, z.text], ["gelesen", "Personal – 1200 – 48 %"])
+    assert.equal(z.line, 11)
+    assert.equal(find("Die Summe beträgt 2.500 Tsd. €", "", body).text, undefined)
+    assert.equal(find("Personal und IT kosten zusammen 1.650 Tsd. €", "", body).text, undefined)
+  }
+  for (const body of ["ok: 240 Zeilen ausgewertet\nErgebnis zum Lesen mit read: /w/.opencode/files/planung.werte.c6f854a4.md", "Blatt Kredite: 240 Zeilen"]) assert.equal(find("Gesamtes Volumen über 240 Zeilen", "", body).text, undefined)
+  for (const body of ["Personal;1200;0,48", "('Personal', 1200, 0.48)", "0  Personal  1200  0.48", "Personal\t1200"]) assert.match(find("Personal kostet 1200", "", body).text, /Personal/)
+  const said = plain(lib.belStatements("Alle drei Aussagen der Antwort stimmen mit Seite 2 des Berichts überein:\n\nDer Umsatz lag bei 4,35 Mio. Euro.")).map((x) => x.text)
+  assert.deepEqual(said, ["Der Umsatz lag bei 4,35 Mio. Euro."])
+})

@@ -312,6 +312,17 @@
   ],
   "eintraege": [
     {
+      "beta": 319,
+      "datum": "2026-12-28",
+      "titel": "Passende Stellen aus Excel",
+      "punkte": [
+        {
+          "titel": "Excel-Dateien",
+          "text": "Die Karte einer Quelle zeigt nur noch Zeilen, die so in der Datei stehen. Für ausgerechnete Summen zeigt sie keine Stelle."
+        }
+      ]
+    },
+    {
       "beta": 318,
       "datum": "2026-12-28",
       "titel": "Quellen zuverlässiger erkannt",

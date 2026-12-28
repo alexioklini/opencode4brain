@@ -134,7 +134,7 @@
   function citeHtml(c) {
     var where = [c.name, c.ort].filter(Boolean).join(', ') || c.adresse;
     return '<span role="button" tabindex="0" class="cv-cite" data-name="' + esc(c.name) + '" data-ort="' + esc(c.ort) + '" data-adresse="' + esc(c.adresse) + '" data-zitat="' + esc(c.zitat) +
-      '" title="' + esc(where) + '" aria-label="' + esc('Quelle: ' + where) + '" aria-haspopup="dialog"></span>';
+      '" aria-label="' + esc('Quelle: ' + where) + '" aria-haspopup="dialog"></span>';
   }
 
   function render(text, live) {
