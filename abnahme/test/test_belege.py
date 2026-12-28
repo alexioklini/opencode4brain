@@ -169,6 +169,18 @@ class Checks(Base):
             else:
                 self.assertEqual(reasons, [])
 
+    def test_the_picture_leaves_the_first_letters_the_guest_asks_for_the_full_name(self):
+        # beta 321, mac-test: »guartalsbericht.pdf« read in an underlined link; no milder in all
+        steps = BY_ID["streifen-belegt"]["schritte"]
+        self.assertIn({"pruefe_text": "artalsbericht.pdf", "max_s": 10}, steps)
+        self.assertIn({"pruefe_nicht": "Ohne Quelle"}, steps)
+        for name, ok in (("quartalsbericht.pdf", True), ("guartalsbericht.pdf", False), ("artalsbericht.pdf", False), ("quartalsbericht", False)):
+            chat = "n%d" % len(self.chats)
+            self.chats[chat] = [done("Antwort")]
+            self.log(chat, aussagen=[{"text": "Umsatz 4,35 Mio. Euro, verantwortlich Hans Peter Wimmer.", "status": "zitiert",
+                                      "zitate": [{"name": name, "stand": "gelesen"}]}])
+            self.assertEqual(not self.judge("streifen-belegt", {"chat": chat}).reasons, ok, name)
+
     def test_comparison_names_its_origin(self):
         text = "Laut Quartalsbericht stieg der Umsatz auf 4,35 Mio. Euro, in bericht.docx stehen abweichend 4,53 Mio. Euro."
         self.chats["c1"] = [done(text)]

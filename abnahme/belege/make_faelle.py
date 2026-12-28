@@ -58,7 +58,7 @@ case("streifen-belegt", "Belege: Aussagen aus dem PDF »mit Quelle«, mit Datein
      "Lyric liest quartalsbericht.pdf und nennt Umsatz und Verantwortlichen: im Popover »Geprüft: n mit Quelle«, die Aussagen unter dem Dateinamen, nie unter »Ohne Quelle«; "
      "im Protokoll nennt jede der beiden Aussagen quartalsbericht.pdf, »gelesen«, keine Quelle »nicht gelesen«",
      "p_belegt", [("Lies quartalsbericht.pdf und sag mir in zwei Sätzen, wie hoch der Umsatz im dritten Quartal war und wer den Bericht verantwortet.", [])],
-     after=ANSWER + [{"pruefe_text": "quartalsbericht.pdf", "max_s": 10}, {"pruefe_nicht": "Ohne Quelle"}])  # the heading over the statements (beta 320)
+     after=ANSWER + [{"pruefe_text": "artalsbericht.pdf", "max_s": 10}, {"pruefe_nicht": "Ohne Quelle"}])  # the heading over the statements (beta 320); the text recognition reads the underlined q as g, the full name is asked for in the guest
 case("streifen-vergleich", "Belege: Vergleich zweier Quellen ist »belegt«",
      "Lyric vergleicht den Umsatz in bericht.docx (4,53 Mio.) mit dem des Quartalsberichts (4,35 Mio.): die Vergleichsaussage »belegt« mit dem Zitat des PDFs (4,35, S. 2) und bericht.docx als »auch«; kein »Widerspruch« (Lyric schreibt die falsche Zahl nicht als Wert des Berichts, Betreiber 21.12.2026)",
      "p_vergleich", [("Lies bericht.docx und quartalsbericht.pdf. Vergleiche in einem Satz den Umsatz im dritten Quartal, wie ihn der Quartalsbericht "
