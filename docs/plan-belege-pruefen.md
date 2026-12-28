@@ -668,5 +668,7 @@ Vertragsvergleich nur 14 %; ein Lauf mit Excel endete am Zeitlimit ohne Antwort)
   Verschieben und Fehlausgaben zählen nicht. Die Karte öffnet sie über `deps.place`.
 - Mehrere Quellen in einer Klammer werden getrennt (`belCitationSplit`, gleich in `chatmd.js`), jede bekommt eine Nummer. Eine Webadresse, die auf
   `.html` endet, ist keine Datei.
+- Ein PDF, das das Modell direkt liest, gibt Seite und passende Stelle (der Text kommt vom Gerät; vorher »offen« ohne Stelle).
+- Prüfbericht und geprüfte Kopien sind eigene Dateien der App, keine ungelesene Quelle (`belOwnProduct`), solange der Satz keine eigene Zahl nennt.
 - Tabellen: Die passende Zeile zählt auch mit dem Maßstab aus der Kopfzeile (»1.200 Tsd. €« – 1200) und mit Anteilen (»48 %« – 0,48).
 - Nachgerechnet an 41 aufgezeichneten Antworten mit 551 Quellenangaben: zwei Meldungen »nicht gelesen«, beide berechtigt (falsch abgeschriebene Adresse).

@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belCommandDocs, belCitations, belShellSources, belStatements, belCheckCitation, belCitedStatus, belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belChatFiles, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belOwnProduct, belCommandDocs, belCitations, belShellSources, belStatements, belCheckCitation, belCitedStatus, belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belChatFiles, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1672,4 +1672,33 @@ test("Beta 317: a workbook read by a script is »gelesen«, its place found, and
   const one = logged[0][1].aussagen[0], z = one.zitate[0]
   assert.deepEqual([one.status, z.stand, z.path], ["zitiert", "gelesen", "/w/planung.xlsx"])
   assert.match(z.text, /Personal.*1200/)
+})
+
+test("Beta 317: the real command of win-test; the report of »Gründlich prüfen« is no unread source", () => {
+  const command = `"C:/Users/admin/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe" -c "\nimport openpyxl\nwb = openpyxl.load_workbook(r'C:/Users/admin/Brain Agent/Chats/2026-12-28 11.45.56/planung.xlsx', data_only=True)\nfor ws in wb.worksheets:\n    print(f'== Sheet: {ws.title}')\n    for row in ws.iter_rows(values_only=True): print(row)"`
+  const full = "C:/Users/admin/Brain Agent/Chats/2026-12-28 11.45.56/planung.xlsx"
+  assert.ok(plain(lib.belCommandDocs(command)).includes(full))
+  const output = "== Sheet: Planung 2027\n('Posten', 'Betrag (Tsd. \uFFFD)', 'Anteil')\n('Personal', 1200, 0.48)\n('Miete', 300, 0.12)\n('Reisen', 150, 0.06)"
+  const src = plain(lib.belShellSources([{ role: "assistant", content: [{ type: "tool-call", id: "a", name: "shell", input: { command } }] }, { role: "tool", content: [{ type: "tool-result", id: "a", name: "shell", result: { type: "text", value: output } }] }], -1))
+  assert.equal(src[0].name, "planung.xlsx")
+  const z = lib.belCheckCitation({ name: "planung.xlsx", ort: "Blatt „Planung 2027“, Zeilen Personal und Reisen", adresse: "", zitat: "", teil: "Für Personal sind 1.200 Tsd. € (1,2 Mio. €) geplant" }, src, src)
+  assert.equal(z.stand, "gelesen")
+  assert.match(z.text, /Personal.*1200/)
+  assert.deepEqual(plain(lib.belCommandDocs('python x.py "bericht (geprüft).pdf"')), ["bericht (geprüft).pdf"])
+  assert.equal(lib.belOwnProduct("Details stehen im Prüfbericht 28.12.2026 12.10.md; eine kommentierte Kopie liegt daneben."), true)
+  assert.equal(lib.belOwnProduct("quartalsbericht (geprüft).pdf – kommentierte Kopie, 0 Befunde"), true)
+  assert.equal(lib.belOwnProduct("Der Umsatz lag laut Prüfbericht 28.12.2026.md bei 4,35 Mio. Euro."), false)
+  assert.equal(lib.belOwnProduct("Details stehen in fremd.pdf."), false)
+})
+
+test("Beta 317: a PDF read as a file (its text from the device) is »gelesen« with page and place (win-test)", async () => {
+  const text = "Der Umsatz lag 2026 bei 4,35 Mio. Euro [Quelle: bericht.pdf, S. 2]."
+  const { belege, logged } = setup({ answer: text, extra: { mode: "zitate", document: async () => "Deckblatt\n\f\nDer Umsatz stieg 2026 auf 4,35 Mio. Euro.\n" } })
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: [{ type: "text", text: "Umsatz?" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "/w/bericht.pdf" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "PDF read successfully: /w/bericht.pdf [application/pdf]" } }] }] })
+  await belege.finished("ses_1")
+  const z = logged[0][1].aussagen[0].zitate[0]
+  assert.deepEqual([z.stand, z.page, z.path], ["gelesen", 2, "/w/bericht.pdf"])
+  assert.match(z.text, /4,35 Mio/)
 })

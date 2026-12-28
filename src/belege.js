@@ -487,6 +487,16 @@ function belPlaceOf(src, start) {
   return out
 }
 
+/** A sentence that only points to what »Gründlich prüfen« made (»Details stehen im Prüfbericht 28.12.2026.md«,
+ *  »bericht (geprüft).pdf – kommentierte Kopie, 0 Befunde«): the app's own files, no unread source (Beta 317). */
+function belOwnProduct(text) {
+  const own = /Prüfbericht \d[^\n"“«»*`\])]{0,60}?\.(?:md|docx|pdf)|[^\n"“„«»*`(]{0,120}\((?:geprüft|korrigiert)\)(?: \(\d+\))?\.(?:docx|pdf|pptx|xlsx|md)/giu
+  const t = String(text || "")
+  if (!own.test(t)) return false
+  // a figure beside it is a statement of its own; how many findings there are is not
+  return !belFacts(t.replace(own, " ")).some((f) => f.kind !== "zahl" || f.unit || f.scale || f.decimals || Math.abs(f.value) > 200)
+}
+
 /** The statement's status from its citations: a source never read shows, else »zitiert«. */
 const belCitedStatus = (checked) => checked.some((z) => z.stand === "ungelesen") ? "ungelesen" : "zitiert"
 
@@ -1122,7 +1132,7 @@ function belCommandDocs(command) {
   const out = new Set()
   for (const m of String(command || "").matchAll(/"([^"\n]+)"|'([^'\n]+)'|([^\s"'(),;=|&<>]+)/g)) {
     const word = m[1] || m[2] || m[3]
-    if (BEL_COMMAND_DOC.test(word) && !/[()=;]/.test(word)) { out.add(word); continue }
+    if (BEL_COMMAND_DOC.test(word) && !/[=;"'\n]/.test(word)) { out.add(word); continue }
     if (m[1] || m[2]) for (const one of belCommandDocs(word)) out.add(one)
   }
   return [...out]
@@ -1137,7 +1147,7 @@ function belCommandFile(command) {
   const words = [...String(command || "").matchAll(/"([^"]+)"|'([^']+)'|(\S+)/g)].map((x) => x[1] || x[2] || x[3])
   // the last document-like word: »python doc2md.py bericht.pdf« → bericht.pdf, not the script
   const docs = words.filter((w) => /\.(pdf|docx?|xlsx?|xlsm|pptx?|odt|ods|odp|rtf|msg|eml|md|txt|csv)$/i.test(w))
-  if (docs.length && !/[()=;]/.test(docs[docs.length - 1])) return docs[docs.length - 1]
+  if (docs.length && !/[=;"'\n]/.test(docs[docs.length - 1])) return docs[docs.length - 1]
   const inside = belCommandDocs(command)
   return inside.length ? inside[inside.length - 1] : ""
 }
@@ -1570,7 +1580,7 @@ function createBelege(deps) {
       if (!deps.document) return null
       let text = null
       try { text = await deps.document(sessionID, s.path, signal) } catch { text = null }
-      return typeof text === "string" && text.trim() ? { ...s, text, device: true } : null
+      return typeof text === "string" && text.trim() ? { ...s, media: false, text, device: true } : null
     }))
     if (signal.aborted) throw new Error("abort")
     const all = resolved.filter(Boolean)
@@ -1828,7 +1838,7 @@ function createBelege(deps) {
           const checked = one.zitate.map((z) => belCheckCitation(z, sources || [], known))
           return { ...belItemBase(one), status: belCitedStatus(checked), zitate: checked }
         }
-        const s = status(one.text)
+        const s = belOwnProduct(one.text) ? "zitiert" : status(one.text)
         return { ...belItemBase(one), status: s === "ohne" && pool && belFromPool(one.text, pool) ? "zitiert" : s }
       })
       return { claims, off: false, sourceless }

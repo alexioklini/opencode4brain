@@ -515,7 +515,7 @@
     var off = belOff[S.id] && !belAsked[S.id + ' ' + id];
     var name = btn.getAttribute('data-name'), quote = (!off && z.text) || btn.getAttribute('data-zitat'), url = btn.getAttribute('data-adresse');
     // the page as the check found it; a page the source does not have (a line number of a Word text) is left out
-    var said = btn.getAttribute('data-ort') || '';
+    var said = (btn.getAttribute('data-ort') || '').replace(/[\s,;(]*(?:via|mit|über|per|aus)?\s*\b[\w-]+\.py\b[^,;)]*\)?/gi, '').replace(/^[\s,;]+/, '');   // the program that read it is no place
     var place = z.page ? 'S. ' + z.page : z.stand === 'gelesen' && z.line && /^(?:S\.|Seite)\s*\d/.test(said) ? '' : said;
     var card = document.createElement('div');
     card.className = 'cv-cite-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Quelle'); card.tabIndex = -1; card._from = btn;
