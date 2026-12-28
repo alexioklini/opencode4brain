@@ -1748,3 +1748,8 @@ test("Beta 320: of a very long passage the stretch with the figure is shown, cut
   const doc = [{ name: "v.docx", path: "/w/v.docx", text: "§ 6 Kündigung\n\n" + clause }]
   assert.match(lib.belCheckCitation({ name: "v.docx", ort: "§ 6", adresse: "", zitat: "", teil: "Die Kündigungsfrist beträgt 6 Monate zum Quartalsende" }, doc, doc).text, /^… .*6 Monaten zum Quartalsende einzuhalten\.$/)
 })
+
+test("Beta 321: escaped footnotes of a web page are gone from the place", () => {
+  const url = "https://de.wikipedia.org/wiki/Donau", web = [{ name: "webfetch", path: "", query: url, text: "# Donau\n\nAb hier hat die Donau eine Länge von gut 2810 Kilometern.\\[7\\] Sie mündet ins Meer." }]
+  assert.equal(lib.belCheckCitation({ name: "Donau", ort: "", adresse: url, zitat: "", teil: "Die Donau hat eine Länge von 2810 Kilometern" }, web, web).text, "Ab hier hat die Donau eine Länge von gut 2810 Kilometern. Sie mündet ins Meer.")
+})

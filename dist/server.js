@@ -7308,7 +7308,7 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = fals
       q = { start: best.start, text: best.text.replace(/^[\s|]+|[\s|]+$/g, "").replace(/\s*\|[\s|]*/g, " – ") }
     }
     // begun inside a word (a very long paragraph is cut to a window): from the next word on
-    if (/[\p{L}\d]/u.test(source.text[part.start + q.start - 1] || "") && /^[\p{L}\d]/u.test(q.text)) q = { ...q, text: q.text.replace(/^\S+\s+/, "") }
+    if (/[\p{L}\d]/u.test(source.text[part.start + q.start - 1] || "") && /^[\p{L}\d]/u.test(q.text)) q = { ...q, text: "… " + q.text.replace(/^\S+\s+/, "") }
     const text = belShort(address ? belWebText(q.text) || q.text : q.text, facts, words)
     const have = belFacts(text), same = facts.filter((f) => belGuardOne(f, have)).length
     const near = belWords(text), shared = [...words].filter((w) => near.includes(w)).length
@@ -7396,7 +7396,7 @@ function belWebText(text) {
     .replace(/^[^\s\[(]*(?:\s?"[^"\n]*")\)\s*/, "").replace(/!?\[([^\[\]\n]*)\]\([^)\n]*$/, "$1").replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "")
     .replace(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "$1").replace(/<\/?[a-z][^<>]*>/gi, "")
     .replace(/<?https?:\/\/[^\s<>)\]]+>?/gi, "").replace(/(\*\*|__|`)/g, "").replace(/(^|\s)[*_](?=\S)|(?<=\S)[*_](?=[\s.,;:)]|$)/g, "$1")
-    .replace(/\[\d{1,3}\]/g, "").replace(/[ \t]+/g, " ").replace(/ +([.,;:])/g, "$1").trim()
+    .replace(/\\?\[\d{1,3}\\?\]/g, "").replace(/\\([[\]()*_#.!>|~`-])/g, "$1").replace(/[ \t]+/g, " ").replace(/ +([.,;:])/g, "$1").trim()
 }
 
 /** The page, line and heading of a place in a source. */
