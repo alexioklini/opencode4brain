@@ -312,6 +312,17 @@
   ],
   "eintraege": [
     {
+      "beta": 323,
+      "datum": "2026-12-28",
+      "titel": "Genauere Fundstellen",
+      "punkte": [
+        {
+          "titel": "Karte einer Quelle",
+          "text": "Die Karte zeigt nur noch einen Satz, in dem dieselbe Zahl steht wie in der Aussage. Findet sich keiner, bleibt sie ohne Satz."
+        }
+      ]
+    },
+    {
       "beta": 322,
       "datum": "2026-12-28",
       "titel": "PDFs mit Canto",

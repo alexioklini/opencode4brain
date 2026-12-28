@@ -88,6 +88,11 @@
   // »|« or »*«. In code blocks they stay as written. live: one still being written is not shown yet.
   var CITE = /[`*_]{0,3}\[(?:Quelle:[ \t]*|(?=[^\[\]\n"„“»]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n"„“»]{0,80}(?:[—–-]\s*["„“»]|\](?!\())))((?:[^\[\]\n]|\[\[[A-Z_]+_\d+\]\]|\[[^\[\]\n]{0,40}\]){1,1500})\](?:\(((?:[^()\n]|\([^()\n]*\))*)\))?[`*_]{0,3}/gi;
   var CITE_FILE = /^(.*?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?|json|xml|rtf|tiff?|png|jpe?g))(?=$|[\s,;:)])[\s,;:]*(.*)$/i;
+  // a name without the marks around it; one that belongs inside stays (as belUnquote, belege.js)
+  function unquote(name) {
+    var t = String(name).replace(/^`+|`+$/g, ''), q = /^["„»]+([^"„“»«]*)["“«]*$/.exec(t) || /^([^"„“»«]*)["“«]+$/.exec(t);
+    return q ? q[1] : t;
+  }
   function citation(body) {
     var head = String(body || '').trim(), quote = '', address = '';
     var q = /^(.*?)\s*(?:[—–-]+|:)\s*[*_]{0,2}["„“”»«‚‘](.+)["“”»«‘’][*_]{0,2}[.\s]*$/.exec(head);
@@ -95,7 +100,7 @@
     head = head.replace(/<?(https?:\/\/[^\s<>"„“”»«]+)>?/i, function (_, u) { address = u.replace(/[),.;:]+$/, ''); return ' '; })
       .replace(/\]\(\s*\)|[\[\]]/g, ' ').replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '');
     var f = address ? null : CITE_FILE.exec(head);
-    return { name: (f ? f[1] : head).replace(/^[`"„»]+|[`"“«]+$/g, ''), ort: f ? f[2].replace(/^[\s–—-]+/, '') : '', adresse: address, zitat: quote };
+    return { name: unquote(f ? f[1] : head), ort: f ? f[2].replace(/^[\s–—-]+/, '') : '', adresse: address, zitat: quote };
   }
   // several sources in one citation: one number each (belCitationSplit in src/belege.js)
   function citeSplit(all, link) {

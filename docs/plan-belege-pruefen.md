@@ -691,3 +691,10 @@ und mit nicht gelesener Quelle öffnen es weiter. Der Hinweis an »ohne Quellena
 **Beta 322:** Liest ein lokales Modell ein PDF direkt mit `read`, bekommt es dessen Text (`piiFileParts` mit `local`, docs/pii-schutz.md 4.1.1). Seit der
 Systemtext nicht mehr »lade zuerst den Skill« sagt, endete der Abnahmefall `streifen-canto` öfter ohne Antwort. Aus Webseiten zeigt die Karte keine
 Fußnotenzeichen (»\[7\]«) mehr; beginnt der Ausschnitt mitten im Satz, steht »…« davor.
+
+**Beta 323:** Die passende Stelle muss dieselbe Zahl nennen oder eine gerundete (halbe letzte Stelle, höchstens 2 %: `belPlaceFact`). Vorher galt auch die
+nächste (±1 in der letzten Stelle, `belSameNumber`): Zu »Bonitätsprüfung, 4 Bankarbeitstage« erschien »Sicherheiten … 3 Bankarbeitstage«. Liegt der beste
+Satz nur knapp daneben, zählt ein anderer nur, wenn alle Zahlen stimmen, sonst zeigt die Karte keinen. An den aufgezeichneten Antworten (559 Angaben)
+ändern sich 17 Stellen: falsche Nachbarsätze werden richtig oder fallen weg, einzelne richtige Teilbelege fallen auch weg (466 → 456 Stellen). Die schnelle
+Prüfung und »Gründlich prüfen« rechnen wie bisher. Anführungszeichen in einem Titel bleiben paarweise (`belUnquote`), ein Ausschnitt, der auf einer Webseite
+klein beginnt, trägt »…« davor.

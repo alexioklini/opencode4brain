@@ -1749,6 +1749,21 @@ test("Beta 320: of a very long passage the stretch with the figure is shown, cut
   assert.match(lib.belCheckCitation({ name: "v.docx", ort: "§ 6", adresse: "", zitat: "", teil: "Die Kündigungsfrist beträgt 6 Monate zum Quartalsende" }, doc, doc).text, /^… .*6 Monaten zum Quartalsende einzuhalten\.$/)
 })
 
+test("Beta 322: a place holds the same figure or a rounded one, never the next (»2811« – »2810«, »6 Monate« – »5 Monate«)", () => {
+  const place = (text, teil, adresse = "") => { const src = [{ name: adresse ? "webfetch" : "v.md", path: adresse ? "" : "/w/v.md", query: adresse, text }]
+    return lib.belCheckCitation({ name: adresse ? "Donau" : "v.md", ort: "", adresse, zitat: "", teil }, src, src).text }
+  const contract = "# Vertrag\n\nDie Kündigungsfrist beträgt 5 Monate zum Quartalsende.\n\nBei Verzug beträgt die Frist für die Kündigung 6 Monate."
+  assert.equal(place(contract, "Die Kündigungsfrist beträgt 6 Monate"), "Bei Verzug beträgt die Frist für die Kündigung 6 Monate.")
+  assert.equal(place("# Vertrag\n\nDie Kündigungsfrist beträgt 5 Monate zum Quartalsende.", "Die Kündigungsfrist beträgt 6 Monate"), undefined)
+  assert.equal(place("Schritt 2.3: Der Markt prüft die Unterlagen.", "Unterlagen prüfen: 2 Tage"), undefined)
+  assert.match(place("# Bericht\n\nDer Umsatz stieg auf 4.352.100 Euro.", "Der Umsatz lag bei 4,35 Mio. Euro"), /4\.352\.100/)
+  const url = "https://de.wikipedia.org/wiki/Donau"
+  assert.equal(place("# Donau\n\nAb hier hat die Donau eine Länge von gut 2810 Kilometern.", "Die Donau ist ohne Breg 2.811 km lang", url), undefined)
+  // the quotation marks inside a name stay in pairs
+  assert.equal(lib.belCitations("Die Donau ist 2.857 km lang [Quelle: Donau, Infobox „Länge“, https://de.wikipedia.org/wiki/Donau].").list[0].name, "Donau, Infobox „Länge“")
+  assert.match(place("# Donau\n\nIn [Donaueschingen](https://de.wikipedia.org/wiki/Donaueschingen) fließen Brigach und Breg zusammen.", "Bei Donaueschingen fließen Brigach und Breg zusammen", url) || "", /^(In Donaueschingen|… )/)
+})
+
 test("Beta 321: escaped footnotes of a web page are gone from the place", () => {
   const url = "https://de.wikipedia.org/wiki/Donau", web = [{ name: "webfetch", path: "", query: url, text: "# Donau\n\nAb hier hat die Donau eine Länge von gut 2810 Kilometern.\\[7\\] Sie mündet ins Meer." }]
   assert.equal(lib.belCheckCitation({ name: "Donau", ort: "", adresse: url, zitat: "", teil: "Die Donau hat eine Länge von 2810 Kilometern" }, web, web).text, "Ab hier hat die Donau eine Länge von gut 2810 Kilometern. Sie mündet ins Meer.")

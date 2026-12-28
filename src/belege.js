@@ -260,6 +260,12 @@ function belCitationSplit(body, link) {
   return out
 }
 
+/** A name without the marks around it; one that belongs inside stays (»Donau, Infobox „Länge“«). The same in chatmd.js. */
+function belUnquote(name) {
+  const t = String(name).replace(/^`+|`+$/g, ""), q = /^["„»]+([^"„“»«]*)["“«]*$/.exec(t) || /^([^"„“»«]*)["“«]+$/.exec(t)
+  return q ? q[1] : t
+}
+
 /** The inside of a citation: {name, ort, adresse, zitat} – name and place as written, quote without its marks. */
 function belCitationParts(body) {
   let head = String(body || "").trim(), zitat = ""
@@ -269,7 +275,7 @@ function belCitationParts(body) {
   head = head.replace(/<?(https?:\/\/[^\s<>"„“”»«]+)>?/iu, (_, u) => { adresse = u.replace(/[),.;:]+$/, ""); return " " }).replace(/\]\(\s*\)|[\[\]]/g, " ").replace(/\(\s*\)/g, " ")
     .replace(/\s+/g, " ").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "")
   const file = adresse ? null : BEL_CITE_FILE_NAME.exec(head)
-  return { name: (file ? file[1] : head).replace(/^[`"„»]+|[`"“«]+$/g, ""), ort: file ? file[2].replace(/^[\s–—-]+/, "") : "", adresse, zitat }
+  return { name: belUnquote(file ? file[1] : head), ort: file ? file[2].replace(/^[\s–—-]+/, "") : "", adresse, zitat }
 }
 
 // what the app itself told the model is no source (»[Quelle: Systemhinweis zu den Ordnerfreigaben]«, win-test Beta 319)
@@ -410,7 +416,7 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = fals
       // of a sheet only a line with cells: a program's own words (»ok: 240 Zeilen ausgewertet«) are none
       if (sheet && !/\|[^|]*\||\t|;[^;]*;|^\s*[[(].*,.*[\])]\s*,?\s*$|\S {2,}\S.* {2,}\S/.test(line)) continue
       const have = belFacts(line), near = belWords(line)
-      const same = facts.filter((f) => belGuardOne(f, have) || (f.kind === "zahl" && have.some((b) => b.kind === "zahl" && belPoolNumber(f, b, pool)))).length
+      const same = facts.filter((f) => belPlaceFact(f, have) || (f.kind === "zahl" && have.some((b) => b.kind === "zahl" && !belSameNumber(f, b) && belPoolNumber(f, b, pool)))).length
       const shared = [...words].filter((w) => near.includes(w)).length
       if (!shared || same < Math.max(1, facts.length * share) || same * 2 + shared <= most) continue
       most = same * 2 + shared
@@ -419,9 +425,16 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = fals
     return best
   }
   const fits = (part) => worked !== null || sheet ? row(part) : sentence(part) || row(part)
+  // the best sentence; when its figures are only near (»2811« – »gut 2810«, Beta 322) another one that holds
+  // every figure exactly, else none
   const sentence = (part) => {
-    const c = belCandidates(teil, [{ id: "q", text: part.text }], 1)[0]
-    if (!c) return null
+    const find = (n) => belCandidates(teil, [{ id: "q", text: part.text }], n)
+    const first = find(1)[0], got = first ? passage(part, first, belPlaceFact, share) : null
+    if (got || !first || !facts.length || !passage(part, first, belGuardOne, share)) return got
+    for (const c of find(6)) { const other = passage(part, c, belPlaceFact, 1); if (other) return other }
+    return null
+  }
+  const passage = (part, c, same1, share) => {
     let q = belQuote(teil, part.text, { text: c.raw, start: c.start })
     if (!q || !q.text) return null
     // a table: its row that fits best, not the whole of it
@@ -429,7 +442,7 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = fals
       let at = 0, best = null, most = 0
       for (const line of c.raw.split("\n")) {
         const have = belFacts(line), near = belWords(line)
-        const n = facts.filter((f) => belGuardOne(f, have)).length * 2 + [...words].filter((w) => near.includes(w)).length
+        const n = facts.filter((f) => same1(f, have)).length * 2 + [...words].filter((w) => near.includes(w)).length
         if (n > most) { most = n; best = { text: belPassageText(line), start: c.start + at } }
         at += line.length + 1
       }
@@ -438,8 +451,10 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = fals
     }
     // begun inside a word (a very long paragraph is cut to a window): from the next word on
     if (/[\p{L}\d]/u.test(source.text[part.start + q.start - 1] || "") && /^[\p{L}\d]/u.test(q.text)) q = { ...q, text: "… " + q.text.replace(/^\S+\s+/, "") }
-    const text = belShort(address ? belWebText(q.text) || q.text : q.text, facts, words)
-    const have = belFacts(text), same = facts.filter((f) => belGuardOne(f, have)).length
+    let text = belShort(address ? belWebText(q.text) || q.text : q.text, facts, words)
+    // a web page's text begun after a link or picture, inside its sentence
+    if (address && /^\p{Ll}/u.test(text)) text = "… " + text
+    const have = belFacts(text), same = facts.filter((f) => same1(f, have)).length
     const near = belWords(text), shared = [...words].filter((w) => near.includes(w)).length
     // figures: most of them in this one sentence, and a word besides; without figures half the words
     const good = facts.length ? same >= Math.max(1, facts.length * share) && (shared >= 1 || same >= 2) : shared >= Math.max(2, words.size * 0.5)
@@ -472,6 +487,16 @@ function belAnalysisRows(source) {
 }
 const belGuardOne = (a, have) => a.kind === "zeit" ? have.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
   : a.kind === "datum" ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) : have.some((b) => b.kind === "zahl" && belSameNumber(a, b))
+
+/** A fact of the statement in the place shown beside it: a figure only the same or rounded, never the next one
+ *  (belSameNumber takes the last digit ±1: »6 Monate« would get a sentence with »5 Monate«). */
+const belPlaceFact = (a, have) => a.kind !== "zahl" ? belGuardOne(a, have) : have.some((b) => {
+  if (b.kind !== "zahl" || !belSameNumber(a, b)) return false
+  const step = (n) => Math.pow(10, -(n.decimals || 0)) * (n.scale === "mrd" ? 1e9 : n.scale === "mio" ? 1e6 : n.scale === "tsd" ? 1e3 : 1)
+  // rounded: at most half a last digit and 2 % (»48 %« – 48,3 %, not »2 Tage« – »Schritt 2.3«)
+  const off = Math.abs(Math.abs(a.value) - Math.abs(b.value))
+  return off <= 1e-9 || off <= Math.max(step(a), step(b)) / 2 * (1 + 1e-9) && off <= Math.abs(a.value) * 0.02
+})
 
 /**
  * One citation held against what the chat read: {name, ort, adresse, stand, text?, …place}. stand:
