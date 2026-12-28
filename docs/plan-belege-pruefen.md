@@ -659,3 +659,5 @@ einheitliche Form wie in einem wissenschaftlichen Text, nach dem Vorbild des ers
 
 **Messung** (sieben Aufgaben, je zweimal; Aussagen mit Quelle direkt dahinter): Lyric bisher 18 %, mit Zitat 77 %, kurze Form **82 %** bei
 gleichen Kosten wie bisher (0,23 ct je Antwort; mit Zitat 0,35 ct). Fakten unverändert vollständig.
+Rhapsody bisher 35 %, kurze Form **76 %** (0,60 statt 0,61 ct). Canto bisher 5 %, mit Zitat 34 %, kurze Form **43 %** (Tabellen vollständig,
+Vertragsvergleich nur 14 %; ein Lauf mit Excel endete am Zeitlimit ohne Antwort). Alle gesuchten Fakten waren bei beiden enthalten.

@@ -4,7 +4,7 @@
     {
       "von": 317,
       "highlights": [
-        "Quellen im Chat: Hinter jeder Aussage steht eine kleine Nummer, die ihre Quelle zeigt.",
+        "Quellen im Chat: Kleine Nummern direkt hinter den Aussagen zeigen, woher sie stammen.",
         "Ein Klick öffnet das Dokument an der passenden Stelle, sie ist gelb markiert."
       ]
     },
@@ -314,12 +314,12 @@
     {
       "beta": 317,
       "datum": "2026-12-28",
-      "titel": "Jede Aussage mit ihrer Quelle",
+      "titel": "Quellen direkt an der Aussage",
       "punkte": [
         {
           "art": "neu",
           "titel": "Quellen als kleine Nummern",
-          "text": "Liest der Chat Dateien, Wissen oder Webseiten, steht hinter jeder Aussage daraus eine Nummer. Ein Klick zeigt, woher sie kommt.",
+          "text": "Liest der Chat Dateien, Wissen oder Webseiten, stehen hinter den Aussagen daraus kleine Nummern. Ein Klick zeigt die Quelle. Fehlt eine Nummer, frag nach der Quelle.",
           "bild": "zitat-karte.webp",
           "bildtext": "Die Karte nennt die Datei und die Seite und zeigt den passenden Satz aus dem Dokument.",
           "schritte": [

@@ -3006,3 +3006,9 @@ gewählten Eintrag; er wechselt mit der Maus und den Pfeiltasten (`MODEL_NOTES`,
 Zeile springt. »Empfohlen« steht am Standardmodell aus der Konfiguration und bei »Standard«, »Deutlich teurer« bei Epos und Saga. Die Texte hängen am
 Anzeigenamen ohne Version; ein Modell ohne Text zeigt nur seinen Namen. Sie nennen keine Herkunft (nur »lokal«, Betreiber 27.12.2026) und keine anderen
 Modelle, weil die Abnahme die Zeilen über ihre Namen findet. Bekommt ein Name ein anderes Modell oder einen anderen Preis, den Text prüfen.
+
+**Quellen als kleine Nummern (ab Brain Setup 0.42.28 und Plugin 0.36.52, `ui/chatmd.js`, `ui/chatview.js`, `chat_vorschau.go`).** Das Modell schreibt
+hinter eine Aussage `[Quelle: <Datei>, <Stelle>]` oder `[Quelle: <Titel>, <Adresse>]`; die App zeigt dafür eine Nummer, die der Browser zählt. Ein Klick
+öffnet eine Karte mit Datei, Stelle und passendem Satz; »Im Dokument zeigen« öffnet die gelesene Datei an dieser Stelle, gelb markiert. Der Skill
+`recherche` ist aufgelöst: Seine Regeln stehen im Systemtext jedes Chats, die Kopie auf dem Gerät wird beim Aktualisieren entfernt. Aufbau und Messung:
+[plan-belege-pruefen.md](plan-belege-pruefen.md), Abschnitt 23.
