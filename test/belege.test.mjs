@@ -1734,3 +1734,17 @@ test("Beta 319: a hint of the app named as a source is none", () => {
   const got = plain(lib.belStatements("Der Ordner Akten ist nicht mehr freigegeben [Quelle: Systemhinweis zu den Ordnerfreigaben]. Der Umsatz lag bei 4 Mio. Euro [Quelle: a.pdf, S. 1]."))
   assert.deepEqual(got.map((x) => [x.text, x.zitate.map((z) => z.name)]), [["Der Ordner Akten ist nicht mehr freigegeben.", []], ["Der Umsatz lag bei 4 Mio. Euro.", ["a.pdf"]]])
 })
+
+test("Beta 320: of a very long passage the stretch with the figure is shown, cut at words; a cut link leaves no rest", () => {
+  const fill = "Der Fluss entspringt im Schwarzwald und durchquert zahlreiche Länder sowie Städte entlang seines Laufes, "
+  const url = "https://de.wikipedia.org/wiki/Donau"
+  const long = "Line 977: " + fill.repeat(3) + "[Quelltopf](https://x.at/q \"Quelltopf (Fluss)\") und **Mündung**, " + fill.repeat(2) + "die Donau ist mit einer Länge von 2857 km der zweitlängste Fluss Europas, " + fill.repeat(4)
+  const web = [{ name: "webfetch", path: "", query: url, text: "# Donau\n\n" + long }]
+  const got = lib.belCheckCitation({ name: "Donau", ort: "", adresse: url, zitat: "", teil: "Die Donau ist 2857 km lang" }, web, web).text
+  assert.match(got, /^… \S.*2857 km der zweitlängste Fluss.* …$/)
+  assert.ok(got.length <= 390 && !/\*\*|\]\(|Line 977/.test(got), got)
+  // a long clause of a contract
+  const clause = "Der Kreditnehmer verpflichtet sich, " + "soweit gesetzlich zulässig und wirtschaftlich zumutbar, ".repeat(9) + "eine Kündigungsfrist von 6 Monaten zum Quartalsende einzuhalten."
+  const doc = [{ name: "v.docx", path: "/w/v.docx", text: "§ 6 Kündigung\n\n" + clause }]
+  assert.match(lib.belCheckCitation({ name: "v.docx", ort: "§ 6", adresse: "", zitat: "", teil: "Die Kündigungsfrist beträgt 6 Monate zum Quartalsende" }, doc, doc).text, /^… .*6 Monaten zum Quartalsende einzuhalten\.$/)
+})

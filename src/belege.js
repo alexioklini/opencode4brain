@@ -436,11 +436,14 @@ function belFindPlace(teil, ort, source, share = 0.5, address = "", sheet = fals
       if (!best) return null
       q = { start: best.start, text: best.text.replace(/^[\s|]+|[\s|]+$/g, "").replace(/\s*\|[\s|]*/g, " – ") }
     }
-    const have = belFacts(q.text), same = facts.filter((f) => belGuardOne(f, have)).length
-    const near = belWords(q.text), shared = [...words].filter((w) => near.includes(w)).length
+    // begun inside a word (a very long paragraph is cut to a window): from the next word on
+    if (/[\p{L}\d]/u.test(source.text[part.start + q.start - 1] || "") && /^[\p{L}\d]/u.test(q.text)) q = { ...q, text: q.text.replace(/^\S+\s+/, "") }
+    const text = belShort(address ? belWebText(q.text) || q.text : q.text, facts, words)
+    const have = belFacts(text), same = facts.filter((f) => belGuardOne(f, have)).length
+    const near = belWords(text), shared = [...words].filter((w) => near.includes(w)).length
     // figures: most of them in this one sentence, and a word besides; without figures half the words
     const good = facts.length ? same >= Math.max(1, facts.length * share) && (shared >= 1 || same >= 2) : shared >= Math.max(2, words.size * 0.5)
-    return good ? { text: q.text.slice(0, 400), start: part.start + q.start } : null
+    return good ? { text, start: part.start + q.start } : null
   }
   // one page of several in a search's result: from its address on
   if (address) {
@@ -490,15 +493,36 @@ function belCheckCitation(z, sources, known) {
   for (const s of named) {
     const quoted = z.zitat ? belFindQuote(z.zitat, s) : null
     const hit = quoted ? { text: z.zitat, start: quoted.start } : z.teil ? belFindPlace(z.teil, z.ort, s, z.anteil, address, [z.name, s.name, s.origin, s.path].some((f) => BEL_SHEET.test(f || ""))) : null
-    if (hit) return { ...out, stand: "gelesen", text: address ? belWebText(hit.text) || hit.text : hit.text, ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...belPlaceOf(s.text, hit.start) }
+    if (hit) return { ...out, stand: "gelesen", text: hit.text, ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...belPlaceOf(s.text, hit.start) }
   }
   const at = named.find((s) => s.path)
   return { ...out, stand: named.length ? "gelesen" : "offen", ...(at ? { path: at.path, ...(at.origin ? { origin: at.origin } : {}) } : {}) }
 }
 
+/** At most ~400 characters of a long passage: the stretch that carries most of the statement's figures and
+ *  words, cut at words, »…« where something is left out (cut after 400 the figure was missing, Beta 320). */
+function belShort(text, facts, words, max = 380) {
+  text = String(text || "")
+  if (text.length <= 400) return text
+  const starts = [0, ...[...text.matchAll(/[.;!?]\s+(?=\S)/g)].map((m) => m.index + m[0].length)]
+  for (let i = 60; i < text.length; i += 60) { const sp = text.indexOf(" ", i); if (sp > 0) starts.push(sp + 1) }
+  let best = null, most = -1
+  for (const from of [...new Set(starts)].sort((a, b) => a - b)) {
+    let to = Math.min(text.length, from + max)
+    if (to < text.length) { const sp = text.lastIndexOf(" ", to); if (sp > from) to = sp }
+    const part = text.slice(from, to), have = belFacts(part), near = belWords(part)
+    const clean = from === 0 || /[.;!?]\s+$/.test(text.slice(Math.max(0, from - 4), from))
+    const n = facts.filter((f) => belGuardOne(f, have)).length * 10 + [...words].filter((w) => near.includes(w)).length + (clean ? 0.5 : 0)
+    if (n > most) { most = n; best = [from, to] }
+  }
+  return (best[0] > 0 ? "… " : "") + text.slice(best[0], best[1]).trim() + (best[1] < text.length ? " …" : "")
+}
+
 /** A web page's Markdown as plain words for the card: no addresses, marks, footnote numbers or tags. */
 function belWebText(text) {
-  return String(text || "").replace(/<sup[^>]*>.*?<\/sup>/gis, "").replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "")
+  return String(text || "").replace(/(^|\n)[ \t]*Line \d+:[ \t]*/g, "$1").replace(/<sup[^>]*>.*?<\/sup>/gis, "")
+    // the rest of a link cut off at either end
+    .replace(/^[^\s\[(]*(?:\s?"[^"\n]*")\)\s*/, "").replace(/!?\[([^\[\]\n]*)\]\([^)\n]*$/, "$1").replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "")
     .replace(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "$1").replace(/<\/?[a-z][^<>]*>/gi, "")
     .replace(/<?https?:\/\/[^\s<>)\]]+>?/gi, "").replace(/(\*\*|__|`)/g, "").replace(/(^|\s)[*_](?=\S)|(?<=\S)[*_](?=[\s.,;:)]|$)/g, "$1")
     .replace(/\[\d{1,3}\]/g, "").replace(/[ \t]+/g, " ").replace(/ +([.,;:])/g, "$1").trim()
