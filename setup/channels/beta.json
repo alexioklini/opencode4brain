@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 321,
+  "serial": 322,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-28",
   "setup": {
-    "version": "0.42.32",
+    "version": "0.42.33",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.32-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-darwin-arm64",
-        "sha256": "26a55ee8f4c629d1d2c2ed3a313719e13fa6425e8fbe1c67082e4b5dd7eb9537",
+        "file": "brain-setup-0.42.33-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-darwin-arm64",
+        "sha256": "3fcac7e7fa9d2bc23bc0ecaa4dedfaf2319171aab3af1ab89910a7c2fcd85c4e",
         "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.32-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-darwin-x64",
-        "sha256": "362e6bb94767c2e50c067104e16b19cffda513fc7ad11f8ad6c1d40aaeb725e6",
-        "size": 17208304
+        "file": "brain-setup-0.42.33-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-darwin-x64",
+        "sha256": "a926932c2ba2ae4c0e4c06bd99763807d9823da778c4accdfc7ff90d0d08f9cd",
+        "size": 17212432
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.32-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-cli-windows-x64.zip",
-        "sha256": "0c26d0c8735f043e81d8a69bfeadc551aa2037a6f6992fb2fc76bcc636a1ddb3",
-        "size": 8725527
+        "file": "brain-setup-cli-0.42.33-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-cli-windows-x64.zip",
+        "sha256": "3f04c4b70073307369846d7c7bae85bd6a8294258d3921b8948a47822bcc6c11",
+        "size": 8726203
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.32-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-cli-windows-arm64.zip",
-        "sha256": "3a553f627b9bd9a786c9dfd9f8c3ce8d7f9470cc10c2b6c1cb8bf3be372c7f70",
-        "size": 8169915
+        "file": "brain-setup-cli-0.42.33-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-cli-windows-arm64.zip",
+        "sha256": "0d25ba9941ad4be159d657b897bd4af8d801c833035b4c6d07b7873468bc9d3a",
+        "size": 8168884
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.32-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-app-windows-x64.zip",
-        "sha256": "527179107283ff0dd0aa880f90333bc56be17981e54ebab3d78c769db0dfe26c",
-        "size": 8725651
+        "file": "brain-setup-app-0.42.33-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-app-windows-x64.zip",
+        "sha256": "068101d915ccd1d638bb59f7f9d6d2bc27132d9e6936873be24e6de1b6132bfa",
+        "size": 8726205
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.32-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-app-windows-arm64.zip",
-        "sha256": "785eca6e535be72232ee82c2e03d5006cb47c43ba5eb6dc985e128c99bc5899a",
-        "size": 8169930
+        "file": "brain-setup-app-0.42.33-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-app-windows-arm64.zip",
+        "sha256": "be8cb59797ba0d512fa0293540caa40181bc0f58936c1a22aa52c120164ddd30",
+        "size": 8168850
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.56",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.57",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.56": {
-        "file": "opencode4brain-0.36.56.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.56/opencode4brain-0.36.56.zip",
-        "sha256": "ffccee05df340bd2c7c949835f81f801cf07619d0ecad47e48d6ed52890c7e65",
-        "size": 1341217
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.57": {
+        "file": "opencode4brain-0.36.57.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.57/opencode4brain-0.36.57.zip",
+        "sha256": "6405d48f79b523b299fb4bda399a745c15fdf2138942dcab81e051ae705400b8",
+        "size": 1342000
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -589,6 +589,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 322,
+      "datum": "2026-12-28",
+      "titel": "PDFs mit Canto",
+      "punkte": [
+        {
+          "titel": "PDFs lesen",
+          "text": "Canto liest PDFs jetzt zuverlässiger. Bisher kam manchmal die Antwort, die Datei lasse sich nicht lesen."
+        },
+        {
+          "titel": "Webseiten als Quelle",
+          "text": "Die Karte einer Quelle zeigt den Text einer Webseite ohne Fußnotenzeichen."
+        }
+      ]
+    },
     {
       "beta": 321,
       "datum": "2026-12-28",
@@ -1623,25 +1638,6 @@
         {
           "titel": "Nur, was zählt",
           "text": "Hinweise ohne Zahl, Datum oder Namen werden in der schnellen Prüfung nicht mehr nach einer Quelle gefragt."
-        }
-      ]
-    },
-    {
-      "beta": 278,
-      "datum": "2026-12-22",
-      "titel": "Einrichtung bis zum Ende",
-      "punkte": [
-        {
-          "titel": "Erst fertig, dann los",
-          "text": "Nach der Installation und nach Updates wartet Brain Agent, bis Office, PDF, Ansichten, Wissen und Übersetzungen eingerichtet sind, und zeigt so lange, was gerade geschieht."
-        },
-        {
-          "titel": "Ohne Neustart bereit",
-          "text": "Ansichten, Wissen und Übersetzungen funktionieren gleich nach der Einrichtung, ohne Brain Agent neu zu starten."
-        },
-        {
-          "titel": "Weniger Speicherplatz",
-          "text": "Alte Downloads früherer Versionen werden aufgeräumt; die vorige Version bleibt als Rückfall."
         }
       ]
     }
