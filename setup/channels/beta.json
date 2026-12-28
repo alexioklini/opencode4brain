@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 316,
+  "serial": 317,
   "channel": "beta",
   "chatFrontend": "eigen",
-  "released": "2026-12-27",
+  "released": "2026-12-28",
   "setup": {
-    "version": "0.42.27",
+    "version": "0.42.28",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.27-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-darwin-arm64",
-        "sha256": "4fae50c88f224c231c2ce62fa2c8843c3be41d94d09c33ce2ea205b55abf85ef",
-        "size": 15981072
+        "file": "brain-setup-0.42.28-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-darwin-arm64",
+        "sha256": "c78683460cf9b26c5f48072791ab2f0ca66d4872a9de5702d800c470c90fc76f",
+        "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.27-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-darwin-x64",
-        "sha256": "10987651a9a8955347ad33c99034e08f6b5d09bd814724652724efd2c751cbcd",
-        "size": 17100960
+        "file": "brain-setup-0.42.28-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-darwin-x64",
+        "sha256": "6471b2ec6a6b1d08a2452247e6ca6db44611938f7316c107c038669deed2f146",
+        "size": 17204176
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.27-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-cli-windows-x64.zip",
-        "sha256": "16c676dbb29a5fb6d236eaed1e2ab8022ee765f662c8465218370e1bfc19bf31",
-        "size": 8633528
+        "file": "brain-setup-cli-0.42.28-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-cli-windows-x64.zip",
+        "sha256": "484b2b63f75d47cd1c78099a629eef322cd09f3562f0ed38fa65367286506989",
+        "size": 8721930
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.27-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-cli-windows-arm64.zip",
-        "sha256": "f3d95ffeebf2d516e8e2a5d515fa15ed83dc848b3a21a1e3de2ee7b4e1356984",
-        "size": 8076586
+        "file": "brain-setup-cli-0.42.28-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-cli-windows-arm64.zip",
+        "sha256": "5bba2d9ac47a83c4f2b8e12ceff8c43e13f162c5249cf68f87920d6eb209b47b",
+        "size": 8165973
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.27-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-app-windows-x64.zip",
-        "sha256": "fc4f89c198e505a7b670e5daa573854ce3a832b1af6af1d69bea98309170137a",
-        "size": 8633482
+        "file": "brain-setup-app-0.42.28-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-app-windows-x64.zip",
+        "sha256": "5f29405491f5f209d99e47a597a357db95d1b147515b116b4c45e2e09164b7e1",
+        "size": 8721878
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.27-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.27/brain-setup-app-windows-arm64.zip",
-        "sha256": "cce6373527ef382dac24a270f0f9b23e8e1b5b7e89a647e1d59deb08267d33d9",
-        "size": 8076277
+        "file": "brain-setup-app-0.42.28-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.28/brain-setup-app-windows-arm64.zip",
+        "sha256": "b670a03edf8f4090c4188150353f68766cbaba195c2b635e8b3ffce5ad70d274",
+        "size": 8165845
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.51",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.52",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.51": {
-        "file": "opencode4brain-0.36.51.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.51/opencode4brain-0.36.51.zip",
-        "sha256": "cda146d25d6ff43ad4a05c2c29b72cc894696f667ca0434144a64516776c4d34",
-        "size": 1334027
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.52": {
+        "file": "opencode4brain-0.36.52.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.52/opencode4brain-0.36.52.zip",
+        "sha256": "d6a40df2ef2a34d6e506af489f62f3e838249103f523e31dd5068dc9b3431624",
+        "size": 1337404
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -550,9 +550,6 @@
       "infografik": {
         "mode": "always"
       },
-      "recherche": {
-        "mode": "always"
-      },
       "tambas": {
         "mode": "off"
       },
@@ -592,6 +589,42 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 317,
+      "datum": "2026-12-28",
+      "titel": "Quellen direkt an der Aussage",
+      "punkte": [
+        {
+          "art": "neu",
+          "titel": "Quellen als kleine Nummern",
+          "text": "Liest der Chat Dateien, Wissen oder Webseiten, stehen hinter den Aussagen daraus kleine Nummern. Ein Klick zeigt die Quelle. Fehlt eine Nummer, frag nach der Quelle.",
+          "bild": "zitat-karte.webp",
+          "bildtext": "Die Karte nennt die Datei und die Seite und zeigt den passenden Satz aus dem Dokument.",
+          "schritte": [
+            "Eine Frage zu einer Datei stellen.",
+            "In der Antwort auf eine kleine Nummer klicken.",
+            "Mit »Im Dokument zeigen« oder »Seite öffnen« zur Quelle gehen."
+          ],
+          "beispiel": "Welche Kündigungsfrist und welcher Zinssatz stehen im angehängten Vertrag?"
+        },
+        {
+          "art": "neu",
+          "titel": "Die Stelle im Dokument sehen",
+          "text": "»Im Dokument zeigen« öffnet die Datei gleich an der richtigen Stelle.",
+          "bild": "zitat-dokument.webp",
+          "bildtext": "Die passende Stelle ist auf der Seite gelb markiert. Mit »Zurück« und »Weiter« blätterst du im Dokument.",
+          "schritte": [
+            "In der Karte auf »Im Dokument zeigen« klicken.",
+            "Die gelb markierte Stelle mit der Antwort vergleichen."
+          ],
+          "beispiel": "Fasse die wichtigsten Zahlen aus dem angehängten Bericht zusammen."
+        },
+        {
+          "titel": "Belege",
+          "text": "Der grüne Punkt steht nicht mehr da, wenn nur Quellen genannt sind. Ob sie die Aussagen wirklich stützen, sagt dir »Gründlich prüfen«."
+        }
+      ]
+    },
     {
       "beta": 316,
       "datum": "2026-12-27",
@@ -1619,34 +1652,25 @@
           "text": "Der Hinweis erscheint jetzt auch in Chats, die schon eine Datei gelesen haben."
         }
       ]
-    },
-    {
-      "beta": 273,
-      "datum": "2026-12-22",
-      "titel": "Belege und Quellen",
-      "punkte": [
-        {
-          "titel": "Quellen am Ende",
-          "text": "Antworten mit Inhalten aus Dateien, dem Web oder Konnektoren schließen mit einer Liste »Quellen«."
-        },
-        {
-          "titel": "Gründlich prüfen",
-          "text": "Das Fenster »Belege« zeigt den neuen Prüfbericht und meldet, wenn die Prüfung fertig ist."
-        },
-        {
-          "titel": "Nichts zu prüfen",
-          "text": "Hat eine Antwort keine prüfbaren Aussagen, steht das unter ihr."
-        }
-      ]
     }
   ],
   "neuigkeitenVersionen": [
+    {
+      "von": 317,
+      "highlights": [
+        "Quellen im Chat: Kleine Nummern direkt hinter den Aussagen zeigen, woher sie stammen.",
+        "Ein Klick öffnet das Dokument an der passenden Stelle, sie ist gelb markiert."
+      ]
+    },
     {
       "von": 316,
       "highlights": [
         "Modell und Denkstufe wählen: Ein kurzer Text sagt, wofür sich was eignet.",
         "Beim Löschen eines Chats gehen auch übrig gebliebene Textkopien seiner Dokumente."
-      ]
+      ],
+      "version": 136,
+      "bis": 316,
+      "datum": "2026-12-27"
     },
     {
       "von": 315,
