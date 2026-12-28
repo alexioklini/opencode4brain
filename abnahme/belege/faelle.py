@@ -331,8 +331,16 @@ def p_belegt(app, rep, fall, job):
     # source backs it is »Gründlich prüfen«
     found = with_status(e, "zitiert")
     rep.check("Aussagen »mit Quelle«", "mindestens eine", "%d" % len(found), bool(found), component="app")
-    named = [a for a in found if "quartalsbericht" in (a.get("text") or "").lower()]
-    rep.check("Herkunft quartalsbericht.pdf genannt", "ja", "ja" if named else "nein", bool(named), component="model")
+    # the source stands in the claim's citations, no longer in its text (one citation form, beta 317):
+    # every statement the question asks for names the file, and the check knows it as read
+    def read(a):
+        zs = a.get("zitate") or []
+        return bool(zs) and all("quartalsbericht.pdf" in (z.get("name") or "").lower() and z.get("stand") == "gelesen" for z in zs)
+    for what, needle in (("Umsatz", "4,35"), ("Verantwortlicher", "Wimmer")):
+        about = [a for a in (e or {}).get("aussagen") or [] if needle in (a.get("text") or "")]
+        bad = [a for a in about if not read(a)]
+        rep.check("Quelle zu »%s«" % what, "quartalsbericht.pdf, gelesen", "keine Aussage" if not about else "fehlt oder nicht gelesen" if bad else "ja",
+                  bool(about) and not bad, component="app")
     rep.check("»Quelle nicht gelesen«", "keine", "%d" % len(with_status(e, "ungelesen")), not with_status(e, "ungelesen"), component="app")
     return {"chat": chat, "summary": (e or {}).get("summary")}
 

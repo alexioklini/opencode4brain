@@ -140,13 +140,34 @@ class Cases(Base):
 class Checks(Base):
     def test_quick_check_names_its_origin(self):
         # since beta 267: »mit Quelle« (zitiert), nothing »Quelle nicht gelesen«
-        text = "Der Umsatz stieg auf 4,35 Mio. Euro (quartalsbericht.pdf, S. 2)."
+        text = "Der Umsatz stieg auf 4,35 Mio. Euro, verantwortlich ist Hans Peter Wimmer."
         self.chats["c1"] = [done(text)]
-        self.log("c1", aussagen=[claim(text, "zitiert", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
+        source = {"zitate": [{"name": "quartalsbericht.pdf", "ort": "S. 2", "stand": "gelesen"}]}
+        self.log("c1", aussagen=[dict(claim(text, "zitiert"), **source)])
         self.assertEqual(self.judge("streifen-belegt").reasons, [])
         os.remove(F.log_file("c1"))
-        self.log("c1", aussagen=[claim(text, "ungelesen", "stieg der Umsatz auf 4,35 Mio. Euro", 2)])
+        self.log("c1", aussagen=[dict(claim(text, "ungelesen"), **source)])
         self.assertTrue(self.judge("streifen-belegt").reasons)
+
+    def test_each_asked_statement_cites_the_file_as_read(self):
+        def cited(text, name="quartalsbericht.pdf", stand="gelesen"):
+            return {"text": text, "status": "zitiert", "zitate": [{"name": name, "ort": "S. 2", "stand": stand}] if name else []}
+        umsatz, person = "Der Umsatz lag bei 4,35 Mio. Euro.", "Verantwortlich ist Hans Peter Wimmer."
+        good = [cited(umsatz), cited(person)]
+        for claims, bad in ((good, None), ([cited(umsatz + " " + person)], None),
+                            ([cited(umsatz)], "Verantwortlicher"),
+                            ([cited(umsatz), cited(person, name="")], "Verantwortlicher"),
+                            ([cited(umsatz, name="bericht.docx"), cited(person)], "Umsatz"),
+                            ([cited(umsatz, stand="offen"), cited(person)], "Umsatz"),
+                            ([cited("quartalsbericht.pdf: " + umsatz, name=""), cited(person)], "Umsatz")):
+            chat = "c%d" % len(self.chats)
+            self.chats[chat] = [done("Antwort")]
+            self.log(chat, kind="pruefung", status="fertig", aussagen=claims)
+            reasons = self.judge("streifen-belegt", {"chat": chat}).reasons
+            if bad:
+                self.assertIn("Quelle zu »%s«" % bad, " ".join(reasons))
+            else:
+                self.assertEqual(reasons, [])
 
     def test_comparison_names_its_origin(self):
         text = "Laut Quartalsbericht stieg der Umsatz auf 4,35 Mio. Euro, in bericht.docx stehen abweichend 4,53 Mio. Euro."
