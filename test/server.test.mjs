@@ -1552,12 +1552,21 @@ test("protected cloud chat: a PDF the user attaches goes as its masked text; one
   })
 })
 
-test("local model: file parts stay as they are (nothing goes to the cloud)", async (t) => {
+test("local model: a PDF that `read` hands over goes as its text, unmasked; a picture and a PDF without text stay as they are (Beta 321: »kann PDF nicht lesen«)", async (t) => {
   await withKunde(t, async (host, pdf) => {
-    const part = { type: "file", uri: "data:application/pdf;base64,JVBERi0=", mime: "application/pdf", name: "kunde.pdf" }
-    const input = { sessionID: "ses_d", model: { providerID: "llmrouter", modelID: "canto-4" }, system: [], messages: [{ role: "user", content: [{ type: "text", text: "x" }, part] }] }
+    const broken = { type: "file", uri: "data:application/pdf;base64," + Buffer.from("kein pdf").toString("base64"), mime: "application/pdf", name: "kaputt.pdf" }
+    const picture = { type: "file", uri: "data:image/png;base64,iVBORw0KGgo=", mime: "image/png", name: "bild.png" }
+    const input = { sessionID: "ses_d", model: { providerID: "llmrouter", modelID: "canto-4" }, system: [], messages: [
+      { role: "user", content: [{ type: "text", text: "Lies kunde.pdf" }, broken, picture] },
+      { role: "assistant", content: [{ type: "tool-call", id: "r1", name: "read", input: { filePath: pdf } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "r1", name: "read", result: { type: "content", value: [
+        { type: "text", text: "PDF read successfully: " + pdf + " [application/pdf]" },
+        { type: "file", uri: "data:application/pdf;base64," + fs.readFileSync(pdf).toString("base64"), mime: "application/pdf", name: pdf }] } }] }] }
     await host.hooks.context(input)
-    assert.equal(input.messages[0].content[1], part)
+    assert.equal(input.messages[0].content[1], broken)
+    assert.equal(input.messages[0].content[2], picture)
+    assert.match(input.messages[2].content[0].result.value[1].text, /^Datei »kunde\.pdf« als Text[\s\S]*<!-- Seite 1 -->[\s\S]*Hans Peter Wimmer[\s\S]*<!-- Seite 2 -->/)
+    assert.equal(host.calls.filter((c) => c.path === "/v1/anonymize").length, 0, "nothing sent to the vault")
   }, { localModels: ["canto-4"] })
 })
 

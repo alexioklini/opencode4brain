@@ -687,3 +687,7 @@ Code und Nummern hinweg (`chatmd.js`).
 **Beta 321:** Aussagen mit Quelle sind nicht mehr klickbar (ohne Unterstreichung öffnete ein Klick in den Text das Popover); Aussagen ohne Quellenangabe
 und mit nicht gelesener Quelle öffnen es weiter. Der Hinweis an »ohne Quellenangabe« sagt nur noch, dass die Antwort keine Quelle nennt. Aus Absätzen über
 400 Zeichen zeigt die Karte den Teil mit den meisten Zahlen und Worten der Aussage, Ausgelassenes als »…« (`belShort`).
+
+**Beta 322:** Liest ein lokales Modell ein PDF direkt mit `read`, bekommt es dessen Text (`piiFileParts` mit `local`, docs/pii-schutz.md 4.1.1). Seit der
+Systemtext nicht mehr »lade zuerst den Skill« sagt, endete der Abnahmefall `streifen-canto` öfter ohne Antwort. Aus Webseiten zeigt die Karte keine
+Fußnotenzeichen (»\[7\]«) mehr; beginnt der Ausschnitt mitten im Satz, steht »…« davor.

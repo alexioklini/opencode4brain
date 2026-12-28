@@ -1551,7 +1551,8 @@ const plugin = {
       const local = piiLocalModel(input.model, options)
       // Only the chat's own requests say which model it runs on, not its title or summary.
       if (interactive) noteModel(input && input.sessionID, local)
-      if (local) return
+      // on the device nothing is masked; a document still goes as its text, never holding up the chat
+      if (local) return piiFileParts(input, (file) => documentText(input.sessionID, file), null, true).then(() => {}, () => {})
       return guarded(async () => {
         // documents as files of their own: their text versions, masked below like read content
         // (pictures: asked only in the chat's own requests; a side request – title, summary – sends none)

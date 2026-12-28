@@ -303,8 +303,8 @@ Neben Text kann eine Anfrage **Dateien** tragen. Der Dienst prüft nur Text; ein
 hierher ungeprüft mit:
 
 - `read` eines PDF oder Bilds bei einem Modell mit `attachment: true` (opencode 2.6.4: Text
-  »PDF read successfully« plus die Datei als `data:`-Adresse; ohne `attachment` lehnt opencode ab,
-  das Modell nimmt dann den Skill `office-files`);
+  »PDF read successfully« plus die Datei als `data:`-Adresse; ohne `attachment` dieselbe Meldung,
+  aber das Modell bekommt keinen Inhalt);
 - ein Anhang des Nutzers (Brain Agent: `+`, Ziehen, Einfügen; Terminal: `@Datei`). brain-setup legt
   ihn in `Anhänge/` ab (`setup/chat_anhaenge.go`), lässt ihn aber in der Nachricht;
 - Anhänge von Werkzeugen: Bilder und Binärressourcen eines MCP-Servers, Bilder des Browsers.
@@ -344,6 +344,10 @@ von Text: kein lokales Modell), gilt jetzt vor dem Decken (`core.js` `piiFilePar
   Seitenmarken ab Seite 1, auch bei nur einer Seite. »nicht mitgeschickt« steht nur in den Hinweisen
   für weggelassene Dateien.
 - Andere Dateien bleiben, wie sie sind.
+- **Lokales Modell (Beta 322):** Es gibt nichts zu decken, die Textfassung geht trotzdem an die Stelle des Dokuments, ungedeckt und ohne
+  den Dienst. Denn opencode meldet »PDF read successfully« auch für ein Modell, das keine Dateien nimmt, und liefert keinen Text; Canto
+  erklärte dann, es könne PDFs nicht lesen. Höchstens 50.000 Zeichen, am Zeilenende gekürzt und mit Hinweis. Ein Dokument ohne Text, Bilder
+  und andere Dateien bleiben unverändert; ein Fehler dabei hält den Chat nie auf.
 - **Form der Teile (Beta 258, mac-test):** opencode 2.6.4 reicht einen Anhang des Nutzers dem Plugin
   nicht als `file`, sondern als `media` (`{type: "media", media: {source: {type: "base64" | "url" |
   "bytes", …}, mediaType}, filename}`); nur Werkzeugergebnisse tragen `file` mit `uri`. Bis

@@ -158,12 +158,16 @@ test("sound attached in a protected chat is asked like a picture; left out with 
 test("a document's text version: marked pages also for one page, and not worded like a note", async () => {
   const vm = await import("node:vm")
   const src = fs.readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
-  const core = vm.runInNewContext(src + "\n({ piiDocumentText })", { Buffer, URL, console })
+  const core = vm.runInNewContext(src + "\n({ piiDocumentText, piiLocalText })", { Buffer, URL, console })
   const one = core.piiDocumentText("/w/pii-test.pdf", "Name: Hans Peter Wimmer")
   assert.equal(one, "Datei »pii-test.pdf« als Text, auf diesem Gerät gelesen:\n\n<!-- Seite 1 -->\nName: Hans Peter Wimmer")
   assert.ok(!one.includes("nicht mitgeschickt"))
   // a Word file has no pages: no marks
   assert.equal(core.piiDocumentText("a.docx", "Text"), "Datei »a.docx« als Text, auf diesem Gerät gelesen:\n\nText")
+  // a local model gets a long document only in part, cut at a line, and is told so
+  assert.equal(core.piiLocalText("kurz"), "kurz")
+  const long = core.piiLocalText("Zeile mit Text\n".repeat(8000))
+  assert.ok(long.length < 50300 && /Zeile mit Text\n\n\(Hier endet der mitgeschickte Teil: \d+ von 120000 Zeichen\./.test(long), long.slice(-200))
 })
 
 

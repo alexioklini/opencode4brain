@@ -312,6 +312,21 @@
   ],
   "eintraege": [
     {
+      "beta": 322,
+      "datum": "2026-12-28",
+      "titel": "PDFs mit Canto",
+      "punkte": [
+        {
+          "titel": "PDFs lesen",
+          "text": "Canto liest PDFs jetzt zuverlässiger. Bisher kam manchmal die Antwort, die Datei lasse sich nicht lesen."
+        },
+        {
+          "titel": "Webseiten als Quelle",
+          "text": "Die Karte einer Quelle zeigt den Text einer Webseite ohne Fußnotenzeichen."
+        }
+      ]
+    },
+    {
       "beta": 321,
       "datum": "2026-12-28",
       "titel": "Lesen ohne Störung",
