@@ -300,8 +300,8 @@
   function belCount(e) {
     var c = e.counts || {}, files = 0;
     (e.dateien || []).forEach(function (f) { files += f && f.befunde ? f.befunde.length : 0; });
-    var open = (c.ohne || 0) + (c.widerspruch || 0) + (c.ungelesen || 0) + (c.fehlt || 0) + files;
-    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || c.ungelesen || files ? 'bad' : c.ohne || c.fehlt ? 'warn' : c.belegt || c.zitiert ? 'ok' : '';
+    var open = (c.ohne || 0) + (c.widerspruch || 0) + (c.ungelesen || 0) + files;
+    var level = e.status === 'nicht-geprueft' ? 'none' : c.widerspruch || c.ungelesen || files ? 'bad' : c.ohne ? 'warn' : c.belegt ? 'ok' : c.zitiert ? 'cited' : '';
     return { open: open, level: level, files: files };
   }
   function belWords(e, k) {
@@ -355,7 +355,7 @@
   // faint what is belegt. Found by their letters and digits (spaces, Markdown and case left out); a
   // sentence that is not found has none. Inline spans only: selecting and copying stay as they were.
   // the quick check since Beta 266 (entry art »zitate«): mit Quelle / ohne Quellenangabe / Quelle nicht gelesen
-  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen', fehlt: 'Zitat nicht gefunden' };
+  var BEL_U_WORDS = { widerspruch: 'Widerspruch', ohne: 'ohne Beleg', belegt: 'belegt', zitiert: 'mit Quelle', ungelesen: 'Quelle nicht gelesen' };
   function belKey(t) { return String(t || '').toLowerCase().replace(/[\s*_`#>|\u00ad\u200b]+/g, ''); }
   function belUnderline(el, id) {
     var e = S && belege[S.id] && belege[S.id][id];
@@ -412,7 +412,7 @@
       var span = document.createElement('span');
       span.className = 'cv-bel-u';
       // the colours of the former statuses: a source named but not read red, cited faint
-      span.setAttribute('data-status', x.a.status === 'ungelesen' ? 'widerspruch' : x.a.status === 'zitiert' ? 'belegt' : x.a.status === 'fehlt' ? 'ohne' : x.a.status);
+      span.setAttribute('data-status', x.a.status === 'ungelesen' ? 'widerspruch' : x.a.status);
       span.setAttribute('data-msg', id);
       span.setAttribute('data-n', String(x.n));
       if (x.lead && x.a.status !== 'belegt' && x.a.status !== 'zitiert') { span.tabIndex = 0; span.setAttribute('aria-label', (e.art === 'zitate' && x.a.status === 'ohne' ? 'ohne Quellenangabe' : BEL_U_WORDS[x.a.status]) + ': ' + x.a.text); }
@@ -425,7 +425,7 @@
   function belTipShow(span) {
     var e = S && belege[S.id] && belege[S.id][span.getAttribute('data-msg')];
     var a = e && e.aussagen && e.aussagen[Number(span.getAttribute('data-n'))];
-    if (!a) return;
+    if (!a || a.status === 'zitiert') return;   // a source named: its number says which
     if (!belTip) { belTip = document.createElement('div'); belTip.className = 'cv-bel-tip'; belTip.setAttribute('role', 'tooltip'); belTip.id = 'cv-bel-tip'; document.body.appendChild(belTip); }
     var q = a.quote, html = '<div class="cv-bel-tip-head" data-status="' + esc(a.status) + '">' + esc(BEL_U_WORDS[a.status] || '') + '</div>';
     if (q && q.text) {
@@ -462,13 +462,20 @@
     if (u && S) { ev.preventDefault(); post({ brain: 'belege-open', session: S.id, message: u.getAttribute('data-msg'), claim: Number(u.getAttribute('data-n')) }); }
   });
   // ---- citations: the small numbers in an answer (chatmd.js) --------------------------------------
-  // What the check found for each (src/belege.js, `zitate` of a statement): by its words. A quote that is
-  // not in its source, or a source never read, is marked; the card says it.
-  function citeKey(name, text) { return belKey(text) + '\n' + belKey(base(name)); }
+  // What the check noted for each (src/belege.js, `zitate` of a statement), in the order they stand: the
+  // file read and the words in it that fit. Only a source never read is marked – whether a source backs
+  // the statement nobody judges here (operator 2026-12-28), that is »Gründlich prüfen«.
   function citeFound(id, btn) {
-    var e = S && belege[S.id] && belege[S.id][id], want = citeKey(btn.getAttribute('data-name'), btn.getAttribute('data-zitat')), hit = null;
-    ((e && !e.running && e.aussagen) || []).forEach(function (a) {
-      ((a && !a.datei && a.zitate) || []).forEach(function (z) { if (!hit && citeKey(z.name, z.text) === want) hit = z; });
+    var e = S && belege[S.id] && belege[S.id][id], el = S && S.els[id], list = [], same = function (z) { return base(z.name) + '\n' + (z.ort || '') + '\n' + (z.adresse || ''); };
+    ((e && !e.running && e.aussagen) || []).forEach(function (a) { if (a && !a.datei) (a.zitate || []).forEach(function (z) { if (list.indexOf(z) < 0) list.push(z); }); });
+    if (!list.length || !el) return null;
+    // walked along with the numbers: »s. o.« repeats one, a statement left out skips some
+    var at = 0, hit = null;
+    Array.prototype.some.call(el.querySelectorAll('.cv-cite'), function (b) {
+      var want = same({ name: b.getAttribute('data-name'), ort: b.getAttribute('data-ort'), adresse: b.getAttribute('data-adresse') }), found = null;
+      for (var i = at; i < list.length && i < at + 40; i++) if (same(list[i]) === want) { found = list[i]; at = i + 1; break; }
+      if (b === btn) { hit = found; return true; }
+      return false;
     });
     return hit;
   }
@@ -476,7 +483,7 @@
     if (belOff[S && S.id] && !belAsked[S.id + ' ' + id]) return;
     Array.prototype.forEach.call(el.querySelectorAll('.cv-cite'), function (b) {
       var z = citeFound(id, b);
-      if (z && (z.stand === 'fehlt' || z.stand === 'ungelesen')) b.setAttribute('data-stand', z.stand); else b.removeAttribute('data-stand');
+      if (z && z.stand === 'ungelesen') b.setAttribute('data-stand', z.stand); else b.removeAttribute('data-stand');
     });
   }
   // the file a citation names, as the chat read it (without a check: from the steps of the chat)
@@ -492,7 +499,6 @@
     if (hit) return hit;
     return S.dir ? S.dir.replace(/[\\/]+$/, '') + '/' + name.replace(/^\.\//, '') : '';
   }
-  var CITE_STAND = { gefunden: 'Das Zitat steht so in der Quelle.', fehlt: 'Das Zitat wurde in der Quelle nicht gefunden.', ungelesen: 'Diese Quelle wurde in diesem Chat nicht gelesen.' };
   var citeCard = null;
   function citeClose(back) {
     if (!citeCard) return;
@@ -507,18 +513,17 @@
     if (same || !S) return;
     var box = btn.closest('.cv-msg'), id = box ? box.getAttribute('data-id') : '', z = citeFound(id, btn) || {};
     var off = belOff[S.id] && !belAsked[S.id + ' ' + id];
-    var name = z.path && z.andere ? z.name : btn.getAttribute('data-name'), quote = btn.getAttribute('data-zitat'), url = btn.getAttribute('data-adresse');
+    var name = btn.getAttribute('data-name'), quote = (!off && z.text) || btn.getAttribute('data-zitat'), url = btn.getAttribute('data-adresse');
     // the page as the check found it; a page the source does not have (a line number of a Word text) is left out
     var said = btn.getAttribute('data-ort') || '';
-    var place = z.page ? 'S. ' + z.page : z.stand === 'gefunden' && z.line && /^(?:S\.|Seite)\s*\d/.test(said) ? '' : said;
+    var place = z.page ? 'S. ' + z.page : z.stand === 'gelesen' && z.line && /^(?:S\.|Seite)\s*\d/.test(said) ? '' : said;
     var card = document.createElement('div');
     card.className = 'cv-cite-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Quelle'); card.tabIndex = -1; card._from = btn;
     var add = function (cls, text) { var d = document.createElement('div'); d.className = cls; d.textContent = text; card.appendChild(d); return d; };
     add('cv-cite-name', name || url || 'Quelle');
     if (place) add('cv-cite-ort', place);
-    if (quote) add('cv-cite-zitat', '„' + quote + '“');
-    var stand = !off && z.stand === 'gefunden' && z.fast ? 'Die Quelle enthält diese Angaben, aber nicht genau in diesem Wortlaut.' : !off && z.andere ? 'Das Zitat steht in ' + base(z.path) + '.' : !off && CITE_STAND[z.stand];
-    if (stand) add('cv-cite-stand', stand).setAttribute('data-stand', z.stand);
+    if (quote) { add('cv-cite-kopf', 'Passende Stelle:'); add('cv-cite-zitat', quote.replace(/^#+\s*/, '')); }
+    if (!off && z.stand === 'ungelesen') add('cv-cite-stand', 'Diese Quelle wurde in diesem Chat nicht gelesen.');
     var file = !url && (z.path || citePath(name));
     if (url || file) {
       var go = document.createElement('button');

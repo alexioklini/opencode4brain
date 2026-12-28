@@ -206,7 +206,7 @@
         if (c.fehler) { body.appendChild(el('p', 'vs-hint', c.fehler + ' Mit »Öffnen« siehst du die Datei im passenden Programm.')); return; }
         // a source: the page its quote is on, or the one asked for
         if (f.quelle && c.seite) now = page = c.seite;
-        if (f.quelle && f.zitat && f.suche && c.png && !c.gefunden && !told) { told = true; body.appendChild(el('p', 'vs-hint', 'Das Zitat lässt sich hier nicht markieren.')); }
+        if (f.quelle && f.zitat && f.suche && c.png && !c.gefunden && !told) { told = true; body.appendChild(el('p', 'vs-hint', 'Die Stelle lässt sich hier nicht markieren.')); }
         if (c.png) {
           var i = el('img', 'vs-big'); i.alt = f.name + ', Seite ' + now; i.src = 'data:image/png;base64,' + c.png; body.appendChild(i);
           if (c.seiten > 1) {
@@ -220,7 +220,7 @@
           if (c.ohneWerte) body.appendChild(el('p', 'vs-hint', 'ƒ steht für eine Formel. Ihr Ergebnis siehst du, wenn du die Datei in Excel öffnest.'));
           sheets(body, c.blaetter, f.zitat);
         }
-        else { textInto(body, c); if (f.zitat) { var hit = mark(body, f.zitat); if (hit) setTimeout(function () { hit.scrollIntoView({ block: 'center' }); }, 0); else body.insertBefore(el('p', 'vs-hint', 'Das Zitat lässt sich hier nicht markieren.'), body.firstChild); } if (c.mehr) body.appendChild(el('p', 'vs-hint', 'Die Datei geht weiter. Mit »Öffnen« siehst du sie ganz.')); }
+        else { textInto(body, c); if (f.zitat) { var hit = mark(body, f.zitat); if (hit) setTimeout(function () { hit.scrollIntoView({ block: 'center' }); }, 0); else body.insertBefore(el('p', 'vs-hint', 'Die Stelle lässt sich hier nicht markieren.'), body.firstChild); } if (c.mehr) body.appendChild(el('p', 'vs-hint', 'Die Datei geht weiter. Mit »Öffnen« siehst du sie ganz.')); }
       });
     };
     draw();

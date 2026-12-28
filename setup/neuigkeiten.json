@@ -4,8 +4,8 @@
     {
       "von": 317,
       "highlights": [
-        "Quellen im Chat: Hinter jeder Aussage steht eine kleine Nummer mit dem wörtlichen Zitat.",
-        "Ein Klick zeigt die Stelle im Dokument, das Zitat ist gelb markiert."
+        "Quellen im Chat: Hinter jeder Aussage steht eine kleine Nummer, die ihre Quelle zeigt.",
+        "Ein Klick öffnet das Dokument an der passenden Stelle, sie ist gelb markiert."
       ]
     },
     {
@@ -321,7 +321,7 @@
           "titel": "Quellen als kleine Nummern",
           "text": "Liest der Chat Dateien, Wissen oder Webseiten, steht hinter jeder Aussage daraus eine Nummer. Ein Klick zeigt, woher sie kommt.",
           "bild": "zitat-karte.webp",
-          "bildtext": "Die Karte nennt die Datei, die Seite und das wörtliche Zitat. Darunter steht, ob das Zitat wirklich so in der Quelle steht.",
+          "bildtext": "Die Karte nennt die Datei und die Seite und zeigt den passenden Satz aus dem Dokument.",
           "schritte": [
             "Eine Frage zu einer Datei stellen.",
             "In der Antwort auf eine kleine Nummer klicken.",
@@ -334,16 +334,16 @@
           "titel": "Die Stelle im Dokument sehen",
           "text": "»Im Dokument zeigen« öffnet die Datei gleich an der richtigen Stelle.",
           "bild": "zitat-dokument.webp",
-          "bildtext": "Das Zitat ist auf der Seite gelb markiert. Mit »Zurück« und »Weiter« blätterst du im Dokument.",
+          "bildtext": "Die passende Stelle ist auf der Seite gelb markiert. Mit »Zurück« und »Weiter« blätterst du im Dokument.",
           "schritte": [
             "In der Karte auf »Im Dokument zeigen« klicken.",
-            "Das gelb markierte Zitat mit der Antwort vergleichen."
+            "Die gelb markierte Stelle mit der Antwort vergleichen."
           ],
           "beispiel": "Fasse die wichtigsten Zahlen aus dem angehängten Bericht zusammen."
         },
         {
           "titel": "Belege",
-          "text": "Steht ein Zitat nicht in seiner Quelle, ist die Nummer orange und unter »Belege« steht »Zitat nicht gefunden«."
+          "text": "Der grüne Punkt steht nicht mehr da, wenn nur Quellen genannt sind. Ob sie die Aussagen wirklich stützen, sagt dir »Gründlich prüfen«."
         }
       ]
     },

@@ -102,9 +102,9 @@ case("bericht-viele", "Viele Kennzahlen: erst 30, der Rest von selbst, »Als Tab
                       {"warte_bis_weg": "Wird gespeichert", "max_s": 45}, {"screenshot": "gespeichert"}, {"rad_bis": "xlsx", "an": "Korrigieren lassen", "optional": True},
                       {"warte_auf_text": "xlsx", "oder": ["Belege 40 Kennzahlen", "Belege Kennzahlen aus", "Belege Alle", "Belege alle", "Belege Jahresbericht"], "max_s": 45}], limit=140, komplex=True,
      lang="40 Kennzahlen: die Antwort, die Prüfung, »Alle prüfen« (bis 60 s) und die Tabelle: gut 2 Minuten")
-case("recherche-quellen", "Recherche: Zitate in einheitlicher Form, wörtlich in der Quelle, Rechnung – und »belegt«",
-     "Lyric recherchiert Umsatz, Veränderung zum Vorjahresquartal und Verantwortlichen: jede Zahl mit »[Quelle: quartalsbericht.pdf, S. 2 — \"wörtliches Zitat\"]« (im Fenster eine kleine Nummer), "
-     "die Veränderung als Rechnung (4,35 − 3,90) / 3,90 = 11,5 %; die Prüfung findet die Zitate in der Quelle; im Popover »belegt«, kein »Widerspruch«, höchstens ein »ohne Beleg«",
+case("recherche-quellen", "Recherche: Quellenangaben in einheitlicher Form, Stelle in der Quelle, Rechnung",
+     "Lyric recherchiert Umsatz, Veränderung zum Vorjahresquartal und Verantwortlichen: jede Zahl mit »[Quelle: quartalsbericht.pdf, S. 2]« (im Fenster eine kleine Nummer), "
+     "die Veränderung als Rechnung (4,35 − 3,90) / 3,90 = 11,5 %; die Prüfung kennt die Quellen als gelesen und findet eine passende Stelle; im Popover »mit Quelle«, kein »Widerspruch«, höchstens ein »ohne Beleg«",
      "p_recherche", [("Recherchiere in quartalsbericht.pdf: Wie hoch war der Umsatz im dritten Quartal, um wie viel Prozent ist er gegenüber dem "
                       "Vorjahresquartal gestiegen, und wer verantwortet den Bericht? Antworte kurz.", [])],
      after=CHECKED + [{"pruefe_nicht": "Widerspruch"}])

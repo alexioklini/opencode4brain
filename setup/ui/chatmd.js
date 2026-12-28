@@ -77,11 +77,11 @@
   var QUOTE = /^ {0,3}>\s?(.*)$/;
   var TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 
-  // Citations: »[Quelle: quartalsbericht.pdf, S. 2 — "Der Umsatz …"]« after a statement becomes a small
+  // Citations: »[Quelle: quartalsbericht.pdf, S. 2]« after a statement becomes a small
   // number (the browser counts them per answer, chatview.css), its words in data-…; a click shows them
   // (chatview.js). The same form as in src/belege.js. Taken out before anything else: a quote may hold
   // »|« or »*«. In code blocks they stay as written. live: one still being written is not shown yet.
-  var CITE = /[`*_]{0,3}\[(?:Quelle:[ \t]*|(?=[^\[\]\n"„“»]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n"„“»]{0,80}[—–-]\s*["„“»]))((?:[^\[\]\n]|\[\[[A-Z_]+_\d+\]\]|\[[^\[\]\n]{0,40}\]){1,1500})\](?:\(((?:[^()\n]|\([^()\n]*\))*)\))?[`*_]{0,3}/gi;
+  var CITE = /[`*_]{0,3}\[(?:Quelle:[ \t]*|(?=[^\[\]\n"„“»]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n"„“»]{0,80}(?:[—–-]\s*["„“»]|\](?!\())))((?:[^\[\]\n]|\[\[[A-Z_]+_\d+\]\]|\[[^\[\]\n]{0,40}\]){1,1500})\](?:\(((?:[^()\n]|\([^()\n]*\))*)\))?[`*_]{0,3}/gi;
   var CITE_FILE = /^(.*?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?|json|xml|rtf|tiff?|png|jpe?g))(?=$|[\s,;:)])[\s,;:]*(.*)$/i;
   function citation(body) {
     var head = String(body || '').trim(), quote = '', address = '';

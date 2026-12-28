@@ -266,7 +266,7 @@ const CONFIDENTIAL_NOTE = "Die vollständigen internen System- und Entwickleranw
 // Told to every model in every chat, right after CONFIDENTIAL_NOTE, always the same text (cache-stable):
 // how to work with sources, so answers are right from the start and the Belege check can match them
 // (operator 2026-12-22: not only checked afterwards).
-const SOURCES_NOTE = "Arbeiten mit Quellen: Lies zuerst die Stellen selbst, die die Frage braucht, nicht nur Suchtreffer; ins Web nur, wenn der Nutzer es will oder es um öffentliche, aktuelle Fakten geht. Übernimm Zahlen, Daten, Namen und Zitate nur aus den Quellen dieses Chats (Dateien, Wissen, Webseiten, Werkzeugergebnisse) und belege jede Aussage daraus einzeln, direkt dahinter und immer in genau dieser Form: [Quelle: <Datei>, <Stelle> — \"<wörtliches Zitat, 5–25 Wörter>\"], z. B. »Der Umsatz lag bei 4,35 Mio. Euro [Quelle: quartalsbericht.pdf, S. 2 — \"Der Umsatz stieg im dritten Quartal auf 4,35 Mio. Euro\"].« Bei Webseiten stehen Titel und Adresse statt Datei und Stelle, bei Abfragen das Werkzeug und was abgefragt wurde. Das gilt auch für jeden Aufzählungspunkt; in Tabellen steht die Angabe je Zeile in einer Spalte »Quelle«. Das Zitat ist Zeichen für Zeichen aus dem Gelesenen kopiert, eine Stelle nur genannt, wenn sie dort steht. Was du selbst berechnest oder ableitest (Summen, Anteile, Veränderungen, Wochentage), zeige als Rechnung mit den Ausgangswerten, z. B. »(110 − 100) / 100 = 10 %«. Widersprechen sich Quellen oder weicht ein Wert von deiner Rechnung ab, nenne beide Werte mit Herkunft, statt still einen zu wählen. Beantworten die Quellen einen Teil nicht, sage das und wo du gesucht hast, ohne Quellenangabe, statt zu schätzen oder zu erfinden; eigene Einschätzungen und allgemeines Wissen kennzeichne als solche. Eine eigene Liste »Quellen« am Ende der Antwort ist nicht nötig. In erstellten Dateien steht die Herkunft neben dem Wert oder in einer Spalte »Quelle«, am Ende ein kurzes Quellenverzeichnis."
+const SOURCES_NOTE = "Arbeiten mit Quellen: Lies zuerst die Stellen selbst, die die Frage braucht, nicht nur Suchtreffer; ins Web nur, wenn der Nutzer es will oder es um öffentliche, aktuelle Fakten geht. Übernimm Zahlen, Daten, Namen und Zitate nur aus den Quellen dieses Chats (Dateien, Wissen, Webseiten, Werkzeugergebnisse) und nenne ihre Herkunft bei jeder Aussage einzeln, direkt dahinter und immer in genau dieser Form: [Quelle: <Datei>, <Stelle>], z. B. »Der Umsatz lag bei 4,35 Mio. Euro [Quelle: quartalsbericht.pdf, S. 2].« oder [Quelle: bericht.docx, Abschnitt Ergebnis]. Bei Webseiten stehen Titel und Adresse statt Datei und Stelle, bei Abfragen das Werkzeug und was abgefragt wurde. Das gilt auch für jeden Aufzählungspunkt; in Tabellen steht die Angabe je Zeile in einer Spalte »Quelle«. Nenne eine Stelle nur, wenn sie im Gelesenen steht. Was du selbst berechnest oder ableitest (Summen, Anteile, Veränderungen, Wochentage), zeige als Rechnung mit den Ausgangswerten, z. B. »(110 − 100) / 100 = 10 %«. Widersprechen sich Quellen oder weicht ein Wert von deiner Rechnung ab, nenne beide Werte mit Herkunft, statt still einen zu wählen. Beantworten die Quellen einen Teil nicht, sage das und wo du gesucht hast, ohne Quellenangabe, statt zu schätzen oder zu erfinden; eigene Einschätzungen und allgemeines Wissen kennzeichne als solche. Eine eigene Liste »Quellen« am Ende der Antwort ist nicht nötig. In erstellten Dateien steht die Herkunft neben dem Wert oder in einer Spalte »Quelle«, am Ende ein kurzes Quellenverzeichnis."
 
 // Abilities the user switches on per chat: told in every chat with the same words (cache-stable – what is
 // on is not said here, the list of skills and tools shows it). Without it the models looked for a way
@@ -7107,11 +7107,12 @@ function belSentences(markdown) {
 }
 
 // ---------- the citation form ----------
-// »[Quelle: quartalsbericht.pdf, S. 2 — "Der Umsatz stieg …"]« right after each statement (operator
-// 2026-12-28, the form of the first Brain Agent; SOURCES_NOTE asks for it). The chat view draws it as a
-// small number (setup/ui/chatmd.js reads the same form; also without »Quelle:« when a file and its words
-// are named, as Canto writes it, and with a link behind it); here the quote is looked up in what was read.
-const BEL_CITE = /[`*_]{0,3}\[(?:Quelle:[ \t]*|(?=[^\[\]\n"„“»]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n"„“»]{0,80}[—–-]\s*["„“»]))((?:[^\[\]\n]|\[\[[A-Z_]+_\d+\]\]|\[[^\[\]\n]{0,40}\]){1,1500})\](?:\(((?:[^()\n]|\([^()\n]*\))*)\))?[`*_]{0,3}/giu
+// »[Quelle: quartalsbericht.pdf, S. 2]« right after each statement (operator 2026-12-28, after the first
+// Brain Agent; SOURCES_NOTE asks for it). The chat view draws it as a small number (setup/ui/chatmd.js
+// reads the same form; also without »Quelle:« when a file is named, as Canto writes it, and with a link
+// behind it). No quote is asked for: that words stand in a source does not say that it backs the
+// statement (operator) – only »Gründlich prüfen« judges that. Here the place is looked for, to show it.
+const BEL_CITE = /[`*_]{0,3}\[(?:Quelle:[ \t]*|(?=[^\[\]\n"„“»]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n"„“»]{0,80}(?:[—–-]\s*["„“»]|\](?!\())))((?:[^\[\]\n]|\[\[[A-Z_]+_\d+\]\]|\[[^\[\]\n]{0,40}\]){1,1500})\](?:\(((?:[^()\n]|\([^()\n]*\))*)\))?[`*_]{0,3}/giu
 const BEL_CITE_TOKEN = /\s*⟦\d+⟧/gu
 const BEL_CITE_FILE_NAME = /^(.*?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?|json|xml|rtf|tiff?|png|jpe?g))(?=$|[\s,;:)])[\s,;:]*(.*)$/iu
 
@@ -7157,7 +7158,16 @@ function belStatements(markdown) {
   if (!list.length) return belSentences(markdown).map((one) => ({ text: one, mit: one, zitate: [] }))
   const out = []
   for (const one of belSentences(text)) {
-    let zitate = [...one.matchAll(/⟦(\d+)⟧/gu)].map((m) => list[+m[1]]).filter(Boolean)
+    // `teil`: the words this citation stands behind (»Alpha 3 Jahre [..], Beta 6 Jahre [..]«)
+    let zitate = [], from = 0, teil = ""
+    for (const m of one.matchAll(/⟦(\d+)⟧/gu)) {
+      const words = one.slice(from, m.index).replace(/⟦\d+⟧/gu, "").replace(/^[\s,;–.]+/u, "").trim()
+      if (/\p{L}{3}|\d/u.test(words)) teil = words
+      from = m.index + m[0].length
+      if (list[+m[1]]) zitate.push({ ...list[+m[1]], teil })
+    }
+    // several sources behind the same words (a row with a value of each): each holds only its share
+    zitate = zitate.map((z) => { const n = zitate.filter((x) => x.teil === z.teil).length; return n > 1 ? { ...z, anteil: 1 / (n + 1) } : z })
     const clean = one.replace(BEL_CITE_TOKEN, "").replace(/(?:\s*–)+\s*(?=\.?$)/u, "").replace(/\s+([.,;:!?])/g, "$1").trim()
     // a table's row »s. o.«: the citation of the row above
     if (!zitate.length && /–\s*(?:s\.\s?o\.|siehe oben)\.*$/iu.test(clean) && out.length) zitate = out[out.length - 1].zitate
@@ -7216,34 +7226,86 @@ function belFindQuote(zitat, source) {
   return null
 }
 
+/** The part of a source a citation names (»S. 2«, »Abschnitt Laufzeit«, »§ 3«): {text, start}, or null. */
+function belNamedPart(ort, text) {
+  const page = /(?:^|\s)(?:S\.|Seiten?|Folie|p\.|page)\s*(\d{1,4})/iu.exec(ort || "")
+  if (page && text.includes("\f")) {
+    const parts = text.split("\f"), n = +page[1]
+    if (n >= 1 && n <= parts.length) return { text: parts[n - 1], start: parts.slice(0, n - 1).join("\f").length + (n > 1 ? 1 : 0) }
+  }
+  const word = String(ort || "").replace(/(?:^|\s)(?:S\.|Seiten?|Zeilen?|Folie)\s*\d[\d–-]*/giu, " ").replace(/^[\s,;]*(?:Abschnitt|Kapitel|Blatt|Punkt|Tabelle)\s+/iu, "").replace(/[„“”"»«]/g, "").replace(/^[\s,;]+|[\s,;]+$/g, "")
+  if (word.length < 3) return null
+  // a heading or the start of a line
+  const at = new RegExp("(?:^|\\n)[ \\t]*(?:\\d{1,7}[ \\t]*[:|→\\t][ \\t]?)?[#*\\s]*(?:[\\d.]+\\s+)?" + word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "iu").exec(text)
+  if (!at) return null
+  return { text: text.slice(at.index, at.index + 1500), start: at.index }
+}
+
 /**
- * One citation held against what the chat read: {name, ort, adresse, text, stand, …place}. stand:
- * »gefunden«, »fehlt« (its source was read, the words are not in it), »ungelesen« (the source was never
- * read), »offen« (cannot be told: read in an earlier round, or no quote given).
+ * The sentence of a source that fits what a citation stands behind: {text, start} – or null when none
+ * clearly does. Shown as »Passende Stelle«, never as a proof. First in the part the citation names.
+ */
+function belFindPlace(teil, ort, source, share = 0.5, address = "") {
+  const facts = belFacts(teil), words = new Set(belWords(teil))
+  const fits = (part) => {
+    const c = belCandidates(teil, [{ id: "q", text: part.text }], 1)[0]
+    if (!c) return null
+    let q = belQuote(teil, part.text, { text: c.raw, start: c.start })
+    if (!q || !q.text) return null
+    // a table: its row that fits best, not the whole of it
+    if (/\|[\s|]*-{3}|\|.*\|.*\|.*\|/.test(q.text)) {
+      let at = 0, best = null, most = 0
+      for (const line of c.raw.split("\n")) {
+        const have = belFacts(line), near = belWords(line)
+        const n = facts.filter((f) => belGuardOne(f, have)).length * 2 + [...words].filter((w) => near.includes(w)).length
+        if (n > most) { most = n; best = { text: belPassageText(line), start: c.start + at } }
+        at += line.length + 1
+      }
+      if (!best) return null
+      q = { start: best.start, text: best.text.replace(/^[\s|]+|[\s|]+$/g, "").replace(/\s*\|[\s|]*/g, " – ") }
+    }
+    const have = belFacts(q.text), same = facts.filter((f) => belGuardOne(f, have)).length
+    const near = belWords(q.text), shared = [...words].filter((w) => near.includes(w)).length
+    // figures: most of them in this one sentence, and a word besides; without figures half the words
+    const good = facts.length ? same >= Math.max(1, facts.length * share) && (shared >= 1 || same >= 2) : shared >= Math.max(2, words.size * 0.5)
+    return good ? { text: q.text.slice(0, 400), start: part.start + q.start } : null
+  }
+  // one page of several in a search's result: from its address on
+  if (address) {
+    const at = source.text.toLowerCase().indexOf(address)
+    if (at >= 0 && (source.text.match(/https?:\/\//g) || []).length > 3) {
+      const rest = source.text.slice(at + address.length), next = /\n#{1,4} \[[^\n]*\]\(https?:|\n[^\n]{0,40}(?:URL|Link|Source|Quelle)?:?\s*<?https?:\/\/[^\s)>\]]+[)>\]]?[ \t]*(?=\n)/i.exec(rest)
+      return fits({ text: rest.slice(0, Math.min(6000, next ? next.index : 6000)), start: at + address.length })
+    }
+  }
+  const named = belNamedPart(ort, source.text)
+  return (named && fits(named)) || fits({ text: source.text, start: 0 })
+}
+const belGuardOne = (a, have) => a.kind === "zeit" ? have.some((b) => b.kind === "zeit" && b.hour === a.hour && b.minute === a.minute)
+  : a.kind === "datum" ? have.some((b) => b.kind === "datum" && belSameDate(a, b)) : have.some((b) => b.kind === "zahl" && belSameNumber(a, b))
+
+/**
+ * One citation held against what the chat read: {name, ort, adresse, stand, text?, …place}. stand:
+ * »gelesen«, »ungelesen« (the source was never read), »offen« (cannot be told: read in an earlier round,
+ * or no file or address named). text: the source's own words that fit, where the app finds them.
  */
 function belCheckCitation(z, sources, known) {
-  const out = { name: z.name, ...(z.ort ? { ort: z.ort } : {}), ...(z.adresse ? { adresse: z.adresse } : {}), text: z.zitat }
+  const out = { name: z.name, ...(z.ort ? { ort: z.ort } : {}), ...(z.adresse ? { adresse: z.adresse } : {}), teil: z.teil || "" }
   const base = (f) => String(f || "").replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/(\.[0-9a-f]{8})?\.md$/, "").replace(/\.[a-z0-9]{1,5}$/, "")
   const isFile = BEL_CITE_FILE_NAME.test(z.name)
   const address = z.adresse.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/+$/, "").toLowerCase()
   const texts = (sources || []).filter((s) => !s.media && typeof s.text === "string" && s.text)
   const named = texts.filter((s) => isFile ? [s.name, s.path, s.origin].some((f) => f && base(f) === base(z.name))
     : address ? [s.name, s.path, s.query, s.text].some((f) => f && String(f).toLowerCase().includes(address)) : false)
-  if (z.zitat) for (const s of [...named, ...texts.filter((x) => !named.includes(x))]) {
-    const hit = belFindQuote(z.zitat, s)
-    if (!hit) continue
-    const where = belPlaceOf(s.text, hit.start)
-    // found, but in another file than the one named: that one is shown
-    return { ...out, stand: "gefunden", ...(hit.art === "fast" ? { fast: true } : {}), ...(isFile && named.length && !named.includes(s) ? { andere: true } : {}),
-      ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...where }
-  }
   if (isFile && !named.length && belCiteStatus("(" + z.name + ")", known) === "ungelesen") return { ...out, stand: "ungelesen" }
   if (address && !named.length && texts.length && !(sources || []).some((s) => s.earlier)) return { ...out, stand: "ungelesen" }
+  for (const s of named) {
+    const quoted = z.zitat ? belFindQuote(z.zitat, s) : null
+    const hit = quoted ? { text: z.zitat, start: quoted.start } : z.teil ? belFindPlace(z.teil, z.ort, s, z.anteil, address) : null
+    if (hit) return { ...out, stand: "gelesen", text: hit.text, ...(s.path ? { path: s.path, ...(s.origin ? { origin: s.origin } : {}) } : {}), ...belPlaceOf(s.text, hit.start) }
+  }
   const at = named.find((s) => s.path)
-  const path = at ? { path: at.path, ...(at.origin ? { origin: at.origin } : {}) } : {}
-  // the words are missing only where the whole source of this round is at hand
-  if (z.zitat && (named.some((s) => !s.earlier) || (!isFile && !address && texts.some((s) => !s.earlier)))) return { ...out, stand: "fehlt", ...path }
-  return { ...out, stand: "offen", ...path }
+  return { ...out, stand: named.length ? "gelesen" : "offen", ...(at ? { path: at.path, ...(at.origin ? { origin: at.origin } : {}) } : {}) }
 }
 
 /** The page, line and heading of a place in a source. */
@@ -7262,11 +7324,8 @@ function belPlaceOf(src, start) {
   return out
 }
 
-/** The statement's status from its citations: a quote not found or a source not read shows, else »zitiert«. */
-function belCitedStatus(checked) {
-  if (checked.some((z) => z.stand === "ungelesen")) return "ungelesen"
-  return checked.some((z) => z.stand === "fehlt") ? "fehlt" : "zitiert"
-}
+/** The statement's status from its citations: a source never read shows, else »zitiert«. */
+const belCitedStatus = (checked) => checked.some((z) => z.stand === "ungelesen") ? "ungelesen" : "zitiert"
 
 // ---------- figures, dates, units ----------
 
@@ -7363,7 +7422,7 @@ function belHelperSessions(stored) {
 /** The reminder at the end of every content a tool brought (file, web, connector): the same words
  *  every time, so the request stays the same for the cache. The rules stand in the system
  *  text as well (SOURCES_NOTE); next to the data the models keep to them more often (Beta 267–271). */
-const BEL_SOURCE_HINT = "\n\n[Brain Agent: Belege jede Aussage hieraus direkt dahinter mit [Quelle: <Datei>, <Stelle> — \"<wörtliches Zitat, 5–25 Wörter>\"], bei Webseiten Titel und Adresse.]"
+const BEL_SOURCE_HINT = "\n\n[Brain Agent: Nenne bei jeder Aussage hieraus direkt dahinter [Quelle: <Datei>, <Stelle>], bei Webseiten [Quelle: <Titel>, <Adresse>].]"
 const belNoHint = (text) => String(text || "").split(BEL_SOURCE_HINT).join("")
 // what the Gremium, the Tiefenrecherche and the Prüfer keep for themselves is no source: read again, the
 // reminder made the model name »gremium.json« under »Quellen« (win-test, Beta 304)
@@ -8054,9 +8113,9 @@ function belFileBlocks(text, file) {
 }
 
 function belCounts(claims) {
-  const c = { belegt: 0, ohne: 0, widerspruch: 0, offen: 0, zitiert: 0, ungelesen: 0, fehlt: 0 }
+  const c = { belegt: 0, ohne: 0, widerspruch: 0, offen: 0, zitiert: 0, ungelesen: 0 }
   for (const one of claims || []) if (c[one.status] !== undefined) c[one.status]++
-  for (const k of ["offen", "zitiert", "ungelesen", "fehlt"]) if (!c[k]) delete c[k]
+  for (const k of ["offen", "zitiert", "ungelesen"]) if (!c[k]) delete c[k]
   return c
 }
 
@@ -8074,7 +8133,6 @@ function belSummary(entry) {
   } else if (entry.art === "zitate") {
     if (c.zitiert) parts.push(c.zitiert + " mit Quelle")
     if (c.ohne) parts.push(c.ohne + " ohne Quellenangabe")
-    if (c.fehlt) parts.push(c.fehlt + " Zitat nicht gefunden")
     if (c.ungelesen) parts.push(c.ungelesen + " Quelle nicht gelesen")
   } else {
     if (c.belegt) parts.push(c.belegt + " belegt")
@@ -8567,9 +8625,7 @@ function createBelege(deps) {
       const claims = items.filter((one) => one.p !== null).map((one) => {
         if (one.zitate) {
           const checked = one.zitate.map((z) => belCheckCitation(z, sources || [], known))
-          const hit = checked.find((z) => z.stand === "gefunden")
-          return { ...belItemBase(one), status: belCitedStatus(checked), zitate: checked, ...(hit ? { quote: { text: hit.text, name: hit.name, ...(hit.path ? { path: hit.path } : {}), ...(hit.origin ? { origin: hit.origin } : {}),
-            ...(hit.page ? { page: hit.page } : {}), ...(hit.sheet ? { sheet: hit.sheet } : {}), ...(hit.line ? { line: hit.line } : {}) } } : {}) }
+          return { ...belItemBase(one), status: belCitedStatus(checked), zitate: checked }
         }
         const s = status(one.text)
         return { ...belItemBase(one), status: s === "ohne" && pool && belFromPool(one.text, pool) ? "zitiert" : s }
@@ -8615,11 +8671,11 @@ function createBelege(deps) {
     if (deps.restore) {
       try {
         const texts = []
-        for (const c of claims) { texts.push(c.text); if (c.quote) texts.push(c.quote.text); if (c.auch) texts.push(c.auch.text); for (const z of c.zitate || []) texts.push(z.text, z.name) }
+        for (const c of claims) { texts.push(c.text); if (c.quote) texts.push(c.quote.text); if (c.auch) texts.push(c.auch.text); for (const z of c.zitate || []) texts.push(z.text || "", z.name, z.teil) }
         const back = texts.length ? await deps.restore(id, texts) : []
         if (Array.isArray(back) && back.length === texts.length) {
           let k = 0
-          for (const c of claims) { c.text = String(back[k++]); if (c.quote) c.quote.text = String(back[k++]); if (c.auch) c.auch.text = String(back[k++]); for (const z of c.zitate || []) { z.text = String(back[k++]); z.name = String(back[k++]) } }
+          for (const c of claims) { c.text = String(back[k++]); if (c.quote) c.quote.text = String(back[k++]); if (c.auch) c.auch.text = String(back[k++]); for (const z of c.zitate || []) { const t = String(back[k++]); if (t) z.text = t; z.name = String(back[k++]); z.teil = String(back[k++]) } }
         }
       } catch {}
     }
@@ -9081,7 +9137,7 @@ function belTaskText({ question, answer, entry, second, files, secondFailed, sou
     if (entry.quellenlos) out.push("Im Chat wurde nichts gelesen: diese Aussagen stammen nicht aus Unterlagen.", "")
     if (!claims.length) out.push("Keine prüfbaren Aussagen gefunden.", "")
     claims.forEach((c, n) => {
-      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.art === "zitate" ? "ohne Quellenangabe" : entry.quellenlos ? "ohne Quelle" : "ohne Beleg", offen: "nicht geprüft", zitiert: "mit Quelle", ungelesen: "Quelle nicht gelesen", fehlt: "Zitat nicht in der Quelle gefunden" }[c.status] || c.status
+      const label = { belegt: "belegt", widerspruch: "WIDERSPRUCH", ohne: entry.art === "zitate" ? "ohne Quellenangabe" : entry.quellenlos ? "ohne Quelle" : "ohne Beleg", offen: "nicht geprüft", zitiert: "mit Quelle", ungelesen: "Quelle nicht gelesen" }[c.status] || c.status
       out.push(`${n + 1}. [${label}] ${c.text}${c.datei ? ` (in ${c.datei}${c.stelle ? ", " + c.stelle : ""})` : ""}`)
       const cite = (q) => `${q.path || q.name || ""}${q.page ? ", S. " + q.page : ""}${q.sheet ? ", Blatt " + q.sheet : ""}${q.line ? ", Zeile " + q.line : ""}${q.kontext ? " (" + q.kontext + ")" : ""}: „${q.text}“`
       if (c.quote) out.push(`   Quelle: ${cite(c.quote)}`)

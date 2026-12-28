@@ -571,9 +571,9 @@ def p_bericht_detail(app, rep, fall, job):
 
 
 def p_recherche(app, rep, fall, job):
-    """recherche-quellen (Beta 266; the citation form since Beta 317, SOURCES_NOTE): the answer quotes its
-    source word for word right after its figures and shows the change as a calculation; the check finds
-    the quotes in the source,
+    """recherche-quellen (Beta 266; the citation form since Beta 317, SOURCES_NOTE): the answer names its
+    source in the one form right after its figures and shows the change as a calculation; the check knows
+    the sources as read and finds a fitting place,
     finds the figures »belegt«, nothing »Widerspruch«, at most one »ohne Beleg«."""
     chat = chat_of(rep, job)
     if not chat:
@@ -585,13 +585,14 @@ def p_recherche(app, rep, fall, job):
     rep.check("Herkunft mit Datei und Stelle", "»quartalsbericht.pdf, S. 2« (oder Abschnitt)", "ja" if cited else runner.mask(text[:160]), bool(cited), component="model")
     calc = re.search(r"\d[\d.,]*\s*[−-]\s*\d[\d.,]*\s*\)?\s*/\s*\d[\d.,]*|=\s*\d[\d.,]*\s*%", text)
     rep.check("Veränderung als Rechnung", "z. B. (4,35 − 3,90) / 3,90 = 11,5 %", "ja" if calc else "nein", bool(calc), component="model")
-    quotes = re.findall(r"\[Quelle:[^\]\n]*[—–-]\s*[\"„“»][^\]\n]+\]", text)
-    rep.check("Zitate in der einheitlichen Form", "mindestens zwei »[Quelle: … — \"…\"]«", "%d" % len(quotes), len(quotes) >= 2, component="model")
+    named = re.findall(r"\[Quelle:\s*[^\]\n]*quartalsbericht\.pdf[^\]\n]*\]", text)
+    rep.check("Quellenangaben in der einheitlichen Form", "mindestens zwei »[Quelle: quartalsbericht.pdf, …]«", "%d" % len(named), len(named) >= 2, component="model")
     e = entry(rep, chat)
     show(rep, e)
     found = [z for a in (e or {}).get("aussagen") or [] for z in a.get("zitate") or []]
-    rep.check("Zitate in der Quelle gefunden", "alle, mindestens zwei", ", ".join(z.get("stand") or "?" for z in found) or "keine",
-              len(found) >= 2 and all(z.get("stand") == "gefunden" for z in found), component="app")
+    rep.check("Quellen als gelesen erkannt", "alle, mindestens zwei", ", ".join(z.get("stand") or "?" for z in found) or "keine",
+              len(found) >= 2 and all(z.get("stand") == "gelesen" for z in found), component="app")
+    rep.check("Passende Stelle gefunden", "mindestens eine", "%d" % len([z for z in found if z.get("text")]), any(z.get("text") for z in found), component="app")
     cited = with_status(e, "zitiert")
     rep.check("Aussagen »mit Quelle«", "mindestens zwei", "%d" % len(cited), len(cited) >= 2, component="model")
     bad = with_status(e, "ungelesen")

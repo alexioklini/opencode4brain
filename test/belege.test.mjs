@@ -1409,7 +1409,7 @@ test("source hint: every content a tool brought ends with the same reminder, onc
   ] }
   lib.belSourceHint(input)
   const value = input.messages[2].content[0].result.value
-  assert.ok(value.startsWith("Umsatz 4,35 Mio.") && value.includes("[Quelle: <Datei>"))
+  assert.ok(value.startsWith("Umsatz 4,35 Mio.") && value.includes("[Quelle: <Datei>, <Stelle>]"))
   lib.belSourceHint(input)
   assert.equal(input.messages[2].content[0].result.value, value)
 })
@@ -1425,7 +1425,7 @@ test("source hint: not at the working files of Gremium, Tiefenrecherche and Prü
     return input.messages[2].content[0].result.value
   }
   for (const own of [".opencode/work/tiefe/gremium.json", "/w/Chats/x/.opencode/work/tiefe/ergebnis.json", "C:\\w\\.opencode\\work\\belege\\befunde-1.json"]) assert.equal(value(own), "Laufzeit 5 Jahre", own)
-  for (const source of ["/w/.opencode/work/ses_abc/vertrag.pdf.md", "/w/tiefe/notiz.md"]) assert.ok(value(source).includes("[Quelle: <Datei>"), source)
+  for (const source of ["/w/.opencode/work/ses_abc/vertrag.pdf.md", "/w/tiefe/notiz.md"]) assert.ok(value(source).includes("[Quelle: <Datei>, <Stelle>]"), source)
 })
 
 test("quick check: figures that stand in what the chat asked or read have their origin – rows, rounded sums, the query's year, database dates (Bank, 22.12.2026)", () => {
@@ -1590,25 +1590,26 @@ test("citation form: taken out of the sentences – before the full stop, on its
   assert.deepEqual(plain(lib.belStatements("Ohne Angabe: 5 Mio. Euro Umsatz.")), [{ text: "Ohne Angabe: 5 Mio. Euro Umsatz.", mit: "Ohne Angabe: 5 Mio. Euro Umsatz.", zitate: [] }])
 })
 
-test("citation check: quotes over line breaks, line numbers, hyphens and marks; left-out words; missing, unread and unknown", () => {
-  const sources = [{ name: "bericht.pdf", path: "/w/bericht.pdf", text: "1: Vorwort\n2: Text\n\f\n3: Der **Umsatz** stieg im Vor-\n4: jahr auf 4,35 Mio. Euro – ein „Rekord“.\n5: Ergebnis | 31,6 | 28,9 |" },
-    { name: "websearch", path: "", text: "https://www.ecb.europa.eu/x.html\nDie Sätze steigen auf 2,75 %." }]
+test("citation check: read, never read or unknown; the fitting place in the source, none when nothing clearly fits", () => {
+  const sources = [{ name: "bericht.pdf", path: "/w/bericht.pdf", text: "1: Vorwort zum Jahr\n\f\n3: Der **Umsatz** stieg im Vorjahr auf 4,35 Mio. Euro.\n\n5: Die Filiale Linz schließt im März.\n\f\n7: Der Umsatz im Ausland lag bei 4,35 Mio. Euro." },
+    { name: "websearch", path: "", text: "## [EZB](https://www.ecb.europa.eu/x.html)\nDie Sätze steigen auf 2,75 %.\n## [Blog](https://blog.at/a)\nEin Kommentar. Die Sätze steigen auf 9,99 %.\nhttps://c.at https://d.at" }]
   const known = [...sources, { path: "/w/alt.pdf" }]
-  const stand = (zitat, name = "bericht.pdf", adresse = "", list = sources) => plain(lib.belCheckCitation({ name, ort: "", adresse, zitat }, list, known))
-  const hit = stand("umsatz stieg im Vorjahr auf 4,35 Mio. Euro - ein \"Rekord\"")
-  assert.deepEqual([hit.stand, hit.page, hit.line, hit.path], ["gefunden", 2, 3, "/w/bericht.pdf"])
-  assert.equal(stand("Der Umsatz … 4,35 Mio. Euro").stand, "gefunden")
-  assert.equal(stand("Ergebnis: 31,6 (Vorjahr 28,9)").fast, true)
-  assert.deepEqual([stand("Ergebnis: 28,9 nach 31,6").stand, stand("Ergebnis 28,9 / 31,6").fast], ["fehlt", true])
-  assert.equal(stand("Der Umsatz stieg auf 5,35 Mio. Euro").stand, "fehlt")
-  assert.equal(stand("Der Umsatz stieg", "fremd.pdf").stand, "gefunden")
-  assert.equal(stand("ganz andere Worte hier", "fremd.pdf").stand, "ungelesen")
-  // read in an earlier round, its text no longer at hand: nothing is claimed
-  assert.equal(stand("ganz andere Worte hier", "alt.pdf").stand, "offen")
-  assert.equal(stand("ganz andere Worte hier", "bericht.pdf", "", [{ ...sources[0], earlier: true }]).stand, "offen")
-  assert.equal(stand("auf 2,75 %", "EZB", "https://www.ecb.europa.eu/x.html").stand, "gefunden")
-  assert.equal(stand("auf 3,75 % ab morgen", "EZB", "https://ecb.europa.eu/x.html").stand, "fehlt")
-  assert.equal(stand("auf 3,75 % ab morgen", "EZB", "https://andere.eu/").stand, "ungelesen")
-  assert.equal(lib.belCitedStatus([{ stand: "gefunden" }, { stand: "fehlt" }]), "fehlt")
+  const check = (teil, name = "bericht.pdf", ort = "", adresse = "", list = sources) => plain(lib.belCheckCitation({ name, ort, adresse, zitat: "", teil }, list, known))
+  const hit = check("Der Umsatz lag bei 4,35 Mio. Euro", "bericht.pdf", "S. 2")
+  assert.deepEqual([hit.stand, hit.page, hit.path], ["gelesen", 2, "/w/bericht.pdf"])
+  assert.match(hit.text, /stieg im Vorjahr auf 4,35/)
+  assert.equal(check("Der Umsatz lag bei 4,35 Mio. Euro", "bericht.pdf", "S. 3").page, 3)
+  assert.match(check("Im März schließt die Filiale Linz").text, /Filiale Linz/)
+  const none = check("Der Gewinn betrug 12 Mio. Euro")
+  assert.deepEqual([none.stand, none.text, none.path], ["gelesen", undefined, "/w/bericht.pdf"])
+  assert.equal(check("x", "fremd.pdf").stand, "ungelesen")
+  assert.equal(check("x", "alt.pdf").stand, "offen")
+  // one page of several in a search's result
+  assert.match(check("Die Sätze steigen auf 2,75 %", "EZB", "", "https://ecb.europa.eu/x.html").text, /2,75/)
+  assert.equal(check("Die Sätze steigen auf 9,99 %", "EZB", "", "https://ecb.europa.eu/x.html").text, undefined)
+  assert.equal(check("x", "EZB", "", "https://andere.eu/").stand, "ungelesen")
+  assert.equal(lib.belCitedStatus([{ stand: "gelesen" }, { stand: "ungelesen" }]), "ungelesen")
   assert.equal(lib.belCitedStatus([{ stand: "offen" }]), "zitiert")
+  const teile = plain(lib.belStatements("Alpha hat 3 Monate [Quelle: a.docx, § 6], Beta 6 Monate [b.docx, § 6] und [b.docx](/w/b.docx) bleibt.")).flatMap((x) => x.zitate.map((z) => [z.name, z.ort, z.teil]))
+  assert.deepEqual(teile, [["a.docx", "§ 6", "Alpha hat 3 Monate"], ["b.docx", "§ 6", "Beta 6 Monate"]])
 })

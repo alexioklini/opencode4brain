@@ -10,13 +10,13 @@ const where = process.env.PLAYWRIGHT_CORE || (fs.existsSync(own) ? own : "")
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 const R = "/Users/x/Akten/richtlinie.md"
 const answer = [
-  'Die Laufzeit beträgt höchstens 20 Jahre [Quelle: richtlinie.md, Abschnitt Laufzeit — "Die Laufzeit gewerblicher Kredite beträgt höchstens 20 Jahre."]. Der Leitzins liegt bei 2,75 % [Quelle: EZB, https://ecb.europa.eu/x.html — "auf 2,75 %"].', "",
-  "| Punkt | Wert | Quelle |", "|---|---|---|", '| Beleihung | 85 % | [Quelle: richtlinie.md — "darf 85 % nicht übersteigen"] |'].join("\n")
-const Z1 = { name: "richtlinie.md", ort: "Abschnitt Laufzeit", text: "Die Laufzeit gewerblicher Kredite beträgt höchstens 20 Jahre.", stand: "gefunden", path: R, line: 5 }
-const entry = { kind: "pruefung", art: "zitate", at: new Date().toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 0, ohne: 0, widerspruch: 0, zitiert: 2, fehlt: 1 }, aussagen: [
+  'Die Laufzeit beträgt höchstens 20 Jahre [Quelle: richtlinie.md, Abschnitt Laufzeit]. Der Leitzins liegt bei 2,75 % [Quelle: EZB, https://ecb.europa.eu/x.html].', "",
+  "| Punkt | Wert | Quelle |", "|---|---|---|", '| Beleihung | 85 % | [Quelle: fremd.docx, § 4] |'].join("\n")
+const Z1 = { name: "richtlinie.md", ort: "Abschnitt Laufzeit", text: "Die Laufzeit gewerblicher Kredite beträgt höchstens 20 Jahre.", stand: "gelesen", path: R, line: 5 }
+const entry = { kind: "pruefung", art: "zitate", at: new Date().toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 0, ohne: 0, widerspruch: 0, zitiert: 2, ungelesen: 1 }, aussagen: [
   { id: "s0", text: "Die Laufzeit beträgt höchstens 20 Jahre.", status: "zitiert", zitate: [Z1] },
-  { id: "s1", text: "Der Leitzins liegt bei 2,75 %.", status: "zitiert", zitate: [{ name: "EZB", adresse: "https://ecb.europa.eu/x.html", text: "auf 2,75 %", stand: "gefunden" }] },
-  { id: "s2", text: "Beleihung – 85 %.", status: "fehlt", zitate: [{ name: "richtlinie.md", text: "darf 85 % nicht übersteigen", stand: "fehlt", path: R }] }] }
+  { id: "s1", text: "Der Leitzins liegt bei 2,75 %.", status: "zitiert", zitate: [{ name: "EZB", adresse: "https://ecb.europa.eu/x.html", stand: "gelesen" }] },
+  { id: "s2", text: "Beleihung – 85 %.", status: "ungelesen", zitate: [{ name: "fremd.docx", ort: "§ 4", stand: "ungelesen" }] }] }
 
 test("citations: numbers counted per answer, the card with the quote and what the check found, the source opened at the words", async (t) => {
   if (!where || !fs.existsSync(CHROME)) return t.skip("no browser")
@@ -34,14 +34,14 @@ test("citations: numbers counted per answer, the card with the quote and what th
     assert.ok(!(await page.textContent(".cv-msg:last-of-type .cv-text")).includes("[Quelle"))
     await page.evaluate(() => { window.said = []; window.addEventListener("message", (e) => window.said.push(e.data)) })
     await page.evaluate((e) => window.postMessage({ brain: "belege", session: "ses_custom", entries: [e] }, "*"), entry)
-    await page.waitForSelector('.cv-cite[data-stand="fehlt"]')
+    await page.waitForSelector('.cv-cite[data-stand="ungelesen"]')
     // the sentences are found and underlined all the same
     assert.equal(await page.$$eval('.cv-bel-u[data-n="0"]', (x) => x.map((e) => e.textContent).join("")), "Die Laufzeit beträgt höchstens 20 Jahre.")
     await page.mouse.move(5, 5)
     await shot(page, "chat")
     await page.click(".cv-cite >> nth=0")
     const card = () => page.$eval(".cv-cite-card", (c) => [...c.children].map((x) => x.textContent))
-    assert.deepEqual(await card(), ["richtlinie.md", "Abschnitt Laufzeit", "„" + Z1.text + "“", "Das Zitat steht so in der Quelle.", "Im Dokument zeigen"])
+    assert.deepEqual(await card(), ["richtlinie.md", "Abschnitt Laufzeit", "Passende Stelle:", Z1.text, "Im Dokument zeigen"])
     await shot(page, "karte")
     await page.click(".cv-cite-go")
     await page.waitForSelector(".vs-over mark.vs-mark")
@@ -50,13 +50,13 @@ test("citations: numbers counted per answer, the card with the quote and what th
     await shot(page, "quelle")
     await page.keyboard.press("Escape")
     await page.waitForFunction(() => !document.querySelector(".vs-over"))
-    // a web page opens through the window; a missing quote says so; Escape closes the card
+    // a web page opens through the window; a source never read says so; Escape closes the card
     await page.click(".cv-cite >> nth=1")
     await page.click(".cv-cite-go")
     await page.waitForFunction(() => window.said.some((x) => x.brain === "link" && x.url === "https://ecb.europa.eu/x.html"))
     await page.focus(".cv-cite >> nth=2")
     await page.keyboard.press("Enter")
-    assert.ok((await card()).includes("Das Zitat wurde in der Quelle nicht gefunden."))
+    assert.ok((await card()).includes("Diese Quelle wurde in diesem Chat nicht gelesen."))
     await shot(page, "fehlt")
     await page.keyboard.press("Escape")
     assert.equal(await page.$(".cv-cite-card"), null)

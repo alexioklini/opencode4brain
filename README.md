@@ -728,9 +728,9 @@ Where the model puts files, told to it with every request, also to a local model
   not checked has two quiet buttons under it (on hover): »Belege prüfen« (plugin method
   `belegeNachholen` {sessionID, messageID}: that round cut from the stored chat and checked) and
   »Gründlich prüfen« (the popover's cost question).
-  **Citations** (since beta 317): every chat is told one form, `[Quelle: <file>, <place> — "<quote>"]` after each
-  statement; the check looks each quote up in what was read (on the device), the chat shows a small number whose card
-  names file, place and quote and opens the file there (docs/plan-belege-pruefen.md, section 23). The skill `recherche` is gone.
+  **Citations** (since beta 317): every chat is told one form, `[Quelle: <file>, <place>]` after each statement; the
+  chat shows a small number whose card names file and place with the fitting sentence and opens the file there. Whether the
+  source backs the statement only »Gründlich prüfen« judges: sources merely named give no green (docs/plan-belege-pruefen.md, 23).
   Its popover: »Geprüft: …« for the chat, the answers (contradictions first) with their findings, quotes
   as file links with page/sheet/line, the files' findings, »Gründlich prüfen« with the cost first,
   links to the Prüfberichte in the chat's folder. **Many findings** (branch `feat/belege-gross`):

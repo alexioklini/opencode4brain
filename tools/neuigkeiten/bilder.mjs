@@ -174,16 +174,16 @@ F += [PageBreak(), Paragraph("2. Ausblick", S["Heading1"])]
 SimpleDocTemplate(sys.argv[1]).build(F)`, pdf, quote])
   const script = fs.readFileSync(at("../../setup/chat_vorschau.go"), "utf8").split("const previewScript = `")[1].split("`\n")[0]
   const seite = JSON.parse(execFileSync(PY, ["-I", "-c", script, ".pdf", pdf, "2", "60", "20", quote, "1"], { maxBuffer: 1e8 }))
-  const text = `Der Umsatz lag im dritten Quartal bei **4,35 Mio. Euro** [Quelle: quartalsbericht.pdf, S. 2 — "${quote}"]. Im Vorjahresquartal waren es 3,90 Mio. Euro [Quelle: quartalsbericht.pdf, S. 2 — "Im Vorjahresquartal waren es 3,90 Mio. Euro."].\n\nDas ist ein Plus von (4,35 − 3,90) / 3,90 = **11,5 %**.`
+  const text = `Der Umsatz lag im dritten Quartal bei **4,35 Mio. Euro** [Quelle: quartalsbericht.pdf, S. 2]. Im Vorjahresquartal waren es 3,90 Mio. Euro [Quelle: quartalsbericht.pdf, S. 2].\n\nDas ist ein Plus von (4,35 − 3,90) / 3,90 = **11,5 %**.`
   const w = await window_({ messages: [said("Wie hat sich der Umsatz entwickelt?"), answered(text)], files: { [dir]: { art: "pdf", inhalt: { art: "pdf", ...seite } } } })
   const page = await b.newPage({ viewport: { width: 780, height: 620 }, deviceScaleFactor: 2 })
   await page.route("**/api/session/*/permission*", (r) => r.fulfill({ json: [] }))
   await page.goto(`http://127.0.0.1:${w.srv.port}/__brain/chat?session=ses_custom`)
   await page.waitForFunction(() => document.querySelectorAll(".cv-cite").length === 2)
-  const zitat = (t) => ({ name: "quartalsbericht.pdf", ort: "S. 2", text: t, stand: "gefunden", path: dir, page: 2 })
+  const zitat = (t) => ({ name: "quartalsbericht.pdf", ort: "S. 2", text: t, stand: "gelesen", path: dir, page: 2 })
   await page.evaluate((e) => window.postMessage({ brain: "belege", session: "ses_custom", entries: [e] }, "*"), { kind: "pruefung", art: "zitate", at: new Date(now).toISOString(), messageID: "msg_2", status: "fertig", counts: { belegt: 0, ohne: 0, widerspruch: 0, zitiert: 3 },
     aussagen: [{ id: "s0", text: "Der Umsatz lag im dritten Quartal bei 4,35 Mio. Euro.", status: "zitiert", zitate: [zitat(quote)] }, { id: "s1", text: "Im Vorjahresquartal waren es 3,90 Mio. Euro.", status: "zitiert", zitate: [zitat("Im Vorjahresquartal waren es 3,90 Mio. Euro.")] }] })
-  await page.waitForSelector(".cv-bel-u")
+  await page.waitForSelector(".cv-bel-mark")
   await page.click(".cv-cite >> nth=0")
   if (open) { await page.click(".cv-cite-go"); await page.waitForSelector(".vs-over img.vs-big") }
   await settle(page)
