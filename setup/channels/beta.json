@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 318,
+  "serial": 319,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-28",
   "setup": {
-    "version": "0.42.29",
+    "version": "0.42.30",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.29-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-darwin-arm64",
-        "sha256": "ce22991fc1967bb969685d698c6fbc8ad0b253ffd45a9014e9ba94fab473832a",
+        "file": "brain-setup-0.42.30-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.30/brain-setup-darwin-arm64",
+        "sha256": "1ba49c1b622f61b07620e7752f3ec6733e8290d69a488af5a891b845ebaf95df",
         "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.29-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-darwin-x64",
-        "sha256": "95310fbe81d294e2f9267a1a12523d5c5835051dcb7deb293144e8983c6ca54b",
+        "file": "brain-setup-0.42.30-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.30/brain-setup-darwin-x64",
+        "sha256": "f1ccbda1b4a2f75915b6cb55ba2ba82f670b6300df6953b40ae6a8dedc66cc31",
         "size": 17204176
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.29-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-cli-windows-x64.zip",
-        "sha256": "15acb1393f087b9fd61c20367d1b6224fa054020ffe2e2034ce983683ac9ef72",
-        "size": 8721437
+        "file": "brain-setup-cli-0.42.30-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.30/brain-setup-cli-windows-x64.zip",
+        "sha256": "1aa44e445be9edb9a5014a8c41896221337ad89213e2df17ce0cf5dcc2d99287",
+        "size": 8723345
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.29-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-cli-windows-arm64.zip",
-        "sha256": "2efa7af7cf218a4d4d07fb019bae9df1fa1baab5c61dcea8268a0bcd213fa76d",
-        "size": 8166807
+        "file": "brain-setup-cli-0.42.30-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.30/brain-setup-cli-windows-arm64.zip",
+        "sha256": "53ef23b010c9d75a5f7bc937fcb02eb5738e8b0395bfa8a3f17ca37717c1993e",
+        "size": 8167047
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.29-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-app-windows-x64.zip",
-        "sha256": "a713b28a59a90c4adfac675fee2b6daedd3a8749bb1ec5a8e85d34c1f5eaf2d4",
-        "size": 8721826
+        "file": "brain-setup-app-0.42.30-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.30/brain-setup-app-windows-x64.zip",
+        "sha256": "1d561e621268b76e76805fa00c91fc1165d5cbc5d0a47f908a5cd615fa6cec08",
+        "size": 8723787
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.29-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.29/brain-setup-app-windows-arm64.zip",
-        "sha256": "ae661ac09abf1b680220ad873afebba75f9268c1e6af6f239cebbe7e238bf323",
-        "size": 8166688
+        "file": "brain-setup-app-0.42.30-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.30/brain-setup-app-windows-arm64.zip",
+        "sha256": "538d6b7d9a7673b81b6608d8ddd6a884738b117052f10df135ab4db6740ebf68",
+        "size": 8167610
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.53",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.54",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.53": {
-        "file": "opencode4brain-0.36.53.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.53/opencode4brain-0.36.53.zip",
-        "sha256": "52aaf632c84f75763030fbc292208f22fc1f549c014195c58d429abec8cac0b5",
-        "size": 1339602
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.54": {
+        "file": "opencode4brain-0.36.54.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.54/opencode4brain-0.36.54.zip",
+        "sha256": "3027bebff39bc32ebdf13cd6dce288a9f0b9c7273af2b9e0a5fbe43fdda7d87b",
+        "size": 1340270
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -589,6 +589,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 319,
+      "datum": "2026-12-28",
+      "titel": "Passende Stellen aus Excel",
+      "punkte": [
+        {
+          "titel": "Excel-Dateien",
+          "text": "Die Karte einer Quelle zeigt nur noch Zeilen, die so in der Datei stehen. Für ausgerechnete Summen zeigt sie keine Stelle."
+        }
+      ]
+    },
     {
       "beta": 318,
       "datum": "2026-12-28",
@@ -1643,17 +1654,6 @@
         {
           "titel": "Ansichten zuverlässiger",
           "text": "Ansichten finden ihr Python jetzt auch, wenn es erst nach der Einrichtung fertig wurde."
-        }
-      ]
-    },
-    {
-      "beta": 275,
-      "datum": "2026-12-22",
-      "titel": "Weniger Rückfragen",
-      "punkte": [
-        {
-          "titel": "Eigene Skills",
-          "text": "Liest das Modell die Anleitung eines installierten Skills, fragt Brain Agent nicht mehr nach, ob sie Anweisungen enthält."
         }
       ]
     }
