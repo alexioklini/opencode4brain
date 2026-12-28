@@ -97,3 +97,11 @@ test("citations: a small number in place of »[Quelle: …]«, safe, in tables a
   assert.ok(!/cv-cite/.test(md.render('[bericht.pdf](/a/bericht.pdf), [plan.xlsx – neu](/a/plan.xlsx), [1] und [x]')))
   assert.match(md.render("Satz [Quel", true), /^<p>Satz<\/p>$/)
 })
+
+test("several sources in one citation: one number each, as the check splits them (src/belege.js)", () => {
+  const names = (t) => [...md.render(t).matchAll(/data-name="([^"]*)" data-ort="([^"]*)" data-adresse="([^"]*)"/g)].map((m) => m.slice(1))
+  assert.deepEqual(names("Er ist hoch [Quelle: Britannica – Berg, https://b.com/x; ebenso GeoSphere, https://g.at/alpen.html]."), [["Britannica – Berg", "", "https://b.com/x"], ["GeoSphere", "", "https://g.at/alpen.html"]])
+  assert.deepEqual(names("x [Quelle: A, https://a.at/x, B, https://b.at/y]"), [["A", "", "https://a.at/x"], ["B", "", "https://b.at/y"]])
+  assert.deepEqual(names("x [Quelle: a.pdf, S. 2; b.docx, § 3]"), [["a.pdf", "S. 2", ""], ["b.docx", "§ 3", ""]])
+  assert.deepEqual(names("x [Quelle: a.pdf, S. 2; S. 4]"), [["a.pdf", "S. 2; S. 4", ""]])
+})

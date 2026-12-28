@@ -504,7 +504,7 @@
     if (!citeCard) return;
     var from = citeCard._from;
     citeCard.remove(); citeCard = null;
-    if (from) from.removeAttribute('aria-expanded');
+    if (from) { from.removeAttribute('aria-expanded'); if (from._title) from.title = from._title; }
     if (back && from && from.isConnected) from.focus();
   }
   function citeOpen(btn) {
@@ -539,6 +539,7 @@
     document.body.appendChild(card);
     citeCard = card;
     btn.setAttribute('aria-expanded', 'true');
+    if (btn.title) { btn._title = btn.title; btn.removeAttribute('title'); }   // the hint lay over the card's first line
     var r = btn.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
     card.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + 'px';
     card.style.top = (r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';

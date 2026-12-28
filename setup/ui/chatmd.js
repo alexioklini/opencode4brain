@@ -92,6 +92,16 @@
     var f = address ? null : CITE_FILE.exec(head);
     return { name: (f ? f[1] : head).replace(/^[`"„»]+|[`"“«]+$/g, ''), ort: f ? f[2].replace(/^[\s–—-]+/, '') : '', adresse: address, zitat: quote };
   }
+  // several sources in one citation: one number each (belCitationSplit in src/belege.js)
+  function citeSplit(all, link) {
+    if (link || /["„“”»«]/.test(all)) return [all];
+    var own = function (t) { return /https?:\/\//i.test(t) || CITE_FILE.test(t.trim()); }, out = [];
+    all.replace(/(https?:\/\/[^\s<>;]+?)[,;]?\s+(?:(?:und|sowie)\s+)?(?=[^\n]*https?:\/\/)/gi, '$1; ').split(/;\s+/).forEach(function (part) {
+      if (out.length && !(own(part) && own(out[out.length - 1]))) out[out.length - 1] += '; ' + part;
+      else out.push(out.length ? part.replace(/^\s*(?:ebenso|sowie|und|auch|siehe auch|vgl\.)\s+(?:Quelle:\s*)?|^\s*Quelle:\s*/i, '') : part);
+    });
+    return out;
+  }
   function citations(text, live) {
     var list = [], last = null, out = [], fence = '', keep = [];
     text.split('\n').forEach(function (line) {
@@ -99,7 +109,7 @@
       if (fence) { if (line.trim().indexOf(fence) === 0) fence = ''; keep.push(true); out.push(line); return; }
       if (m) { fence = m[1]; keep.push(true); out.push(line); return; }
       keep.push(false);
-      if (line.indexOf('[') >= 0) line = line.replace(CITE, function (_, body, link) {
+      if (line.indexOf('[') >= 0) line = line.replace(CITE, function (_, all, link) { return citeSplit(all, link).map(function (body) {
         var c = citation(body);
         if (!c.adresse && /^https?:/i.test(link || '')) c.adresse = link.trim();
         var same = /^(?:ebd\.?|ebenda|a\.\s?a\.\s?o\.?)(?=$|[\s,;:])[\s,;:]*/i;
@@ -107,7 +117,7 @@
         last = c;
         list.push(c);
         return '\ue000' + (list.length - 1) + '\ue001';
-      });
+      }).join(''); });
       out.push(line);
     });
     if (live && !fence && out.length) out[out.length - 1] = out[out.length - 1].replace(/\s*[`*_]{0,3}\[(?:Q(?:u(?:e(?:l(?:l(?:e(?::[^\n]*)?)?)?)?)?)?|[^\[\]\n]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n]{0,80}[—–]\s*["„“»][^\]\n]*)$/i, '');

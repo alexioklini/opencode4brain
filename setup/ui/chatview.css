@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; }
 .cv-copy:hover { background: var(--brand-soft); color: var(--text); }
 .cv-code pre { margin: 0; padding: 10px 12px; overflow-x: auto; }
 .cv-code pre code { background: none; padding: 0; white-space: pre; }
-.cv-table { overflow-x: auto; }
+.cv-table { overflow-x: auto; overflow-wrap: break-word; } /* a word stays whole, a wide table scrolls */
 .cv-table table { border-collapse: collapse; font-size: 14px; }
 .cv-table th, .cv-table td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
 .cv-table th { background: var(--soft); font-weight: 600; }

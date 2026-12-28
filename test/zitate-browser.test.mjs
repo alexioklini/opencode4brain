@@ -40,6 +40,8 @@ test("citations: numbers counted per answer, the card with the quote and what th
     await page.mouse.move(5, 5)
     await shot(page, "chat")
     await page.click(".cv-cite >> nth=0")
+    // the hint of the number is gone while its card is open, and back afterwards
+    assert.equal(await page.getAttribute(".cv-cite >> nth=0", "title"), null)
     const card = () => page.$eval(".cv-cite-card", (c) => [...c.children].map((x) => x.textContent))
     assert.deepEqual(await card(), ["richtlinie.md", "Abschnitt Laufzeit", "Passende Stelle:", Z1.text, "Im Dokument zeigen"])
     await shot(page, "karte")
@@ -67,6 +69,13 @@ test("citations: numbers counted per answer, the card with the quote and what th
       const d = new DataTransfer(); document.dispatchEvent(new ClipboardEvent("copy", { clipboardData: d, bubbles: true, cancelable: true })); return d.getData("text/plain")
     })
     assert.equal(copied.trim(), "Die Laufzeit beträgt höchstens 20 Jahre (richtlinie.md, Abschnitt Laufzeit). Der Leitzins liegt bei 2,75 % (EZB, https://ecb.europa.eu/x.html).")
+    assert.equal(await page.getAttribute(".cv-cite >> nth=0", "title"), "richtlinie.md, Abschnitt Laufzeit")
+    // a narrow table breaks between words, never inside one
+    const whole = await page.$eval(".cv-table table", (t) => {
+      t.parentNode.style.width = "120px"
+      const r = document.createRange(); r.selectNodeContents(t.tBodies[0].rows[0].cells[0]); return [r.getClientRects().length, t.parentNode.scrollWidth > 120]
+    })
+    assert.deepEqual(whole, [1, true])
     assert.deepEqual(errors, [])
   } finally {
     srv.close()

@@ -312,6 +312,25 @@
   ],
   "eintraege": [
     {
+      "beta": 318,
+      "datum": "2026-12-28",
+      "titel": "Quellen zuverlässiger erkannt",
+      "punkte": [
+        {
+          "titel": "Quellen im Chat",
+          "text": "Die Meldung »Quelle nicht gelesen« erscheint nicht mehr bei Excel-Dateien und Webseiten, die der Chat gelesen hat."
+        },
+        {
+          "titel": "Mehrere Quellen",
+          "text": "Nennt eine Aussage zwei Quellen, bekommt jede ihre eigene Nummer."
+        },
+        {
+          "titel": "Excel und Tabellen",
+          "text": "Bei Excel-Dateien zeigt die Karte häufiger die passende Zeile. In schmalen Tabellen bleiben Wörter ganz."
+        }
+      ]
+    },
+    {
       "beta": 317,
       "datum": "2026-12-28",
       "titel": "Quellen direkt an der Aussage",

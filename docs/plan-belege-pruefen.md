@@ -661,3 +661,12 @@ einheitliche Form wie in einem wissenschaftlichen Text, nach dem Vorbild des ers
 gleichen Kosten wie bisher (0,23 ct je Antwort; mit Zitat 0,35 ct). Fakten unverändert vollständig.
 Rhapsody bisher 35 %, kurze Form **76 %** (0,60 statt 0,61 ct). Canto bisher 5 %, mit Zitat 34 %, kurze Form **43 %** (Tabellen vollständig,
 Vertragsvergleich nur 14 %; ein Lauf mit Excel endete am Zeitlimit ohne Antwort). Alle gesuchten Fakten waren bei beiden enthalten.
+
+**Nachbesserung (Beta 318, Befunde der Gegenproben auf beiden VMs):**
+- Eine Datei gilt als gelesen, wenn ein lesender Befehl sie nennt und etwas ausgibt, auch im Skript in Anführungszeichen
+  (`python -c "… load_workbook('plan.xlsx')"`) oder in einem Skript, das der Chat vorher schrieb (`belCommandDocs`, `belChatFiles`). Auflisten,
+  Verschieben und Fehlausgaben zählen nicht. Die Karte öffnet sie über `deps.place`.
+- Mehrere Quellen in einer Klammer werden getrennt (`belCitationSplit`, gleich in `chatmd.js`), jede bekommt eine Nummer. Eine Webadresse, die auf
+  `.html` endet, ist keine Datei.
+- Tabellen: Die passende Zeile zählt auch mit dem Maßstab aus der Kopfzeile (»1.200 Tsd. €« – 1200) und mit Anteilen (»48 %« – 0,48).
+- Nachgerechnet an 41 aufgezeichneten Antworten mit 551 Quellenangaben: zwei Meldungen »nicht gelesen«, beide berechtigt (falsch abgeschriebene Adresse).

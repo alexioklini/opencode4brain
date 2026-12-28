@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belStatements, belCheckCitation, belCitedStatus, belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belChatFiles, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n" + read("belege.js") + "\n({ belCommandDocs, belCitations, belShellSources, belStatements, belCheckCitation, belCitedStatus, belSentences, belFacts, belPrueferModel, belRoundSources, belTaskText, belCitation, belCiteStatus, belGuard, belCandidates, belQuote, belVerdict, belSummary, belAnswer, belWritten, belObviousClaim, belSimilar, belFactCandidate, belEarlier, belFindAnswer, belPrueferCommandOk, belInstallAgent, belTaskLine, belYearNote, belNamed, belNamedParts, belVerbatim, belPageBreaks, belHelperOrigin, belFileBlocks, belCounts, belVorpruefung, belSkillUsed, belChatFiles, belStoredRequest, belSourceHint, belFactPool, belFromPool, createBelege, createBelegelog })",
   { Promise, process, setTimeout, clearTimeout, AbortController, URL, Map, Set })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 
@@ -1612,4 +1612,64 @@ test("citation check: read, never read or unknown; the fitting place in the sour
   assert.equal(lib.belCitedStatus([{ stand: "offen" }]), "zitiert")
   const teile = plain(lib.belStatements("Alpha hat 3 Monate [Quelle: a.docx, § 6], Beta 6 Monate [b.docx, § 6] und [b.docx](/w/b.docx) bleibt.")).flatMap((x) => x.zitate.map((z) => [z.name, z.ort, z.teil]))
   assert.deepEqual(teile, [["a.docx", "§ 6", "Alpha hat 3 Monate"], ["b.docx", "§ 6", "Beta 6 Monate"]])
+})
+
+test("Beta 317: a file read by a script in quotes counts as read; a short table it printed is a source", () => {
+  const command = `"C:/x/python.exe" -c "import openpyxl; wb=openpyxl.load_workbook('planung.xlsx'); [print(r) for r in wb.active.values]"`
+  assert.deepEqual(plain(lib.belCommandDocs(command)), ["planung.xlsx"])
+  assert.deepEqual(plain(lib.belCommandDocs('python doc2md.py "Bericht 2026.pdf" b.docx')), ["Bericht 2026.pdf", "b.docx"])
+  const call = (command, output, status = "completed") => ({ type: "assistant", content: [{ type: "tool", name: "shell", state: { status, input: { command }, output } }] })
+  const files = (...list) => plain(lib.belChatFiles(list))
+  assert.deepEqual(files(call(command, "('Personal', 1200)")), ["planung.xlsx"])
+  assert.deepEqual(files(call(command, "Traceback (most recent call last): …")), [])
+  assert.deepEqual(files(call(command, "")), [])
+  assert.deepEqual(files(call("ls -la planung.xlsx", "-rw-r--r-- planung.xlsx")), [])
+  assert.deepEqual(files(call("mv planung.xlsx alt.xlsx", "ok")), [])
+  const write = { type: "assistant", content: [{ type: "tool", name: "write", state: { status: "completed", input: { filePath: "/w/lies.py", content: "wb = load_workbook('planung.xlsx')" } } }] }
+  assert.deepEqual(files(write, call("python3 lies.py", "Personal 1200")), ["/w/lies.py", "planung.xlsx"])
+  const shell = (command, value) => plain(lib.belShellSources([{ role: "assistant", content: [{ type: "tool-call", id: "a", name: "shell", input: { command } }] }, { role: "tool", content: [{ type: "tool-result", id: "a", name: "shell", result: { type: "text", value } }] }], -1)).map((x) => x.name)
+  assert.deepEqual(shell(command, "('Personal', 1200)\n('Reisen', 150)"), ["planung.xlsx"])
+  assert.deepEqual(shell("python -c \"d=Document(); d.save('neu.docx'); print('Gespeichert, fertig')\"", "Gespeichert, fertig: neu.docx"), [])
+})
+
+test("Beta 317: several sources in one citation are one each; an address ending in .html is no file", () => {
+  const list = (t) => plain(lib.belCitations(t).list).map((z) => [z.name, z.ort, z.adresse])
+  const two = "Er ist 3.798 m hoch [Quelle: Britannica – Grossglockner, https://www.britannica.com/place/Grossglockner; ebenso GeoSphere – Rocky Austria, https://rocky-austria.at/zentrale-ostalpen.html]."
+  assert.deepEqual(list(two), [["Britannica – Grossglockner", "", "https://www.britannica.com/place/Grossglockner"], ["GeoSphere – Rocky Austria", "", "https://rocky-austria.at/zentrale-ostalpen.html"]])
+  assert.deepEqual(list("x [Quelle: A, https://a.at/x, B, https://b.at/y]"), [["A", "", "https://a.at/x"], ["B", "", "https://b.at/y"]])
+  assert.deepEqual(list("x [Quelle: a.pdf, S. 2; b.docx, § 3]"), [["a.pdf", "S. 2", ""], ["b.docx", "§ 3", ""]])
+  assert.deepEqual(list("x [Quelle: a.pdf, S. 2; S. 4]"), [["a.pdf", "S. 2; S. 4", ""]])
+  assert.deepEqual(list("x [Quelle: a.pdf, S. 2 — \"eins; zwei b.pdf\"]").length, 1)
+  const sources = [{ name: "websearch", path: "", text: "## [Grossglockner](https://www.britannica.com/place/Grossglockner)\n3.798 m\n## [Rocky](https://rocky-austria.at/zentrale-ostalpen.html)\nBerge" }]
+  const one = lib.belStatements(two)[0]
+  assert.deepEqual(plain(one.zitate.map((z) => lib.belCheckCitation(z, sources, sources).stand)), ["gelesen", "gelesen"])
+  assert.equal(lib.belCheckCitation({ name: "Fremd, https://x.at/a.html", ort: "", adresse: "https://fremd.at/a.html#oben", zitat: "", teil: "x" }, sources, sources).stand, "ungelesen")
+})
+
+test("Beta 317: the fitting row of a sheet, with the scale of its header and a share as percent", () => {
+  const sheet = (text) => [{ name: "planung.xlsx", path: "/w/.opencode/files/planung.1a2b3c4d.md", text }]
+  const table = "## Plan\n\n| Kostenart | Betrag (Tsd. €) | Anteil |\n|---|---|---|\n| Personal | 1200 | 0.48 |\n| Reisen | 150 | 0.06 |"
+  const find = (teil, ort = "", text = table) => lib.belCheckCitation({ name: "planung.xlsx", ort, adresse: "", zitat: "", teil }, sheet(text), sheet(text)).text
+  assert.equal(find("Für Personal sind 1.200 Tsd. € geplant", "Zeile „Personal“"), "Personal – 1200 – 0.48")
+  assert.equal(find("Reisen kosten 150 Tsd. €"), "Reisen – 150 – 0.06")
+  assert.equal(find("Personal macht 48 % aus"), "Personal – 1200 – 0.48")
+  assert.match(find("Personal: 1.200 Tsd. €", "", "Kosten in Tsd. €\n('Personal', 1200)\n('Reisen', 150)"), /Personal/)
+  assert.equal(find("Für Miete sind 900 Tsd. € geplant"), undefined)
+})
+
+test("Beta 317: a workbook read by a script is »gelesen«, its place found, and the card can open it (win-test)", async () => {
+  const command = `"C:/x/python.exe" -c "import openpyxl; wb=openpyxl.load_workbook('planung.xlsx'); [print(r) for r in wb.active.values]"`
+  const output = "('Kostenart', 'Betrag (Tsd. €)', 'Anteil')\n('Personal', 1200, 0.48)\n('Reisen', 150, 0.06)"
+  const text = "Für Personal sind 1.200 Tsd. € geplant [Quelle: planung.xlsx, Zeile „Personal“]."
+  const stored = [{ type: "user", id: "u1", content: [{ type: "text", text: "Beträge?" }] },
+    { type: "assistant", id: "a1", content: [{ type: "tool", name: "shell", callID: "c1", state: { status: "completed", input: { command }, output } }] },
+    { type: "assistant", id: "msg_1", content: [{ type: "text", text }] }]
+  const { belege, logged } = setup({ answer: text, extra: { mode: "zitate", messages: async () => stored, place: async (_, f) => "/w/" + f } })
+  await belege.remember({ sessionID: "ses_1", messages: [{ role: "user", id: "u1", content: [{ type: "text", text: "Beträge?" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "shell", input: { command } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "shell", result: { type: "text", value: output } }] }] })
+  await belege.finished("ses_1")
+  const one = logged[0][1].aussagen[0], z = one.zitate[0]
+  assert.deepEqual([one.status, z.stand, z.path], ["zitiert", "gelesen", "/w/planung.xlsx"])
+  assert.match(z.text, /Personal.*1200/)
 })

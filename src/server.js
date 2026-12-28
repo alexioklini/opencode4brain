@@ -725,6 +725,10 @@ const plugin = {
         })
       }),
       size: (file) => fs.statSync(file).size,
+      place: async (sessionID, file) => {
+        const full = path.resolve((await chatDirectory(sessionID)) || process.cwd(), String(file).replace(/^~(?=[\\/]|$)/, os.homedir()))
+        try { return fs.lstatSync(full).isFile() ? full : "" } catch { return "" }
+      },
       // a PDF the model got as a file (opencode's read gives the tool result only »PDF read
       // successfully«): its text on the device, with doc2md.py of the office skill (the same text
       // version the skill makes, pages split by form feeds); remembered per file and change time
