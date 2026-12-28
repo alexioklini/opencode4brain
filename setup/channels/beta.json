@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 320,
+  "serial": 321,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-28",
   "setup": {
-    "version": "0.42.31",
+    "version": "0.42.32",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.31-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.31/brain-setup-darwin-arm64",
-        "sha256": "fa259005276ae93d01c8fb328105b5f73b431741a1d0d78838c7806568a01874",
+        "file": "brain-setup-0.42.32-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-darwin-arm64",
+        "sha256": "26a55ee8f4c629d1d2c2ed3a313719e13fa6425e8fbe1c67082e4b5dd7eb9537",
         "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.31-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.31/brain-setup-darwin-x64",
-        "sha256": "67f11bdee6fcefcd063e60f42085e2e827bb0fbb817a0a81e825497755b83767",
+        "file": "brain-setup-0.42.32-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-darwin-x64",
+        "sha256": "362e6bb94767c2e50c067104e16b19cffda513fc7ad11f8ad6c1d40aaeb725e6",
         "size": 17208304
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.31-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.31/brain-setup-cli-windows-x64.zip",
-        "sha256": "cddaf5d54d7ea9dfda28b256a5215ed4e72de135cbed2f64dff5e9867859f3c3",
-        "size": 8725979
+        "file": "brain-setup-cli-0.42.32-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-cli-windows-x64.zip",
+        "sha256": "0c26d0c8735f043e81d8a69bfeadc551aa2037a6f6992fb2fc76bcc636a1ddb3",
+        "size": 8725527
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.31-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.31/brain-setup-cli-windows-arm64.zip",
-        "sha256": "eaf7a85eabf07503855e17e71e7ed570cde4f1dfae3fd248c454e0a80b5b9780",
-        "size": 8169676
+        "file": "brain-setup-cli-0.42.32-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-cli-windows-arm64.zip",
+        "sha256": "3a553f627b9bd9a786c9dfd9f8c3ce8d7f9470cc10c2b6c1cb8bf3be372c7f70",
+        "size": 8169915
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.31-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.31/brain-setup-app-windows-x64.zip",
-        "sha256": "adf7ab56888e8c5e5750faaf4e2fe6f62a10275d18d4ed3652ef2b2337f20e48",
-        "size": 8725959
+        "file": "brain-setup-app-0.42.32-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-app-windows-x64.zip",
+        "sha256": "527179107283ff0dd0aa880f90333bc56be17981e54ebab3d78c769db0dfe26c",
+        "size": 8725651
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.31-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.31/brain-setup-app-windows-arm64.zip",
-        "sha256": "4ef0349c89dd68b514631edb9e9f1a68e1e4f96799f592c2be6b58cff8c7ebfb",
-        "size": 8169404
+        "file": "brain-setup-app-0.42.32-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.32/brain-setup-app-windows-arm64.zip",
+        "sha256": "785eca6e535be72232ee82c2e03d5006cb47c43ba5eb6dc985e128c99bc5899a",
+        "size": 8169930
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.55",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.56",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.55": {
-        "file": "opencode4brain-0.36.55.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.55/opencode4brain-0.36.55.zip",
-        "sha256": "d15da56f3b68316f89d4c3213a0452806e1d0e8b502d05ed6ac7dc366e167c7f",
-        "size": 1340653
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.56": {
+        "file": "opencode4brain-0.36.56.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.56/opencode4brain-0.36.56.zip",
+        "sha256": "ffccee05df340bd2c7c949835f81f801cf07619d0ecad47e48d6ed52890c7e65",
+        "size": 1341217
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -589,6 +589,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 321,
+      "datum": "2026-12-28",
+      "titel": "Lesen ohne Störung",
+      "punkte": [
+        {
+          "titel": "Klick in den Text",
+          "text": "Klickst du in den Text einer Antwort, öffnet sich »Belege« nicht mehr ungewollt. Die Quelle zeigt dir die kleine Nummer."
+        },
+        {
+          "titel": "Lange Absätze",
+          "text": "Die Karte einer Quelle zeigt bei langen Absätzen den Teil, in dem die gesuchte Zahl steht."
+        }
+      ]
+    },
     {
       "beta": 320,
       "datum": "2026-12-28",
@@ -1627,21 +1642,6 @@
         {
           "titel": "Weniger Speicherplatz",
           "text": "Alte Downloads früherer Versionen werden aufgeräumt; die vorige Version bleibt als Rückfall."
-        }
-      ]
-    },
-    {
-      "beta": 277,
-      "datum": "2026-12-22",
-      "titel": "Ruhigere Chats",
-      "punkte": [
-        {
-          "titel": "Kein Flackern",
-          "text": "Nach dem Ende eines Chats bleiben Ansichten ruhig stehen, statt alle paar Sekunden neu zu laden."
-        },
-        {
-          "titel": "Zweiter Chat derselben Minute",
-          "text": "Chats, die in derselben Minute begonnen wurden, dürfen ihren eigenen Ordner wieder voll nutzen, etwa zum Prüfen einer Ansicht."
         }
       ]
     }
