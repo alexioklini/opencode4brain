@@ -272,11 +272,14 @@ function belCitationParts(body) {
   return { name: (file ? file[1] : head).replace(/^[`"„»]+|[`"“«]+$/g, ""), ort: file ? file[2].replace(/^[\s–—-]+/, "") : "", adresse, zitat }
 }
 
+// what the app itself told the model is no source (»[Quelle: Systemhinweis zu den Ordnerfreigaben]«, win-test Beta 319)
+const BEL_OWN_WORDS = /^(?:System(?:hinweis|text|nachricht|prompt|anweisung)|Hinweis (?:von|des) Brain[ -]Agent|Brain[ -]Agent$)/iu
 /** The citations of an answer taken out: {text (⟦n⟧ in their place, before the sentence's full stop), list}. */
 function belCitations(markdown) {
   const list = []
   let text = String(markdown || "").replace(/\r\n?/g, "\n").replace(BEL_CITE, (_, all, link) => belCitationSplit(all, link).map((body) => {
     const one = belCitationParts(body)
+    if (BEL_OWN_WORDS.test(one.name)) return ""
     if (!one.adresse && /^https?:/i.test(link || "")) one.adresse = link.trim()
     // »ebd.«: the source named before
     if (/^(?:ebd|ebenda|a\.\s?a\.\s?o)\b/iu.test(one.name) && list.length) {

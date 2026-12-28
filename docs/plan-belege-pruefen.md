@@ -677,3 +677,9 @@ Vertragsvergleich nur 14 %; ein Lauf mit Excel endete am Zeitlimit ohne Antwort)
 Zeile (`belAnalysisRows`); Summen, Gruppen und Programmmeldungen nie. Lieber keine Stelle als eine, die nicht in der Datei steht. Nennt das Modell die
 Textfassung, zeigt die Karte den Namen des Originals (`wie` hält den geschriebenen Namen). Die Nummern haben keinen `title` mehr (macOS zeigte ihn über
 der Karte), nur `aria-label`.
+
+**Beta 320:** Das Popover »Belege« gruppiert nach der zitierten Quelle und nennt Seite oder Stelle, weitere Quellen stehen als »auch: …«; Aussagen, deren
+Werte im Gelesenen stehen, ohne dass eine Quelle genannt ist, stehen unter »Aus den gelesenen Unterlagen« (vorher »Ohne Quelle« neben »mit Quelle«). »Als
+Tabelle speichern« füllt Quelle, Fundstelle und Status ebenso. Der Prüfbericht als Quelle ist nie »nicht gelesen«. Aus Webseiten zeigt die Karte Text ohne
+Markdown (`belWebText`). Nennt das Modell einen Hinweis der App als Quelle (»Systemhinweis …«), fällt die Angabe weg. Fettdruck gilt auch über Links,
+Code und Nummern hinweg (`chatmd.js`).

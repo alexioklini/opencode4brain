@@ -312,6 +312,25 @@
   ],
   "eintraege": [
     {
+      "beta": 320,
+      "datum": "2026-12-28",
+      "titel": "Belege nennen ihre Quelle",
+      "punkte": [
+        {
+          "titel": "Belege",
+          "text": "Unter »Belege« stehen die Aussagen jetzt bei der Datei oder Webseite, aus der sie kommen, mit Seite oder Stelle."
+        },
+        {
+          "titel": "Als Tabelle speichern",
+          "text": "Die gespeicherte Tabelle nennt zu jeder Aussage die Quelle und die Fundstelle."
+        },
+        {
+          "titel": "Fette Links",
+          "text": "Um fett geschriebene Links stehen keine Sternchen mehr."
+        }
+      ]
+    },
+    {
       "beta": 319,
       "datum": "2026-12-28",
       "titel": "Passende Stellen aus Excel",

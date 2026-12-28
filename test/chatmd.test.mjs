@@ -105,3 +105,13 @@ test("several sources in one citation: one number each, as the check splits them
   assert.deepEqual(names("x [Quelle: a.pdf, S. 2; b.docx, § 3]"), [["a.pdf", "S. 2", ""], ["b.docx", "§ 3", ""]])
   assert.deepEqual(names("x [Quelle: a.pdf, S. 2; S. 4]"), [["a.pdf", "S. 2; S. 4", ""]])
 })
+
+test("Beta 319: a bold address keeps its marks out of the link; the app's own hints are no source", () => {
+  assert.match(md.render("Die Seite **https://wpbsvr09/** ist gesperrt."), /<strong><a [^>]*data-href="https:\/\/wpbsvr09\/"[^>]*>https:\/\/wpbsvr09\/<\/a><\/strong> ist/)
+  assert.match(md.render("**[Name](https://a.at)** und **`code`**"), /^<p><strong><a [^>]*>Name<\/a><\/strong> und <strong><code>code<\/code><\/strong><\/p>$/)
+  assert.match(md.render("**Satz [Quelle: b.pdf, S. 2]** Rest"), /^<p><strong>Satz<span [^>]*data-name="b\.pdf"[^>]*><\/span><\/strong> Rest<\/p>$/)
+  assert.match(md.render("Satz **[Quelle: b.pdf, S. 2]** Rest"), /^<p>Satz<span [^>]*><\/span> Rest<\/p>$/)
+  assert.match(md.render("https://a.at/**/glob"), /data-href="https:\/\/a\.at\/\*\*\/glob"/)
+  assert.equal(md.render("Der Ordner ist nicht mehr freigegeben [Quelle: Systemhinweis zu den Ordnerfreigaben]."), "<p>Der Ordner ist nicht mehr freigegeben.</p>")
+  assert.match(md.render("Laut Handbuch [Quelle: Systemhandbuch.pdf, S. 2]."), /data-name="Systemhandbuch\.pdf"/)
+})

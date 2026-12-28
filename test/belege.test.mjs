@@ -1729,3 +1729,8 @@ test("Beta 319: the report as a source is never »not read«; a web page's place
   const url = "https://de.wikipedia.org/wiki/Donau", web = [{ name: "webfetch", path: "", query: url, text: "# Donau\n\nDie **Donau** ist mit 2857 km der zweitlängste [Fluss](https://de.wikipedia.org/wiki/Fluss_(Gew%C3%A4sser)) *Europas*.<sup>[[1]](#a)</sup>" }]
   assert.equal(lib.belCheckCitation({ name: "Donau", ort: "", adresse: url, zitat: "", teil: "Die Donau ist 2857 km lang" }, web, web).text.replace(/^# Donau\s*/, ""), "Die Donau ist mit 2857 km der zweitlängste Fluss Europas.")
 })
+
+test("Beta 319: a hint of the app named as a source is none", () => {
+  const got = plain(lib.belStatements("Der Ordner Akten ist nicht mehr freigegeben [Quelle: Systemhinweis zu den Ordnerfreigaben]. Der Umsatz lag bei 4 Mio. Euro [Quelle: a.pdf, S. 1]."))
+  assert.deepEqual(got.map((x) => [x.text, x.zitate.map((z) => z.name)]), [["Der Ordner Akten ist nicht mehr freigegeben.", []], ["Der Umsatz lag bei 4 Mio. Euro.", ["a.pdf"]]])
+})

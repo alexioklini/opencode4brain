@@ -18,9 +18,14 @@
   }
 
   // ---- inline ------------------------------------------------------------------------------
-  // Code spans first (nothing inside them is markup), then links, then emphasis on what is left.
+  // Code spans first (nothing inside them is markup), then links; both are held out (\ue002n\ue003) while
+  // emphasis goes over the whole, so that »**[Name](…)**« and »**https://…**« are bold (Beta 319: the marks stayed).
   function inline(text) {
-    var out = '', i = 0, n = text.length;
+    var hold = [], put = function (html) { hold.push(html); return '\ue002' + (hold.length - 1) + '\ue003'; };
+    return emphasis(pieces(text, put)).replace(/\ue002(\d+)\ue003/g, function (_, k) { return hold[+k]; });
+  }
+  function pieces(text, put) {
+    var out = '', i = 0, n = text.length, spans = function (t) { return links(t, put); };
     while (i < n) {
       var tick = text.indexOf('`', i);
       if (tick < 0) { out += spans(text.slice(i)); break; }
@@ -32,7 +37,7 @@
       out += spans(text.slice(i, tick));
       var code = text.slice(tick + run, end);
       if (code.length > 1 && code.charAt(0) === ' ' && code.charAt(code.length - 1) === ' ') code = code.slice(1, -1);
-      out += '<code>' + esc(code) + '</code>';
+      out += put('<code>' + esc(code) + '</code>');
       i = end + run;
     }
     return out;
@@ -40,20 +45,20 @@
 
   // a link's target may be <in angle brackets> or hold spaces and brackets in pairs – a file the
   // model names as »…/Anhänge/kunden-test (2).csv« (Beta 252: the link broke at the bracket)
-  var LINK = /\[((?:[^\[\]\n]|\[[^\[\]\n]{0,200}\]){0,500})\]\(\s*(?:<([^>\n]{1,2000})>|((?:[^()\s"]|\([^()\n]*\))(?:[^()\n"]|\([^()\n]*\)){0,1999}?))(?:\s+"[^"]*")?\s*\)|<((?:https?|mailto):[^>\s]{1,2000})>|\b(https?:\/\/[^\s<>()"'`]{1,2000}[^\s<>()"'`.,;:!?])/g;
-  function spans(text) {
+  var LINK = /\[((?:[^\[\]\n]|\[[^\[\]\n]{0,200}\]){0,500})\]\(\s*(?:<([^>\n]{1,2000})>|((?:[^()\s"]|\([^()\n]*\))(?:[^()\n"]|\([^()\n]*\)){0,1999}?))(?:\s+"[^"]*")?\s*\)|<((?:https?|mailto):[^>\s]{1,2000})>|\b(https?:\/\/[^\s<>()"'`]{1,2000}[^\s<>()"'`*.,;:!?])/g;
+  function links(text, put) {
     var out = '', last = 0, m;
     LINK.lastIndex = 0;
     while ((m = LINK.exec(text))) {
       // »![…](…)«: a link too, marked; the chat view puts a picture of the chat in its place (vorschau.js)
       var pic = m[1] !== undefined && m.index > last && text.charAt(m.index - 1) === '!';
-      out += emphasis(esc(text.slice(last, pic ? m.index - 1 : m.index)));
-      if (pic) out += link((m[2] || m[3]).trim(), emphasis(esc(m[1])) || 'Bild', true);
-      else if (m[1] !== undefined) out += link((m[2] || m[3]).trim(), emphasis(esc(m[1])));
-      else { var href = m[4] || m[5]; out += link(href, esc(href)); }
+      out += esc(text.slice(last, pic ? m.index - 1 : m.index));
+      if (pic) out += put(link((m[2] || m[3]).trim(), emphasis(esc(m[1])) || 'Bild', true));
+      else if (m[1] !== undefined) out += put(link((m[2] || m[3]).trim(), emphasis(esc(m[1]))));
+      else { var href = m[4] || m[5]; out += put(link(href, esc(href))); }
       last = LINK.lastIndex;
     }
-    return out + emphasis(esc(text.slice(last)));
+    return out + esc(text.slice(last));
   }
   function link(href, label, pic) {
     return '<a href="#" class="cv-link' + (pic ? ' cv-pic' : '') + '" data-href="' + esc(href) + '" title="' + esc(href) + '">' + label + '</a>';
@@ -102,6 +107,8 @@
     });
     return out;
   }
+  // what the app itself told the model is no source for a reader (win-test, Beta 319); as in src/belege.js
+  var OWN_WORDS = /^(?:System(?:hinweis|text|nachricht|prompt|anweisung)|Hinweis (?:von|des) Brain[ -]Agent|Brain[ -]Agent$)/i;
   function citations(text, live) {
     var list = [], last = null, out = [], fence = '', keep = [];
     text.split('\n').forEach(function (line) {
@@ -109,15 +116,19 @@
       if (fence) { if (line.trim().indexOf(fence) === 0) fence = ''; keep.push(true); out.push(line); return; }
       if (m) { fence = m[1]; keep.push(true); out.push(line); return; }
       keep.push(false);
-      if (line.indexOf('[') >= 0) line = line.replace(CITE, function (_, all, link) { return citeSplit(all, link).map(function (body) {
+      if (line.indexOf('[') >= 0) line = line.replace(CITE, function (whole, all, link) {
+        // marks around the citation alone go with it; those of the sentence stay (»**Satz [Quelle: …]**«)
+        var lead = /^[`*_]*/.exec(whole)[0], trail = /[`*_]*$/.exec(whole)[0], own = lead === trail;
+        return (own ? '' : lead) + citeSplit(all, link).map(function (body) {
         var c = citation(body);
+        if (OWN_WORDS.test(c.name)) return '\ue003';
         if (!c.adresse && /^https?:/i.test(link || '')) c.adresse = link.trim();
         var same = /^(?:ebd\.?|ebenda|a\.\s?a\.\s?o\.?)(?=$|[\s,;:])[\s,;:]*/i;
         if (same.test(c.name) && last) c = { name: last.name, ort: c.name.replace(same, '') || c.ort || (c.zitat ? '' : last.ort), adresse: c.adresse || last.adresse, zitat: c.zitat };
         last = c;
         list.push(c);
         return '\ue000' + (list.length - 1) + '\ue001';
-      }).join(''); });
+      }).join('') + (own ? '' : trail); }).replace(/[ \t]*\ue003/g, '');
       out.push(line);
     });
     if (live && !fence && out.length) out[out.length - 1] = out[out.length - 1].replace(/\s*[`*_]{0,3}\[(?:Q(?:u(?:e(?:l(?:l(?:e(?::[^\n]*)?)?)?)?)?)?|[^\[\]\n]{1,160}\.(?:pdf|docx?|xlsx?|xlsm|pptx?|md|csv|txt|msg|eml|html?)\b[^\[\]\n]{0,80}[—–]\s*["„“»][^\]\n]*)$/i, '');
@@ -138,7 +149,7 @@
   }
 
   function render(text, live) {
-    var c = citations(String(text || '').replace(/[\ue000\ue001]/g, '').replace(/\r\n?/g, '\n'), live);
+    var c = citations(String(text || '').replace(/[\ue000-\ue003]/g, '').replace(/\r\n?/g, '\n'), live);
     var html = blocks(c.text.split('\n'));
     return c.list.length ? html.replace(/[ \t]*\ue000(\d+)\ue001/g, function (_, n) { return citeHtml(c.list[+n]); }) : html;
   }
