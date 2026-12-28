@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 322,
+  "serial": 323,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-28",
   "setup": {
-    "version": "0.42.33",
+    "version": "0.42.34",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.42.33-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-darwin-arm64",
-        "sha256": "3fcac7e7fa9d2bc23bc0ecaa4dedfaf2319171aab3af1ab89910a7c2fcd85c4e",
+        "file": "brain-setup-0.42.34-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-darwin-arm64",
+        "sha256": "d4fbe5162933a07763b1177161ef695eb39a5ab99c465b41fe1546216b5e2587",
         "size": 16079584
       },
       "darwin-x64": {
-        "file": "brain-setup-0.42.33-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-darwin-x64",
-        "sha256": "a926932c2ba2ae4c0e4c06bd99763807d9823da778c4accdfc7ff90d0d08f9cd",
+        "file": "brain-setup-0.42.34-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-darwin-x64",
+        "sha256": "eefad2abccdb6ed3afb519c7731a2ff23107588a6aaec0fe63467dc5d83fcd03",
         "size": 17212432
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.42.33-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-cli-windows-x64.zip",
-        "sha256": "3f04c4b70073307369846d7c7bae85bd6a8294258d3921b8948a47822bcc6c11",
-        "size": 8726203
+        "file": "brain-setup-cli-0.42.34-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-cli-windows-x64.zip",
+        "sha256": "1136e28bf3cd7348bf54d8c9fa5c00024030f0c9331d7aec504ddfeb11a113b7",
+        "size": 8726361
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.42.33-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-cli-windows-arm64.zip",
-        "sha256": "0d25ba9941ad4be159d657b897bd4af8d801c833035b4c6d07b7873468bc9d3a",
-        "size": 8168884
+        "file": "brain-setup-cli-0.42.34-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-cli-windows-arm64.zip",
+        "sha256": "868616c8b92ab04e52b7f2f3c9a00ce221b02c380c621358a2542b43e18867d1",
+        "size": 8168809
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.42.33-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-app-windows-x64.zip",
-        "sha256": "068101d915ccd1d638bb59f7f9d6d2bc27132d9e6936873be24e6de1b6132bfa",
-        "size": 8726205
+        "file": "brain-setup-app-0.42.34-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-app-windows-x64.zip",
+        "sha256": "8c0c11739140328fca73036c40850b727548e44a9c9ba3f4b0ecfe200b6e490f",
+        "size": 8726301
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.42.33-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.33/brain-setup-app-windows-arm64.zip",
-        "sha256": "be8cb59797ba0d512fa0293540caa40181bc0f58936c1a22aa52c120164ddd30",
-        "size": 8168850
+        "file": "brain-setup-app-0.42.34-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.42.34/brain-setup-app-windows-arm64.zip",
+        "sha256": "c472d2a176acb44bdf63bb961cde6926a41a0e5aa2922a29418a4d3fa617ba9e",
+        "size": 8168569
       }
     }
   },
@@ -378,7 +378,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.57",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.36.58",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -423,11 +423,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.57": {
-        "file": "opencode4brain-0.36.57.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.57/opencode4brain-0.36.57.zip",
-        "sha256": "6405d48f79b523b299fb4bda399a745c15fdf2138942dcab81e051ae705400b8",
-        "size": 1342000
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.36.58": {
+        "file": "opencode4brain-0.36.58.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.36.58/opencode4brain-0.36.58.zip",
+        "sha256": "5eaa9c2c8524a748c0c8ab43750641f71911c50ace1abc8b2cb5fa72ee248eeb",
+        "size": 1342606
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.19::path:wiki": {
         "file": "opencode-wiki-2.0.19.zip",
@@ -589,6 +589,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 323,
+      "datum": "2026-12-28",
+      "titel": "Genauere Fundstellen",
+      "punkte": [
+        {
+          "titel": "Karte einer Quelle",
+          "text": "Die Karte zeigt nur noch einen Satz, in dem dieselbe Zahl steht wie in der Aussage. Findet sich keiner, bleibt sie ohne Satz."
+        }
+      ]
+    },
     {
       "beta": 322,
       "datum": "2026-12-28",
@@ -1623,21 +1634,6 @@
         {
           "titel": "Rechnungen zählen",
           "text": "Eine gezeigte Rechnung mit Werten aus den Unterlagen gilt in der Belegprüfung als belegt."
-        }
-      ]
-    },
-    {
-      "beta": 279,
-      "datum": "2026-12-22",
-      "titel": "Belegprüfung mit Augenmaß",
-      "punkte": [
-        {
-          "titel": "Weniger Fehlalarme",
-          "text": "Zahlen und Daten, die aus einer Abfrage oder einem gelesenen Dokument dieses Chats stammen, gelten als belegt – auch gerundet und ohne eigene Quellenangabe in jeder Zeile."
-        },
-        {
-          "titel": "Nur, was zählt",
-          "text": "Hinweise ohne Zahl, Datum oder Namen werden in der schnellen Prüfung nicht mehr nach einer Quelle gefragt."
         }
       ]
     }
