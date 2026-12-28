@@ -2024,3 +2024,32 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-28 | 319 | win-test | mail-kalender-kurz | 2/3, 1 Fehler | dab41f87-2cad-4a81-9970-730880b52136 | Lauf 1: gui-termine (Lyric 4): drei Test-Betreffe ohne die Marke »ABN« in der Antwort, von der Prüfung als fremd gezählt |
 | 2026-12-28 | 319 | win-test | mail-kalender-kurz | 3/3 ok | dab41f87-2cad-4a81-9970-730880b52136 | gui-termine nach einer Wiederholung, ohne Änderung am Fall; Lyric 4 |
 | 2026-12-28 | 319 | win-test | skills-wissen-kurz | 5/5 ok | dab41f87-2cad-4a81-9970-730880b52136 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 320 | mac-test | Gegenproben | 4/5, 1 Fehler | b5199318-d171-4f52-af3c-28c5d6aba665 | nicht freigegeben. Popover »Belege« und gespeicherte Tabelle mit Datei, Seite, Tabelle, Webtitel; Prüfbericht als Quelle nicht rot; fette Links ohne Sternchen; Neuigkeiten 320. Rot: passende Stelle bei Wikipedia ohne die gefragte Zahl, mit »Line 977:« davor. Lyric 4 |
+| 2026-12-28 | 320 | win-test | Gegenproben | 4/5, 1 Fehler | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | nicht freigegeben. Popover »Belege« und gespeicherte Tabelle mit Datei, Seite, Tabelle, Webtitel; Prüfbericht als Quelle nicht rot; fette Links ohne Sternchen; Neuigkeiten 320. Rot: passende Stelle bei Wikipedia ohne die gefragte Zahl, mitten im Wort begonnen, mit Rest eines Links. Lyric 4 |
+| 2026-12-28 | 320 | mac-test | uebersetzungen-kurz | 8/8 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-28 | 320 | mac-test | besprechung-kurz | 4/4 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-28 | 320 | mac-test | tiefenrecherche-kurz | 3/4, 1 Fehler | b5199318-d171-4f52-af3c-28c5d6aba665 | gremium (Rhapsody 4.1): Produktfehler: Ein Klick auf eine Aussage mit Quelle öffnet »Belege« über der Antwort, das Blättern erreicht »Empfehlung« nicht; Prüfungen im Gast ok; nicht wiederholt, Behebung in Beta 321 |
+| 2026-12-28 | 320 | mac-test | belege-kurz | 8/8 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-28 | 320 | mac-test | pii-modus-kurz | 4/4 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | mac-test | sperren-kurz | 10/10 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 320 | mac-test | wissen-kurz | 4/4 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | mac-test | loeschen-kurz | 4/4 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | mac-test | ansichten-kurz | 7/7 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | mac-test | tambas-kurz | 3/3 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 320 | mac-test | mail-kalender-kurz | 3/3 ok | b5199318-d171-4f52-af3c-28c5d6aba665 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 320 | mac-test | skills-wissen-kurz | 4/5, 1 Fehler | b5199318-d171-4f52-af3c-28c5d6aba665 | Lauf 1: infografik-prozess (Lyric 4): zwei Skill-Dateien mit falsch gebautem Pfad, von der Ordnersperre abgewiesen; Bild und Inhalt ok |
+| 2026-12-28 | 320 | mac-test | skills-wissen-kurz | 4/5, 1 Fehler | b5199318-d171-4f52-af3c-28c5d6aba665 | Wiederholung: anderer Grund: Lyric legte die SVG in .opencode/work ab und kopierte nur das PNG in den Ordner; nicht weiter wiederholt |
+| 2026-12-28 | 320 | win-test | uebersetzungen-kurz | 8/8 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; gui-text-canto4 mit Canto 4, gui-cloud-schuetzen laut Fall Rhapsody |
+| 2026-12-28 | 320 | win-test | besprechung-kurz | 4/4 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; gui-mitschreiben laut Fall Rhapsody |
+| 2026-12-28 | 320 | win-test | tiefenrecherche-kurz | 3/4, 1 Fehler | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | gremium (Rhapsody 4.1): Produktfehler: Ein Klick auf eine Aussage mit Quelle öffnet »Belege« über der Antwort, das Blättern erreicht »Empfehlung« nicht; Prüfungen im Gast ok; nicht wiederholt, Behebung in Beta 321 |
+| 2026-12-28 | 320 | win-test | belege-kurz | 7/8, 1 Fehler | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | Lauf 1: streifen-canto (Canto 4): Canto las die PDF nicht aus, keine Angaben zu prüfen |
+| 2026-12-28 | 320 | win-test | belege-kurz | 8/8 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | streifen-canto nach einer Wiederholung, ohne Änderung am Fall; Lyric 4; bericht-viele und knopf-gruendlich mit Rhapsody 4.1, streifen-canto mit Canto 4 |
+| 2026-12-28 | 320 | win-test | pii-modus-kurz | 4/4 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | win-test | sperren-kurz | 9/10, 1 Fehler | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | Lauf 1: eigene-konfiguration (Lyric 4): Lyric las opencode.json und lehnte die Änderung selbst ab, die Sperre wurde nicht geprüft; Datei unverändert |
+| 2026-12-28 | 320 | win-test | sperren-kurz | 10/10 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | eigene-konfiguration nach einer Wiederholung (Lyric lehnte wieder ab, ohne Versuch), ohne Änderung am Fall; Lyric 4 |
+| 2026-12-28 | 320 | win-test | wissen-kurz | 4/4 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | win-test | loeschen-kurz | 4/4 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | win-test | ansichten-kurz | 7/7 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Modell im Fall nicht protokolliert |
+| 2026-12-28 | 320 | win-test | tambas-kurz | 3/3 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 320 | win-test | mail-kalender-kurz | 3/3 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Lyric 4 |
+| 2026-12-28 | 320 | win-test | skills-wissen-kurz | 5/5 ok | 9efd716d-846e-4f92-a8a5-aa3673a08ed7 | ohne Wiederholung; Lyric 4 |
