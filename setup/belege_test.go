@@ -196,3 +196,25 @@ func TestBelegeExportWritesTheTable(t *testing.T) {
 		t.Errorf("empty chat: %d", rec.Code)
 	}
 }
+
+// The quick check's table names the sources the answer cites (Beta 319: »zitiert« and an empty column).
+func TestBelTableNamesTheCitedSources(t *testing.T) {
+	line := `{"kind":"pruefung","art":"zitate","messageID":"msg_1","status":"fertig","aussagen":[` +
+		`{"text":"A","status":"zitiert","zitate":[{"name":"q.pdf","path":"/w/q.pdf","ort":"S. 9","page":2,"text":"Satz","stand":"gelesen"},{"name":"n.md","ort":"Zahlen"}]},` +
+		`{"text":"B","status":"zitiert","zitate":[{"name":"EZB","adresse":"https://ecb.europa.eu/x"}]},` +
+		`{"text":"C","status":"ungelesen","zitate":[{"name":"f.docx","ort":"§ 4","stand":"ungelesen"}]},{"text":"D","status":"ohne"}]}`
+	table := belTable([]json.RawMessage{json.RawMessage(line)}, time.UTC)
+	want := []string{"mit Quelle|Satz|q.pdf|S. 2||auch: n.md, Zahlen", "mit Quelle||EZB|||https://ecb.europa.eu/x", "Quelle nicht gelesen||f.docx|§ 4||", "ohne Quellenangabe|||||"}
+	for i, r := range table.Rows {
+		cells := []string{}
+		for _, c := range r[3:] {
+			cells = append(cells, c.T)
+		}
+		if got := strings.Join(cells, "|"); got != want[i] {
+			t.Errorf("row %d: %q, want %q", i, got, want[i])
+		}
+	}
+	if len(table.Rows) != len(want) {
+		t.Errorf("%d rows", len(table.Rows))
+	}
+}

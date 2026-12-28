@@ -246,15 +246,19 @@ type belQuote struct {
 	Line    int    `json:"line"`
 	Kontext string `json:"kontext"`
 	Status  string `json:"status"`
+	Ort     string `json:"ort"`
+	Adresse string `json:"adresse"`
+	Stand   string `json:"stand"`
 }
 
 type belClaim struct {
-	Text   string    `json:"text"`
-	Status string    `json:"status"`
-	Quote  *belQuote `json:"quote"`
-	Auch   *belQuote `json:"auch"`
-	Datei  string    `json:"datei"`
-	Stelle string    `json:"stelle"`
+	Text   string     `json:"text"`
+	Status string     `json:"status"`
+	Quote  *belQuote  `json:"quote"`
+	Auch   *belQuote  `json:"auch"`
+	Zitate []belQuote `json:"zitate"` // the sources the answer names behind it (src/belege.js)
+	Datei  string     `json:"datei"`
+	Stelle string     `json:"stelle"`
 }
 
 type belEntry struct {
@@ -263,6 +267,7 @@ type belEntry struct {
 	MessageID  string     `json:"messageID"`
 	Status     string     `json:"status"`
 	Quellenlos bool       `json:"quellenlos"`
+	Art        string     `json:"art"`
 	Aussagen   []belClaim `json:"aussagen"`
 	Dateien    []struct {
 		File    string `json:"file"`
@@ -302,7 +307,7 @@ func belSourceName(q *belQuote) string {
 	return filepath.Base(q.Path)
 }
 
-var belStatusWords = map[string]string{"belegt": "belegt", "ohne": "ohne Beleg", "widerspruch": "Widerspruch", "offen": "nicht geprüft"}
+var belStatusWords = map[string]string{"belegt": "belegt", "ohne": "ohne Beleg", "widerspruch": "Widerspruch", "offen": "nicht geprüft", "zitiert": "mit Quelle", "ungelesen": "Quelle nicht gelesen"}
 
 // belTable: the chat's checks as one table – the newest check per answer, in the order of the answers;
 // the values as the popover shows them (the plugin turned placeholders back before writing them).
@@ -343,7 +348,33 @@ func belTable(lines []json.RawMessage, loc *time.Location) excelTable {
 			if e.Quellenlos && c.Status == "ohne" {
 				status = "ohne Quelle"
 			}
+			if e.Art == "zitate" && c.Status == "ohne" {
+				status = "ohne Quellenangabe"
+			}
 			quote, source, place, also, note := "", "", "", "", []string{}
+			if c.Quote == nil {
+				for i := range c.Zitate {
+					z := &c.Zitate[i]
+					name, where := belSourceName(z), z.Ort
+					if name == "" || name == "." {
+						name = z.Adresse
+					}
+					if z.Page > 0 {
+						where = belPlace(&belQuote{Page: z.Page})
+					}
+					if i == 0 {
+						quote, source, place = z.Text, name, where
+						if z.Adresse != "" {
+							note = append(note, z.Adresse)
+						}
+						continue
+					}
+					if where != "" {
+						name += ", " + where
+					}
+					note = append(note, "auch: "+name)
+				}
+			}
 			if c.Quote != nil {
 				quote, source, place = c.Quote.Text, belSourceName(c.Quote), belPlace(c.Quote)
 				if c.Quote.Kontext != "" {

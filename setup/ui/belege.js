@@ -302,6 +302,27 @@ function belChipCounts(list) {
   });
   return k;
 }
+// the sources a claim's citations name (`zitate`): the one that counts first – an unread one, else the first
+function belCited(a) {
+  var list = (a && a.zitate || []).filter(function (z) { return z && (z.name || z.adresse); });
+  if (a && a.status === 'ungelesen') list = list.filter(function (z) { return z.stand === 'ungelesen'; }).concat(list.filter(function (z) { return z.stand !== 'ungelesen'; }));
+  return list;
+}
+// where in it: the page found, else as the answer says it (without the program that read it, as in chatview.js)
+function belOrt(z) {
+  if (z.page) return 'S. ' + z.page;
+  return String(z.ort || '').replace(/[\s,;(]*(?:via|mit|über|per|aus)?\s*\b[\w-]+\.py\b[^,;)]*\)?/gi, '').replace(/(^|,\s*)(?:via|aus|laut)\s+(?:der\s+)?Analyse(?=\s*(?:,|$))/i, '$1').replace(/^[\s,;]+|[\s,;]+$/g, '');
+}
+function belCitedHtml(list) {
+  var key = function (z) { return z.path || z.adresse || z.name; }, first = list[0], own = [], more = [];
+  list.forEach(function (z) {
+    var at = belOrt(z), same = key(z) === key(first), text = same ? at : (z.name || z.adresse) + (at ? ', ' + at : '');
+    var to = same ? own : more;
+    if (text && to.indexOf(text) < 0) to.push(text);
+  });
+  var out = [own.join('; '), more.length ? 'auch: ' + more.join('; ') : ''].filter(Boolean).join(' · ');
+  return out ? '<div class="bel-where mp-muted">' + esc(out) + '</div>' : '';
+}
 // what the check found in one claim: its tag, the claim (a click shows the sentence in the chat),
 // the source's words with a link
 function belItemHtml(e, a, n) {
@@ -310,6 +331,8 @@ function belItemHtml(e, a, n) {
   var html = '<div class="bel-item bel-' + esc(a.status) + '" data-msg="' + esc(e.messageID) + '" data-n="' + n + '"><span class="bel-tag">' + esc(tag) + '</span> ' +
     '<button type="button" class="bel-claim" data-msg="' + esc(e.messageID) + '" data-n="' + n + '">' + esc(a.text) + '</button>';
   if (a.datei && a.stelle) html += '<div class="bel-where mp-muted">' + esc(a.stelle) + '</div>';
+  var named = belCited(a);
+  if (named.length && !q) html += belCitedHtml(named);
   var cite = function (x, lead) {
     var at = belPlace(x);
     // a year of the claim that stands elsewhere in the same source (title, page 1): named beside the quote
@@ -347,7 +370,8 @@ function belAnswerHtml(e, n, want, budget, chatID) {
   // written file's own under that file; the group with the worst finding first
   var groups = {}, order = [];
   rows.forEach(function (r) {
-    var q = r.a.quote, g = r.a.datei ? 'datei ' + r.a.datei : q && (q.path || q.name) ? 'quelle ' + (q.path || q.name) : 'keine';
+    // with a source but none named in the form: its values stand in what the chat read, or the text says it
+    var q = r.a.quote || belCited(r.a)[0], g = r.a.datei ? 'datei ' + r.a.datei : q && (q.path || q.adresse || q.name) ? 'quelle ' + (q.path || q.adresse || q.name) : r.a.status === 'zitiert' ? 'gelesen' : 'keine';
     if (!groups[g]) { groups[g] = { rows: [], datei: r.a.datei || '', q: q, best: 9 }; order.push(g); }
     groups[g].rows.push(r);
     groups[g].best = Math.min(groups[g].best, rank[r.a.status]);
@@ -357,7 +381,7 @@ function belAnswerHtml(e, n, want, budget, chatID) {
     if (budget.left <= 0) return;
     var G = groups[g];
     G.rows.sort(function (x, y) { return rank[x.a.status] - rank[y.a.status] || x.n - y.n; });
-    var head = G.datei ? 'In ' + belLink(G.datei) : G.q && (G.q.path || G.q.name) ? 'Quelle: ' + (G.q.path ? belLink(G.q.path, G.q.name) : esc(G.q.name)) : 'Ohne Quelle';
+    var head = G.datei ? 'In ' + belLink(G.datei) : G.q && (G.q.path || G.q.name || G.q.adresse) ? 'Quelle: ' + (G.q.path ? belLink(G.q.path, G.q.name) : esc(G.q.name || G.q.adresse)) : g === 'gelesen' ? 'Aus den gelesenen Unterlagen' : 'Ohne Quelle';
     html += '<div class="bel-group"><div class="bel-group-head mp-muted">' + head + '</div>';
     G.rows.forEach(function (r) { if (budget.left-- > 0) html += belItemHtml(e, r.a, r.n); });
     html += '</div>';

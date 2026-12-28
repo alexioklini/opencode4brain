@@ -1106,3 +1106,38 @@ test("chat view: the menus of model and thinking explain the chosen row, then th
     assert.deepEqual(sent.pop(), { model: { id: "lyric-4", providerID: "brain", variant: "high" } })
   } finally { srv.close(); await b.close() }
 })
+
+test("popover of the quick check: the cited sources head their claims, never »Ohne Quelle« beside »mit Quelle« (both VMs, Beta 319)", async (t) => {
+  const b = await browser()
+  if (!b) return t.skip("no playwright-core or browser")
+  const { start } = await import("../tools/themes/server.mjs")
+  const srv = await start(ui)
+  try {
+    const z = (name, over = {}) => ({ name, stand: "gelesen", teil: "", ...over })
+    const aussagen = [
+      { id: "s0", text: "Der Umsatz lag bei 4,35 Mio. Euro.", status: "zitiert", zitate: [z("quartalsbericht.pdf", { path: "/work/quartalsbericht.pdf", ort: "S. 2", page: 2 }), z("notiz.md", { path: "/work/notiz.md", ort: "Abschnitt Zahlen" })] },
+      { id: "s1", text: "Der Leitzins liegt bei 2,75 %.", status: "zitiert", zitate: [z("EZB", { adresse: "https://ecb.europa.eu/x" })] },
+      { id: "s2", text: "Die Summe beträgt 2.500 Euro.", status: "zitiert" },
+      { id: "s3", text: "Personal kostet 1.200 Euro.", status: "zitiert", zitate: [z("plan.xlsx", { path: "/work/plan.xlsx", ort: "via Analyse, excel.py" })] },
+      { id: "s4", text: "Beta zahlt 5 %.", status: "ungelesen", zitate: [z("quartalsbericht.pdf", { path: "/work/quartalsbericht.pdf" }), z("fremd.docx", { stand: "ungelesen", ort: "§ 4" })] },
+      { id: "s5", text: "Gamma zahlt 6 %.", status: "ohne" }]
+    const entry = { kind: "pruefung", art: "zitate", at: new Date().toISOString(), messageID: "msg_002", status: "fertig", counts: { belegt: 0, ohne: 1, widerspruch: 0, zitiert: 4, ungelesen: 1 }, summary: "", aussagen, dateien: [], geprueft: 6, gesamt: 6 }
+    srv.set({ belege: { entries: [entry], berichte: [] } })
+    const page = await b.newPage({ viewport: { width: 1200, height: 800 } })
+    await page.goto(`http://127.0.0.1:${srv.port}/`)
+    await page.evaluate(() => go({ kind: "chat", id: "ses_a1" }))
+    await page.waitForFunction(() => state.frame && state.frame.ready && document.querySelector("#chat-belege.sec-locked"), null, { timeout: 8000 })
+    await page.click("#chat-belege")
+    await page.waitForSelector("#popup.bel-pop", { timeout: 4000 })
+    const groups = () => page.$$eval("#popup .bel-group", (x) => x.map((g) => [g.querySelector(".bel-group-head").textContent, [...g.querySelectorAll(".bel-item")].map((i) => i.querySelector(".bel-claim").textContent + ((i.querySelector(".bel-where") || {}).textContent ? " | " + i.querySelector(".bel-where").textContent : ""))]))
+    assert.deepEqual((await groups()).sort(), [["Ohne Quelle", ["Gamma zahlt 6 %."]], ["Quelle: fremd.docx", ["Beta zahlt 5 %. | § 4 · auch: quartalsbericht.pdf"]]])
+    await page.click('#popup .bel-chip[data-f="zitiert"]')
+    await page.waitForFunction(() => document.querySelector('#popup .bel-chip[data-f="zitiert"][aria-pressed="true"]'))
+    if (process.env.ZITATE_BILDER) await page.screenshot({ path: process.env.ZITATE_BILDER + "/popover.png" })
+    assert.deepEqual((await groups()).sort(), [["Aus den gelesenen Unterlagen", ["Die Summe beträgt 2.500 Euro."]], ["Quelle: EZB", ["Der Leitzins liegt bei 2,75 %."]],
+      ["Quelle: plan.xlsx", ["Personal kostet 1.200 Euro."]], ["Quelle: quartalsbericht.pdf", ["Der Umsatz lag bei 4,35 Mio. Euro. | S. 2 · auch: notiz.md, Abschnitt Zahlen"]]])
+  } finally {
+    srv.close()
+    await b.close()
+  }
+})
